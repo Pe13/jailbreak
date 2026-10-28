@@ -5,7 +5,7 @@ endif
 # Focused libgtop-2.0 Darwin backend. GNOME Console hard-links libgtop for terminal
 # child-process monitoring; rather than porting all of upstream libgtop, this implements
 # just the three calls Console uses, via kern.proc/kern.procargs2 sysctls.
-# Sources: /work/recipes/libgtop_ios.c + /work/recipes/libgtop/glibtop/*.h.
+# Sources: $(BUILD_FIXES)/libgtop_ios.c + $(BUILD_FIXES)/libgtop/glibtop/*.h.
 
 SUBPROJECTS     += libgtop
 LIBGTOP_VERSION := 2.41.3
@@ -20,10 +20,10 @@ libgtop: libgtop-setup
 	rm -rf $(BUILD_STAGE)/libgtop
 	mkdir -p $(BUILD_STAGE)/libgtop$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/pkgconfig \
 		$(BUILD_STAGE)/libgtop$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/include/glibtop
-	cp -a /work/recipes/libgtop/glibtop/*.h $(BUILD_STAGE)/libgtop$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/include/glibtop/
+	cp -a $(BUILD_FIXES)/libgtop/glibtop/*.h $(BUILD_STAGE)/libgtop$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/include/glibtop/
 	$(CC) -dynamiclib -fno-common -install_name @rpath/libgtop-2.0.11.dylib \
 		-I$(BUILD_STAGE)/libgtop$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/include \
-		/work/recipes/libgtop_ios.c \
+		$(BUILD_FIXES)/libgtop_ios.c \
 		-o $(BUILD_STAGE)/libgtop$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/libgtop-2.0.11.dylib
 	ln -sf libgtop-2.0.11.dylib $(BUILD_STAGE)/libgtop$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/libgtop-2.0.dylib
 	printf 'prefix=%s\nlibdir=$${prefix}/lib\nincludedir=$${prefix}/include\n\nName: libgtop-2.0\nDescription: libgtop process backend (iOS)\nVersion: %s\nLibs: -L$${libdir} -lgtop-2.0\nCflags: -I$${includedir}\n' \

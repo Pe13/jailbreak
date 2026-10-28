@@ -25,12 +25,16 @@ mozjs-setup: setup
 	# iOS's 16 KiB pages, which MOZ_CRASH turned into a JS_NewContext SIGSEGV).
 	$(call DO_PATCH,mozjs,mozjs,-p1)
 	# moz's ld64 probe hardcodes `-fuse-ld=ld`, so clang must resolve `ld` to the cctools ld64.
-	ln -sf $(GNU_HOST_TRIPLE)-ld $(dir $(shell command -v $(GNU_HOST_TRIPLE)-ld))ld || true
+	mkdir -p $(BUILD_WORK)/mozjs/.bin
+	ln -sf $$(command -v $(GNU_HOST_TRIPLE)-ld) $(BUILD_WORK)/mozjs/.bin/ld
+	ln -sf $$(command -v $(GNU_HOST_TRIPLE)-ld) $(BUILD_WORK)/mozjs/.bin/ld64
 	mkdir -p $(BUILD_WORK)/mozjs/build
+	RUST_HOST=$$(rustc -vV 2>/dev/null | sed -n 's/host: //p'); \
 	sed -e 's|@TARGET_SYSROOT@|$(TARGET_SYSROOT)|g' \
 	    -e 's|@CROSS_PREFIX@|$(GNU_HOST_TRIPLE)|g' \
-	    -e 's|@CCTOOLS_BIN@|$(dir $(shell command -v $(GNU_HOST_TRIPLE)-ld))|g' \
+	    -e 's|@CCTOOLS_BIN@|$(BUILD_WORK)/mozjs/.bin/|g' \
 	    -e 's|@MOZ_OBJDIR@|$(BUILD_WORK)/mozjs/obj|g' \
+	    -e "s|@HOST_RUST_TRIPLE@|$${RUST_HOST:-x86_64-unknown-linux-gnu}|g" \
 	    $(BUILD_INFO)/mozjs115.mozconfig > $(BUILD_WORK)/mozjs/.mozconfig
 
 ifneq ($(wildcard $(BUILD_WORK)/mozjs/.build_complete),)
@@ -47,8 +51,13 @@ mozjs: mozjs-setup readline zlib
 	# ICU (--enable-intl-api) once that pass is validated.
 	printf '#!/bin/sh\nfor a in "$$@"; do case "$$a" in --show-sdk-path*) echo $(TARGET_SYSROOT); exit 0;; esac; done\nif [ "$$1" = --find ]; then command -v "$(GNU_HOST_TRIPLE)-$$2" || command -v "$$2" || true; exit 0; fi\necho $(TARGET_SYSROOT)\n' > $(BUILD_TOOLS)/xcrun
 	chmod +x $(BUILD_TOOLS)/xcrun
+	mkdir -p $(BUILD_WORK)/mozjs/.bin
+	if command -v python3.11 >/dev/null 2>&1; then \
+		ln -sf "$$(command -v python3.11)" $(BUILD_WORK)/mozjs/.bin/python3; \
+		ln -sf "$$(command -v python3.11)" $(BUILD_WORK)/mozjs/.bin/python; \
+	fi
 	cd $(BUILD_WORK)/mozjs; \
-		export PATH="$(BUILD_TOOLS):$$PATH"; \
+		export PATH="$(BUILD_WORK)/mozjs/.bin:$(BUILD_TOOLS):$$PATH"; \
 		export MOZCONFIG=$(BUILD_WORK)/mozjs/.mozconfig; \
 		export CRATE_CC_NO_DEFAULTS=1; \
 		export CARGO_TARGET_AARCH64_APPLE_IOS_LINKER=$(GNU_HOST_TRIPLE)-clang; \

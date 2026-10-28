@@ -173,7 +173,7 @@ fi
 # iOS/ANGLE clients use the local iosc_iosurface protocol instead of dma-buf.
 # For KWin first-light, expose the global and wrap imported IOSurfaces as a
 # CPU-readable GraphicsBuffer so the existing QPainter compositor can copy them.
-cp /work/x11/wayland/iosc-iosurface.xml "$src/src/wayland/protocols/iosc-iosurface.xml"
+cp ${XIOS_X11_DIR:-/work/x11}/wayland/iosc-iosurface.xml "$src/src/wayland/protocols/iosc-iosurface.xml"
 if ! grep -q 'ios-bringup-iosurface-protocol' "$src/src/wayland/CMakeLists.txt"; then
     pperl 's/target_sources\(kwin PRIVATE/ecm_add_qtwayland_server_protocol_kde(WaylandProtocols_xml\n    FILES \${PROJECT_SOURCE_DIR}\/src\/wayland\/protocols\/iosc-iosurface.xml\n) # ios-bringup-iosurface-protocol\n\ntarget_sources(kwin PRIVATE\n    ioscclientbuffer.cpp/g' "$src/src/wayland/CMakeLists.txt"
 fi

@@ -9,7 +9,7 @@ DEB_PLASMAMOBILE_V ?= $(PLASMAMOBILE_VERSION)+ios24
 plasma-mobile-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),$(call PLASMA_URL,plasma-mobile))
 	$(call EXTRACT_TAR,plasma-mobile-$(PLASMA_VERSION).tar.xz,plasma-mobile-$(PLASMA_VERSION),plasma-mobile)
-	bash /work/recipes/run-fixes.sh plasma-mobile-ios-fixes.sh $(BUILD_WORK)/plasma-mobile
+	bash $(BUILD_FIXES)/run-fixes.sh plasma-mobile-ios-fixes.sh $(BUILD_WORK)/plasma-mobile
 	$(call QT6_WRITE_IOSEXEC_FIXUP)
 	$(call QT6_RM_SHADOW_HEADERS)
 
@@ -36,7 +36,7 @@ plasma-mobile-package: plasma-mobile-stage
 	rm -rf $(BUILD_DIST)/plasma-mobile $(BUILD_DIST)/plasma-mobile-dev
 	$(call KF6_COPY_RUNTIME,plasma-mobile,plasma-mobile)
 	$(call KF6_COPY_DEV,plasma-mobile,plasma-mobile)
-	bash /work/recipes/plasma-mobile-ios-qml-stubs.sh $(BUILD_DIST)/plasma-mobile$(MEMO_PREFIX)/usr/lib/qt6/qml
+	bash $(BUILD_FIXES)/plasma-mobile-ios-qml-stubs.sh $(BUILD_DIST)/plasma-mobile$(MEMO_PREFIX)/usr/lib/qt6/qml
 	$(call SIGN,plasma-mobile,general.xml)
 	$(call SIGN,plasma-mobile-dev,general.xml)
 	$(call PACK,plasma-mobile,DEB_PLASMAMOBILE_V)

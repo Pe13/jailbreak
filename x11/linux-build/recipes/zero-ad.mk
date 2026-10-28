@@ -42,7 +42,7 @@ ifneq ($(wildcard $(BUILD_WORK)/zero-ad/.build_complete),)
 zero-ad:
 	@echo "Using previously built 0 A.D."
 else
-zero-ad: zero-ad-setup sdl2 boost-games enet openal-soft
+zero-ad: zero-ad-setup sdl2 boost-games enet openal-soft mozjs
 	# premake and update-workspaces build HOST tools, so they must use the host
 	# compiler. Setting it in the environment is not enough: this recipe runs
 	# with CC=/CXX= as make COMMAND-LINE variables, which travel through

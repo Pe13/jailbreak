@@ -9,14 +9,25 @@ endif
 QT6_VERSION = 6.10.3
 QT6_MINOR   = 6.10
 
-# Host Qt tree (build-qt.sh stage 1 + build-qt-modules.sh stage 1). Same prefix as
-# qtbase.mk's QT_HOST_PATH; distinct name to avoid cross-recipe variable collisions.
-QT6_HOST_PATH = $(BUILD_TOOLS)/host-qt-$(QT6_VERSION)
+# Host Qt tree. Provides host-side moc, rcc, uic, qsb, qmlcachegen, qtwaylandscanner.
+QT6_HOST_PATH ?= $(BUILD_TOOLS)/host-qt-$(QT6_VERSION)
 
 # $(call QT6_MODULE_URL,qtsvg) -> official submodule tarball URL (6.10.x uses the plain everywhere-src name).
 # EXTRACT_TAR silently skips extraction when build_work/<name> already exists — on a
 # version bump, rm -rf the build_work tree first or you rebuild a stale tree.
 QT6_MODULE_URL = https://download.qt.io/archive/qt/$(QT6_MINOR)/$(QT6_VERSION)/submodules/$(1)-everywhere-src-$(QT6_VERSION).tar.xz
+
+# Compiler wrappers: neutralize meson/cmake probe -Werror on -Wunused-command-line-argument
+QT6_CC_NOUNUSED  := $(BUILD_TOOLS)/cc-nounused
+QT6_CXX_NOUNUSED := $(BUILD_TOOLS)/cxx-nounused
+
+$(QT6_CC_NOUNUSED):
+	@if [ ! -x "$@" ]; then \
+		mkdir -p $(BUILD_TOOLS); \
+		printf '#!/usr/bin/env bash\nexec $(CC) "$$@" -Wno-unused-command-line-argument\n' > $(QT6_CC_NOUNUSED); \
+		printf '#!/usr/bin/env bash\nexec $(CXX) "$$@" -Wno-unused-command-line-argument\n' > $(QT6_CXX_NOUNUSED); \
+		chmod +x $(QT6_CC_NOUNUSED) $(QT6_CXX_NOUNUSED); \
+	fi
 
 # build_base's staged stdlib.h/unistd.h force-include libiosexec.h, whose `#define system
 # ie_system` mangles C++ members named system() (QRandomGenerator64::system,
@@ -48,8 +59,10 @@ QT6_WRITE_IOSEXEC_FIXUP = \
 QT6_IOS_FRAMEWORKS = -framework UIKit -framework CoreServices -framework MobileCoreServices -framework Security -lobjc
 QT6_MODULE_CMAKE_FLAGS = \
 	$(DEFAULT_CMAKE_FLAGS) \
-	-DCMAKE_AR=$(BUILD_TOOLS)/ar-darwin \
-	-DCMAKE_RANLIB=$(BUILD_TOOLS)/ranlib-darwin \
+	-DCMAKE_C_COMPILER="$(QT6_CC_NOUNUSED)" \
+	-DCMAKE_CXX_COMPILER="$(QT6_CXX_NOUNUSED)" \
+	-DCMAKE_AR="$(shell command -v $(GNU_HOST_TRIPLE)-ar || command -v llvm-ar)" \
+	-DCMAKE_RANLIB="$(shell command -v $(GNU_HOST_TRIPLE)-ranlib || command -v llvm-ranlib)" \
 	-DCMAKE_SHARED_LINKER_FLAGS="$(LDFLAGS) $(QT6_IOS_FRAMEWORKS)" \
 	-DCMAKE_MODULE_LINKER_FLAGS="$(LDFLAGS) $(QT6_IOS_FRAMEWORKS)" \
 	-DCMAKE_EXE_LINKER_FLAGS="$(LDFLAGS) $(QT6_IOS_FRAMEWORKS)" \
@@ -95,3 +108,123 @@ QT6_APPLY_CVE = \
 		fi; \
 		touch $(BUILD_WORK)/$(1)/.xios-cve-applied; \
 	fi
+
+# --- Host Qt 6 Bootstrapping Rules ---
+# Provides native host tools (moc, rcc, uic, qsb, qmlprofiler, qtwaylandscanner) in $(QT6_HOST_PATH).
+
+$(QT6_HOST_PATH)/libexec/moc: $(QT6_CC_NOUNUSED)
+	@if [ -x "$@" ]; then \
+		echo "Using previously built host-qtbase ($@)."; \
+		exit 0; \
+	fi; \
+	echo "==> Building HOST Qt6 base ($(QT6_VERSION)) into $(QT6_HOST_PATH)..."; \
+	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://download.qt.io/archive/qt/$(QT6_MINOR)/$(QT6_VERSION)/submodules/qtbase-everywhere-src-$(QT6_VERSION).tar.xz); \
+	rm -rf $(BUILD_WORK)/host-qtbase-src $(BUILD_WORK)/host-qtbase-build; \
+	mkdir -p $(BUILD_WORK)/host-qtbase-src $(BUILD_WORK)/host-qtbase-build; \
+	tar -xf $(BUILD_SOURCE)/qtbase-everywhere-src-$(QT6_VERSION).tar.xz -C $(BUILD_WORK)/host-qtbase-src --strip-components=1; \
+	cd $(BUILD_WORK)/host-qtbase-build && \
+		env CC="$(CC_FOR_BUILD)" CXX="$(CXX_FOR_BUILD)" CFLAGS="$(CFLAGS_FOR_BUILD)" CXXFLAGS="$(CXXFLAGS_FOR_BUILD)" LDFLAGS="$(LDFLAGS_FOR_BUILD)" \
+		cmake $(BUILD_WORK)/host-qtbase-src -G Ninja \
+			-DCMAKE_BUILD_TYPE=Release \
+			-DCMAKE_INSTALL_PREFIX="$(QT6_HOST_PATH)" \
+			-DQT_BUILD_EXAMPLES=OFF -DQT_BUILD_TESTS=OFF -DQT_BUILD_BENCHMARKS=OFF \
+			-DFEATURE_gui=ON -DFEATURE_widgets=ON \
+			-DFEATURE_dbus=ON -DFEATURE_dbus_linked=OFF \
+			-DFEATURE_network=OFF -DFEATURE_sql=OFF -DFEATURE_testlib=OFF \
+			-DFEATURE_printsupport=OFF -DFEATURE_opengl=OFF -DINPUT_opengl=no \
+			-DFEATURE_vulkan=OFF -DFEATURE_xcb=OFF -DFEATURE_xkbcommon=OFF \
+			-DFEATURE_wayland=ON \
+			-DFEATURE_fontconfig=OFF -DFEATURE_glib=OFF -DFEATURE_icu=OFF \
+			-DFEATURE_openssl=OFF -DINPUT_openssl=no \
+			-DFEATURE_system_textmarkdownreader=OFF \
+			-DQT_QPA_DEFAULT_PLATFORM=offscreen; \
+	ninja -C $(BUILD_WORK)/host-qtbase-build install; \
+	rm -rf $(BUILD_WORK)/host-qtbase-src $(BUILD_WORK)/host-qtbase-build; \
+	echo "==> HOST Qt6 base installed: $$($(QT6_HOST_PATH)/libexec/moc --version)"
+
+$(QT6_HOST_PATH)/bin/qsb: $(QT6_HOST_PATH)/libexec/moc
+	@if [ -x "$@" ]; then \
+		echo "Using previously built host-qtshadertools ($@)."; \
+		exit 0; \
+	fi; \
+	echo "==> Building HOST Qt6 shadertools into $(QT6_HOST_PATH)..."; \
+	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),$(call QT6_MODULE_URL,qtshadertools)); \
+	rm -rf $(BUILD_WORK)/host-qtshadertools-src $(BUILD_WORK)/host-qtshadertools-build; \
+	mkdir -p $(BUILD_WORK)/host-qtshadertools-src $(BUILD_WORK)/host-qtshadertools-build; \
+	tar -xf $(BUILD_SOURCE)/qtshadertools-everywhere-src-$(QT6_VERSION).tar.xz -C $(BUILD_WORK)/host-qtshadertools-src --strip-components=1; \
+	cd $(BUILD_WORK)/host-qtshadertools-build && \
+		env CC="$(CC_FOR_BUILD)" CXX="$(CXX_FOR_BUILD)" CFLAGS="$(CFLAGS_FOR_BUILD)" CXXFLAGS="$(CXXFLAGS_FOR_BUILD)" LDFLAGS="$(LDFLAGS_FOR_BUILD)" \
+		cmake $(BUILD_WORK)/host-qtshadertools-src -G Ninja \
+			-DCMAKE_BUILD_TYPE=Release \
+			-DCMAKE_INSTALL_PREFIX="$(QT6_HOST_PATH)" \
+			-DCMAKE_PREFIX_PATH="$(QT6_HOST_PATH)" \
+			-DQT_BUILD_EXAMPLES=OFF -DQT_BUILD_TESTS=OFF -DQT_BUILD_BENCHMARKS=OFF; \
+	ninja -C $(BUILD_WORK)/host-qtshadertools-build install; \
+	rm -rf $(BUILD_WORK)/host-qtshadertools-src $(BUILD_WORK)/host-qtshadertools-build; \
+	echo "==> HOST Qt6 shadertools installed"
+
+$(QT6_HOST_PATH)/libexec/qmlcachegen: $(QT6_HOST_PATH)/bin/qsb
+	@if [ -x "$@" ]; then \
+		echo "Using previously built host-qtdeclarative ($@)."; \
+		exit 0; \
+	fi; \
+	echo "==> Building HOST Qt6 declarative tools into $(QT6_HOST_PATH)..."; \
+	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),$(call QT6_MODULE_URL,qtdeclarative)); \
+	rm -rf $(BUILD_WORK)/host-qtdeclarative-src $(BUILD_WORK)/host-qtdeclarative-build; \
+	mkdir -p $(BUILD_WORK)/host-qtdeclarative-src $(BUILD_WORK)/host-qtdeclarative-build; \
+	tar -xf $(BUILD_SOURCE)/qtdeclarative-everywhere-src-$(QT6_VERSION).tar.xz -C $(BUILD_WORK)/host-qtdeclarative-src --strip-components=1; \
+	cd $(BUILD_WORK)/host-qtdeclarative-build && \
+		env CC="$(CC_FOR_BUILD)" CXX="$(CXX_FOR_BUILD)" CFLAGS="$(CFLAGS_FOR_BUILD)" CXXFLAGS="$(CXXFLAGS_FOR_BUILD)" LDFLAGS="$(LDFLAGS_FOR_BUILD)" \
+		cmake $(BUILD_WORK)/host-qtdeclarative-src -G Ninja \
+			-DCMAKE_BUILD_TYPE=Release \
+			-DCMAKE_INSTALL_PREFIX="$(QT6_HOST_PATH)" \
+			-DCMAKE_PREFIX_PATH="$(QT6_HOST_PATH)" \
+			-DQT_BUILD_EXAMPLES=OFF -DQT_BUILD_TESTS=OFF -DQT_BUILD_BENCHMARKS=OFF \
+			-DFEATURE_qml_jit=OFF -DFEATURE_qml_profiler=OFF -DFEATURE_qml_preview=OFF; \
+	ninja -C $(BUILD_WORK)/host-qtdeclarative-build || ninja -C $(BUILD_WORK)/host-qtdeclarative-build -j2; \
+	ninja -C $(BUILD_WORK)/host-qtdeclarative-build install; \
+	rm -rf $(BUILD_WORK)/host-qtdeclarative-src $(BUILD_WORK)/host-qtdeclarative-build; \
+	echo "==> HOST Qt6 declarative tools installed"
+
+$(QT6_HOST_PATH)/libexec/qtwaylandscanner: $(QT6_HOST_PATH)/libexec/moc
+	@if [ -x "$@" ]; then \
+		echo "Using previously built qtwaylandscanner ($@)."; \
+		exit 0; \
+	fi; \
+	echo "ERROR: qtwaylandscanner missing in $(QT6_HOST_PATH); rebuild host-qtbase" >&2; \
+	exit 1
+
+ifneq ($(wildcard $(QT6_HOST_PATH)/libexec/moc),)
+host-qtbase:
+	@echo "Using previously built host-qtbase."
+else
+host-qtbase: $(QT6_HOST_PATH)/libexec/moc
+endif
+
+ifneq ($(wildcard $(QT6_HOST_PATH)/bin/qsb),)
+host-qtshadertools:
+	@echo "Using previously built host-qtshadertools."
+else
+host-qtshadertools: $(QT6_HOST_PATH)/bin/qsb
+endif
+
+ifneq ($(wildcard $(QT6_HOST_PATH)/libexec/qmlcachegen),)
+host-qtdeclarative:
+	@echo "Using previously built host-qtdeclarative."
+else
+host-qtdeclarative: $(QT6_HOST_PATH)/libexec/qmlcachegen
+endif
+
+ifneq ($(wildcard $(QT6_HOST_PATH)/libexec/qtwaylandscanner),)
+host-qtwayland:
+	@echo "Using previously built host-qtwayland."
+else
+host-qtwayland: host-qtbase
+endif
+
+host-qt6: host-qtbase host-qtshadertools host-qtdeclarative host-qtwayland
+
+qt6-all: qtbase qtshadertools qtdeclarative qtwayland qtsvg qt5compat qtimageformats qtsensors qttools
+qt6-all-package: qtbase-package qtshadertools-package qtdeclarative-package qtwayland-package qtsvg-package qt5compat-package qtimageformats-package qtsensors-package qttools-package
+
+.PHONY: host-qtbase host-qtshadertools host-qtdeclarative host-qtwayland host-qt6 qt6-all qt6-all-package

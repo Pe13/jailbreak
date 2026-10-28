@@ -23,12 +23,12 @@ webkitgtk-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://webkitgtk.org/releases/webkitgtk-$(WEBKITGTK_VERSION).tar.xz)
 	$(call EXTRACT_TAR,webkitgtk-$(WEBKITGTK_VERSION).tar.xz,webkitgtk-$(WEBKITGTK_VERSION),webkitgtk)
 	# Before DO_PATCH: 0006 patches bmalloc/ProcessCheck.mm, which only exists once hydrated.
-	bash /work/recipes/hydrate-webkit-apple-sources.sh $(BUILD_WORK)/webkitgtk $(WEBKITGTK_COMMIT)
+	bash $(BUILD_FIXES)/hydrate-webkit-apple-sources.sh $(BUILD_WORK)/webkitgtk $(WEBKITGTK_COMMIT)
 	$(call DO_PATCH,webkitgtk,webkitgtk,-p1)
 
 webkitgtk-configure: webkitgtk-setup
-	bash /work/recipes/stage-webkitgtk-deps.sh $(BUILD_BASE)
-	bash /work/recipes/hydrate-webkit-apple-sources.sh $(BUILD_WORK)/webkitgtk $(WEBKITGTK_COMMIT)
+	bash $(BUILD_FIXES)/stage-webkitgtk-deps.sh $(BUILD_BASE)
+	bash $(BUILD_FIXES)/hydrate-webkit-apple-sources.sh $(BUILD_WORK)/webkitgtk $(WEBKITGTK_COMMIT)
 	# Keep CMake/Ninja's build tree so a failed 1,600-step engine build can resume
 	# after a narrow source patch. Version changes are handled by EXTRACT_TAR.
 	# WebKit's FindWayland selects the target scanner from BUILD_BASE when

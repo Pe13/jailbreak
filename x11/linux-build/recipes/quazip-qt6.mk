@@ -16,7 +16,7 @@ ifneq ($(wildcard $(BUILD_WORK)/quazip-qt6/.build_complete),)
 quazip-qt6:
 	@echo "Using previously built QuaZip Qt 6."
 else
-quazip-qt6: quazip-qt6-setup
+quazip-qt6: quazip-qt6-setup host-qtbase $(QT6_CC_NOUNUSED) qtbase
 	rm -rf $(BUILD_WORK)/quazip-qt6/build
 	mkdir -p $(BUILD_WORK)/quazip-qt6/build
 	cd $(BUILD_WORK)/quazip-qt6/build && cmake .. -G Ninja \

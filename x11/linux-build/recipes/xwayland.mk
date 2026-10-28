@@ -35,10 +35,10 @@ xwayland-setup: setup
 	# Local backend implementation and private iosc protocol XML are build
 	# inputs, not upstream source patches.
 	cp -v $(BUILD_INFO)/xwayland-glamor-iosurface.c $(BUILD_WORK)/xwayland/hw/xwayland/
-	cp -v /work/x11/wayland/iosc-iosurface.xml $(BUILD_WORK)/xwayland/hw/xwayland/
-	cp -v /work/x11/wayland/xios_metal_sync.{m,h} $(BUILD_WORK)/xwayland/hw/xwayland/
-	cp -v /work/x11/apps/shared/XiosMetalEventBroker.{m,h} $(BUILD_WORK)/xwayland/hw/xwayland/
-	cp -v /work/x11/apps/shared/XiosProtocol.h $(BUILD_WORK)/xwayland/hw/xwayland/
+	cp -v $(XIOS_X11_DIR)/wayland/iosc-iosurface.xml $(BUILD_WORK)/xwayland/hw/xwayland/
+	cp -v $(XIOS_X11_DIR)/wayland/xios_metal_sync.{m,h} $(BUILD_WORK)/xwayland/hw/xwayland/
+	cp -v $(XIOS_X11_DIR)/apps/shared/XiosMetalEventBroker.{m,h} $(BUILD_WORK)/xwayland/hw/xwayland/
+	cp -v $(XIOS_X11_DIR)/apps/shared/XiosProtocol.h $(BUILD_WORK)/xwayland/hw/xwayland/
 	mkdir -p $(BUILD_WORK)/xwayland/build
 	echo -e "[host_machine]\n \
 	system = 'darwin'\n \

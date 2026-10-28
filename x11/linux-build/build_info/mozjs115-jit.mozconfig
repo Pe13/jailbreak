@@ -16,7 +16,7 @@
 
 ac_add_options --enable-project=js
 ac_add_options --target=aarch64-apple-ios
-ac_add_options --host=aarch64-unknown-linux-gnu
+ac_add_options --host=@HOST_RUST_TRIPLE@
 ac_add_options --enable-linker=ld64
 
 # --- JIT ENABLED (the whole point of this variant) ---

@@ -9,7 +9,7 @@ DEB_PLASMADESKTOP_V ?= $(PLASMADESKTOP_VERSION)+ios12
 plasma-desktop-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),$(call PLASMA_URL,plasma-desktop))
 	$(call EXTRACT_TAR,plasma-desktop-$(PLASMA_VERSION).tar.xz,plasma-desktop-$(PLASMA_VERSION),plasma-desktop)
-	bash /work/recipes/plasma-desktop-ios-fixes.sh $(BUILD_WORK)/plasma-desktop
+	bash $(BUILD_FIXES)/plasma-desktop-ios-fixes.sh $(BUILD_WORK)/plasma-desktop
 	$(call QT6_WRITE_IOSEXEC_FIXUP)
 	$(call QT6_RM_SHADOW_HEADERS)
 
@@ -48,7 +48,7 @@ plasma-desktop-package: plasma-desktop-stage
 	rm -rf $(BUILD_DIST)/plasma-desktop $(BUILD_DIST)/plasma-desktop-dev
 	$(call KF6_COPY_RUNTIME,plasma-desktop,plasma-desktop)
 	$(call KF6_COPY_DEV,plasma-desktop,plasma-desktop)
-	bash /work/recipes/plasma-desktop-ios-qml-fixes.sh $(BUILD_DIST)/plasma-desktop
+	bash $(BUILD_FIXES)/plasma-desktop-ios-qml-fixes.sh $(BUILD_DIST)/plasma-desktop
 	$(call SIGN,plasma-desktop,general.xml)
 	$(call SIGN,plasma-desktop-dev,general.xml)
 	$(call PACK,plasma-desktop,DEB_PLASMADESKTOP_V)

@@ -47,8 +47,17 @@
 set -euo pipefail
 
 TREE="${1:?usage: pulseaudio-ios-fixes.sh <pulseaudio tree> <audio dir> [media dir] }"
-AUDIO="${2:?usage: pulseaudio-ios-fixes.sh <pulseaudio tree> <audio dir> [media dir] }"
+AUDIO="${2:?usage: pulseaudio-ios-fixes.sh <pulseaudio tree> <audio dir> [media dir] [shared dir] }"
 MEDIA="${3:-$AUDIO}"
+SHARED="${4:-${XIOS_X11_DIR:-}/apps/shared}"
+if [ ! -f "$SHARED/XiosProtocol.h" ]; then
+  for candidate in /work/shared "$AUDIO/../../apps/shared" "$AUDIO/../apps/shared" "$AUDIO/../../shared"; do
+    if [ -f "$candidate/XiosProtocol.h" ]; then
+      SHARED="$candidate"
+      break
+    fi
+  done
+fi
 MESON="$TREE/src/modules/meson.build"
 
 [ -f "$MESON" ] || { echo "pulseaudio-ios-fixes: $MESON not found"; exit 1; }
@@ -66,5 +75,5 @@ grep -q "_NSGetExecutablePath" "$TREE/src/pulse/util.c" || {
 echo "==> pulseaudio-ios-fixes: injecting Xios PulseAudio modules"
 mkdir -p "$TREE/src/modules/xios"
 cp -v "$AUDIO/module-xios-sink.c" "$AUDIO/xios_audio_protocol.h" "$AUDIO/xios_sysint_protocol.h" "$TREE/src/modules/xios/"
-cp -v /work/shared/XiosProtocol.h "$TREE/src/modules/xios/"
+cp -v "$SHARED/XiosProtocol.h" "$TREE/src/modules/xios/"
 cp -v "$AUDIO/module-xios-source.c" "$MEDIA/xios_media_protocol.h" "$TREE/src/modules/xios/"

@@ -30,7 +30,7 @@ ifneq ($(wildcard $(BUILD_WORK)/wesnoth/.build_complete),)
 wesnoth:
 	@echo "Using previously built Battle for Wesnoth."
 else
-wesnoth: wesnoth-setup sdl2-image sdl2-mixer boost-games
+wesnoth: wesnoth-setup sdl2-image sdl2-mixer boost-games pango cairo
 	if [ ! -f "$(BUILD_WORK)/wesnoth/build/build.ninja" ]; then \
 		cd $(BUILD_WORK)/wesnoth/build && cmake .. -G Ninja \
 			$(DEFAULT_CMAKE_FLAGS) \

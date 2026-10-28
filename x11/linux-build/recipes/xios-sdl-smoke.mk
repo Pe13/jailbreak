@@ -12,8 +12,8 @@ DEB_XIOS_SDL_SMOKE_V   ?= $(XIOS_SDL_SMOKE_VERSION)
 xios-sdl-smoke-setup: setup
 	rm -rf $(BUILD_WORK)/xios-sdl-smoke
 	mkdir -p $(BUILD_WORK)/xios-sdl-smoke
-	cp /work/recipes/xios-sdl2-smoke.c $(BUILD_WORK)/xios-sdl-smoke/
-	cp /work/recipes/xios-sdl3-smoke.c $(BUILD_WORK)/xios-sdl-smoke/
+	cp $(BUILD_FIXES)/xios-sdl2-smoke.c $(BUILD_WORK)/xios-sdl-smoke/
+	cp $(BUILD_FIXES)/xios-sdl3-smoke.c $(BUILD_WORK)/xios-sdl-smoke/
 
 ifneq ($(wildcard $(BUILD_WORK)/xios-sdl-smoke/.build_complete),)
 xios-sdl-smoke:

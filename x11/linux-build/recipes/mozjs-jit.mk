@@ -24,13 +24,17 @@ mozjs-jit-setup: setup
 	# The shared ports/mozjs series: iOS portability 0001-0004 plus 0005, the wasm signal-handler
 	# guard that keeps iOS off Mach exception ports. DO_PATCH's .done markers skip applied ones.
 	$(call DO_PATCH,mozjs,mozjs-jit,-p1)
-	# moz's ld64 probe hardcodes -fuse-ld=ld: give clang an `ld` next to the cross toolchain.
-	ln -sf $(GNU_HOST_TRIPLE)-ld $(dir $(shell command -v $(GNU_HOST_TRIPLE)-ld))ld || true
+	# moz's ld64 probe hardcodes -fuse-ld=ld: give clang an `ld` in an isolated dir.
+	mkdir -p $(MOZJSJIT_WORK)/.bin
+	ln -sf $$(command -v $(GNU_HOST_TRIPLE)-ld) $(MOZJSJIT_WORK)/.bin/ld
+	ln -sf $$(command -v $(GNU_HOST_TRIPLE)-ld) $(MOZJSJIT_WORK)/.bin/ld64
 	mkdir -p $(MOZJSJIT_WORK)/build
+	RUST_HOST=$$(rustc -vV 2>/dev/null | sed -n 's/host: //p'); \
 	sed -e 's|@TARGET_SYSROOT@|$(TARGET_SYSROOT)|g' \
 	    -e 's|@CROSS_PREFIX@|$(GNU_HOST_TRIPLE)|g' \
-	    -e 's|@CCTOOLS_BIN@|$(dir $(shell command -v $(GNU_HOST_TRIPLE)-ld))|g' \
+	    -e 's|@CCTOOLS_BIN@|$(MOZJSJIT_WORK)/.bin/|g' \
 	    -e 's|@MOZ_OBJDIR@|$(MOZJSJIT_WORK)/obj|g' \
+	    -e "s|@HOST_RUST_TRIPLE@|$${RUST_HOST:-x86_64-unknown-linux-gnu}|g" \
 	    $(BUILD_INFO)/mozjs115-jit.mozconfig > $(MOZJSJIT_WORK)/.mozconfig
 
 ifneq ($(wildcard $(MOZJSJIT_WORK)/.build_complete),)
@@ -44,8 +48,13 @@ mozjs-jit: mozjs-jit-setup
 	# stops cc auto-adding -fembed-bitcode (conflicts with -ffunction-sections).
 	printf '#!/bin/sh\nfor a in "$$@"; do case "$$a" in --show-sdk-path*) echo $(TARGET_SYSROOT); exit 0;; esac; done\nif [ "$$1" = --find ]; then command -v "$(GNU_HOST_TRIPLE)-$$2" || command -v "$$2" || true; exit 0; fi\necho $(TARGET_SYSROOT)\n' > $(BUILD_TOOLS)/xcrun
 	chmod +x $(BUILD_TOOLS)/xcrun
+	mkdir -p $(MOZJSJIT_WORK)/.bin
+	if command -v python3.11 >/dev/null 2>&1; then \
+		ln -sf "$$(command -v python3.11)" $(MOZJSJIT_WORK)/.bin/python3; \
+		ln -sf "$$(command -v python3.11)" $(MOZJSJIT_WORK)/.bin/python; \
+	fi
 	cd $(MOZJSJIT_WORK); \
-		export PATH="$(BUILD_TOOLS):$$PATH"; \
+		export PATH="$(MOZJSJIT_WORK)/.bin:$(BUILD_TOOLS):$$PATH"; \
 		export MOZCONFIG=$(MOZJSJIT_WORK)/.mozconfig; \
 		export CRATE_CC_NO_DEFAULTS=1; \
 		export CARGO_TARGET_AARCH64_APPLE_IOS_LINKER=$(GNU_HOST_TRIPLE)-clang; \

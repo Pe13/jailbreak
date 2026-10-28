@@ -21,7 +21,7 @@ ifneq ($(wildcard $(BUILD_WORK)/qtsvg/.build_complete),)
 qtsvg:
 	@echo "Using previously built qtsvg."
 else
-qtsvg: qtsvg-setup
+qtsvg: qtsvg-setup host-qtbase $(QT6_CC_NOUNUSED) qtbase
 	mkdir -p $(BUILD_WORK)/qtsvg/build
 	cd $(BUILD_WORK)/qtsvg/build && cmake .. \
 		-G Ninja \

@@ -23,27 +23,13 @@ MUTTER_X11_WEAK := libX11.6.dylib libX11-xcb.1.dylib libXext.6.dylib libXfixes.3
 	libXinerama.1.dylib libXcursor.1.dylib libxkbfile.1.dylib libxkbcommon-x11.0.dylib \
 	libxcb.1.dylib libxcb-randr.0.dylib libxcb-res.0.dylib
 
-mutter-setup: setup
+mutter-setup: setup xios-glue
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://download.gnome.org/sources/mutter/$(MUTTER_MAJOR_V)/mutter-$(MUTTER_VERSION).tar.xz)
 	$(call EXTRACT_TAR,mutter-$(MUTTER_VERSION).tar.xz,mutter-$(MUTTER_VERSION),mutter)
-	# MetaBackendIOS integration: if the x11 repo is mounted at /work/x11 (build-mutter.sh
-	# -v x11:/work/x11), stage the whole iOS/IOSurface backend + apply the 5 integration patches
-	# (incl. meta-context-main-ios-backend.patch, which gives the wayland+no-native branch a REAL
-	# MetaBackendIOS instead of a stub). Else fall back to the typelib-only build: give the
-	# dangling `else` a body so `make mutter` still configures without the backend.
-	@if [ -d /work/x11/wayland ] && [ -f /work/x11/wayland/out/libxios_glue.a ]; then \
-		echo "==> integrating MetaBackendIOS (real backend from /work/x11)"; \
-		bash /work/x11/linux-build/integrate-ios-backend.sh $(BUILD_WORK)/mutter /work/x11; \
-	else \
-		echo "==> WARN: /work/x11 not mounted — STOCK typelib-only mutter (NO iOS backend)"; \
-		test -f $(BUILD_ROOT)/build_patch/mutter-gir/series || { echo "ERROR: missing staged mutter-gir patch series"; exit 1; }; \
-		for patch_file in $$(awk 'NF && $$1 !~ /^#/ { print $$1 }' $(BUILD_ROOT)/build_patch/mutter-gir/series); do \
-			echo "   mutter-gir patch: $$patch_file"; \
-			patch -p1 -d $(BUILD_WORK)/mutter < $(BUILD_ROOT)/build_patch/mutter-gir/$$patch_file; \
-		done; \
-	fi
-	# Keep unconditional iOS portability edits in the main port patch stack. The
-	# no-/work/x11 fallback branch above applies the GIR-only conditional stack.
+	# MetaBackendIOS integration: stage the iOS/IOSurface backend + apply integration patches
+	echo "==> integrating MetaBackendIOS (real backend from $(XIOS_X11_DIR))"; \
+	bash $(XIOS_X11_DIR)/linux-build/integrate-ios-backend.sh $(BUILD_WORK)/mutter $(XIOS_X11_DIR)
+	# Keep unconditional iOS portability edits in the main port patch stack.
 	$(call DO_PATCH,mutter,mutter,-p1)
 	rm -rf $(BUILD_WORK)/mutter/build && mkdir -p $(BUILD_WORK)/mutter/build
 	echo -e "[host_machine]\n \
@@ -61,6 +47,7 @@ mutter-setup: setup
 	c = '$(CC)'\n \
 	cpp = '$(CXX)'\n \
 	pkgconfig = '$(BUILD_TOOLS)/cross-pkg-config'\n \
+	gdbus-codegen = '$(BUILD_TOOLS)/gdbus-codegen'\n \
 	exe_wrapper = '/bin/true'\n" > $(BUILD_WORK)/mutter/build/cross.txt
 
 ifneq ($(wildcard $(BUILD_WORK)/mutter/.build_complete),)

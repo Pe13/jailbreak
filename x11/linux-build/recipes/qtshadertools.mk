@@ -21,9 +21,7 @@ ifneq ($(wildcard $(BUILD_WORK)/qtshadertools/.build_complete),)
 qtshadertools:
 	@echo "Using previously built qtshadertools."
 else
-# NOT a prereq on qtbase: it's already staged in build_base by qtbase.mk's AFTER_BUILD
-# copy — listing it would re-trigger that build.
-qtshadertools: qtshadertools-setup
+qtshadertools: qtshadertools-setup host-qtshadertools $(QT6_CC_NOUNUSED) qtbase
 	mkdir -p $(BUILD_WORK)/qtshadertools/build
 	cd $(BUILD_WORK)/qtshadertools/build && cmake .. \
 		-G Ninja \

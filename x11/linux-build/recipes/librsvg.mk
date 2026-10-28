@@ -10,8 +10,8 @@ SUBPROJECTS       += librsvg
 LIBRSVG_MAJOR_V   := 2.56
 LIBRSVG_VERSION   := $(LIBRSVG_MAJOR_V).6
 DEB_LIBRSVG_V     ?= $(LIBRSVG_VERSION)+ios1
-LIBRSVG_CCTOOLS_BIN := $(dir $(shell command -v $(GNU_HOST_TRIPLE)-ld))
-LIBRSVG_RUSTFLAGS := -Clink-arg=-B$(LIBRSVG_CCTOOLS_BIN) -Clink-arg=-isysroot -Clink-arg=$(TARGET_SYSROOT) -Clink-arg=-miphoneos-version-min=16.0
+LIBRSVG_BIN       := $(BUILD_WORK)/librsvg/.bin
+LIBRSVG_RUSTFLAGS := -Clink-arg=-B$(LIBRSVG_BIN)/ -Clink-arg=-isysroot -Clink-arg=$(TARGET_SYSROOT) -Clink-arg=-miphoneos-version-min=16.0
 
 librsvg-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://download.gnome.org/sources/librsvg/$(LIBRSVG_MAJOR_V)/librsvg-$(LIBRSVG_VERSION).tar.xz)
@@ -20,7 +20,8 @@ librsvg-setup: setup
 	find $(BUILD_WORK)/librsvg -name config.sub -exec cp -f /usr/share/misc/config.sub {} \; || true
 	find $(BUILD_WORK)/librsvg -name config.guess -exec cp -f /usr/share/misc/config.guess {} \; || true
 	# clang must find cctools' ld64 when Cargo links Rust binaries for iOS.
-	ln -sf $(GNU_HOST_TRIPLE)-ld $(LIBRSVG_CCTOOLS_BIN)ld || true
+	mkdir -p $(LIBRSVG_BIN)
+	ln -sf $$(command -v $(GNU_HOST_TRIPLE)-ld) $(LIBRSVG_BIN)/ld || true
 
 ifneq ($(wildcard $(BUILD_WORK)/librsvg/.build_complete),)
 librsvg:

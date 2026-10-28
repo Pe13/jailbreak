@@ -12,7 +12,7 @@ DEB_PLASMAWORKSPACE_V ?= $(PLASMAWORKSPACE_VERSION)+ios16
 plasma-workspace-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),$(call PLASMA_URL,plasma-workspace))
 	$(call EXTRACT_TAR,plasma-workspace-$(PLASMA_VERSION).tar.xz,plasma-workspace-$(PLASMA_VERSION),plasma-workspace)
-	bash /work/recipes/plasma-workspace-ios-fixes.sh $(BUILD_WORK)/plasma-workspace
+	bash $(BUILD_FIXES)/plasma-workspace-ios-fixes.sh $(BUILD_WORK)/plasma-workspace
 	$(call QT6_WRITE_IOSEXEC_FIXUP)
 	$(call QT6_RM_SHADOW_HEADERS)
 
@@ -47,7 +47,7 @@ plasma-workspace-package: plasma-workspace-stage
 		mkdir -p $(BUILD_DIST)/plasma-workspace$(MEMO_PREFIX); \
 		cp -a $(BUILD_STAGE)/plasma-workspace$(MEMO_PREFIX)/etc $(BUILD_DIST)/plasma-workspace$(MEMO_PREFIX)/; \
 	fi
-	bash /work/recipes/plasma-workspace-ios-package-fixes.sh $(BUILD_DIST)/plasma-workspace
+	bash $(BUILD_FIXES)/plasma-workspace-ios-package-fixes.sh $(BUILD_DIST)/plasma-workspace
 	$(call KF6_COPY_DEV,plasma-workspace,plasma-workspace)
 	# plasmashell/plasmawindowed are real QtQuick/Wayland clients. With the
 	# QtWayland/ANGLE IOSurface path they need the same GL/platform entitlement

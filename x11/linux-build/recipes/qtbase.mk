@@ -212,13 +212,6 @@ ifneq ($(wildcard $(BUILD_WORK)/qtbase/.build_complete),)
 qtbase:
 	@echo "Using previously built qtbase."
 else
-# Base libs (zlib/libpng/freetype/fontconfig/harfbuzz/pcre2) are already staged in build_base
-# — do NOT list them as prereqs (triggers unpatched rebuilds). ATSPI2 is not staged by any
-# earlier track, so a fresh build_base needs at-spi2-core-dev + libatspi2.0-0 unpacked first:
-#   for d in libatspi2.0-0 at-spi2-core-dev; do dpkg-deb -x out/$${d}_*.deb tmp && \
-#     cp -a tmp/var/jb/usr/* $(BUILD_BASE)$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/; done
-# (only atspi-2.pc + headers are consumed; the bridge is a pure QtDBus adaptor).
-#
 # CMAKE_OSX_DEPLOYMENT_TARGET is defined-but-EMPTY on purpose: Qt would otherwise default it
 # to its macOS minimum and cmake would emit -mmacosx-version-min, which clang rejects next to
 # the -miphoneos-version-min already in $(CFLAGS).
@@ -237,11 +230,14 @@ else
 #   - FEATURE_zstd=OFF: no libzstd is built anywhere in this repo.
 #   - FEATURE_brotli=OFF: libbrotli1 is built only on the separate Ladybird volume, not staged
 #     into this build's sysroot.
-qtbase: qtbase-setup
+qtbase: qtbase-setup host-qtbase $(QT6_CC_NOUNUSED) \
+	zlib libpng16 libjpeg-turbo freetype fontconfig harfbuzz pcre2 sqlite3 dbus libxkbcommon at-spi2-core icu4c
 	mkdir -p $(BUILD_WORK)/qtbase/build
 	cd $(BUILD_WORK)/qtbase/build && cmake .. \
 		-G Ninja \
 		$(DEFAULT_CMAKE_FLAGS) \
+		-DCMAKE_C_COMPILER="$(QT6_CC_NOUNUSED)" \
+		-DCMAKE_CXX_COMPILER="$(QT6_CXX_NOUNUSED)" \
 		-DCMAKE_OSX_DEPLOYMENT_TARGET= \
 		-DQT_NO_APPLE_SDK_AND_XCODE_CHECK=ON \
 		-DQT_INTERNAL_APPLE_SDK_VERSION=16.4 \
@@ -303,6 +299,7 @@ qtbase: qtbase-setup
 		-DFEATURE_system_harfbuzz=ON \
 		-DFEATURE_system_pcre2=ON \
 		-DFEATURE_system_doubleconversion=OFF \
+		-DFEATURE_system_textmarkdownreader=OFF \
 		-DINSTALL_ARCHDATADIR=lib/qt6 \
 		-DINSTALL_DATADIR=share/qt6 \
 		-DINSTALL_DOCDIR=share/qt6/doc \

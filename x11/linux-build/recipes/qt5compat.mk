@@ -24,7 +24,7 @@ ifneq ($(wildcard $(BUILD_WORK)/qt5compat/.build_complete),)
 qt5compat:
 	@echo "Using previously built qt5compat."
 else
-qt5compat: qt5compat-setup
+qt5compat: qt5compat-setup host-qtdeclarative $(QT6_CC_NOUNUSED) qtbase qtdeclarative
 	mkdir -p $(BUILD_WORK)/qt5compat/build
 	cd $(BUILD_WORK)/qt5compat/build && cmake .. \
 		-G Ninja \

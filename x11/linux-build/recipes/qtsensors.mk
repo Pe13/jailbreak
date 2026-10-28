@@ -20,7 +20,7 @@ ifneq ($(wildcard $(BUILD_WORK)/qtsensors/.build_complete),)
 qtsensors:
 	@echo "Using previously built qtsensors."
 else
-qtsensors: qtsensors-setup
+qtsensors: qtsensors-setup host-qtdeclarative $(QT6_CC_NOUNUSED) qtbase qtdeclarative
 	mkdir -p $(BUILD_WORK)/qtsensors/build
 	cd $(BUILD_WORK)/qtsensors/build && cmake .. \
 		-G Ninja \

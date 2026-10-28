@@ -26,7 +26,7 @@ KWIN_ANGLE_LIB := $(KWIN_ANGLE_PREFIX)/lib/angle
 kwin-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),$(call PLASMA_URL,kwin))
 	$(call EXTRACT_TAR,kwin-$(PLASMA_VERSION).tar.xz,kwin-$(PLASMA_VERSION),kwin)
-	bash $(BUILD_INFO)/kwin-ios-fixes.sh $(BUILD_WORK)/kwin
+	bash $(BUILD_FIXES)/kwin-ios-fixes.sh $(BUILD_WORK)/kwin
 	$(call QT6_WRITE_IOSEXEC_FIXUP)
 	$(call QT6_RM_SHADOW_HEADERS)
 
@@ -34,7 +34,7 @@ ifneq ($(wildcard $(BUILD_WORK)/kwin/.build_complete),)
 kwin:
 	@echo "Using previously built kwin."
 else
-kwin: kwin-setup
+kwin: kwin-setup host-qtbase host-kf6
 	rm -rf $(BUILD_WORK)/kwin/host-tools-build
 	env -u CC -u CXX -u CFLAGS -u CXXFLAGS -u CPPFLAGS -u LDFLAGS \
 	cmake -S $(BUILD_WORK)/kwin/src/wayland/tools -B $(BUILD_WORK)/kwin/host-tools-build \

@@ -21,7 +21,7 @@ ifneq ($(wildcard $(BUILD_WORK)/poppler-qt6/.build_complete),)
 poppler-qt6:
 	@echo "Using previously built poppler-qt6."
 else
-poppler-qt6: poppler-qt6-setup
+poppler-qt6: poppler-qt6-setup qtbase
 	rm -rf $(BUILD_WORK)/poppler-qt6/build
 	cd $(BUILD_WORK)/poppler-qt6 && cmake -G Ninja -B build \
 		$(QT6_MODULE_CMAKE_FLAGS) \

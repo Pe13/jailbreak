@@ -1,0 +1,109 @@
+ifneq ($(PROCURSUS),1)
+$(error Use the main Makefile)
+endif
+
+SUBPROJECTS     += glib2.0
+GLIB2.0_MAJOR_V := 2.78
+GLIB2.0_VERSION := $(GLIB2.0_MAJOR_V).0
+DEB_GLIB2.0_V   ?= $(GLIB2.0_VERSION)
+
+glib2.0-setup: setup
+	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://ftp.gnome.org/pub/gnome/sources/glib/$(GLIB2.0_MAJOR_V)/glib-$(GLIB2.0_VERSION).tar.xz)
+	$(call EXTRACT_TAR,glib-$(GLIB2.0_VERSION).tar.xz,glib-$(GLIB2.0_VERSION),glib2.0)
+	$(call DO_PATCH,glib2.0,glib2.0,-p1)
+	mkdir -p $(BUILD_WORK)/glib2.0/build
+	echo -e "[host_machine]\n \
+	system = 'darwin'\n \
+	cpu_family = '$(shell echo $(GNU_HOST_TRIPLE) | cut -d- -f1)'\n \
+	cpu = '$(MEMO_ARCH)'\n \
+	endian = 'little'\n \
+	[properties]\n \
+	root = '$(BUILD_BASE)$(MEMO_PREFIX)'\n \
+	needs_exe_wrapper = true\n \
+	[built-in options]\n \
+	prefix ='$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)'\n \
+	sysconfdir='$(MEMO_PREFIX)/etc'\n \
+	localstatedir='$(MEMO_PREFIX)/var'\n \
+	[binaries]\n \
+	c = '$(CC)'\n \
+	objc = '$(CC)'\n \
+	cpp = '$(CXX)'\n \
+	pkgconfig = '$(BUILD_TOOLS)/cross-pkg-config'\n" > $(BUILD_WORK)/glib2.0/build/cross.txt
+
+ifneq ($(wildcard $(BUILD_TOOLS)/gdbus-codegen),)
+$(BUILD_TOOLS)/gdbus-codegen:
+else
+$(BUILD_TOOLS)/gdbus-codegen: glib2.0-setup
+	d=$$(mktemp -d); \
+	mkdir -p $$d/codegen; \
+	cp $(BUILD_WORK)/glib2.0/gio/gdbus-2.0/codegen/*.py $$d/codegen/; \
+	sed -e 's|@VERSION@|$(GLIB2.0_VERSION)|g' \
+	    -e 's|@MAJOR_VERSION@|$(shell echo $(GLIB2.0_MAJOR_V) | cut -d. -f1)|g' \
+	    -e 's|@MINOR_VERSION@|$(shell echo $(GLIB2.0_MAJOR_V) | cut -d. -f2)|g' \
+	    $(BUILD_WORK)/glib2.0/gio/gdbus-2.0/codegen/config.py.in > $$d/codegen/config.py; \
+	echo -e 'import sys\nfrom codegen import codegen_main\nsys.exit(codegen_main.codegen_main())' > $$d/__main__.py; \
+	python3 -m zipapp $$d -o $@ -p "/usr/bin/env python3"; \
+	chmod +x $@; \
+	rm -rf $$d
+endif
+
+ifneq ($(wildcard $(BUILD_WORK)/glib2.0/.build_complete),)
+glib2.0: $(BUILD_TOOLS)/gdbus-codegen
+	@echo "Using previously built glib2.0."
+else
+glib2.0: glib2.0-setup $(BUILD_TOOLS)/gdbus-codegen gettext pcre2 libffi
+	cd $(BUILD_WORK)/glib2.0/build && meson \
+		--cross-file cross.txt \
+		-Ddtrace=false \
+		-Dbsymbolic_functions=false \
+		..
+	sed -i '/HAVE_LIBELF/d' $(BUILD_WORK)/glib2.0/build/config.h
+	cd $(BUILD_WORK)/glib2.0/build; \
+		DESTDIR="$(BUILD_STAGE)/glib2.0" meson install
+	sed -i 's/, zlib//;s/\(Libs\.private:.*\)/\1 -lz/' \
+		$(BUILD_STAGE)/glib2.0/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/pkgconfig/gio-2.0.pc
+	$(call AFTER_BUILD,copy)
+endif
+
+glib2.0-package: glib2.0-stage
+	# glib2.0.mk Package Structure
+	rm -rf $(BUILD_DIST)/libglib2.0-{0,bin,dev{,-bin}}
+	mkdir -p $(BUILD_DIST)/libglib2.0-0/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/{lib,share} \
+		$(BUILD_DIST)/libglib2.0-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/{lib,share/glib-2.0} \
+		$(BUILD_DIST)/libglib2.0-bin/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/{bin,share} \
+		$(BUILD_DIST)/libglib2.0-dev-bin/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/{bin,share/glib-2.0}
+
+	# glib2.0.mk Prep libglib2.0-0
+	cp -a $(BUILD_STAGE)/glib2.0/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/*2.0.0.dylib $(BUILD_DIST)/libglib2.0-0/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib
+	cp -a $(BUILD_STAGE)/glib2.0/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share/locale $(BUILD_DIST)/libglib2.0-0/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share
+
+	# glib2.0.mk Prep libglib2.0-dev
+	cp -a $(BUILD_STAGE)/glib2.0/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/include $(BUILD_DIST)/libglib2.0-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/
+	cp -a $(BUILD_STAGE)/glib2.0/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/!(*2.0.0*) $(BUILD_DIST)/libglib2.0-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/
+	cp -a $(BUILD_STAGE)/glib2.0/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share/{gdb,gettext} $(BUILD_DIST)/libglib2.0-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share/
+	cp -a $(BUILD_STAGE)/glib2.0/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share/glib-2.0/{gdb,schemas,valgrind} $(BUILD_DIST)/libglib2.0-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share/glib-2.0
+
+	# glib2.0.mk Prep libglib2.0-bin
+	cp -a $(BUILD_STAGE)/glib2.0/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/bin/{gdbus,gio,gresource,gsettings,glib-compile-schemas} $(BUILD_DIST)/libglib2.0-bin/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/bin
+	cp -a $(BUILD_STAGE)/glib2.0/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share/bash-completion $(BUILD_DIST)/libglib2.0-bin/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share
+
+	# glib2.0.mk Prep libglib2.0-dev-bin
+	cp -a $(BUILD_STAGE)/glib2.0/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/bin/{gdbus-codegen,glib-{compile-resources,genmarshal,gettextize,mkenums},gobject-query,gtester{,-report}} $(BUILD_DIST)/libglib2.0-dev-bin/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/bin
+	cp -a $(BUILD_STAGE)/glib2.0/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share/aclocal $(BUILD_DIST)/libglib2.0-dev-bin/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share
+	cp -a $(BUILD_STAGE)/glib2.0/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share/glib-2.0/{codegen,gettext} $(BUILD_DIST)/libglib2.0-dev-bin/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share/glib-2.0
+
+	# glib2.0.mk Sign
+	$(call SIGN,libglib2.0-0,general.xml)
+	$(call SIGN,libglib2.0-bin,general.xml)
+	$(call SIGN,libglib2.0-dev-bin,general.xml)
+
+	# glib2.0.mk Make .debs
+	$(call PACK,libglib2.0-0,DEB_GLIB2.0_V)
+	$(call PACK,libglib2.0-dev,DEB_GLIB2.0_V)
+	$(call PACK,libglib2.0-bin,DEB_GLIB2.0_V)
+	$(call PACK,libglib2.0-dev-bin,DEB_GLIB2.0_V)
+
+	# glib2.0.mk Build cleanup
+	rm -rf $(BUILD_DIST)/libglib2.0-{0,bin,dev{,-bin}}
+
+.PHONY: glib2.0 glib2.0-package

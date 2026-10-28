@@ -28,9 +28,9 @@ qtdeclarative-setup: setup
 	$(call EXTRACT_TAR,qtdeclarative-everywhere-src-$(QTDECLARATIVE_VERSION).tar.xz,qtdeclarative-everywhere-src-$(QTDECLARATIVE_VERSION),qtdeclarative)
 	$(call QT6_DISABLE_MACOS_CONDITIONS,qtdeclarative)
 	$(call QT6_APPLY_CVE,qtdeclarative)
-	bash /work/recipes/qtdeclarative-ios-fixes.sh $(BUILD_WORK)/qtdeclarative
+	bash $(BUILD_FIXES)/qtdeclarative-ios-fixes.sh $(BUILD_WORK)/qtdeclarative
 	if [ ! -e $(BUILD_WORK)/qtdeclarative/.xios-jit-applied ]; then \
-		patch -p1 -N --no-backup-if-mismatch -d $(BUILD_WORK)/qtdeclarative < /work/recipes/qtdeclarative-ios-jit.patch && \
+		patch -p1 -N --no-backup-if-mismatch -d $(BUILD_WORK)/qtdeclarative < $(BUILD_FIXES)/qtdeclarative-ios-jit.patch && \
 		touch $(BUILD_WORK)/qtdeclarative/.xios-jit-applied; \
 	fi
 	$(call QT6_WRITE_IOSEXEC_FIXUP)
@@ -40,18 +40,10 @@ ifneq ($(wildcard $(BUILD_WORK)/qtdeclarative/.build_complete),)
 qtdeclarative:
 	@echo "Using previously built qtdeclarative."
 else
-qtdeclarative: qtdeclarative-setup
+qtdeclarative: qtdeclarative-setup host-qtdeclarative $(QT6_CC_NOUNUSED) qtshadertools qtbase
 	mkdir -p $(BUILD_WORK)/qtdeclarative/build
 # 6.10 lane: qml_profiler/qml_preview are OFF on host AND target (they require QtNetwork+qml_network, which the host
-# Qt does not build; neither tool is useful on device). Historical note for 6.6: qml_profiler/qml_preview's tools/ subdirs pass the `NOT IOS` gate (we masquerade as
-# Darwin), but a cross build hard-requires every gated tool to also exist in the HOST
-# Qt6QmlTools package — build-qt-modules.sh's host_module build passes the matching
-# -DFEATURE_qml_profiler/preview=ON so both sides agree.
-# qmltestrunner has the same gate shape. +ios1 built before anything staged Qt6Test into build_base,
-# so QuickTest never appeared; Qt6Test is staged now, and QuickTest would pull in qmltestrunner, which
-# the host Qt6QmlTools lacks. Qt6Svg is the same story (staged after +ios1; with it, quick_vectorimage
-# turns on and wants the host svgtoqml). Disabling both finds (and the feature, so a stale cache
-# cannot force it back) keeps the +ios1 module set.
+# Qt does not build; neither tool is useful on device).
 	cd $(BUILD_WORK)/qtdeclarative/build && cmake .. \
 		-G Ninja \
 		$(QT6_MODULE_CMAKE_FLAGS) \

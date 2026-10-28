@@ -30,7 +30,7 @@ pulseaudio-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://www.freedesktop.org/software/pulseaudio/releases/pulseaudio-$(PULSEAUDIO_VERSION).tar.xz)
 	$(call EXTRACT_TAR,pulseaudio-$(PULSEAUDIO_VERSION).tar.xz,pulseaudio-$(PULSEAUDIO_VERSION),pulseaudio)
 	$(call DO_PATCH,pulseaudio,pulseaudio,-p1)
-	bash /work/recipes/pulseaudio-ios-fixes.sh $(BUILD_WORK)/pulseaudio /work/audio /work/media
+	bash $(BUILD_FIXES)/pulseaudio-ios-fixes.sh $(BUILD_WORK)/pulseaudio $(XIOS_X11_DIR)/linux-build/audio $(XIOS_X11_DIR)/linux-build/media $(XIOS_X11_DIR)/apps/shared
 	rm -rf $(BUILD_WORK)/pulseaudio/build
 	mkdir -p $(BUILD_WORK)/pulseaudio/build
 	echo -e "[host_machine]\n \
@@ -141,10 +141,10 @@ pulseaudio-package: pulseaudio-stage
 		cp -a $(BUILD_STAGE)/pulseaudio/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/etc/pulse/. \
 			$(BUILD_DIST)/pulseaudio/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/etc/pulse/; \
 	fi
-	install -m0644 /work/audio/pulse-config/daemon.conf /work/audio/pulse-config/default.pa \
-		/work/audio/pulse-config/client.conf \
+	install -m0644 $(XIOS_X11_DIR)/linux-build/audio/pulse-config/daemon.conf $(XIOS_X11_DIR)/linux-build/audio/pulse-config/default.pa \
+		$(XIOS_X11_DIR)/linux-build/audio/pulse-config/client.conf \
 		$(BUILD_DIST)/pulseaudio/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/etc/pulse/
-	install -m0755 /work/audio/pulse-config/xios-pulse.sh \
+	install -m0755 $(XIOS_X11_DIR)/linux-build/audio/pulse-config/xios-pulse.sh \
 		$(BUILD_DIST)/pulseaudio/$(MEMO_PREFIX)/etc/profile.d/xios-pulse.sh
 
 	# pactl/pacat + their paplay/parec/... symlinks; skip the daemon binary itself.

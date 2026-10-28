@@ -22,7 +22,7 @@ ifneq ($(wildcard $(BUILD_WORK)/qttools/.build_complete),)
 qttools:
 	@echo "Using previously built qttools."
 else
-qttools: qttools-setup
+qttools: qttools-setup host-qtbase $(QT6_CC_NOUNUSED) qtbase
 	mkdir -p $(BUILD_WORK)/qttools/build
 	cd $(BUILD_WORK)/qttools/build && cmake .. \
 		-G Ninja \

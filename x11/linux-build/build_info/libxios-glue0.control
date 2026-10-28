@@ -1,0 +1,10 @@
+Package: libxios-glue0
+Version: @DEB_XIOS_GLUE_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Depends: angle
+Section: Libraries
+Priority: optional
+Description: Shared iOS hardware and Wayland/EGL glue library
+ Provides IOSurface, Metal synchronization, and EGL interop
+ primitives for Wayland compositors on iOS.

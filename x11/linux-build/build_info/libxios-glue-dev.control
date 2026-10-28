@@ -1,0 +1,10 @@
+Package: libxios-glue-dev
+Version: @DEB_XIOS_GLUE_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Depends: libxios-glue0 (= @DEB_XIOS_GLUE_V@)
+Section: Development
+Priority: optional
+Description: Development files for libxios-glue
+ Headers, static library, and pkg-config file for the Xios
+ iOS hardware and Wayland/EGL glue library.

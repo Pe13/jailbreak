@@ -21,7 +21,7 @@ ifneq ($(wildcard $(BUILD_WORK)/qtimageformats/.build_complete),)
 qtimageformats:
 	@echo "Using previously built qtimageformats."
 else
-qtimageformats: qtimageformats-setup
+qtimageformats: qtimageformats-setup host-qtbase $(QT6_CC_NOUNUSED) qtbase
 	mkdir -p $(BUILD_WORK)/qtimageformats/build
 	cd $(BUILD_WORK)/qtimageformats/build && cmake .. \
 		-G Ninja \

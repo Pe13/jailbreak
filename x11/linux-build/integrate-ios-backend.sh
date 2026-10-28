@@ -17,6 +17,12 @@ WL=$REPO/wayland
 LB=$REPO/linux-build
 OUT=$WL/out
 
+if [ ! -f "$OUT/libxios_glue.a" ] && [ -n "${BUILD_BASE:-}" ] && [ -f "$BUILD_BASE${MEMO_PREFIX:-/var/jb}${MEMO_SUB_PREFIX:-/usr}/lib/libxios_glue.a" ]; then
+  mkdir -p "$OUT/xios-glue-include"
+  cp "$BUILD_BASE${MEMO_PREFIX:-/var/jb}${MEMO_SUB_PREFIX:-/usr}/lib/libxios_glue.a" "$OUT/libxios_glue.a"
+  cp "$BUILD_BASE${MEMO_PREFIX:-/var/jb}${MEMO_SUB_PREFIX:-/usr}/include/xios-glue/"*.h "$OUT/xios-glue-include/"
+fi
+
 [ -d "$MUTTER_ROOT/src" ]        || { echo "FAIL: $MUTTER_ROOT is not a mutter source tree"; exit 2; }
 [ -f "$OUT/libxios_glue.a" ]     || { echo "FAIL: $OUT/libxios_glue.a missing (build libxios_glue first)"; exit 2; }
 

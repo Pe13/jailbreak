@@ -21,7 +21,7 @@ ifneq ($(wildcard $(BUILD_WORK)/ksyntaxhighlighting/.build_complete),)
 ksyntaxhighlighting:
 	@echo "Using previously built ksyntaxhighlighting."
 else
-ksyntaxhighlighting: ksyntaxhighlighting-setup
+ksyntaxhighlighting: ksyntaxhighlighting-setup host-qtbase
 	mkdir -p $(BUILD_TOOLS)/ksyntaxhighlighting-host
 	/usr/bin/c++ -std=c++20 -O2 -fPIC -DQT_CORE_LIB \
 		-I$(QT6_HOST_PATH)/include \

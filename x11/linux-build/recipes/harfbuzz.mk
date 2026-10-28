@@ -22,6 +22,8 @@ else
 harfbuzz: harfbuzz-setup cairo freetype glib2.0 graphite2 fontconfig
 	cd $(BUILD_WORK)/harfbuzz && ./autogen.sh \
 		$(DEFAULT_CONFIGURE_FLAGS) \
+		CPPFLAGS="$(CPPFLAGS) -DHB_NO_PRAGMA_GCC_DIAGNOSTIC_ERROR" \
+		CXXFLAGS="$(CXXFLAGS) -DHB_NO_PRAGMA_GCC_DIAGNOSTIC_ERROR -Wno-error" \
 		--with-cairo \
 		--with-freetype \
 		--with-fontconfig \
@@ -31,9 +33,13 @@ harfbuzz: harfbuzz-setup cairo freetype glib2.0 graphite2 fontconfig
 		--with-graphite2 \
 		--with-coretext \
 		--enable-introspection=no
-	+$(MAKE) -C $(BUILD_WORK)/harfbuzz
+	+$(MAKE) -C $(BUILD_WORK)/harfbuzz \
+		CPPFLAGS="$(CPPFLAGS) -DHB_NO_PRAGMA_GCC_DIAGNOSTIC_ERROR" \
+		CXXFLAGS="$(CXXFLAGS) -DHB_NO_PRAGMA_GCC_DIAGNOSTIC_ERROR -Wno-error" \
+		LIBS="-lc++"
 	+$(MAKE) -C $(BUILD_WORK)/harfbuzz install \
-		DESTDIR="$(BUILD_STAGE)/harfbuzz"
+		DESTDIR="$(BUILD_STAGE)/harfbuzz" \
+		LIBS="-lc++"
 	$(call AFTER_BUILD,copy)
 endif
 

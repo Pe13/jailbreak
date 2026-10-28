@@ -11,7 +11,7 @@ DEB_BLUEZQT_V ?= $(BLUEZQT_VERSION)+ios1
 bluezqt-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),$(call KF6_URL,bluez-qt))
 	$(call EXTRACT_TAR,bluez-qt-$(KF6_VERSION).tar.xz,bluez-qt-$(KF6_VERSION),bluezqt)
-	bash /work/recipes/bluezqt-ios-fixes.sh $(BUILD_WORK)/bluezqt
+	bash $(BUILD_FIXES)/bluezqt-ios-fixes.sh $(BUILD_WORK)/bluezqt
 	$(call QT6_WRITE_IOSEXEC_FIXUP)
 	$(call QT6_RM_SHADOW_HEADERS)
 
