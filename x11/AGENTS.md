@@ -4,6 +4,7 @@ This directory contains the native X11/Wayland-on-iOS stack. Keep this file stab
 
 ## Before Editing
 
+- Read `x11/docs/handoff/AGENT_GUIDE.md` for essential repository guidelines, Native Procursus packaging conventions, idempotence guards, self-contained `build_tools`, and interaction best practices.
 - Expect many generated files and local build outputs. Do not clean, revert, or delete unrelated files.
 - Read the closest README or design doc before changing a subsystem.
 - Prefer existing scripts over one-off command sequences; many scripts encode device, signing, rootless, or Procursus details.

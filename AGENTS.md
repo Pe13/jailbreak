@@ -96,5 +96,5 @@ CI (`.github/workflows/ci.yml`, job `APT index`) validates instead: regenerate f
 
 ## X11 / Xios
 
-- For anything under `x11/`, read `x11/AGENTS.md` first.
+- For anything under `x11/`, read `x11/AGENTS.md` and `x11/docs/handoff/AGENT_GUIDE.md` first.
 - Use `x11/docs/handoff/INDEX.md` and the per-domain handoff docs for current status, open work, and on-device verification notes.
