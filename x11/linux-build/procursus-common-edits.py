@@ -14,8 +14,16 @@ Run from inside the Procursus checkout, in the container:
 Idempotent. Package-specific edits (tigervnc, the Xios DDX, mesa's swrast
 tweaks) stay in build.sh, which calls this first.
 """
+from __future__ import annotations
+
+import argparse
+import os
 import pathlib
 import re
+import shutil
+import struct
+import subprocess
+import sys
 
 
 def edit(path, fn):
@@ -23,16 +31,81 @@ def edit(path, fn):
     if not p.exists():
         print(f"   (absent, skipped) {path}")
         return
-    s = p.read_text()
+    s = p.read_text(encoding="utf-8")
     n = fn(s)
     if n != s:
-        p.write_text(n)
+        p.write_text(n, encoding="utf-8")
         print(f"   patched {path}")
     else:
         print(f"   (already patched) {path}")
 
 
-def apply_all():
+def apply_all(
+    memo_target: str = "iphoneos-arm64-rootless",
+    memo_cfver: str = "1900",
+    no_pgp: bool = True,
+):
+    # Default target in Makefile so `make <pkg>` builds for the desired target without CLI flags
+    def patch_target_defaults(s):
+        if memo_target:
+            s = re.sub(
+                r"^[ \t]*MEMO_TARGET[ \t]*\?=.*$",
+                f"MEMO_TARGET          ?= {memo_target}",
+                s,
+                flags=re.MULTILINE,
+            )
+        if memo_cfver:
+            s = re.sub(
+                r"^[ \t]*MEMO_CFVER[ \t]*\?=.*$",
+                f"MEMO_CFVER           ?= {memo_cfver}",
+                s,
+                flags=re.MULTILINE,
+            )
+        if no_pgp:
+            if re.search(r"^[ \t]*NO_PGP[ \t]*\?=", s, flags=re.MULTILINE):
+                s = re.sub(
+                    r"^[ \t]*NO_PGP[ \t]*\?=.*$",
+                    "NO_PGP               ?= 1",
+                    s,
+                    flags=re.MULTILINE,
+                )
+            else:
+                s = re.sub(
+                    r"(^[ \t]*MEMO_CFVER[ \t]*\?=.*$)",
+                    r"\1\nNO_PGP               ?= 1",
+                    s,
+                    flags=re.MULTILINE,
+                )
+        return s
+    edit("Makefile", patch_target_defaults)
+
+    # Define BUILD_FIXES and XIOS_X11_DIR for companion fixup scripts
+    def patch_build_fixes(s):
+        if "BUILD_FIXES" not in s:
+            if "BUILD_TOOLS    ?= $(REPO_BASE)/build_tools" in s:
+                s = s.replace(
+                    "BUILD_TOOLS    ?= $(REPO_BASE)/build_tools",
+                    "BUILD_TOOLS    ?= $(REPO_BASE)/build_tools\n"
+                    "BUILD_FIXES    ?= $(REPO_BASE)/build_fixes\n"
+                    "XIOS_X11_DIR   ?= $(shell test -d /work/x11 && echo /work/x11 || (cd $(BUILD_ROOT)/../jailbreak/x11 2>/dev/null && pwd))",
+                    1,
+                )
+            elif "BUILD_TOOLS" in s:
+                s = re.sub(
+                    r"(^[ \t]*BUILD_TOOLS[ \t]*\?=.*$)",
+                    r"\1\nBUILD_FIXES    ?= $(REPO_BASE)/build_fixes\nXIOS_X11_DIR   ?= $(shell test -d /work/x11 && echo /work/x11 || (cd $(BUILD_ROOT)/../jailbreak/x11 2>/dev/null && pwd))",
+                    s,
+                    flags=re.MULTILINE,
+                )
+        if "export BUILD_ROOT" in s and "BUILD_FIXES" not in s.split("export BUILD_ROOT", 1)[1].split("\n", 1)[0]:
+            s = re.sub(
+                r"(export BUILD_ROOT .*BUILD_TOOLS)",
+                r"\1 BUILD_FIXES XIOS_X11_DIR",
+                s,
+            )
+        return s
+    edit("Makefile", patch_build_fixes)
+
     # The `setup` target copies macOS-SDK framework headers (FSEvents, Kernel,
     # IOKit, Security, sys/ttydev.h, ...). We provide a real MacOSX.sdk in the
     # image, but keep these copies non-fatal as a safety net for any header a
@@ -69,6 +142,81 @@ def apply_all():
                          "CXXFLAGS            := $(CFLAGS) -stdlib=libc++", 1)
     edit("Makefile", darwinsrc)
 
+    # Add rootless include path $(BUILD_BASE)$(MEMO_PREFIX)/include (e.g. /var/jb/include for ANGLE/EGL) to CFLAGS/CPPFLAGS
+    def patch_rootless_include(s):
+        target = "-isystem$(BUILD_BASE)$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/include -isystem$(BUILD_BASE)$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)$(MEMO_ALT_PREFIX)/include"
+        replacement = "-isystem$(BUILD_BASE)$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/include -isystem$(BUILD_BASE)$(MEMO_PREFIX)/include -isystem$(BUILD_BASE)$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)$(MEMO_ALT_PREFIX)/include"
+        if "-isystem$(BUILD_BASE)$(MEMO_PREFIX)/include" not in s:
+            s = s.replace(target, replacement)
+        return s
+    edit("Makefile", patch_rootless_include)
+
+    # Prevent CMake from leaking host libraries and cmake packages when cross-compiling.
+    # Set root path to rootless prefix, restrict search modes, and support older cmake projects.
+    def patch_cmake_flags(s):
+        if "CMAKE_POLICY_VERSION_MINIMUM" not in s:
+            if "CMAKE_FIND_ROOT_PATH_MODE_PACKAGE" in s:
+                s = s.replace(
+                    "-DCMAKE_FIND_ROOT_PATH_MODE_PACKAGE=ONLY",
+                    "-DCMAKE_FIND_ROOT_PATH_MODE_PACKAGE=ONLY \\\n\t-DCMAKE_POLICY_VERSION_MINIMUM=3.5",
+                    1,
+                )
+            else:
+                old_cmake = '-DCMAKE_FIND_ROOT_PATH="$(BUILD_BASE)"'
+                new_cmake = (
+                    '-DCMAKE_FIND_ROOT_PATH="$(BUILD_BASE)$(MEMO_PREFIX)$(MEMO_SUB_PREFIX);$(BUILD_BASE)$(MEMO_PREFIX);$(BUILD_BASE);$(TARGET_SYSROOT)" \\\n'
+                    '\t-DCMAKE_PREFIX_PATH="$(BUILD_BASE)$(MEMO_PREFIX)$(MEMO_SUB_PREFIX);$(TARGET_SYSROOT)/usr;$(TARGET_SYSROOT)" \\\n'
+                    '\t-DCMAKE_POLICY_VERSION_MINIMUM=3.5 \\\n'
+                    '\t-DCMAKE_FIND_ROOT_PATH_MODE_PROGRAM=NEVER \\\n'
+                    '\t-DCMAKE_FIND_ROOT_PATH_MODE_LIBRARY=ONLY \\\n'
+                    '\t-DCMAKE_FIND_ROOT_PATH_MODE_INCLUDE=ONLY \\\n'
+                    '\t-DCMAKE_FIND_ROOT_PATH_MODE_PACKAGE=ONLY'
+                )
+                s = s.replace(old_cmake, new_cmake, 1)
+        if "-DCMAKE_AR=" not in s:
+            s = s.replace(
+                "-DCMAKE_POLICY_VERSION_MINIMUM=3.5",
+                "-DCMAKE_POLICY_VERSION_MINIMUM=3.5 \\\n\t-DCMAKE_AR=\"$(shell command -v $(AR))\" \\\n\t-DCMAKE_RANLIB=\"$(shell command -v $(RANLIB))\"",
+                1,
+            )
+        if "-DCMAKE_BUILD_WITH_INSTALL_RPATH=ON" not in s:
+            s = s.replace(
+                '-DCMAKE_INSTALL_RPATH="$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)"',
+                '-DCMAKE_INSTALL_RPATH="$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)" \\\n\t-DCMAKE_BUILD_WITH_INSTALL_RPATH=ON',
+                1,
+            )
+        return s
+    edit("Makefile", patch_cmake_flags)
+
+    # Substitute prefix in build_misc pkgconfig stubs (libxml-2.0, zlib, expat)
+    # so rootless targets get prefix=/var/jb/usr instead of bare prefix=/usr.
+    def patch_misc_pkgconfig_setup(s):
+        old_pattern = r"@for pc in libxml-2\.0 zlib; do.*?done"
+        replacement = (
+            "@for pc in libxml-2.0 zlib; do \\\n"
+            "\t\tsed -e 's|^prefix=/usr|prefix=$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)|' "
+            "$(BUILD_MISC)/$$pc.pc > $(BUILD_BASE)/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/pkgconfig/$$pc.pc; \\\n"
+            "\tdone"
+        )
+        if re.search(old_pattern, s, flags=re.DOTALL):
+            s = re.sub(old_pattern, replacement, s, flags=re.DOTALL)
+        else:
+            target = "@cp -a $(BUILD_MISC)/{libxml-2.0,zlib}.pc $(BUILD_BASE)/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/pkgconfig"
+            s = s.replace(target, replacement)
+
+        old_expat = r"@sed -e 's\|\^prefix=/usr\|prefix=\$\$\(MEMO_PREFIX\)\$\$\(MEMO_SUB_PREFIX\)\|' \$\$\(BUILD_MISC\)/expat\.pc > \$\$\(BUILD_BASE\)/\$\$\(MEMO_PREFIX\)\$\$\(MEMO_SUB_PREFIX\)/lib/pkgconfig/expat\.pc"
+        replacement_expat = (
+            "@sed -e 's|^prefix=/usr|prefix=$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)|' "
+            "$(BUILD_MISC)/expat.pc > $(BUILD_BASE)/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/pkgconfig/expat.pc"
+        )
+        if re.search(old_expat, s):
+            s = re.sub(old_expat, replacement_expat, s)
+        else:
+            target_expat = "@cp -a $(BUILD_MISC)/expat.pc $(BUILD_BASE)/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/pkgconfig"
+            s = s.replace(target_expat, replacement_expat)
+        return s
+    edit("Makefile", patch_misc_pkgconfig_setup)
+
     # mesa's freedesktop archive 404s for older versions. This is a dead upstream
     # URL, not anything to do with the X server, so every build that reaches mesa
     # needs it -- gtk+3.0 pulls mesa in, and without this the tarball downloads as
@@ -82,6 +230,190 @@ def apply_all():
         "https://sourceforge.net/projects/libpng/files/libpng16/$(LIBPNG16_VERSION)/libpng-$(LIBPNG16_VERSION).tar.xz",
         "https://downloads.sourceforge.net/libpng/libpng-$(LIBPNG16_VERSION).tar.xz"))
 
+    # libglu's dead FTP URL -> archive.mesa3d.org HTTPS mirror
+    edit("makefiles/libglu.mk", lambda s: s.replace(
+        "ftp://ftp.freedesktop.org/pub/mesa/glu/glu-$(LIBGLU_VERSION).tar.xz",
+        "https://archive.mesa3d.org/glu/glu-$(LIBGLU_VERSION).tar.xz"))
+
+    # libxcursor.mk EXTRACT_TAR case mismatch on case-sensitive Linux filesystems
+    edit("makefiles/libxcursor.mk", lambda s: s.replace(
+        ",libXcursor)",
+        ",libxcursor)"))
+
+    # Download, resign, repack, and stage ANGLE (GLES via Metal)
+    setup_angle(memo_target=memo_target, memo_cfver=memo_cfver)
+
+    # Patch EGL headers for Apple arm64 pointer compatibility
+    patch_egl_headers(memo_target=memo_target, memo_cfver=memo_cfver)
+
+    # Ensure custom entitlements are present in build_misc/entitlements
+    setup_entitlements()
+
+
+def patch_egl_headers(memo_target: str = "iphoneos-arm64-rootless", memo_cfver: str = "1900"):
+    """Fix EGLNativeDisplayType on Darwin/Apple arm64 in staged ANGLE headers.
+
+    Khronos eglplatform.h defaults EGLNativeDisplayType to `int` on __APPLE__,
+    which breaks modern 64-bit cross-builds (GTK4, Qt, SDL) where display handles
+    are pointers (e.g. X Display* or wl_display*).
+    """
+    for base_dir in [
+        pathlib.Path(f"build_base/{memo_target}/{memo_cfver}/var/jb"),
+        pathlib.Path(f"build_base/{memo_target}/{memo_cfver}"),
+    ]:
+        eglplat = base_dir / "include/EGL/eglplatform.h"
+        if eglplat.is_file():
+            text = eglplat.read_text(encoding="utf-8")
+            new_text = re.sub(
+                r"(#elif defined\(__APPLE__\)\s*\n\s*)typedef int\s+EGLNativeDisplayType;",
+                r"\1typedef void *EGLNativeDisplayType;",
+                text,
+            )
+            if new_text != text:
+                eglplat.write_text(new_text, encoding="utf-8")
+                print(f"   patched {eglplat} (EGLNativeDisplayType -> void *)")
+
+
+def setup_entitlements():
+    """Ensure custom entitlement XML files are present in build_misc/entitlements."""
+    ent_dst = pathlib.Path("build_misc/entitlements")
+    ent_dst.mkdir(parents=True, exist_ok=True)
+    search_dirs = [
+        pathlib.Path("build_info"),
+        pathlib.Path("../jailbreak/x11/linux-build/build_info"),
+        pathlib.Path("../jailbreak/x11/wayland"),
+    ]
+    for d in search_dirs:
+        if d.is_dir():
+            for p in d.glob("*ent.xml"):
+                dst_file = ent_dst / p.name
+                if not dst_file.exists():
+                    print(f"    Copying entitlement {p.name} -> {dst_file}")
+                    shutil.copy2(p, dst_file)
+
+
+def is_macho_signed(path: pathlib.Path) -> bool:
+    """Check if a Mach-O file has an LC_CODE_SIGNATURE command."""
+    try:
+        data = path.read_bytes()
+        if len(data) < 32:
+            return False
+        ncmds = struct.unpack_from("<I", data, 16)[0]
+        off = 32
+        for _ in range(ncmds):
+            cmd, sz = struct.unpack_from("<II", data, off)
+            if cmd == 0x1D:  # LC_CODE_SIGNATURE
+                return True
+            off += sz
+        return False
+    except Exception:
+        return False
+
+
+def setup_angle(memo_target: str = "iphoneos-arm64-rootless", memo_cfver: str = "1900"):
+    """Download, re-sign, repack, and stage the ANGLE package.
+
+    ANGLE requires macOS/Xcode Metal toolchains to compile from source. The reference prebuilt
+    deb from upstream carries broken signature bounds on iOS 16. Re-signing with the host ldid
+    ensures proper trustcache validation, stages headers/libs into build_base, and serves
+    the package via the local LAN repo.
+    """
+    angle_deb_name = "angle_2.1.0+git20260630.a32d31d+es3-16_iphoneos-arm64.deb"
+    angle_url = f"https://repo.maxleiter.com/debs/{angle_deb_name}"
+
+    base_dir = pathlib.Path(f"build_base/{memo_target}/{memo_cfver}/var/jb")
+    target_egl = base_dir / "lib/angle/libEGL.dylib"
+
+    if target_egl.is_file() and is_macho_signed(target_egl):
+        print(f"   (already staged & signed) ANGLE in {base_dir}")
+        return
+
+    print("==> Setting up, resigning, and staging ANGLE (GLES via Metal)...")
+    source_dir = pathlib.Path("build_source")
+    source_dir.mkdir(parents=True, exist_ok=True)
+    deb_path = source_dir / angle_deb_name
+
+    if not deb_path.is_file():
+        print(f"    Downloading {angle_deb_name}...")
+        import urllib.request
+        urllib.request.urlretrieve(angle_url, deb_path)
+
+    ldid_candidates = [
+        shutil.which("ldid"),
+        str(pathlib.Path.home() / ".local/bin/ldid"),
+        str(pathlib.Path("build_tools/ldid").resolve()),
+    ]
+    ldid_bin = next((c for c in ldid_candidates if c and os.path.isfile(c) and os.access(c, os.X_OK)), None)
+    if not ldid_bin:
+        print("Warning: ldid not found; cannot resign ANGLE dylibs.", file=sys.stderr)
+        return
+
+    import tempfile
+    with tempfile.TemporaryDirectory(prefix="angle-stage-") as tmpdir:
+        tmppath = pathlib.Path(tmpdir)
+        subprocess.run(["dpkg-deb", "-R", str(deb_path), str(tmppath)], check=True)
+
+        angle_lib_dir = tmppath / "var/jb/lib/angle"
+        if angle_lib_dir.is_dir():
+            for p in angle_lib_dir.iterdir():
+                if p.is_file() and not p.is_symlink() and p.suffix == ".dylib":
+                    print(f"    Re-signing {p.name} with ldid -S...")
+                    subprocess.run([ldid_bin, "-S", str(p)], check=True)
+
+        dist_dir = pathlib.Path(f"build_dist/{memo_target}/{memo_cfver}/angle")
+        dist_dir.mkdir(parents=True, exist_ok=True)
+        resigned_deb = dist_dir / angle_deb_name
+        subprocess.run(
+            ["dpkg-deb", "--root-owner-group", "-Zzstd", "-b", str(tmppath), str(resigned_deb)],
+            check=True,
+        )
+        print(f"    Resigned package built at {resigned_deb}")
+
+        base_dir.mkdir(parents=True, exist_ok=True)
+        inc_src = tmppath / "var/jb/include"
+        inc_dst = base_dir / "include"
+        if inc_src.is_dir():
+            inc_dst.mkdir(parents=True, exist_ok=True)
+            shutil.copytree(inc_src, inc_dst, dirs_exist_ok=True)
+
+        lib_src = tmppath / "var/jb/lib/angle"
+        lib_dst = base_dir / "lib/angle"
+        if lib_src.is_dir():
+            lib_dst.mkdir(parents=True, exist_ok=True)
+            shutil.copytree(lib_src, lib_dst, dirs_exist_ok=True, symlinks=True)
+
+        print(f"    Successfully staged ANGLE into {base_dir}")
+
 
 if __name__ == "__main__":
-    apply_all()
+    parser = argparse.ArgumentParser(description="Toolchain and target fixes for Procursus.")
+    parser.add_argument(
+        "--target",
+        default=os.environ.get("XIOS_MEMO_TARGET", "iphoneos-arm64-rootless"),
+        help="Default MEMO_TARGET in Makefile (default: iphoneos-arm64-rootless)",
+    )
+    parser.add_argument(
+        "--cfver",
+        default=os.environ.get("XIOS_MEMO_CFVER", "1900"),
+        help="Default MEMO_CFVER in Makefile (default: 1900)",
+    )
+    parser.add_argument(
+        "--no-pgp",
+        dest="no_pgp",
+        action="store_true",
+        default=True,
+        help="Set NO_PGP ?= 1 in Makefile (default: true)",
+    )
+    parser.add_argument(
+        "--pgp",
+        dest="no_pgp",
+        action="store_false",
+        help="Do not set NO_PGP ?= 1 in Makefile",
+    )
+    args = parser.parse_args()
+
+    apply_all(
+        memo_target=args.target,
+        memo_cfver=args.cfver,
+        no_pgp=args.no_pgp,
+    )
