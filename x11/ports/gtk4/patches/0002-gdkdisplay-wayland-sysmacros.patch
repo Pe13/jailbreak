@@ -1,0 +1,53 @@
+Subject: [PATCH] gdk: fix Darwin/iOS compatibility
+
+1. Guard sys/sysmacros.h with HAVE_SYS_SYSMACROS_H in gdkdisplay-wayland.c
+2. Define fallback evdev button constants in gdkseat-wayland.c when linux/input.h is absent
+3. Avoid void-pointer-to-int-cast error in gdkdisplay.c when EGLNativeDisplayType is int
+
+--- a/gdk/wayland/gdkdisplay-wayland.c
++++ b/gdk/wayland/gdkdisplay-wayland.c
+@@ -24,7 +24,9 @@
+ #include <errno.h>
+ #include <unistd.h>
+ #include <fcntl.h>
++#ifdef HAVE_SYS_SYSMACROS_H
+ #include <sys/sysmacros.h>
++#endif
+
+ #ifdef HAVE_LINUX_MEMFD_H
+ #include <linux/memfd.h>
+--- a/gdk/wayland/gdkseat-wayland.c
++++ b/gdk/wayland/gdkseat-wayland.c
+@@ -77,6 +77,20 @@
+  * [method@GdkWayland.WaylandSeat.get_wl_seat].
+  */
+
++#ifndef BTN_LEFT
++#define BTN_LEFT 0x110
++#define BTN_RIGHT 0x111
++#define BTN_MIDDLE 0x112
++#define BTN_SIDE 0x113
++#define BTN_EXTRA 0x114
++#define BTN_FORWARD 0x115
++#define BTN_BACK 0x116
++#define BTN_TASK 0x117
++#endif
++#ifndef BTN_STYLUS
++#define BTN_STYLUS 0x14b
++#define BTN_STYLUS2 0x14c
++#endif
+ #define BUTTON_BASE (BTN_LEFT - 1) /* Used to translate to 1-indexed buttons */
+
+ #ifndef BTN_STYLUS3
+--- a/gdk/gdkdisplay.c
++++ b/gdk/gdkdisplay.c
+@@ -1614,7 +1614,7 @@ gdk_display_create_egl_display (EGLenum  platform,
+         goto out;
+     }
+
+-  egl_display = eglGetDisplay ((EGLNativeDisplayType) native_display);
++  egl_display = eglGetDisplay ((EGLNativeDisplayType)(intptr_t) native_display);
+
+ out:
+   gdk_profiler_end_mark (start_time, "Create EGL display", NULL);
+

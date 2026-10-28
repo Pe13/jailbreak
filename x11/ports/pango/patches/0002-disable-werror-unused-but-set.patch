@@ -1,0 +1,16 @@
+Subject: [PATCH] pango: do not treat unused-but-set-variable as error
+
+Clang 19 flags static variables from G_DEFINE_ABSTRACT_TYPE as unused-but-set-global,
+which fails the build if -Werror=unused-but-set-variable is in test_cflags.
+
+--- a/meson.build
++++ b/meson.build
+@@ -138,7 +138,7 @@ elif cc.get_id() == 'gcc' or cc.get_id()
+     '-Werror=int-to-pointer-cast',
+     '-Werror=empty-body',
+     '-Werror=write-strings',
+-    '-Werror=unused-but-set-variable',
++
+     '-Wundef', # FIXME: https://bugzilla.gnome.org/show_bug.cgi?id=792481
+   ]
+ 
