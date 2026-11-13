@@ -24,12 +24,12 @@ Trimmed 2026-11-13: finished work was removed and lives in the git history. The 
 ## P0: Open items from the owner's latest test (2026-11-13)
 
 ### R19. Meta+Q, and paste in micro
-- **Meta+Q is still broken (*Confirmed*, cause unknown).** `com.max.xios 0.2.2+ios10` claims every Cmd chord with a hidden `UIKeyCommand` (invariant 73), but the owner reports:
+- **Meta+Q is still broken (*Confirmed*, cause unknown, diagnostic build installed).** `com.max.xios 0.2.2+ios10` claims every Cmd chord with a hidden `UIKeyCommand` (invariant 73), but the owner reports:
   - In System Settings' shortcut editor, pressing Meta+Q records nothing; it isn't the conflict with "Show Activity Switcher", because disabling that shortcut changed nothing.
   - With no app open, Meta+Q just opens the launcher when Meta is released, so Q never arrives. Meta+E does arrive (it opens Dolphin), so the problem is specific to Q.
-  - The likely suspect is iPadOS itself: Cmd+Q is a system chord (quit app). Check whether the `UIKeyCommand` for Q is registered and wins (`wantsPriorityOverSystemBehavior`), whether the key still reaches `GCKeyboard`, and what `IOSC_DEBUG=1` logs (`iosc: key keysym=...`). `icli` can't send Cmd (its modifiers don't reach GameController), so the owner's keyboard is needed for the test.
-  - If iPadOS can't be stopped from taking Cmd+Q, say so, and offer another default.
-- **Paste in micro adds a newline (*Confirmed* by the owner, not investigated).** Likely micro's own paste path (it uses `pbpaste` on iOS, or bracketed paste through the terminal) appending a trailing newline. Check what `pbpaste` outputs for text copied without one, and whether the bridge adds one.
+  - Checked: HID `0x14` maps to `q` like any letter (`XiosHardwareKeymap.swift`), the chord claim covers Q, and no installed tweak touches keys (SpringBoard tweaks: Adytum, Jikan, NextUp3, CCSupport, Shijima; Choicy, SandyProxy; ShijimaInApp is the only one injected into UIKit apps).
+  - **Diagnostic, `com.max.xios 0.2.2+ios11`:** logs `xios-key gc ...` (GameController) and `xios-key uikit ...` (UIKit `pressesBegan`/`pressesEnded`) whenever Cmd is involved. Test: open a KDE desktop in the app, press Cmd+E and then Cmd+Q on the real keyboard, then read `icli log syslog --seconds 3 --message-contains xios-key --human` over SSH (the window is only the last N seconds, so run it right after, or with a larger `--seconds`). Reading: `gc` lines for Q mean the app gets it and the fault is in iosc or KWin; only `uikit` lines mean the claim eats it before GameController; neither means iPadOS (or SpringBoard) takes Cmd+Q first, and the next step is a small Theos tweak (SpringBoard side) to stop that, only worth building once we know who intercepts it. `icli input hid` can't test this: injected Cmd never produced a log line. Remove the diagnostic once solved.
+- **Paste in micro adds a newline: fixed in `pasteboard-utils 1.0.0+ios3`, installed.** Upstream `pbpaste` printed `\n` after the text. Now `hello` pastes as 5 bytes. Not yet seen inside micro by the owner.
 - **Console's big cursor:** `xios-desktop-theme 1.1.3` sets `cursor-size=24` for GTK. The trace is right; the owner hasn't said whether it looks right.
 
 ## P1: Awaiting the owner's confirmation or a real-hardware test

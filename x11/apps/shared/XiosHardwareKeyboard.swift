@@ -96,6 +96,9 @@ final class XiosHardwareKeyboard {
             if let bit = Self.depressedModifierBit(forHID: hid) { modifiers &= ~bit }
         }
         lastPhysicalTransition = Date()
+        if modifiers & Self.superKey != 0 || hid == 0xe3 || hid == 0xe7 {
+            NSLog("xios-key gc hid=0x%x down=%d mods=0x%x", hid, down ? 1 : 0, modifiers)
+        }
         handler?(keysym, down, modifiers)
     }
 
