@@ -42,6 +42,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include "xios-root-path.h"
 
 #ifndef EGL_PLATFORM_ANGLE_ANGLE
 #define EGL_PLATFORM_ANGLE_ANGLE 0x3202
@@ -78,9 +79,9 @@ static void  ensure_angle(void)
      * still override this for ad-hoc testing. */
     const char *path = getenv("ANGLE_REAL_LIBEGL");
     if (!path || !*path) {
-        path = access("/var/jb/lib/angle/libEGL.angle.dylib", R_OK) == 0
-             ? "/var/jb/lib/angle/libEGL.angle.dylib"
-             : "/var/jb/lib/angle/libEGL.dylib";
+        path = access(ROOT_PATH("/lib/angle/libEGL.angle.dylib"), R_OK) == 0
+             ? ROOT_PATH("/lib/angle/libEGL.angle.dylib")
+             : ROOT_PATH("/lib/angle/libEGL.dylib");
     }
     s_angle = dlopen(path, RTLD_NOW | RTLD_LOCAL);
     if (!s_angle) {
@@ -360,6 +361,7 @@ fail:
  * now. Returns 1 if the swapchain was rebuilt (w->cur reset to 0). */
 static int win_sync_size(struct iosc_egl_win *w)
 {
+    if (!w->ewin) return 0;          /* the toolkit already destroyed the window */
     int nw = w->ewin->width, nh = w->ewin->height;
     if (nw <= 0) nw = 1; if (nh <= 0) nh = 1;
     if (nw == w->w && nh == w->h) return 0;
@@ -385,6 +387,32 @@ static int win_sync_size(struct iosc_egl_win *w)
     if (egl_debug())
         fprintf(stderr, "iosc_egl: window surface resized to %dx%d\n", w->w, w->h);
     return 1;
+}
+
+/* eglMakeCurrent alone can't be the resize hook. GTK keeps its context current between
+ * frames and skips the call when nothing changed, so it would draw the new size into the
+ * old buffer: the corner it draws sits among stale pixels from earlier frames, which
+ * then show as ghost windows. Apply the size here if this thread is rendering to the
+ * window. Qt can resize from its GUI thread while another thread renders, and that case
+ * stays with the render thread's next eglMakeCurrent. */
+static void win_resize_callback(struct wl_egl_window *ewin, void *data)
+{
+    (void)ewin;
+    struct iosc_egl_win *w = data;
+    EGLSurface current = REAL(eglGetCurrentSurface)(EGL_DRAW);
+    struct iosc_egl_buf *bb = w->bufs[w->cur];
+    if (current == EGL_NO_SURFACE || !bb || current != bb->pbuf)
+        return;
+    EGLContext ctx = REAL(eglGetCurrentContext)();
+    if (win_sync_size(w) != 1)
+        return;
+    bb = w->bufs[w->cur];
+    REAL(eglMakeCurrent)(w->dpy, bb->pbuf, bb->pbuf, ctx);
+}
+
+static void win_window_destroyed(void *data)
+{
+    ((struct iosc_egl_win *)data)->ewin = NULL;
 }
 
 static int win_find_free_buffer(struct iosc_egl_win *w, int start)
@@ -596,6 +624,9 @@ static EGLSurface make_window(EGLDisplay dpy, EGLConfig cfg, struct wl_egl_windo
         return EGL_NO_SURFACE;
     }
     win_register(w);
+    ewin->driver_private = w;
+    ewin->resize_callback = win_resize_callback;
+    ewin->destroy_window_callback = win_window_destroyed;
     fprintf(stderr, "iosc_egl: window surface %dx%d (%d IOSurface buffers)\n", w->w, w->h, IOSC_NBUF);
     return (EGLSurface)w;
 }
@@ -747,6 +778,27 @@ EGLBoolean eglSwapBuffers(EGLDisplay dpy, EGLSurface surf)
     return EGL_TRUE;
 }
 
+/* A shim window is not an ANGLE surface: act on the pbuffer it is rendering into. */
+EGLBoolean eglCopyBuffers(EGLDisplay dpy, EGLSurface surf, EGLNativePixmapType target)
+{
+    struct iosc_egl_win *w = as_win(surf);
+    if (w) {
+        struct iosc_egl_buf *bb = w->bufs[w->cur];
+        return REAL(eglCopyBuffers)(dpy, bb ? bb->pbuf : EGL_NO_SURFACE, target);
+    }
+    return REAL(eglCopyBuffers)(dpy, surf, target);
+}
+
+EGLBoolean eglSurfaceAttrib(EGLDisplay dpy, EGLSurface surf, EGLint attr, EGLint value)
+{
+    struct iosc_egl_win *w = as_win(surf);
+    if (w) {
+        struct iosc_egl_buf *bb = w->bufs[w->cur];
+        return REAL(eglSurfaceAttrib)(dpy, bb ? bb->pbuf : EGL_NO_SURFACE, attr, value);
+    }
+    return REAL(eglSurfaceAttrib)(dpy, surf, attr, value);
+}
+
 EGLBoolean eglQuerySurface(EGLDisplay dpy, EGLSurface surf, EGLint attr, EGLint *value)
 {
     struct iosc_egl_win *w = as_win(surf);
@@ -763,6 +815,11 @@ EGLBoolean eglDestroySurface(EGLDisplay dpy, EGLSurface surf)
     struct iosc_egl_win *w = as_win(surf);
     if (!w) return REAL(eglDestroySurface)(dpy, surf);
     win_unregister(w);
+    if (w->ewin) {
+        w->ewin->resize_callback = NULL;
+        w->ewin->destroy_window_callback = NULL;
+        w->ewin->driver_private = NULL;
+    }
     for (int i = 0; i < IOSC_NBUF; i++)
         if (w->bufs[i])
             buf_destroy(w->bufs[i]);
@@ -823,6 +880,12 @@ __eglMustCastToProperFunctionPointerType eglGetProcAddress(const char *name)
      * this to enqueue a Metal shared-event release wait without linking ANGLE
      * directly, and the shim itself dlopens the real driver. */
     if (!strcmp(name, "eglWaitSync"))                       return (void *)eglWaitSync;
+    /* These two take an EGLSurface, so ANGLE's own entry point would be handed a
+     * shim window pointer it does not recognise. */
+    if (!strcmp(name, "eglCopyBuffers"))                    return (void *)eglCopyBuffers;
+    if (!strcmp(name, "eglSurfaceAttrib"))                  return (void *)eglSurfaceAttrib;
+    if (!strcmp(name, "eglGetSyncAttrib"))                  return (void *)eglGetSyncAttrib;
+    if (!strcmp(name, "eglCreatePlatformPixmapSurface"))    return (void *)eglCreatePlatformPixmapSurface;
     return REAL(eglGetProcAddress)(name);
 }
 
@@ -943,6 +1006,8 @@ EGLDisplay eglGetCurrentDisplay(void){ return REAL(eglGetCurrentDisplay)(); }
 EGLBoolean eglQueryContext(EGLDisplay d, EGLContext c, EGLint a, EGLint *v){ return REAL(eglQueryContext)(d,c,a,v); }
 EGLSurface eglCreatePbufferSurface(EGLDisplay d, EGLConfig c, const EGLint *a){ return REAL(eglCreatePbufferSurface)(d,c,a); }
 EGLSurface eglCreatePixmapSurface(EGLDisplay d, EGLConfig c, EGLNativePixmapType p, const EGLint *a){ return REAL(eglCreatePixmapSurface)(d,c,p,a); }
+EGLSurface eglCreatePlatformPixmapSurface(EGLDisplay d, EGLConfig c, void *p, const EGLAttrib *a){ return REAL(eglCreatePlatformPixmapSurface)(d,c,p,a); }
+EGLBoolean eglGetSyncAttrib(EGLDisplay d, EGLSync s, EGLint at, EGLAttrib *v){ return REAL(eglGetSyncAttrib)(d,s,at,v); }
 EGLSurface eglCreatePbufferFromClientBuffer(EGLDisplay d, EGLenum t, EGLClientBuffer b, EGLConfig c, const EGLint *a){ return REAL(eglCreatePbufferFromClientBuffer)(d,t,b,c,a); }
 EGLBoolean eglBindAPI(EGLenum a){ return REAL(eglBindAPI)(a); }
 EGLenum    eglQueryAPI(void){ return REAL(eglQueryAPI)(); }

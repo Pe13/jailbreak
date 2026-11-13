@@ -79,6 +79,7 @@
 #include <errno.h>
 #include <pwd.h>
 #include <signal.h>
+#include "xios-root-path.h"
 
 /* xios_surface.c writes the geometry handshake JSON and references `display`
  * (the X display-number string) for it. There is no X server here; this is only
@@ -2168,7 +2169,7 @@ int iosc_debug(void)
 
 static int active_session_allows_classic_iosc(void)
 {
-    const char *path = "/var/jb/tmp/xios-active-session";
+    const char *path = ROOT_PATH("/tmp/xios-active-session");
     char buf[64];
     int fd;
     ssize_t n;
@@ -2241,9 +2242,26 @@ static void cursor_image_note(const char *why)
         fprintf(stderr, "iosc: cursor plane unavailable: %s\n", why);
 }
 
+/* Off by default: with publishing on, the owner saw desktop animations turn laggy, twice
+ * (on, then off fixed it, then on again). The cause isn't known. Compositing the client's
+ * cursor costs a recomposite per pointer move but keeps animations smooth, and shape 0
+ * tells the app not to show a pointer of its own. IOSC_CURSOR_PLANE=1 publishes. */
+static int cursor_plane_enabled(void)
+{
+    static int plane = -1;
+    if (plane < 0) {
+        const char *env = getenv("IOSC_CURSOR_PLANE");
+        plane = env && iosc_env_truthy(env);
+    }
+    return plane;
+}
+
 static void cursor_image_publish(void)
 {
     static unsigned char packed[XIOS_CURSOR_IMAGE_MAX * XIOS_CURSOR_IMAGE_MAX * 4];
+
+    if (!cursor_plane_enabled())
+        return;
 
     if (!xios_have_app_client()) {
         cursor_image_note("no-app-client");
@@ -2346,6 +2364,17 @@ static void cursor_image_publish(void)
 static void cursor_image_sync_for_app(void)
 {
     if (!g_cursor_surface) return;
+    if (!cursor_plane_enabled()) {
+        /* We paint this cursor, so an app that attached after set_cursor still needs
+         * telling to hide its own. */
+        static unsigned hidden_gen;
+        unsigned gen = xios_app_client_generation();
+        if (gen != hidden_gen && xios_have_app_client()) {
+            hidden_gen = gen;
+            xios_notify_cursor(g_cursor_x * output_scale(), g_cursor_y * output_scale(), 0, 0);
+        }
+        return;
+    }
     if (g_cursor_image_sent && g_cursor_image_gen == xios_app_client_generation())
         return;
     cursor_image_publish();
@@ -4977,12 +5006,22 @@ void keyboard_send_raw_key(uint32_t time, uint32_t key, uint32_t state)
 /* evdev KEY_LEFTSHIFT; xkb keycode 50 - 8. */
 #define EVDEV_LEFTSHIFT 42
 
-static void keyboard_masks_from_app(uint32_t appmods, int needs_shift,
+/* evdev KEY_RIGHTALT, and the Alt_R keysym the app names it by. */
+#define EVDEV_RIGHTALT 100
+#define KEYSYM_ALT_R 0xffeau
+
+/* The app reports one Alt bit for both keys. While Right Alt is held in a layout
+ * where it is AltGr, that bit means AltGr. */
+static int g_right_alt_held;
+
+static void keyboard_masks_from_app(uint32_t appmods, int needs_shift, int needs_altgr,
                                     uint32_t *depressed, uint32_t *locked)
 {
+    int altgr = iosc_input_mod_altgr() != 0 && (appmods & 4) && g_right_alt_held;
     *depressed = ((needs_shift || (appmods & 1)) ? iosc_input_mod_shift() : 0)
                | ((appmods & 2) ? iosc_input_mod_ctrl() : 0)
-               | ((appmods & 4) ? iosc_input_mod_alt() : 0)
+               | (((appmods & 4) && !altgr) ? iosc_input_mod_alt() : 0)
+               | ((needs_altgr || altgr) ? iosc_input_mod_altgr() : 0)
                | ((appmods & 8) ? iosc_input_mod_super() : 0);
     *locked = ((appmods & 16) ? iosc_input_mod_caps() : 0)
             | ((appmods & 32) ? iosc_input_mod_num() : 0);
@@ -4991,20 +5030,14 @@ static void keyboard_masks_from_app(uint32_t appmods, int needs_shift,
 /* One real key transition. Hardware keyboard records preserve down/up and the
  * complete modifier snapshot; on-screen/accessory keys use the same function
  * twice (down with armed modifiers, up with zero) to retain tap semantics. */
-static void handle_key(uint32_t keysym, uint32_t state, uint32_t appmods)
+static void send_key(uint32_t keysym, uint32_t evdev, int needs_shift, int needs_altgr,
+                     uint32_t state, uint32_t appmods)
 {
-    idle_note_activity();
-    if (!g_kbd_focus) return;
-    uint32_t evdev = 0; int needs_shift = 0;
-    if (iosc_input_lookup(keysym, &evdev, &needs_shift) != 0) {
-        fprintf(stderr, "iosc: key keysym 0x%x not in keymap\n", keysym);
-        return;
-    }
     uint32_t depressed = 0, locked = 0;
     /* A shifted keysym needs a synthetic Shift only for its press. The release
      * carries the caller's real modifier snapshot; retaining needs_shift here
      * would latch Shift after an OSK/text-fallback tap. */
-    keyboard_masks_from_app(appmods, state && needs_shift, &depressed, &locked);
+    keyboard_masks_from_app(appmods, state && needs_shift, state && needs_altgr, &depressed, &locked);
     uint32_t wl_state = state ? WL_KEYBOARD_KEY_STATE_PRESSED
                               : WL_KEYBOARD_KEY_STATE_RELEASED;
 
@@ -5030,21 +5063,48 @@ static void handle_key(uint32_t keysym, uint32_t state, uint32_t appmods)
      * input-works, with a hyphen. Bracketing the key with KEY_LEFTSHIFT is what
      * a physical keyboard does, so every client -- app or compositor -- agrees.
      * Modifiers are still sent alongside; clients that use them stay correct. */
-    if (state && needs_shift) {
+    if (state) {
         keyboard_send_mods(depressed, locked);
-        keyboard_send_raw_key(t, EVDEV_LEFTSHIFT, WL_KEYBOARD_KEY_STATE_PRESSED);
-    } else if (state) {
-        keyboard_send_mods(depressed, locked);
+        if (needs_shift) keyboard_send_raw_key(t, EVDEV_LEFTSHIFT, WL_KEYBOARD_KEY_STATE_PRESSED);
+        if (needs_altgr) keyboard_send_raw_key(t, EVDEV_RIGHTALT, WL_KEYBOARD_KEY_STATE_PRESSED);
     }
 
     keyboard_send_raw_key(t, evdev, wl_state);
 
-    if (!state && needs_shift) {
-        keyboard_send_raw_key(t, EVDEV_LEFTSHIFT, WL_KEYBOARD_KEY_STATE_RELEASED);
-        keyboard_send_mods(depressed, locked);
-    } else if (!state) {
+    if (!state) {
+        if (needs_altgr) keyboard_send_raw_key(t, EVDEV_RIGHTALT, WL_KEYBOARD_KEY_STATE_RELEASED);
+        if (needs_shift) keyboard_send_raw_key(t, EVDEV_LEFTSHIFT, WL_KEYBOARD_KEY_STATE_RELEASED);
         keyboard_send_mods(depressed, locked);
     }
+}
+
+/* A physical key, named by its US keysym. */
+static void handle_key(uint32_t keysym, uint32_t state, uint32_t appmods)
+{
+    idle_note_activity();
+    if (keysym == KEYSYM_ALT_R) g_right_alt_held = state != 0;
+    if (!g_kbd_focus) return;
+    uint32_t evdev = 0; int needs_shift = 0;
+    if (iosc_input_lookup(keysym, &evdev, &needs_shift) != 0) {
+        fprintf(stderr, "iosc: key keysym 0x%x not in keymap\n", keysym);
+        return;
+    }
+    send_key(keysym, evdev, needs_shift, 0, state, appmods);
+}
+
+/* A typed character with no text-input to commit to: tap whichever key makes it
+ * in the user's layout. */
+static void handle_text_key(uint32_t keysym)
+{
+    idle_note_activity();
+    if (!g_kbd_focus) return;
+    uint32_t evdev = 0; int needs_shift = 0, needs_altgr = 0;
+    if (iosc_input_lookup_text(keysym, &evdev, &needs_shift, &needs_altgr) != 0) {
+        fprintf(stderr, "iosc: text keysym 0x%x not in keymap\n", keysym);
+        return;
+    }
+    send_key(keysym, evdev, needs_shift, needs_altgr, 1, 0);
+    send_key(keysym, evdev, needs_shift, needs_altgr, 0, 0);
 }
 
 /* ---- pointer -------------------------------------------------------------- */
@@ -6598,8 +6658,7 @@ static void in_dispatch_text(const char *text, size_t len)
         for (size_t i = 0; i < len; i++) {
             unsigned char c = (unsigned char)text[i];
             if (c < 0x80) {
-                handle_key(c == '\n' ? 0xff0d : (uint32_t)c, 1, 0);
-                handle_key(c == '\n' ? 0xff0d : (uint32_t)c, 0, 0);
+                handle_text_key(c == '\n' ? 0xff0d : (uint32_t)c);
             }
         }
     }
@@ -6740,6 +6799,15 @@ static void iosc_input_record(const xios_msg *m, const char *text,
         x += bound->dx;
         y += bound->dy;
     }
+    /* Opt-in trace of every input record and which client sent it. Enable with
+     * IOSC_INPUT_TRACE=1, or a /var/jb/tmp/iosc-input-trace file at session start. */
+    static int input_trace = -1;
+    if (input_trace < 0)
+        input_trace = getenv("IOSC_INPUT_TRACE") || access(ROOT_PATH("/tmp/iosc-input-trace"), F_OK) == 0;
+    if (input_trace)
+        fprintf(stderr, "iosc: input client=%u type=0x%x x=%d y=%d code=%u state=%u mods=0x%x\n",
+                client, m->type, XIOS_INPUT_X(m), XIOS_INPUT_Y(m),
+                XIOS_INPUT_CODE(m), XIOS_INPUT_STATE(m), XIOS_INPUT_MODS(m));
     struct iosc_surface *previous_scope = g_native_input_scope;
     g_native_input_scope = g_native_mode ? bound : NULL;
     switch (m->type) {
@@ -6784,10 +6852,15 @@ static void iosc_input_record(const xios_msg *m, const char *text,
                                             XIOS_INPUT_MODS(m)); break;
         case XIOS_IN_OUTPUT: {
             int tr = (int)(XIOS_INPUT_CODE(m) & 3u);
+            /* A quarter turn means the device is upright, so the desktop is too, short
+             * edge across. Swapping blindly would lay a desktop started portrait on its
+             * side, because its natural size is already upright. */
+            int nat_short = g_natural_lw < g_natural_lh ? g_natural_lw : g_natural_lh;
+            int nat_long  = g_natural_lw < g_natural_lh ? g_natural_lh : g_natural_lw;
             int lw = XIOS_INPUT_X(m) > 0 ? XIOS_INPUT_X(m)
-                                         : ((tr & 1) ? g_natural_lh : g_natural_lw);
+                                         : ((tr & 1) ? nat_short : g_natural_lw);
             int lh = XIOS_INPUT_Y(m) > 0 ? XIOS_INPUT_Y(m)
-                                         : ((tr & 1) ? g_natural_lw : g_natural_lh);
+                                         : ((tr & 1) ? nat_long : g_natural_lh);
             output_reconfigure(lw, lh, tr);
             break;
         }
@@ -6884,7 +6957,7 @@ static int make_keymap_fd(void)
     const char *str = iosc_input_keymap_string();
     uint32_t size = iosc_input_keymap_size();
     if (!str || size == 0) return -1;
-    const char *dir = getenv("XDG_RUNTIME_DIR"); if (!dir) dir = "/var/jb/tmp";
+    const char *dir = getenv("XDG_RUNTIME_DIR"); if (!dir) dir = ROOT_PATH("/tmp");
     char tmpl[256]; snprintf(tmpl, sizeof(tmpl), "%s/iosc-keymap-XXXXXX", dir);
     int fd = mkstemp(tmpl);
     if (fd < 0) return -1;
@@ -7603,6 +7676,14 @@ int main(int argc, char **argv)
         fprintf(stderr, "iosc: wl_display_add_socket(%s) failed "
                         "(XDG_RUNTIME_DIR set + writable?)\n", opts.sock_name);
         return 1;
+    }
+    {
+        /* Desktop sessions and apps run as mobile. Callers check the socket
+         * exists before starting clients, so this can't race them. */
+        char sock_path[1024];
+        snprintf(sock_path, sizeof(sock_path), "%s/%s",
+                 getenv("XDG_RUNTIME_DIR"), opts.sock_name);
+        chmod_mobile_socket(sock_path);
     }
     if (wl_display_init_shm(g_display) != 0) {
         fprintf(stderr, "iosc: wl_display_init_shm failed\n");

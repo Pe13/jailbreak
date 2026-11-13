@@ -139,16 +139,16 @@ xios_profile_pair() {
 
 xios_profile_env_pairs() {
     local profile="${1:-}"
-    local angle prefix jb root_home
+    local angle prefix jb user_home
     if [ -n "${XS_PREFIX:-}" ]; then
         prefix="$XS_PREFIX"
         jb="${XS_JB:-}"
-        root_home="${XS_VAR:-${XS_JB:-}/var}/root"
+        user_home="${XS_VAR:-${XS_JB:-}/var}/mobile"
         angle="${XS_ANGLE_LIBEGL:-${XS_JB:-}/lib/angle/libEGL.angle.dylib}"
     else
         prefix="$XIOS_PREFIX/usr"
         jb="$XIOS_PREFIX"
-        root_home="$XIOS_PREFIX/var/root"
+        user_home="$XIOS_PREFIX/var/mobile"
         angle="${XS_ANGLE_LIBEGL:-$XIOS_PREFIX/lib/angle/libEGL.angle.dylib}"
     fi
     local lang="${LANG:-C}" lc_ctype="${LC_CTYPE:-UTF-8}" xcomposefile
@@ -161,6 +161,7 @@ xios_profile_env_pairs() {
             xios_profile_pair GDK_BACKEND wayland
             xios_profile_pair GSK_RENDERER "${IOSC_GSK_RENDERER:-ngl}"
             xios_profile_pair QT_QPA_PLATFORM "${IOSC_QT_QPA_PLATFORM:-wayland-egl}"
+            xios_profile_pair QSG_RHI_BACKEND "${QSG_RHI_BACKEND:-opengl}"
             xios_profile_pair QT_WAYLAND_DISABLE_WINDOWDECORATION "${QT_WAYLAND_DISABLE_WINDOWDECORATION:-1}"
             xios_profile_pair ANGLE_REAL_LIBEGL "$angle"
             xios_profile_pair GSETTINGS_BACKEND memory
@@ -178,7 +179,7 @@ xios_profile_env_pairs() {
             xios_profile_pair XIOS_CAPABILITY_PROFILE "$profile"
             xios_profile_pair DYLD_LIBRARY_PATH "$prefix/lib:$jb/lib/angle"
             xios_profile_pair XDG_DATA_DIRS "$prefix/share"
-            xios_profile_pair XDG_CONFIG_HOME "${XDG_CONFIG_HOME:-$root_home/.config}"
+            xios_profile_pair XDG_CONFIG_HOME "${XDG_CONFIG_HOME:-$user_home/.config}"
             xios_profile_pair XDG_CONFIG_DIRS "$jb/etc/xdg:$prefix/etc/xdg"
             xios_profile_pair LANG "$lang"
             xios_profile_pair LC_CTYPE "$lc_ctype"
@@ -197,7 +198,7 @@ xios_profile_env_pairs() {
             xios_profile_pair XIOS_CAPABILITY_PROFILE "$profile"
             xios_profile_pair DYLD_LIBRARY_PATH "$prefix/lib:$jb/lib/angle"
             xios_profile_pair XDG_DATA_DIRS "$prefix/share"
-            xios_profile_pair XDG_CONFIG_HOME "${XDG_CONFIG_HOME:-$root_home/.config}"
+            xios_profile_pair XDG_CONFIG_HOME "${XDG_CONFIG_HOME:-$user_home/.config}"
             xios_profile_pair XDG_CONFIG_DIRS "$jb/etc/xdg:$prefix/etc/xdg"
             xios_profile_pair GSETTINGS_SCHEMA_DIR "$prefix/share/glib-2.0/schemas"
             xios_profile_pair LANG "$lang"

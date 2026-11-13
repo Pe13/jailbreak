@@ -59,8 +59,8 @@ run-shell.sh                       # then open the Xios app
 The dock's apps button / Control Center "Overview" spawns `ioscoverview` on demand.
 Long-press a desktop widget to drag it; long-press a dock app icon to reorder
 favorites. Layout state persists outside the package prefix by default:
-`/var/mobile/Library/Preferences/com.max.iosc-widgets.conf` and
-`/var/mobile/Library/Preferences/com.max.iosc-dock-order`.
+`/var/jb/var/mobile/Library/Preferences/com.max.iosc-widgets.conf` and
+`/var/jb/var/mobile/Library/Preferences/com.max.iosc-dock-order`.
 
 Env knobs: `IOSC_PANEL_SCALE`, `IOSC_WALLPAPER`, `IOSC_SHELL_ICONS`,
 `IOSC_WIDGET_CONFIG`, `IOSC_DOCK_ORDER`.

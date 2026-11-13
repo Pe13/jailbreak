@@ -80,11 +80,18 @@ done
 PULSE_PROFILE="$(jb_path /etc/profile.d/xios-pulse.sh)"
 [ -r "$PULSE_PROFILE" ] && . "$PULSE_PROFILE" && xios_pulse_start
 
+# The compositor and everything it spawns run as mobile; apps inherit that.
+AS_USER=""
+if [ "$(id -u)" = 0 ]; then
+  AS_USER="$(jb_path /libexec/xios-session/xios-user-shell)"
+  [ -x "$AS_USER" ] || { echo "!! $AS_USER missing — reinstall xios-session"; exit 1; }
+fi
+
 echo "==> start mutter --wayland (MetaBackendIOS) -> $MUTTER_LOG"
 # DYLD_LIBRARY_PATH resolves @rpath leaf names for libmutter/cogl/clutter/mtk
 # and libGLESv2/libEGL (ANGLE). dbus-run-session is required because mutter
 # acquires org.gnome.Mutter* names. No WAYLAND_DISPLAY export -- mutter creates it.
-nohup env \
+nohup $AS_USER env \
   XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR" \
   XIOS_DDX_SOCKET="$XIOS_DDX_SOCKET" \
   XIOS_JSON_PATH="$XIOS_JSON_PATH" \
@@ -93,7 +100,7 @@ nohup env \
   DYLD_LIBRARY_PATH="$XS_PREFIX/lib:$XS_PREFIX/lib/mutter-14:$ANGLE" \
   XDG_DATA_DIRS="$XS_PREFIX/share" \
   GSETTINGS_SCHEMA_DIR="$XS_PREFIX/share/glib-2.0/schemas" \
-  HOME="$XS_VAR/root" \
+  HOME="$XS_VAR/mobile" \
   dbus-run-session -- "$MUTTER" --wayland --wayland-display "$WAYLAND_DISPLAY" >"$MUTTER_LOG" 2>&1 </dev/null &
 MPID=$!
 

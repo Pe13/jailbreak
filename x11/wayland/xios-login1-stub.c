@@ -24,12 +24,11 @@
 #include <fcntl.h>
 #include <string.h>
 #include <unistd.h>
+#include "xios-root-path.h"
 
 #include "xios-session-identity.h"
 
-#ifndef XIOS_LOGIN1_RUNTIME_DIR
-#define XIOS_LOGIN1_RUNTIME_DIR "/var/jb/tmp/xios-run"
-#endif
+#define XIOS_LOGIN1_RUNTIME_DIR ROOT_PATH("/tmp/xios-run")
 #include "xios-stub-dbus.h"
 
 #define LOGIN1_NAME        "org.freedesktop.login1"

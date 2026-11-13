@@ -31,11 +31,10 @@
 #include <sys/un.h>
 #include <sys/wait.h>
 #include <time.h>
+#include "xios-root-path.h"
 
-/* The user's Documents. mobile's home is not under the jbroot: ioscd runs apps
- * as mobile with HOME from getpwnam("mobile"), i.e. /var/mobile, so this is
- * where they and "Open Documents" look. */
-#define SD_USER_DOCUMENTS "/var/mobile/Documents"
+/* The user's Documents, in mobile's home from getpwnam("mobile"). */
+#define SD_USER_DOCUMENTS ROOT_PATH("/var/mobile/Documents")
 
 static const char *sd_jbroot(void)
 {
@@ -43,8 +42,7 @@ static const char *sd_jbroot(void)
     if (env && *env) return env;
     env = getenv("JBROOT");
     if (env && *env) return env;
-    if (access("/var/jb/usr", X_OK) == 0) return "/var/jb";
-    return "";
+    return ROOT_PATH("");
 }
 
 static void sd_join_path(char *dst, size_t dstsz, const char *root,
@@ -99,6 +97,7 @@ struct sd_mobile {
     gid_t gid;
     char  name[64];
     char  home[256];
+    char  shell[256];
 };
 
 static void sd_mobile_account(struct sd_mobile *m)
@@ -109,7 +108,9 @@ static void sd_mobile_account(struct sd_mobile *m)
     snprintf(m->name, sizeof m->name, "%s",
              (pw && pw->pw_name) ? pw->pw_name : "mobile");
     snprintf(m->home, sizeof m->home, "%s",
-             (pw && pw->pw_dir && pw->pw_dir[0]) ? pw->pw_dir : "/var/mobile");
+             (pw && pw->pw_dir && pw->pw_dir[0]) ? pw->pw_dir : ROOT_PATH("/var/mobile"));
+    snprintf(m->shell, sizeof m->shell, "%s",
+             (pw && pw->pw_shell && pw->pw_shell[0]) ? pw->pw_shell : ROOT_PATH("/bin/sh"));
 }
 
 /* ioscd's drop_to_mobile, in the same order. */
@@ -248,8 +249,17 @@ static int sd_shared_session_bus(const char *root, const char *busdir,
             if (fd > 2) close(fd);
         }
         if (geteuid() == 0 && sd_drop_to_mobile(m) != 0) _exit(126);
+        /* --fork detaches the daemon, so its pid goes in the bus dir, where
+         * xios-session's xs_stop_bus_dir finds it when this desktop stops */
+        char pidfile[300];
+        snprintf(pidfile, sizeof pidfile, "%s/bus.pid", busdir);
+        int pfd = open(pidfile, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW, 0600);
+        if (pfd >= 0) {
+            dup2(pfd, 1);
+            if (pfd > 2) close(pfd);
+        }
         execl(daemon, "dbus-daemon", "--session", "--fork",
-              address_arg, "--print-address", (char*)NULL);
+              address_arg, "--print-pid=1", (char*)NULL);
         _exit(127);
     }
 
@@ -502,7 +512,7 @@ static void sd_desktop_pins_path(char *out, size_t n)
 {
     const char *env = getenv("IOSC_DESKTOP_PINS");
     if (env && *env) { snprintf(out, n, "%s", env); return; }
-    snprintf(out, n, "/var/mobile/Library/Preferences/com.max.iosc-desktop-pins.conf");
+    snprintf(out, n, "%s", ROOT_PATH("/var/mobile/Library/Preferences/com.max.iosc-desktop-pins.conf"));
 }
 #endif
 
@@ -623,7 +633,7 @@ static void sd_client_env(const char *root, const char *tmp, const char *wayland
                           const char *runtime, int have_bus, const char *bus_addr,
                           const struct sd_mobile *m, int enable_a11y)
 {
-    char prefix[256], angle[256], angle_egl[300], config_dirs[300], shell[256];
+    char prefix[256], angle[256], angle_egl[300], config_dirs[300];
     char data_dirs[600], config_home[300], cache_home[300], schemas[300];
     char compose[320], dyld[600], pulse[300], pulse_runtime[300];
     char qt_plugins[300], qt_qml[300], path[600];
@@ -631,7 +641,6 @@ static void sd_client_env(const char *root, const char *tmp, const char *wayland
     sd_join_path(angle, sizeof angle, root, "/lib/angle");
     sd_join_path(angle_egl, sizeof angle_egl, root, "/lib/angle/libEGL.angle.dylib");
     sd_join_path(config_dirs, sizeof config_dirs, root, "/etc/xdg");
-    sd_join_path(shell, sizeof shell, root, "/bin/sh");
     snprintf(data_dirs, sizeof data_dirs, "%s/share:%s/local/share", prefix, prefix);
     snprintf(config_home, sizeof config_home, "%s/.config", m->home);
     snprintf(cache_home, sizeof cache_home, "%s/.cache", m->home);
@@ -660,6 +669,7 @@ static void sd_client_env(const char *root, const char *tmp, const char *wayland
     setenv("GDK_BACKEND", "wayland", 1);
     setenv("GSK_RENDERER", "ngl", 1);
     setenv("QT_QPA_PLATFORM", "wayland", 1);
+    setenv("QSG_RHI_BACKEND", "opengl", 1);  /* Qt defaults to Metal, which crashes on a Wayland window */
     setenv("QT_WAYLAND_DISABLE_WINDOWDECORATION", "1", 1);
     setenv("QT_PLUGIN_PATH", qt_plugins, 1);
     setenv("QML2_IMPORT_PATH", qt_qml, 1);
@@ -681,9 +691,10 @@ static void sd_client_env(const char *root, const char *tmp, const char *wayland
         setenv("NO_AT_BRIDGE", "1", 1);
     }
     setenv("HOME", m->home, 1);
+    setenv("CFFIXED_USER_HOME", m->home, 1);
     setenv("USER", m->name, 1);
     setenv("LOGNAME", m->name, 1);
-    setenv("SHELL", shell, 1);
+    setenv("SHELL", m->shell, 1);
     setenv("TERM", "xterm-256color", 1);
     setenv("LANG", "C", 1);
     setenv("LC_CTYPE", "UTF-8", 1);
@@ -720,7 +731,12 @@ static void sd_launch(const char *exec)
     sd_join_path(a11y_enabled, sizeof a11y_enabled, root, "/tmp/xios-a11y-enabled");
     sd_join_path(a11y_force, sizeof a11y_force, root, "/tmp/xios-a11y-force");
     sd_wayland_socket_path(wayland, sizeof wayland, root);
-    sd_join_path(busdir, sizeof busdir, root, "/tmp/iosc-shell-bus");
+    /* One bus per compositor. A single-instance app (kgx) hands a new launch to
+     * the instance on its bus, so a bus shared between desktops opens the window
+     * on whichever desktop started the app first. */
+    const char *wayland_name = strrchr(wayland, '/');
+    wayland_name = wayland_name ? wayland_name + 1 : wayland;
+    snprintf(busdir, sizeof busdir, "%s/tmp/iosc-shell-bus-%s", root, wayland_name);
     sd_join_path(dbus_run, sizeof dbus_run, root, "/usr/bin/dbus-run-session");
     sd_join_path(sh_bin, sizeof sh_bin, root, "/bin/sh");
     sd_join_path(usr_sh, sizeof usr_sh, root, "/usr/bin/sh");

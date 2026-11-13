@@ -22,8 +22,9 @@
 #include <sys/stat.h>
 #include <sys/un.h>
 #include <unistd.h>
+#include "xios-root-path.h"
 
-#define SOCK_PATH_DEFAULT "/var/jb/tmp/xios-a11y.sock"
+#define SOCK_PATH_DEFAULT ROOT_PATH("/tmp/xios-a11y.sock")
 /* Per-session socket: xios-session sets XIOS_A11Y_SOCK for each slot so several
  * desktops can each run their own bridge. Unset keeps the global path. */
 static const char *sock_path(void)

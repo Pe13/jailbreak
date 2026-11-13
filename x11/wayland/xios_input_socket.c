@@ -10,6 +10,7 @@
  */
 #include "xios_input_socket.h"
 
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -21,6 +22,7 @@
 #include <sys/stat.h>
 #include <sys/event.h>
 #include <pwd.h>
+#include "xios-root-path.h"
 
 #define XIOS_MAX_INPUT_CLIENTS 16
 #define XIOS_IN_TEXT_MAX       4096u
@@ -176,11 +178,36 @@ static int is_client_message(uint32_t type)
         return 1;
     case XIOS_IN_TRAITS:
         return 1; /* accepted below only from a client that sent XIOS_IN_IMPROXY,
-                   * which only a root peer may do */
+                   * which only root or ios-inputd may do */
     default:
         return 0;
     }
 }
+
+#define IOS_INPUTD_PATH ROOT_PATH("/usr/local/bin/ios-inputd")
+
+#ifdef __APPLE__
+/* Not declared by the iOS SDK, which has no libproc.h; libSystem exports it. */
+extern int proc_pidpath(int pid, void *buffer, uint32_t buffersize);
+
+/* Is the process on the other end of fd running the installed ios-inputd? */
+static int peer_is_input_proxy(int fd)
+{
+    char want[PATH_MAX], have[PATH_MAX];
+    pid_t pid = 0;
+    socklen_t len = sizeof(pid);
+    if (getsockopt(fd, SOL_LOCAL, LOCAL_PEERPID, &pid, &len) != 0) return 0;
+    if (proc_pidpath(pid, have, sizeof(have)) <= 0) return 0;
+    if (!realpath(IOS_INPUTD_PATH, want)) return 0;
+    return strcmp(want, have) == 0;
+}
+#else
+static int peer_is_input_proxy(int fd)
+{
+    (void)fd;
+    return 0;
+}
+#endif
 
 static int write_all(int fd, const void *buf, size_t len);
 
@@ -223,11 +250,13 @@ static int client_read(xios_input_socket *s, struct xios_in_client *c,
                      * of the focused field, so it must not be claimable by any
                      * process that can reach a mobile-owned socket. The one
                      * legitimate proxy, ios-inputd --proxy, is started by
-                     * kwin_wayland, which the KDE session runs as root. */
-                    if (XIOS_INPUT_CODE(&c->msg) && c->peer_uid != 0) {
+                     * kwin_wayland, which the KDE session runs as mobile, so
+                     * the peer's uid can't identify it. Its executable can. */
+                    if (XIOS_INPUT_CODE(&c->msg) && c->peer_uid != 0 &&
+                        !peer_is_input_proxy(c->fd)) {
                         fprintf(stderr, "xios_input_socket: refusing XIOS_IN_IMPROXY "
-                                        "from uid %d (the proxy runs as root)\n",
-                                (int)c->peer_uid);
+                                        "from uid %d (not root or %s)\n",
+                                (int)c->peer_uid, IOS_INPUTD_PATH);
                         goto drop;
                     }
                     c->improxy = XIOS_INPUT_CODE(&c->msg) ? 1 : 0;

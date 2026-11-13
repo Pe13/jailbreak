@@ -197,7 +197,7 @@ static void dock_order_path(char *out, size_t n)
 {
     const char *env = getenv("IOSC_DOCK_ORDER");
     if (env && *env) { snprintf(out, n, "%s", env); return; }
-    snprintf(out, n, "/var/mobile/Library/Preferences/com.max.iosc-dock-order");
+    snprintf(out, n, "%s", ROOT_PATH("/var/mobile/Library/Preferences/com.max.iosc-dock-order"));
 }
 
 static void dock_apply_saved_order(void)

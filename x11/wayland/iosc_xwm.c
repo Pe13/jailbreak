@@ -53,6 +53,7 @@
 #include <xcb/xcb.h>
 #include <xcb/xcbext.h>
 #include <xcb/xproto.h>
+#include "xios-root-path.h"
 
 #include "iosc_xwm.h"
 #include "xwayland-shell-v1-server-protocol.h"
@@ -62,7 +63,7 @@ extern char **environ;
 /* ------------------------------------------------------------------------- *
  * Config (absolute rootless paths; overridable via env for dev).
  * ------------------------------------------------------------------------- */
-#define XWM_DEFAULT_XWAYLAND "/var/jb/usr/bin/Xwayland"
+#define XWM_DEFAULT_XWAYLAND ROOT_PATH("/usr/bin/Xwayland")
 #define XWM_DEFAULT_WAYLAND_DISPLAY "wayland-0"
 
 static const char *xwm_xwayland_bin(void)

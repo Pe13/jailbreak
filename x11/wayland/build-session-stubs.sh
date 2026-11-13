@@ -16,9 +16,9 @@
 set -euo pipefail
 umask 022
 
-PROC=/work/Procursus
-SRC=/work/wayland
-OUT=/out
+PROC="${XIOS_STUBS_PROCURSUS:-/work/Procursus}"
+SRC="${XIOS_STUBS_SRC:-/work/wayland}"
+OUT="${XIOS_STUBS_OUT:-/out}"
 mkdir -p "$OUT"
 
 MEMO_TARGET="${XIOS_MEMO_TARGET:-${MEMO_TARGET:-iphoneos-arm64-rootless}}"
@@ -65,8 +65,7 @@ CFLAGS=(
   -Wall
   -Wextra
   -Wno-unused-parameter
-  "-DXIOS_LOGIN1_RUNTIME_DIR=\"$TARGET_RUNTIME_TMP/xios-run\""
-  "-DXIOS_ACCOUNTS_STATE_PATH=\"$TARGET_PREFIX/var/lib/xios/account.ini\""
+  $XIOS_ROOT_CFLAGS
 )
 # -liosexec: the Procursus SDK redirects sandbox-sensitive libc calls (getpwuid -> ie_getpwuid)
 # into libiosexec, so anything using <pwd.h> must link it (the shared identity helper and the
@@ -159,7 +158,9 @@ if [ -f "$BLUEZ_SRC" ]; then
   # Alias the three sendable forms to their non-sendable equivalents (identical C/ObjC path).
   # Same fix as linux-build/build-wayland-apps.sh. Idempotent (guarded).
   OSOBJ="$SDK/usr/include/os/object.h"
-  if [ -f "$OSOBJ" ] && ! grep -q OS_OBJECT_DECL_SENDABLE_CLASS "$OSOBJ"; then
+  # Only when xpc/session.h really wants them: an SDK that does not stays untouched.
+  if [ -f "$OSOBJ" ] && ! grep -q OS_OBJECT_DECL_SENDABLE_CLASS "$OSOBJ" \
+     && grep -qs OS_OBJECT_DECL_SENDABLE "$SDK/usr/include/xpc/session.h"; then
     echo "==> backporting OS_OBJECT_DECL_SENDABLE_* into $OSOBJ"
     cat >> "$OSOBJ" <<'EOF'
 

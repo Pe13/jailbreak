@@ -3,16 +3,17 @@
 
 #include <stdlib.h>
 #include <string.h>
+#include "xios-root-path.h"
 
 void iosc_options_init(struct iosc_options *o)
 {
     *o = (struct iosc_options){
         .sock_name = "wayland-0",
-        .ddx_sock = "/var/jb/tmp/iosc-ddx.sock",
-        .json_path = "/var/jb/tmp/xios.json",
-        .input_sock = "/var/jb/tmp/iosc-input.sock",
-        .clipboard_sock = "/var/jb/tmp/iosc-clipboard.sock",
-        .wm_sock = "/var/jb/tmp/iosc-wm.sock",
+        .ddx_sock = ROOT_PATH("/tmp/iosc-ddx.sock"),
+        .json_path = ROOT_PATH("/tmp/xios.json"),
+        .input_sock = ROOT_PATH("/tmp/iosc-input.sock"),
+        .clipboard_sock = ROOT_PATH("/tmp/iosc-clipboard.sock"),
+        .wm_sock = ROOT_PATH("/tmp/iosc-wm.sock"),
         .width = 2880,
         .height = 2160,
         .dpi = 96,

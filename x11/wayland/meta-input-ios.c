@@ -35,6 +35,7 @@
 
 struct _MetaInputIOS
 {
+  gboolean right_alt_held;
   MetaBackend               *backend;            /* for the monitor manager (input coord space) */
   xios_input_socket         *socket;
   ClutterVirtualInputDevice *pointer;
@@ -263,8 +264,10 @@ on_client_dropped (uint32_t  client,
       if (key.client != client)
         continue;
       g_array_remove_index_fast (input->held_keys, i);
-      clutter_virtual_input_device_notify_keyval (input->keyboard, CLUTTER_CURRENT_TIME,
-                                                  key.code, CLUTTER_KEY_STATE_RELEASED);
+      if (key.code == 0xffeau)
+        input->right_alt_held = FALSE;
+      meta_virtual_input_device_ios_notify_physical_key (input->keyboard, CLUTTER_CURRENT_TIME,
+                                                         key.code, CLUTTER_KEY_STATE_RELEASED);
     }
 
   if (input->mods_client == client)
@@ -341,21 +344,31 @@ on_input_msg (const xios_msg           *m,
        * itself; ordinary releases happen before the snapshot changes so a
        * Ctrl-key chord remains active for the released key. */
       input->mods_client = client;
-      if (modifier_bit_for_keyval (XIOS_INPUT_CODE(m)))
-        {
-          sync_wire_modifiers (input, XIOS_INPUT_MODS(m));
-          break;
-        }
-      if (XIOS_INPUT_STATE(m))
-        sync_wire_modifiers (input, XIOS_INPUT_MODS(m));
-      clutter_virtual_input_device_notify_keyval (input->keyboard,
-                                                   CLUTTER_CURRENT_TIME,
-                                                   XIOS_INPUT_CODE(m),
-                                                   XIOS_INPUT_STATE(m) ? CLUTTER_KEY_STATE_PRESSED
-                                                            : CLUTTER_KEY_STATE_RELEASED);
-      track_held (input->held_keys, XIOS_INPUT_CODE(m), XIOS_INPUT_STATE(m) != 0, client);
-      if (!XIOS_INPUT_STATE(m))
-        sync_wire_modifiers (input, XIOS_INPUT_MODS(m));
+      {
+        /* The wire has one Alt bit for both keys. Right Alt goes through as its real key,
+         * so the keymap decides whether it is Alt or AltGr, and its bit is dropped. */
+        uint32_t mods;
+
+        if (XIOS_INPUT_CODE(m) == 0xffeau)
+          input->right_alt_held = XIOS_INPUT_STATE(m) != 0;
+        mods = XIOS_INPUT_MODS(m) & (input->right_alt_held ? ~(1u << 2) : ~0u);
+
+        if (XIOS_INPUT_CODE(m) != 0xffeau && modifier_bit_for_keyval (XIOS_INPUT_CODE(m)))
+          {
+            sync_wire_modifiers (input, mods);
+            break;
+          }
+        if (XIOS_INPUT_STATE(m))
+          sync_wire_modifiers (input, mods);
+        meta_virtual_input_device_ios_notify_physical_key (input->keyboard,
+                                                           CLUTTER_CURRENT_TIME,
+                                                           XIOS_INPUT_CODE(m),
+                                                           XIOS_INPUT_STATE(m) ? CLUTTER_KEY_STATE_PRESSED
+                                                                               : CLUTTER_KEY_STATE_RELEASED);
+        track_held (input->held_keys, XIOS_INPUT_CODE(m), XIOS_INPUT_STATE(m) != 0, client);
+        if (!XIOS_INPUT_STATE(m))
+          sync_wire_modifiers (input, mods);
+      }
       break;
 
     case XIOS_IN_AXIS:

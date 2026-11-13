@@ -21,6 +21,7 @@
 #include <glib/gstdio.h>
 #include <errno.h>
 #include <unistd.h>
+#include "xios-root-path.h"
 
 #include "xios-session-identity.h"
 #include "xios-stub-dbus.h"
@@ -29,9 +30,7 @@
 #define MANAGER_PATH     "/org/freedesktop/Accounts"
 #define USER_IFACE       "org.freedesktop.Accounts.User"
 
-#ifndef XIOS_ACCOUNTS_STATE_PATH
-#define XIOS_ACCOUNTS_STATE_PATH "/var/jb/var/lib/xios/account.ini"
-#endif
+#define XIOS_ACCOUNTS_STATE_PATH ROOT_PATH("/var/lib/xios/account.ini")
 
 /* The single user we expose, filled from xios_identity() at startup (real uid, username,
  * display name, home, avatar, locale — see xios-session-identity.c). */

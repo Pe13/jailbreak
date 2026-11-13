@@ -17,6 +17,8 @@
 #include "backends/ios/meta-virtual-input-device-ios.h"
 
 #include <xkbcommon/xkbcommon.h>
+#include <string.h>
+#include "xios-root-path.h"
 
 #include "backends/ios/meta-clutter-backend-ios.h"
 #include "backends/ios/meta-seat-ios.h"
@@ -374,6 +376,84 @@ notify_counted_key (MetaVirtualInputDeviceIOS *self,
  * key 0 with no modifiers. Like the native backend's notify_keyval, resolve the keysym to a
  * real key in the current keymap and, when it sits on a shifted level, press the level
  * modifier around it. */
+/* The app names a physical key by its US keysym. Returns the key's xkb keycode if the
+ * unshifted US level has it, else 0 (an uppercase or punctuation tap, a typed symbol). */
+static xkb_keycode_t
+us_keycode_for_keyval (uint32_t keyval)
+{
+  static struct xkb_keymap *us;
+  static int apple_iso = -1;
+  xkb_keycode_t kc, min, max;
+
+  /* Apple ISO keyboards swap these two HID codes; see iosc_input.c for the setting. */
+  if (apple_iso < 0)
+    {
+      g_autofree char *conf = NULL;
+
+      apple_iso = 1;
+      if (g_file_get_contents (ROOT_PATH ("/var/mobile/.config/xios/keyboard"), &conf, NULL, NULL))
+        {
+          if (strstr (conf, "iso_keys=standard") ||
+              (strstr (conf, "layout=us") && !strstr (conf, "iso_keys=apple")))
+            apple_iso = 0;
+        }
+    }
+  if (keyval == 0x1000ff64u)  /* IOSC_KEYSYM_ISO_102ND: no US keysym */
+    return (apple_iso ? 41 : 86) + 8;
+  if (keyval == 0x60u && apple_iso)
+    return 86 + 8;
+  if (!us)
+    {
+      struct xkb_rule_names names = { "evdev", "pc105", "us", "", "" };
+      struct xkb_context *context = xkb_context_new (XKB_CONTEXT_NO_FLAGS);
+
+      if (!context)
+        return 0;
+      us = xkb_keymap_new_from_names (context, &names, XKB_KEYMAP_COMPILE_NO_FLAGS);
+      xkb_context_unref (context);
+      if (!us)
+        return 0;
+    }
+  min = xkb_keymap_min_keycode (us);
+  max = xkb_keymap_max_keycode (us);
+  for (kc = min; kc <= max; kc++)
+    {
+      const xkb_keysym_t *syms = NULL;
+      int n = xkb_keymap_key_get_syms_by_level (us, kc, 0, 0, &syms);
+
+      for (int i = 0; i < n; i++)
+        if (syms[i] == keyval)
+          return kc;
+    }
+  return 0;
+}
+
+/* A physical key: its position, whatever the layout. The keymap gives it a meaning. */
+void
+meta_virtual_input_device_ios_notify_physical_key (ClutterVirtualInputDevice *virtual_device,
+                                                   uint64_t                   time_us,
+                                                   uint32_t                   us_keyval,
+                                                   ClutterKeyState            key_state)
+{
+  MetaVirtualInputDeviceIOS *self = META_VIRTUAL_INPUT_DEVICE_IOS (virtual_device);
+  gboolean pressed = (key_state == CLUTTER_KEY_STATE_PRESSED);
+  xkb_keycode_t keycode = us_keycode_for_keyval (us_keyval);
+  xkb_layout_index_t layout = 0;
+  struct xkb_keymap *keymap = get_backend_keymap (&layout);
+  const xkb_keysym_t *syms = NULL;
+
+  if (!keycode || !keymap ||
+      xkb_keymap_key_get_syms_by_level (keymap, keycode, layout, 0, &syms) < 1)
+    {
+      clutter_virtual_input_device_notify_keyval (virtual_device, time_us, us_keyval, key_state);
+      return;
+    }
+  if (self->key_down[keycode - 8] == pressed)
+    return;
+  self->key_down[keycode - 8] = pressed;
+  notify_counted_key (self, time_us, syms[0], keycode, key_state);
+}
+
 static void
 meta_virtual_input_device_ios_notify_keyval (ClutterVirtualInputDevice *virtual_device,
                                              uint64_t                   time_us,

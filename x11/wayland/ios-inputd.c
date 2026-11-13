@@ -43,6 +43,7 @@
 #include <sys/un.h>
 #include <time.h>
 #include <unistd.h>
+#include "xios-root-path.h"
 
 #define XIOS_IN_TEXT_MAX 4096u
 
@@ -144,12 +145,18 @@ static void app_client_drop(struct app_state *s)
                              : "ios-inputd: app input client disconnected\n");
 }
 
+/* The app reports one Alt bit for both keys; while Right Alt (keysym Alt_R) is held
+ * in a layout where it is AltGr, that bit means AltGr. */
+static int g_right_alt_held;
+
 static void app_modifier_masks(uint32_t appmods, int needs_shift,
                                uint32_t *depressed, uint32_t *locked)
 {
+    int altgr = iosc_input_mod_altgr() != 0 && (appmods & 4) && g_right_alt_held;
     *depressed = (needs_shift || (appmods & 1) ? iosc_input_mod_shift() : 0)
                | ((appmods & 2) ? iosc_input_mod_ctrl() : 0)
-               | ((appmods & 4) ? iosc_input_mod_alt() : 0)
+               | (((appmods & 4) && !altgr) ? iosc_input_mod_alt() : 0)
+               | (altgr ? iosc_input_mod_altgr() : 0)
                | ((appmods & 8) ? iosc_input_mod_super() : 0);
     *locked = ((appmods & 16) ? iosc_input_mod_caps() : 0)
             | ((appmods & 32) ? iosc_input_mod_num() : 0);
@@ -159,6 +166,7 @@ static void send_virtual_key(struct app_state *s, uint32_t keysym,
                              uint32_t state, uint32_t appmods)
 {
     if (!s->vk) return;
+    if (keysym == 0xffeau) g_right_alt_held = state != 0;
     uint32_t evdev = 0;
     int needs_shift = 0;
     if (iosc_input_lookup(keysym, &evdev, &needs_shift) != 0) {
@@ -276,6 +284,11 @@ static void proxy_set_traits(struct app_state *s, uint32_t hint, uint32_t purpos
 static int proxy_connect(struct app_state *s)
 {
     if (s->client_fd >= 0) return 0;
+    /* At most one attempt a second, so a socket that keeps refusing us can't spin. */
+    static time_t last_attempt;
+    time_t now = time(NULL);
+    if (now == last_attempt) return -1;
+    last_attempt = now;
     int fd = socket(AF_UNIX, SOCK_STREAM, 0);
     if (fd < 0) return -1;
     struct sockaddr_un a;
@@ -682,7 +695,7 @@ static int init_wayland(struct app_state *s)
 
 int main(int argc, char **argv)
 {
-    const char *socket_path = "/var/jb/tmp/iosc-input.sock";
+    const char *socket_path = ROOT_PATH("/tmp/iosc-input.sock");
     /* A compositor that launches us as its input method passes the connection in
      * WAYLAND_SOCKET. That is also exactly the case where -s names a socket the
      * ROOT-mode path must not touch, because it belongs to the compositor iosc

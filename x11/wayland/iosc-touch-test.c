@@ -21,6 +21,7 @@
 #include <string.h>
 #include <unistd.h>
 #include <sys/mman.h>
+#include "xios-root-path.h"
 
 static struct wl_compositor *compositor;
 static struct wl_shm        *shm;
@@ -34,7 +35,7 @@ static uint32_t seat_caps;
 static int create_shm_file(size_t size)
 {
     const char *dir = getenv("XDG_RUNTIME_DIR");
-    if (!dir) dir = "/var/jb/tmp";
+    if (!dir) dir = ROOT_PATH("/tmp");
     char tmpl[256];
     snprintf(tmpl, sizeof(tmpl), "%s/iosc-shm-XXXXXX", dir);
     int fd = mkstemp(tmpl);

@@ -19,6 +19,7 @@
 #include <string.h>
 #include <unistd.h>
 #include <sys/mman.h>
+#include "xios-root-path.h"
 
 static struct wl_compositor *compositor;
 static struct wl_shm *shm;
@@ -38,7 +39,7 @@ create_shm_file (size_t size)
   int fd;
 
   if (!dir)
-    dir = "/var/jb/tmp";
+    dir = ROOT_PATH("/tmp");
   snprintf (tmpl, sizeof tmpl, "%s/mutter-pointer-shm-XXXXXX", dir);
   fd = mkstemp (tmpl);
   if (fd < 0)
@@ -109,7 +110,7 @@ write_hit_marker (double x, double y, uint32_t button, uint32_t state)
   if (state != WL_POINTER_BUTTON_STATE_PRESSED)
     return;
   hit_count++;
-  f = fopen ("/var/jb/tmp/mutter-pointer-hit", "w");
+  f = fopen (ROOT_PATH("/tmp/mutter-pointer-hit"), "w");
   if (!f)
     return;
   fprintf (f, "hit=%d x=%.1f y=%.1f button=%u\n", hit_count, x, y, button);

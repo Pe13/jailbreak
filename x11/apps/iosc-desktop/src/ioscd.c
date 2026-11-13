@@ -89,6 +89,7 @@
 #include <sys/types.h>
 
 #include <stdint.h>
+#include "xios-root-path.h"
 
 #include "xios-desktop-entry.h"
 #include "xios-iosexec.h"
@@ -153,6 +154,7 @@ static char g_ioscd_session_log[PATH_MAX];
 static char g_angle_real_libegl[PATH_MAX];
 static char g_home[PATH_MAX];
 static char g_mobile_home[PATH_MAX];
+static char g_mobile_shell[PATH_MAX];
 static char g_xios_pulse_profile[PATH_MAX];
 static char g_xios_start_a11y[PATH_MAX];
 static char g_xios_hwbridged[PATH_MAX];
@@ -205,7 +207,7 @@ static void init_paths(void)
     const char *root = getenv("IOSC_JBROOT");
     if (!root || !*root) root = getenv("JBROOT");
     if (!root || !*root) root = getenv("XIOS_PREFIX");
-    if (!root || !*root) root = (access("/var/jb/usr", X_OK) == 0) ? "/var/jb" : "";
+    if (!root || !*root) root = ROOT_PATH("");
 
     copy_path(g_jbroot, sizeof(g_jbroot), root);
     trim_trailing_slashes(g_jbroot);
@@ -281,9 +283,11 @@ static void init_paths(void)
         copy_path(g_path, sizeof(g_path), "/usr/bin:/usr/sbin:/bin:/sbin");
         copy_path(g_local_path, sizeof(g_local_path), "/usr/local/bin:/usr/bin:/usr/sbin:/bin:/sbin");
     }
-    struct passwd *mobile = getpwnam("mobile");
+    struct passwd *mobile = ie_getpwnam ? ie_getpwnam("mobile") : NULL;
     copy_path(g_mobile_home, sizeof(g_mobile_home),
-              (mobile && mobile->pw_dir && mobile->pw_dir[0]) ? mobile->pw_dir : "/var/mobile");
+              (mobile && mobile->pw_dir && mobile->pw_dir[0]) ? mobile->pw_dir : ROOT_PATH("/var/mobile"));
+    copy_path(g_mobile_shell, sizeof(g_mobile_shell),
+              (mobile && mobile->pw_shell && mobile->pw_shell[0]) ? mobile->pw_shell : ROOT_PATH("/bin/sh"));
 
     static char wayland_classic[PATH_MAX], wayland_native[PATH_MAX];
     static char json_classic[PATH_MAX], json_native[PATH_MAX];
@@ -1422,6 +1426,7 @@ static void ensure_native_helpers_for_bus(const char *busdir, const char *bus_ad
         setenv("XIOS_HWBRIDGE_BUS", "session", 1);
         if (*own_sysint) setenv("XIOS_SYSINT_SOCK", own_sysint, 1);
         setenv("HOME", g_mobile_home, 1);
+    setenv("CFFIXED_USER_HOME", g_mobile_home, 1);
         setenv("USER", "mobile", 1);
         setenv("LOGNAME", "mobile", 1);
         set_rootless_path(1);
@@ -1609,6 +1614,7 @@ static int start_a11y_for_busdir(const char *busdir)
         set_rootless_path(1);
         if (as_mobile) {
             setenv("HOME", g_mobile_home, 1);
+    setenv("CFFIXED_USER_HOME", g_mobile_home, 1);
             setenv("USER", "mobile", 1);
             setenv("LOGNAME", "mobile", 1);
             setenv("XIOS_TMP", g_tmp, 1);
@@ -1640,13 +1646,12 @@ static void set_wayland_client_env(const struct mode_cfg *mode, const char *busd
 {
     char prefix[PATH_MAX], angle[PATH_MAX], data_dirs[PATH_MAX * 2];
     char config_dirs[PATH_MAX], config_home[PATH_MAX], cache_home[PATH_MAX];
-    char schemas[PATH_MAX], compose[PATH_MAX], shell[PATH_MAX];
+    char schemas[PATH_MAX], compose[PATH_MAX];
     char dyld[PATH_MAX * 2], pulse[PATH_MAX], pulse_runtime[PATH_MAX];
     char qt_plugins[PATH_MAX], qt_qml[PATH_MAX];
     prefixed_path(prefix, sizeof(prefix), "/usr");
     prefixed_path(angle, sizeof(angle), "/lib/angle");
     prefixed_path(config_dirs, sizeof(config_dirs), "/etc/xdg");
-    prefixed_path(shell, sizeof(shell), "/bin/sh");
     snprintf(data_dirs, sizeof(data_dirs), "%s/share:%s/local/share", prefix, prefix);
     snprintf(config_home, sizeof(config_home), "%s/.config", g_mobile_home);
     snprintf(cache_home, sizeof(cache_home), "%s/.cache", g_mobile_home);
@@ -1671,6 +1676,7 @@ static void set_wayland_client_env(const struct mode_cfg *mode, const char *busd
     setenv("GDK_BACKEND", "wayland", 1);
     setenv("GSK_RENDERER", "ngl", 1);
     setenv("QT_QPA_PLATFORM", "wayland", 1);
+    setenv("QSG_RHI_BACKEND", "opengl", 1);  /* Qt defaults to Metal, which crashes on a Wayland window */
     setenv("QT_WAYLAND_DISABLE_WINDOWDECORATION", "1", 1);
     setenv("QT_PLUGIN_PATH", qt_plugins, 1);
     setenv("QML2_IMPORT_PATH", qt_qml, 1);
@@ -1692,9 +1698,10 @@ static void set_wayland_client_env(const struct mode_cfg *mode, const char *busd
         setenv("NO_AT_BRIDGE", "1", 1);
     }
     setenv("HOME", g_mobile_home, 1);
+    setenv("CFFIXED_USER_HOME", g_mobile_home, 1);
     setenv("USER", "mobile", 1);
     setenv("LOGNAME", "mobile", 1);
-    setenv("SHELL", shell, 1);
+    setenv("SHELL", g_mobile_shell, 1);
     setenv("TERM", "xterm-256color", 1);
     setenv("LANG", "C", 1);
     setenv("LC_CTYPE", "UTF-8", 1);

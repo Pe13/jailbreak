@@ -30,6 +30,7 @@
 #include <unistd.h>
 #include <string.h>
 #include <errno.h>
+#include "xios-root-path.h"
 
 static NSArray<NSString *> *iosc_daemon_socket_candidates(void)
 {
@@ -38,7 +39,7 @@ static NSArray<NSString *> *iosc_daemon_socket_candidates(void)
     if (runtimeTmp.length > 0) {
         [paths addObject:[runtimeTmp stringByAppendingPathComponent:@"ioscd.sock"]];
     }
-    [paths addObject:@"/var/jb/tmp/ioscd.sock"];
+    [paths addObject:ROOT_PATH_NS(@"/tmp/ioscd.sock")];
     [paths addObject:@"/var/tmp/ioscd.sock"];
     return paths;
 }

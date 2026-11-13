@@ -15,7 +15,7 @@ xios_load_target "${XIOS_TARGET:-rootless-1900}"
 umask 022
 
 SRC="$(cd "$(dirname "$0")" && pwd)"
-OUT="$SRC/out"
+OUT="${XIOS_SYSINTD_OUT:-$SRC/out}"
 mkdir -p "$OUT"
 
 TARGET_MIN_IOS="${XIOS_DEFAULT_MIN_IOS:-16.0}"
@@ -27,10 +27,10 @@ CFLAGS=(
   -Wall
   -Wextra
   -Wno-unused-parameter
-  "-DXIOS_SYSINT_SOCK_DEFAULT=\"$TARGET_RUNTIME_TMP/xios-sysint.sock\""
+  $XIOS_ROOT_CFLAGS
 )
 
-if command -v xcrun >/dev/null 2>&1 && xcrun --sdk iphoneos --show-sdk-path >/dev/null 2>&1; then
+if [ "$(uname -s)" = Darwin ] && command -v xcrun >/dev/null 2>&1 && xcrun --sdk iphoneos --show-sdk-path >/dev/null 2>&1; then
   SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
   CC=(xcrun --sdk iphoneos clang)
 else

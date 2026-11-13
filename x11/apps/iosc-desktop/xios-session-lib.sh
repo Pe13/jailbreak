@@ -83,6 +83,13 @@ fi
 XS_PREFIX="${XS_PREFIX:-$XS_JB$XS_SUBPREFIX}"
 XS_BIN="${XS_BIN:-$XS_PREFIX/local/bin}"
 XS_LIBEXEC_DIR="${XS_LIBEXEC_DIR:-$XS_JB/libexec/xios-session}"
+# Apps, session buses and their helpers run as mobile. XS_AS_USER is the command
+# prefix that does it, empty unless we are root (host tests).
+XS_USER_HOME="$XS_VAR/mobile"
+XS_AS_USER=()
+if [ "$(id -u)" = 0 ] && [ -x "$XS_LIBEXEC_DIR/xios-user-shell" ]; then
+    XS_AS_USER=("$XS_LIBEXEC_DIR/xios-user-shell")
+fi
 XS_LOG="${XS_LOG:-$XS_TMP/xios-session.log}"
 XS_STATUS="${XS_STATUS:-$XS_TMP/xios-session-status.json}"
 XS_APP_STATUS="${XS_APP_STATUS:-$XS_TMP/xios-app-launch-status.json}"
@@ -104,6 +111,17 @@ if [ -r "$XS_PROFILE_LIB" ]; then
 elif [ -r "$XS_SOURCE_DIR/xios-capability-profiles.sh" ]; then
     # shellcheck source=./xios-capability-profiles.sh
     . "$XS_SOURCE_DIR/xios-capability-profiles.sh"
+fi
+
+# Every desktop and its terminals inherit TZ from here. iOS keeps the zone in
+# /var/db/timezone/localtime, and tools that read only /etc/localtime (exa) fail
+# without TZ. Same rule as etc/profile.d/xios.sh; read once per session start.
+if [ -z "${TZ:-}" ]; then
+    xs_tz="$(readlink /var/db/timezone/localtime 2>/dev/null || true)"
+    case "$xs_tz" in
+        */zoneinfo/?*) TZ="${xs_tz##*/zoneinfo/}"; export TZ ;;
+    esac
+    unset xs_tz
 fi
 
 XS_SLOT_RAW="${XIOS_SESSION_SLOT:-}"
@@ -189,6 +207,19 @@ xs_apply_requested_logical() {
     case "$w" in ""|*[!0-9]*) return 0 ;; esac
     case "$h" in ""|*[!0-9]*) return 0 ;; esac
     export IOSC_LOGICAL="${w}x${h}"
+}
+
+# With no requested size, match the screen: the 1440x1080 fallback only fits 4:3 iPads, and on
+# anything else every frame renders more pixels than the display has and is scaled down to fit.
+# The Xios app records the screen in its geometry file. Landscape, since the bring-up scripts
+# rotate to the current orientation themselves.
+xs_apply_screen_logical() {
+    [ -z "${IOSC_LOGICAL:-}" ] || return 0
+    local bounds w h
+    bounds="$(sed -n 's/^bounds=\([0-9][0-9]*x[0-9][0-9]*\).*/\1/p' "$XS_TMP/xios-geom.txt" 2>/dev/null | head -n 1)"
+    [ -n "$bounds" ] || return 0
+    w="${bounds%x*}"; h="${bounds#*x}"
+    if [ "$w" -lt "$h" ]; then export IOSC_LOGICAL="${h}x${w}"; else export IOSC_LOGICAL="${w}x${h}"; fi
 }
 
 xs_current_pgid() {
@@ -395,11 +426,29 @@ xs_a11y_prefix() {
     [ -n "$helper" ] && printf '%s; ' "$helper"
 }
 
+# dbus-daemon admits only its own uid, so a bus root started earlier can't serve
+# mobile's apps. Stop it, along with the helpers attached to it, and start clean.
+xs_discard_root_bus_dir() {  # xs_discard_root_bus_dir <busdir>
+    local busdir="$1" name pid
+    [ ${#XS_AS_USER[@]} -gt 0 ] && [ -e "$busdir" ] || return 0
+    [ -z "$(find "$busdir" -maxdepth 0 -user mobile 2>/dev/null)" ] || return 0
+    xs_stop_bus_dir "$busdir"
+    for name in xios-hwbridged xios-sensord xios-sysintd; do
+        if xs_pidfile_running "$busdir/$name.pid" "$name"; then
+            pid="$(cat "$busdir/$name.pid" 2>/dev/null || true)"
+            kill -TERM "$pid" 2>/dev/null || true
+        fi
+    done
+    rm -rf "$busdir"
+}
+
 xs_session_bus_address() {  # xs_session_bus_address <busdir>
     local busdir="$1" sock addr out pid
     sock="$busdir/session-bus"
     addr="unix:path=$sock"
+    xs_discard_root_bus_dir "$busdir"
     mkdir -p "$busdir"; chmod 0700 "$busdir"
+    [ ${#XS_AS_USER[@]} -eq 0 ] || chown mobile:mobile "$busdir"
     if [ -S "$sock" ]; then
         printf '%s' "$addr"
         return 0
@@ -409,7 +458,7 @@ xs_session_bus_address() {  # xs_session_bus_address <busdir>
     # --fork detaches the daemon into its own session, so no recorded process
     # group will ever contain it. Keep its pid beside the socket: that is what
     # lets `--slot X stop` (and only that) take the bus down again.
-    out="$("$XS_DBUS_DAEMON" --session --fork --address="$addr" --print-address=1 --print-pid=1 2>/dev/null)" || return 1
+    out="$(${XS_AS_USER[@]+"${XS_AS_USER[@]}"} "$XS_DBUS_DAEMON" --session --fork --address="$addr" --print-address=1 --print-pid=1 2>/dev/null)" || return 1
     pid="$(printf '%s\n' "$out" | sed -n '2p' | tr -cd '0-9')"
     [ -n "$pid" ] && printf '%s\n' "$pid" >"$busdir/bus.pid" 2>/dev/null
     if [ -S "$sock" ]; then
@@ -452,7 +501,7 @@ xs_start_native_helper() {  # xs_start_native_helper <binary> <log> <busdir> <bu
     # helper -- and, for sysintd, without a socket of its own.
     pf="$busdir/$name.pid"
     xs_pidfile_running "$pf" "$name" && return 0
-    nohup env \
+    nohup ${XS_AS_USER[@]+"${XS_AS_USER[@]}"} env \
         XDG_RUNTIME_DIR="$busdir" \
         DBUS_SESSION_BUS_ADDRESS="$bus_addr" \
         DBUS_SYSTEM_BUS_ADDRESS="$bus_addr" \
@@ -462,7 +511,7 @@ xs_start_native_helper() {  # xs_start_native_helper <binary> <log> <busdir> <bu
         PULSE_SERVER="${PULSE_SERVER:-unix:$XS_TMP/pulse/native}" \
         PULSE_RUNTIME_PATH="${PULSE_RUNTIME_PATH:-$XS_TMP/pulse-daemon}" \
         GSETTINGS_BACKEND=memory \
-        HOME="$XS_VAR/root" \
+        HOME="$XS_USER_HOME" \
         PATH="$XS_BIN:$XS_PREFIX/bin:$XS_PREFIX/sbin${XS_JB:+:$XS_JB/bin:$XS_JB/sbin}:/usr/bin:/bin:$PATH" \
         "$bin" >"$log" 2>&1 </dev/null &
     printf '%s\n' "$!" >"$pf" 2>/dev/null || true
@@ -473,6 +522,11 @@ xs_start_native_helpers() {  # xs_start_native_helpers <busdir> <bus_addr>
     [ -n "$bus_addr" ] || return 0
     profile="$XS_JB/etc/profile.d/xios-pulse.sh"
     [ -r "$profile" ] && . "$profile" && xios_pulse_start
+    # mobile can't replace a socket root left behind: tmp is sticky.
+    if [ ${#XS_AS_USER[@]} -gt 0 ] && [ -S "$XS_SYSINT_SOCK" ] \
+        && [ -z "$(find "$XS_SYSINT_SOCK" -maxdepth 0 -user mobile 2>/dev/null)" ]; then
+        rm -f "$XS_SYSINT_SOCK"
+    fi
     xs_start_native_helper "$XS_PREFIX/libexec/xios-hwbridged" "$XS_TMP/xios-hwbridged${XS_SLOT:+-$XS_SLOT}.log" "$busdir" "$bus_addr"
     xs_start_native_helper "$XS_PREFIX/libexec/xios-sensord" "$XS_TMP/xios-sensord${XS_SLOT:+-$XS_SLOT}.log" "$busdir" "$bus_addr"
     xs_start_native_helper "$XS_PREFIX/libexec/xios-sysintd" "$XS_TMP/xios-sysintd${XS_SLOT:+-$XS_SLOT}.log" "$busdir" "$bus_addr"
@@ -933,7 +987,8 @@ xs_remove_slot_state() {  # xs_remove_slot_state <slot> [registry-entry]
           "$t"/*-"$wayland".pid 2>/dev/null || true
     xs_retract_default_sysint_link "$sysint"
     xs_stop_bus_dir "$t/xios-session-bus-$slot"
-    rm -rf "$t/xios-session-bus-$slot" "$t/xios-kde-runtime-$slot" \
+    xs_stop_bus_dir "$t/iosc-shell-bus-$wayland"
+    rm -rf "$t/xios-session-bus-$slot" "$t/iosc-shell-bus-$wayland" "$t/xios-kde-runtime-$slot" \
            "$t/xios-run-$slot" 2>/dev/null || true
     rm -f "$entry" 2>/dev/null || true
 }
@@ -1082,7 +1137,8 @@ xios_session_teardown() {
     rm -f "$t/xios-status.d/iosc.status" 2>/dev/null || true
     xs_relink_default_sysint
     xs_stop_bus_dir "$t/xios-session-bus"
-    rm -rf "$t/xios-session-bus" 2>/dev/null || true
+    xs_stop_bus_dir "$t/iosc-shell-bus-wayland-0"
+    rm -rf "$t/xios-session-bus" "$t/iosc-shell-bus-wayland-0" 2>/dev/null || true
     # Never leave a dead session advertised as running: if the status file still
     # claims a live state after everything was killed, rewrite it as down. Catches
     # teardowns arriving outside the normal preset flow (which already writes
@@ -1652,7 +1708,7 @@ xios_session_app() {
     # it must be given an explicit command that stays alive (run-kgx.sh gotcha).
     local exec
     case "$name" in
-        kgx|console|gnome-console)          exec="kgx -T iosc-kgx -- $XS_BASH -i" ;;
+        kgx|console|gnome-console)          exec="kgx -T iosc-kgx -- $XS_JB/libexec/xios-session/xios-user-shell" ;;
         text-editor|gnome-text-editor|editor) exec="gnome-text-editor" ;;
         calculator|gnome-calculator|calc)   exec="gnome-calculator" ;;
         *)                                  exec="$name" ;;   # run as given
@@ -1675,6 +1731,7 @@ xios_session_app() {
             GDK_BACKEND=wayland
             GSK_RENDERER=ngl
             QT_QPA_PLATFORM="${IOSC_QT_QPA_PLATFORM:-wayland-egl}"
+            QSG_RHI_BACKEND="${QSG_RHI_BACKEND:-opengl}"
             QT_WAYLAND_DISABLE_WINDOWDECORATION="${QT_WAYLAND_DISABLE_WINDOWDECORATION:-1}"
             ANGLE_REAL_LIBEGL="$XS_ANGLE_LIBEGL"
             GSETTINGS_BACKEND=memory
@@ -1714,7 +1771,7 @@ xios_session_app() {
                     app_env+=(
                         DYLD_LIBRARY_PATH="$XS_PREFIX/lib:$XS_JB/lib/angle"
                         XDG_DATA_DIRS="$XS_PREFIX/share"
-                        XDG_CONFIG_HOME="${XDG_CONFIG_HOME:-$XS_VAR/root/.config}"
+                        XDG_CONFIG_HOME="${XDG_CONFIG_HOME:-$XS_USER_HOME/.config}"
                         XDG_CONFIG_DIRS="$XS_JB/etc/xdg:$XS_PREFIX/etc/xdg"
                         GSETTINGS_SCHEMA_DIR="$XS_PREFIX/share/glib-2.0/schemas"
                         KDE_FULL_SESSION=true
@@ -1769,18 +1826,19 @@ xios_session_app() {
     # desktop's clients when several sessions are started from one script.
     local setsid_cmd=""
     [ -x "$XS_PREFIX/libexec/xios-setsid" ] && setsid_cmd="$XS_PREFIX/libexec/xios-setsid"
-    nohup ${setsid_cmd:+"$setsid_cmd"} env \
+    # The a11y logs go in the runtime dir because mobile can't append to the old ones in tmp.
+    nohup ${setsid_cmd:+"$setsid_cmd"} ${XS_AS_USER[@]+"${XS_AS_USER[@]}"} env \
         XDG_RUNTIME_DIR="$app_runtime" \
         WAYLAND_DISPLAY="$app_wayland" \
         XIOS_A11Y_SOCK="$XS_A11Y_SOCK" \
-        XIOS_A11YD_LOG="$XS_TMP/xios-a11yd${XS_SLOT:+-$XS_SLOT}.log" \
-        XIOS_ATSPI_LOG="$XS_TMP/xios-atspi${XS_SLOT:+-$XS_SLOT}.log" \
+        XIOS_A11YD_LOG="$app_runtime/xios-a11yd.log" \
+        XIOS_ATSPI_LOG="$app_runtime/xios-atspi.log" \
         ${client_env[@]+"${client_env[@]}"} \
         ${app_env[@]+"${app_env[@]}"} \
         ${x11_env[@]+"${x11_env[@]}"} \
         ${gtk_a11y_env[@]+"${gtk_a11y_env[@]}"} \
         ${dbus_addr[@]+"${dbus_addr[@]}"} \
-        HOME="$XS_VAR/root" \
+        HOME="$XS_USER_HOME" \
         ${launcher[@]+"${launcher[@]}"} \
         >>"$XS_TMP/xios-session-client.log" 2>&1 </dev/null &
     local app_pid=$!
@@ -1968,6 +2026,7 @@ xios_session_run() {
             return $? ;;
     esac
     xs_apply_requested_logical
+    xs_apply_screen_logical
     if xs_switch_request_preset "$preset"; then
         xs_mark_latest_switch_request "$preset"
     fi

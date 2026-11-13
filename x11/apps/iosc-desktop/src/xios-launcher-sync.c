@@ -30,19 +30,19 @@
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#include "xios-root-path.h"
 
 #include "xios-desktop-entry.h"
 
 extern char **environ;
 
-#define JBROOT        "/var/jb"
-#define APPS_DIR      JBROOT "/Applications"
-#define PAYLOAD_DIR   JBROOT "/usr/libexec/xios-launchers"
-#define RENDER_BIN    JBROOT "/usr/local/bin/xios-icon-render"
-#define RENDER_BIN2   JBROOT "/usr/bin/xios-icon-render"
-#define LDID_BIN      JBROOT "/usr/bin/ldid"
-#define UICACHE_BIN   JBROOT "/usr/bin/uicache"
-#define PREFS_PATH    "/var/mobile/Library/Preferences/com.max.xios-launchers.conf"
+#define APPS_DIR      ROOT_PATH("/Applications")
+#define PAYLOAD_DIR   ROOT_PATH("/usr/libexec/xios-launchers")
+#define RENDER_BIN    ROOT_PATH("/usr/local/bin/xios-icon-render")
+#define RENDER_BIN2   ROOT_PATH("/usr/bin/xios-icon-render")
+#define LDID_BIN      ROOT_PATH("/usr/bin/ldid")
+#define UICACHE_BIN   ROOT_PATH("/usr/bin/uicache")
+#define PREFS_PATH    ROOT_PATH("/var/mobile/Library/Preferences/com.max.xios-launchers.conf")
 
 struct app {
     char desktop_path[PATH_MAX];
@@ -339,7 +339,7 @@ static int resolve_icon(const char *name, char *out, size_t outsz)
     const char *themes[] = { "hicolor", "Adwaita", "gnome", "default", "breeze", "breeze-dark" };
     const char *sizes[] = { "scalable", "512x512", "256x256", "192x192", "128x128", "96x96", "64x64", "48x48", "32x32", "16x16", "symbolic", "512", "256", "128", "64", "48", "32", "16" };
     const char *exts[] = { "svg", "png", "xpm" };
-    const char *roots[] = { JBROOT "/usr/share/icons", JBROOT "/usr/local/share/icons" };
+    const char *roots[] = { ROOT_PATH("/usr/share/icons"), ROOT_PATH("/usr/local/share/icons") };
     for (size_t r = 0; r < sizeof(roots)/sizeof(roots[0]); r++) {
         for (size_t t = 0; t < sizeof(themes)/sizeof(themes[0]); t++) {
             for (size_t s = 0; s < sizeof(sizes)/sizeof(sizes[0]); s++) {
@@ -350,7 +350,7 @@ static int resolve_icon(const char *name, char *out, size_t outsz)
             }
         }
     }
-    const char *pixroots[] = { JBROOT "/usr/share/pixmaps", JBROOT "/usr/local/share/pixmaps" };
+    const char *pixroots[] = { ROOT_PATH("/usr/share/pixmaps"), ROOT_PATH("/usr/local/share/pixmaps") };
     for (size_t r = 0; r < sizeof(pixroots)/sizeof(pixroots[0]); r++) {
         for (size_t e = 0; e < sizeof(exts)/sizeof(exts[0]); e++) {
             snprintf(out, outsz, "%s/%s.%s", pixroots[r], base, exts[e]);
@@ -416,7 +416,7 @@ static int sync_one(const struct app *a)
 
 static void scan_apps(void (*fn)(const struct app *))
 {
-    const char *dirs[] = { JBROOT "/usr/share/applications", JBROOT "/usr/local/share/applications" };
+    const char *dirs[] = { ROOT_PATH("/usr/share/applications"), ROOT_PATH("/usr/local/share/applications") };
     for (size_t d = 0; d < sizeof(dirs)/sizeof(dirs[0]); d++) {
         DIR *dir = opendir(dirs[d]);
         if (!dir) continue;

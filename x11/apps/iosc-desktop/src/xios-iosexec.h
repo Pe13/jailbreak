@@ -33,6 +33,10 @@
 extern int ie_execl(const char *path, const char *arg0, ...) __attribute__((weak_import));
 extern int ie_execv(const char *path, char *const argv[]) __attribute__((weak_import));
 extern int ie_execvp(const char *file, char *const argv[]) __attribute__((weak_import));
+/* The one lookup that wants the prefix's database: mobile's home and login shell.
+ * The system's /etc/passwd says /var/mobile and /bin/sh, neither of which is ours. */
+struct passwd;
+extern struct passwd *ie_getpwnam(const char *name) __attribute__((weak_import));
 
 #define xios_execl(...)   (ie_execl ? ie_execl(__VA_ARGS__) : execl(__VA_ARGS__))
 #define xios_execv(p, a)  (ie_execv ? ie_execv((p), (a)) : execv((p), (a)))

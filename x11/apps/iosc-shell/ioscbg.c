@@ -182,13 +182,14 @@ static void bg_config_path(char *out, size_t n)
 {
     const char *env = getenv("IOSC_WIDGET_CONFIG");
     if (env && *env) { snprintf(out, n, "%s", env); return; }
-    snprintf(out, n, "/var/mobile/Library/Preferences/com.max.iosc-widgets.conf");
+    snprintf(out, n, "%s", ROOT_PATH("/var/mobile/Library/Preferences/com.max.iosc-widgets.conf"));
 }
 
 static void wallpaper_config_path(char *out, size_t n)
 {
     const char *env = getenv("IOSC_WALLPAPER_CONFIG");
     if (env && *env) { snprintf(out, n, "%s", env); return; }
+    /* The Xios app writes this one, and it can't be rebuilt yet. Read only. */
     snprintf(out, n, "/var/mobile/Library/Preferences/com.max.iosc-wallpaper");
 }
 

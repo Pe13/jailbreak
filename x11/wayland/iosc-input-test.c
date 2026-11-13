@@ -29,10 +29,11 @@
 #include <unistd.h>
 #include <sys/socket.h>
 #include <sys/un.h>
+#include "xios-root-path.h"
 #include "../apps/shared/XiosProtocol.h"
 
-#define MUTTER_IN_SOCK "/var/jb/tmp/mutter-input.sock"
-#define IOSC_IN_SOCK   "/var/jb/tmp/iosc-input.sock"
+#define MUTTER_IN_SOCK ROOT_PATH("/tmp/mutter-input.sock")
+#define IOSC_IN_SOCK   ROOT_PATH("/tmp/iosc-input.sock")
 
 static int transfer_full(int fd, void *buf, size_t len, int writing)
 {

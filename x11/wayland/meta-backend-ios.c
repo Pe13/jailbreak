@@ -21,6 +21,9 @@
 #include "backends/ios/meta-backend-ios.h"
 
 #include <xkbcommon/xkbcommon.h>
+#include "xios-root-path.h"
+#include <stdio.h>
+#include <string.h>
 
 #include "backends/ios/meta-clutter-backend-ios.h"
 #include "backends/ios/meta-clipboard-ios.h"
@@ -40,10 +43,10 @@
 #include "clutter/clutter-mutter.h"
 
 /* Where the Xios app streams its input protocol (overridable for testing). */
-#define XIOS_INPUT_SOCKET_DEFAULT "/var/jb/tmp/mutter-input.sock"
-#define XIOS_CLIPBOARD_SOCKET_DEFAULT "/var/jb/tmp/mutter-clipboard.sock"
-#define XIOS_DDX_SOCKET_DEFAULT "/var/jb/tmp/mutter-ddx.sock"
-#define XIOS_JSON_PATH_DEFAULT "/var/jb/tmp/xios.json"
+#define XIOS_INPUT_SOCKET_DEFAULT ROOT_PATH("/tmp/mutter-input.sock")
+#define XIOS_CLIPBOARD_SOCKET_DEFAULT ROOT_PATH("/tmp/mutter-clipboard.sock")
+#define XIOS_DDX_SOCKET_DEFAULT ROOT_PATH("/tmp/mutter-ddx.sock")
+#define XIOS_JSON_PATH_DEFAULT ROOT_PATH("/tmp/xios.json")
 
 /* The one resolution of the input-socket path. Both the xios.json advertisement
  * (constructed) and the pump bind (post_init) call this — advertise MUST equal bind,
@@ -266,6 +269,33 @@ meta_backend_ios_get_current_logical_monitor (MetaBackend *backend)
   return logical_monitors ? logical_monitors->data : NULL;
 }
 
+/* <prefix>/var/mobile/.config/xios/keyboard is the one layout setting; iosc_input.c
+ * reads the same file (lines "layout=it" and "variant="; Italian if absent). */
+static void
+ios_configured_layout (char   *layout,
+                       size_t  layout_n,
+                       char   *variant,
+                       size_t  variant_n)
+{
+  char line[128];
+  FILE *f;
+
+  g_strlcpy (layout, "it", layout_n);
+  variant[0] = 0;
+  f = fopen (ROOT_PATH ("/var/mobile/.config/xios/keyboard"), "r");
+  if (!f)
+    return;
+  while (fgets (line, sizeof (line), f))
+    {
+      line[strcspn (line, "\r\n")] = 0;
+      if (g_str_has_prefix (line, "layout=") && line[7])
+        g_strlcpy (layout, line + 7, layout_n);
+      else if (g_str_has_prefix (line, "variant="))
+        g_strlcpy (variant, line + 8, variant_n);
+    }
+  fclose (f);
+}
+
 static struct xkb_keymap *
 ios_compile_keymap (const char *layouts,
                     const char *variants,
@@ -289,6 +319,17 @@ ios_compile_keymap (const char *layouts,
   return keymap;
 }
 
+static struct xkb_keymap *
+ios_compile_configured_keymap (void)
+{
+  char layout[64], variant[64];
+  struct xkb_keymap *keymap;
+
+  ios_configured_layout (layout, sizeof (layout), variant, sizeof (variant));
+  keymap = ios_compile_keymap (layout, variant, "", DEFAULT_XKB_MODEL);
+  return keymap ? keymap : ios_compile_keymap ("us", "", "", DEFAULT_XKB_MODEL);
+}
+
 static void
 meta_backend_ios_set_keymap (MetaBackend *backend,
                              const char  *layouts,
@@ -303,7 +344,10 @@ meta_backend_ios_set_keymap (MetaBackend *backend,
    * (MetaVirtualInputDeviceIOS notify_keyval), Mutter's Wayland keyboard sends it to clients
    * and drives their modifier state from it, and gnome-shell/Clutter query it (keybinding
    * labels, IM, layout group). Recompile + publish it, same as the native backend. */
-  keymap = ios_compile_keymap (layouts, variants, options, model);
+  /* gnome-shell passes its input sources here, which default to us and don't persist
+   * under the memory GSettings backend. The Xios setting decides the layout on every
+   * desktop, so keep to it. */
+  keymap = ios_compile_configured_keymap ();
   if (!keymap)
     {
       g_warning ("MetaBackendIOS: could not compile keymap "
@@ -324,10 +368,10 @@ meta_backend_ios_get_keymap (MetaBackend *backend)
 {
   MetaBackendIOS *self = META_BACKEND_IOS (backend);
 
-  /* Compiled in constructed; recompile the default "us" map lazily if that failed (e.g.
+  /* Compiled in constructed; recompile the configured map lazily if that failed (e.g.
    * xkeyboard-config data landed after startup). NULL only if the data is truly absent. */
   if (!self->xkb_keymap)
-    self->xkb_keymap = ios_compile_keymap ("us", "", "", DEFAULT_XKB_MODEL);
+    self->xkb_keymap = ios_compile_configured_keymap ();
 
   return self->xkb_keymap;
 }
@@ -470,11 +514,10 @@ meta_backend_ios_constructed (GObject *object)
                       NULL);
   meta_backend_add_gpu (backend, gpu);
 
-  /* Compile the default "us" keyboard map up front (get_keymap has a lazy fallback). */
-  META_BACKEND_IOS (object)->xkb_keymap =
-    ios_compile_keymap ("us", "", "", DEFAULT_XKB_MODEL);
+  /* Compile the configured keyboard map up front (get_keymap has a lazy fallback). */
+  META_BACKEND_IOS (object)->xkb_keymap = ios_compile_configured_keymap ();
   if (!META_BACKEND_IOS (object)->xkb_keymap)
-    g_warning ("MetaBackendIOS: initial 'us' keymap failed to compile "
+    g_warning ("MetaBackendIOS: initial keymap failed to compile "
                "(xkeyboard-config data missing?)");
 }
 

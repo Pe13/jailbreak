@@ -33,9 +33,7 @@
  */
 #include "xios_input_socket.h"
 
-#ifndef XIOS_SYSINT_SOCK_DEFAULT
-#define XIOS_SYSINT_SOCK_DEFAULT "/var/jb/tmp/xios-sysint.sock"
-#endif
+#define XIOS_SYSINT_SOCK_DEFAULT ROOT_PATH("/tmp/xios-sysint.sock")
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -46,6 +44,7 @@
 #include <spawn.h>
 #include <sys/wait.h>
 #include <sys/time.h>
+#include "xios-root-path.h"
 
 extern char **environ;
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# KDE Plasma session (ROOT). iosc owns the output IOSurface Xios presents;
-# kwin_wayland runs nested inside iosc as a QtWayland/ANGLE client and exposes
-# its own socket for Plasma clients:
+# KDE Plasma session. Started by root; iosc stays root and owns the output
+# IOSurface Xios presents, and the rest runs as mobile. kwin_wayland runs nested
+# inside iosc as a QtWayland/ANGLE client and exposes its own socket for Plasma clients:
 #   iosc compositor -> kwin_wayland --socket kwin-ios-test -> plasmashell
 #
 # Called by xios-session's KDE presets, or run by hand for diagnosis.
@@ -31,6 +31,16 @@ jb_path() {
   esac
 }
 
+# Only iosc stays root: it owns the display. The session and everything it
+# spawns run as mobile through KDE_AS_USER, which also points Qt's Darwin paths at
+# this home, so nothing is written outside the jailbreak root.
+KDE_USER_HOME="$XS_VAR/mobile"
+KDE_AS_USER=""
+if [ "$(id -u)" = 0 ]; then
+  KDE_AS_USER="$(jb_path /libexec/xios-session/xios-user-shell)"
+  [ -x "$KDE_AS_USER" ] || { echo "!! $KDE_AS_USER missing — reinstall xios-session"; exit 1; }
+fi
+
 export PATH="$XS_PREFIX/local/bin:$XS_PREFIX/bin:$XS_PREFIX/sbin${XS_JB:+:$XS_JB/bin:$XS_JB/sbin}:/usr/bin:/bin:$PATH"
 case "${LANG:-}" in ""|UTF-8|*.UTF-8|*.utf8) LANG=C ;; esac
 case "${LC_CTYPE:-}" in ""|C|POSIX|*.UTF-8|*.utf8) LC_CTYPE=UTF-8 ;; esac
@@ -41,6 +51,7 @@ XIOS_KDE_RUNTIME_SUFFIX="${XIOS_SESSION_SLOT:+-$XIOS_SESSION_SLOT}"
 export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-$XS_TMP/xios-kde-runtime$XIOS_KDE_RUNTIME_SUFFIX}"
 mkdir -p "$XDG_RUNTIME_DIR"
 chmod 0700 "$XDG_RUNTIME_DIR" 2>/dev/null || true
+[ -z "$KDE_AS_USER" ] || chown mobile:mobile "$XDG_RUNTIME_DIR"
 export WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-wayland-0}"
 
 XIOS_KDE_NOFILE="${XIOS_KDE_NOFILE:-4096}"
@@ -63,6 +74,7 @@ KDED_BIN="${KDED_BIN:-$XS_PREFIX/bin/kded6}"
 POWERDEVIL_BIN="${POWERDEVIL_BIN:-$XS_PREFIX/libexec/org_kde_powerdevil.app/org_kde_powerdevil}"
 LIBEXEC="${LIBEXEC:-$XS_PREFIX/libexec}"
 IOS_INPUTD_BIN="${IOS_INPUTD_BIN:-$XS_PREFIX/local/bin/ios-inputd}"
+CLIPBOARD_BRIDGE_BIN="${CLIPBOARD_BRIDGE_BIN:-$XS_PREFIX/local/bin/xios-clipboard-bridge}"
 KWIN_SOCKET="${KWIN_SOCKET:-kwin-ios-test}"
 KWIN_SOCK_PATH="$XDG_RUNTIME_DIR/$KWIN_SOCKET"
 KDE_SESSION_BUS_FILE="$TMP/kde-session-bus${XIOS_SESSION_SLOT:+-$XIOS_SESSION_SLOT}"
@@ -80,8 +92,9 @@ KWIN_XIOS_HOST_OUTPUT_SCALE="${KWIN_XIOS_HOST_OUTPUT_SCALE:-${XIOS_KDE_OUTPUT_SC
 # Keep the nested surface at the iosc host scale, but give Plasma an
 # iPad-friendly logical density.  KWin's Xios output contract keeps the mode at
 # the fixed host buffer size, so this changes UI size without supersampling the
-# IOSurface again.
-KDE_KWIN_OUTPUT_SCALE="${KDE_KWIN_OUTPUT_SCALE:-${XIOS_KDE_DEFAULT_SCALE:-2.75}}"
+# IOSurface again.  Empty means "resolve it once iosc is up" from the Xios
+# app's Desktop Scale setting (kde_resolve_output_scale).
+KDE_KWIN_OUTPUT_SCALE="${KDE_KWIN_OUTPUT_SCALE:-${XIOS_KDE_DEFAULT_SCALE:-}}"
 ANGLE="${ANGLE:-$(jb_path /lib/angle)}"
 KDE_LOG="${KDE_LOG:-$TMP/kde-plasma.log}"
 IOSC_LOG="${IOSC_LOG:-$TMP/iosc.log}"
@@ -249,15 +262,17 @@ kde_process_running() {
 # which took any other running desktop with it. Stopping the previous session of
 # THIS name is xios-session's job (it reaps recorded process groups before it
 # calls us); a hand run must stop its predecessor with `xios-session stop`.
-if ps axww 2>/dev/null | grep -v grep | grep -E "iosc( .*)? -s $WAYLAND_DISPLAY( |$)|kwin_wayland.* --socket $KWIN_SOCKET( |$)" >/dev/null 2>&1; then
-  echo "!! a session already serves $WAYLAND_DISPLAY / $KWIN_SOCKET; stop it first (xios-session ${XIOS_SESSION_SLOT:+--slot $XIOS_SESSION_SLOT }stop)"
-  exit 3
-fi
+if [ "${XIOS_KDE_SEED_ONLY:-0}" != 1 ]; then
+  if ps axww 2>/dev/null | grep -v grep | grep -E "iosc( .*)? -s $WAYLAND_DISPLAY( |$)|kwin_wayland.* --socket $KWIN_SOCKET( |$)" >/dev/null 2>&1; then
+    echo "!! a session already serves $WAYLAND_DISPLAY / $KWIN_SOCKET; stop it first (xios-session ${XIOS_SESSION_SLOT:+--slot $XIOS_SESSION_SLOT }stop)"
+    exit 3
+  fi
 
-rm -f "$WSOCK" "$WSOCK.lock" "$KWIN_SOCK_PATH" "$KWIN_SOCK_PATH.lock" \
-      "$IOSC_DDX_SOCK" "$IOSC_INPUT_SOCK" "$IOSC_CLIPBOARD_SOCK" \
-      "$IOSC_WM_SOCK" "$XIOS_JSON_PATH" "$KDE_SESSION_BUS_FILE" \
-      "$IOSC_LOG" "$KDE_LOG" "$KDED_LOG" 2>/dev/null || true
+  rm -f "$WSOCK" "$WSOCK.lock" "$KWIN_SOCK_PATH" "$KWIN_SOCK_PATH.lock" \
+        "$IOSC_DDX_SOCK" "$IOSC_INPUT_SOCK" "$IOSC_CLIPBOARD_SOCK" \
+        "$IOSC_WM_SOCK" "$XIOS_JSON_PATH" "$KDE_SESSION_BUS_FILE" \
+        "$IOSC_LOG" "$KDE_LOG" "$KDED_LOG" 2>/dev/null || true
+fi
 
 echo "==> validate package-owned ANGLE aliases and GSettings schemas"
 for f in libGLESv2.so.2 libGLESv2.so libEGL.so.1 libEGL.so; do
@@ -273,7 +288,7 @@ kde_app_support_link() {
   local target="$XS_PREFIX/share/$name"
   local base link
   [ -e "$target" ] || return 0
-  for base in "$XS_VAR/root/Library/Application Support" "/var/root/Library/Application Support"; do
+  for base in "$KDE_USER_HOME/Library/Application Support"; do
     mkdir -p "$base"
     link="$base/$name"
     if [ -L "$link" ]; then
@@ -291,7 +306,7 @@ kde_config_link() {
   local target="$2"
   local base link
   [ -e "$target" ] || return 0
-  for base in "$XS_VAR/root/Library/Preferences" "/var/root/Library/Preferences"; do
+  for base in "$KDE_USER_HOME/Library/Preferences"; do
     mkdir -p "$base"
     link="$base/$name"
     if [ -L "$link" ]; then
@@ -315,6 +330,60 @@ kde_ini_has_key() {
   ' "$file"
 }
 
+# KWin keeps its own xkb state, read from kxkbrc. <home>/.config/xios/keyboard is
+# the one setting (iosc_input.c reads it too), so it is applied on every start.
+kde_seed_keyboard_layout() {
+  local conf="$KDE_USER_HOME/.config/xios/keyboard" layout=it variant=
+  local rc="$KDE_USER_HOME/Library/Preferences/kxkbrc" have_layout have_variant
+  if [ -r "$conf" ]; then
+    layout="$(sed -n 's/^layout=//p' "$conf" | head -1)"
+    variant="$(sed -n 's/^variant=//p' "$conf" | head -1)"
+    [ -n "$layout" ] || layout=it
+  fi
+  # The file holds the primary layout; kxkbrc holds the whole list and the rest of what System Settings saved.
+  # Only rewrite it when the primary layout differs, i.e. when the file was edited by hand.
+  if [ -r "$rc" ]; then
+    have_layout="$(sed -n 's/^LayoutList=//p' "$rc" | head -1 | cut -d, -f1)"
+    have_variant="$(sed -n 's/^VariantList=//p' "$rc" | head -1 | cut -d, -f1)"
+    [ "$have_layout" = "$layout" ] && [ "$have_variant" = "$variant" ] && return 0
+  fi
+  mkdir -p "$KDE_USER_HOME/Library/Preferences"
+  printf '[Layout]\nDisplayNames=\nLayoutList=%s\nModel=pc105\nUse=true\nVariantList=%s\n' "$layout" "$variant" \
+    >"$rc"
+}
+
+# The Xios app's Settings > Desktop Scale writes scale=auto or scale=<number>
+# here.  Auto keeps the desktop about 820 points on its short edge, which is
+# what iPadOS itself shows on a 2x iPad: 2.0 on a 2360x1640 screen.
+kde_resolve_output_scale() {
+  [ -z "$KDE_KWIN_OUTPUT_SCALE" ] || return 0
+  local conf="$KDE_USER_HOME/.config/xios/scale" want="" w h
+  [ -r "$conf" ] && want="$(sed -n 's/^scale=//p' "$conf" | head -1)"
+  case "$want" in
+    ''|auto) want="" ;;
+    *[!0-9.]*|.*|*.*.*) echo "!! ignoring scale=$want in $conf"; want="" ;;
+  esac
+  if [ -n "$want" ] && awk -v s="$want" 'BEGIN { exit !(s >= 1 && s <= 4) }'; then
+    KDE_KWIN_OUTPUT_SCALE="$want"
+    echo "   desktop scale: $want (Xios setting)"
+    return 0
+  fi
+  w="$(xios_json_dim width)"
+  h="$(xios_json_dim height)"
+  if [ -n "$w" ] && [ -n "$h" ]; then
+    KDE_KWIN_OUTPUT_SCALE="$(awk -v w="$w" -v h="$h" 'BEGIN {
+      s = (w < h ? w : h) / 820
+      s = int(s * 4 + 0.5) / 4
+      if (s < 1) s = 1
+      if (s > 4) s = 4
+      print s
+    }')"
+  else
+    KDE_KWIN_OUTPUT_SCALE=2
+  fi
+  echo "   desktop scale: $KDE_KWIN_OUTPUT_SCALE (auto, screen ${w:-?}x${h:-?})"
+}
+
 kde_ini_set_if_missing() {
   local file="$1" group="$2" key="$3" value="$4"
   mkdir -p "$(dirname "$file")"
@@ -326,6 +395,35 @@ kde_ini_set_if_missing() {
   } >>"$file"
 }
 
+# Konsole's default profile starts a login shell.
+# Plasma's default panel names apps that may not be installed, such as Discover, and shows each as a
+# blank icon. Drop launchers whose .desktop file does not exist.
+kde_prune_missing_panel_launchers() {
+  local file tmp
+  for file in \
+    "$KDE_USER_HOME/Library/Preferences/plasma-org.kde.plasma.desktop-appletsrc"; do
+    [ -f "$file" ] || continue
+    tmp="$file.xios-tmp"
+    awk -v apps="$(jb_path /usr/share/applications)" '
+      /^launchers=/ {
+        n = split(substr($0, 11), item, ",")
+        out = ""
+        for (i = 1; i <= n; i++) {
+          id = item[i]
+          sub(/^applications:/, "", id)
+          if (item[i] !~ /^applications:/ || (getline line < (apps "/" id)) >= 0) {
+            close(apps "/" id)
+            out = out (out == "" ? "" : ",") item[i]
+          }
+        }
+        print "launchers=" out
+        next
+      }
+      { print }
+    ' "$file" >"$tmp" && mv -f "$tmp" "$file"
+  done
+}
+
 # A stale [QtQuickRendererSettings] SceneGraphBackend=software pin makes
 # plasmashell draw through Qt's shm backingstore instead of ANGLE, which
 # commits one frame and then stops -- black screen. Drop it here; set
@@ -334,8 +432,7 @@ kde_unpin_software_qtquick() {
   [ "${XIOS_KDE_FORCE_SOFTWARE_QTQUICK:-0}" = 0 ] || return 0
   local file
   for file in \
-    "$XS_VAR/root/Library/Preferences/kdeglobals" \
-    "/var/root/Library/Preferences/kdeglobals"; do
+    "$KDE_USER_HOME/Library/Preferences/kdeglobals"; do
     [ -f "$file" ] || continue
     kde_ini_has_key "$file" QtQuickRendererSettings SceneGraphBackend || continue
     cp -p "$file" "$file.before-xios-qtquick-unpin" 2>/dev/null || true
@@ -374,8 +471,7 @@ kde_seed_desktop_style_config() {
   local file
   kde_unpin_software_qtquick
   for file in \
-    "$XS_VAR/root/Library/Preferences/kdeglobals" \
-    "/var/root/Library/Preferences/kdeglobals"; do
+    "$KDE_USER_HOME/Library/Preferences/kdeglobals"; do
     kde_ini_set_if_missing "$file" KDE LookAndFeelPackage org.kde.breezedark.desktop
     kde_ini_set_if_missing "$file" Icons Theme breeze-dark
     if [ -f "$XS_PREFIX/share/color-schemes/BreezeDark.colors" ]; then
@@ -396,18 +492,13 @@ kde_seed_ipad_desktop_sizing() {
   local prefs marker
   local python="$XS_PREFIX/bin/python3"
   [ -x "$python" ] || return 0
-  # Qt's Darwin KConfig backend can resolve HOME-relative config through either
-  # the rootless mirror or the platform-native /var/root path.  Seed both, just
-  # like the other KDE config bridges above; only the path with legacy config
-  # will be changed.
   for prefs in \
-    "$XS_VAR/root/Library/Preferences" \
-    "/var/root/Library/Preferences"; do
+    "$KDE_USER_HOME/Library/Preferences"; do
     marker="$prefs/.xios-kde-ipad-sizing-v1"
     [ ! -e "$marker" ] || continue
     mkdir -p "$prefs"
 
-    "$python" - "$prefs" "$KDE_KWIN_OUTPUT_SCALE" <<'PY'
+    "$python" - "$prefs" "${KDE_KWIN_OUTPUT_SCALE:-2}" <<'PY'
 import json
 import re
 import sys
@@ -533,8 +624,7 @@ EOF
   fav3="${fav3:-$fav2}"
 
   for file in \
-    "$XS_VAR/root/Library/Preferences/plasma-org.kde.plasma.desktop-appletsrc" \
-    "/var/root/Library/Preferences/plasma-org.kde.plasma.desktop-appletsrc"; do
+    "$KDE_USER_HOME/Library/Preferences/plasma-org.kde.plasma.desktop-appletsrc"; do
     [ -f "$file" ] || continue
     if kde_desktop_layout_has_stale_applets "$file"; then
       kde_backup_user_config "$file"
@@ -557,8 +647,7 @@ EOF
   done
 
   for file in \
-    "$XS_VAR/root/Library/Preferences/kactivitymanagerd-statsrc" \
-    "/var/root/Library/Preferences/kactivitymanagerd-statsrc"; do
+    "$KDE_USER_HOME/Library/Preferences/kactivitymanagerd-statsrc"; do
     [ -f "$file" ] || continue
     grep -Eq "$stale_re" "$file" 2>/dev/null || continue
     kde_backup_user_config "$file"
@@ -583,8 +672,7 @@ kde_seed_mobile_wallpaper_config() {
   local file id tmp seen=0 wallpaper="file://$XS_PREFIX/share/backgrounds/xios/xios-default.png"
   local old_wallpaper="file://$XS_PREFIX/share/backgrounds/xios/xios-default.jpg"
   for file in \
-    "$XS_VAR/root/Library/Preferences/plasma-org.kde.plasma.mobileshell-appletsrc" \
-    "/var/root/Library/Preferences/plasma-org.kde.plasma.mobileshell-appletsrc"; do
+    "$KDE_USER_HOME/Library/Preferences/plasma-org.kde.plasma.mobileshell-appletsrc"; do
     [ -f "$file" ] || continue
     if grep -q "$old_wallpaper" "$file" 2>/dev/null; then
       tmp="$file.xios-wallpaper.$$"
@@ -680,8 +768,7 @@ kde_seed_mobile_folio_config() {
   pages="$(kde_mobile_folio_pages_value)"
 
   for file in \
-    "$XS_VAR/root/Library/Preferences/plasma-org.kde.plasma.mobileshell-appletsrc" \
-    "/var/root/Library/Preferences/plasma-org.kde.plasma.mobileshell-appletsrc"; do
+    "$KDE_USER_HOME/Library/Preferences/plasma-org.kde.plasma.mobileshell-appletsrc"; do
     [ -f "$file" ] || continue
     while IFS= read -r id; do
       [ -n "$id" ] || continue
@@ -745,18 +832,34 @@ EOF
   done
 }
 
-if [ "${XIOS_KDE_APP_SUPPORT_BRIDGE:-1}" != 0 ]; then
-  echo "==> bridge Qt/KPackage Darwin app-data paths to $XS_PREFIX/share"
-  for name in plasma icons color-schemes applications metainfo mime kservices6 knotifications6 kglobalaccel kpackage dbus-1 krunner qlogging-categories6; do
-    kde_app_support_link "$name"
-  done
-  kde_config_link menus "$(jb_path /etc/xdg/menus)"
+kde_seed_user_config() {
+  # Plasma's folder view shows an error instead of a desktop without this.
+  mkdir -p "$KDE_USER_HOME/Desktop"
+  if [ "${XIOS_KDE_APP_SUPPORT_BRIDGE:-1}" != 0 ]; then
+    echo "==> bridge Qt/KPackage Darwin app-data paths to $XS_PREFIX/share"
+    for name in plasma icons color-schemes applications metainfo mime kservices6 knotifications6 kglobalaccel kpackage dbus-1 krunner qlogging-categories6 kwin-wayland; do
+      kde_app_support_link "$name"
+    done
+    kde_config_link menus "$(jb_path /etc/xdg/menus)"
+  fi
+  kde_seed_mobile_wallpaper_config
+  kde_seed_mobile_folio_config
+  kde_seed_desktop_style_config
+  kde_seed_keyboard_layout
+  kde_prune_missing_panel_launchers
+  kde_migrate_desktop_user_config
+  kde_seed_ipad_desktop_sizing
+}
+
+if [ "${XIOS_KDE_SEED_ONLY:-0}" = 1 ]; then
+  kde_seed_user_config
+  exit 0
 fi
-kde_seed_mobile_wallpaper_config
-kde_seed_mobile_folio_config
-kde_seed_desktop_style_config
-kde_migrate_desktop_user_config
-kde_seed_ipad_desktop_sizing
+if [ -n "$KDE_AS_USER" ]; then
+  "$KDE_AS_USER" env XIOS_KDE_SEED_ONLY=1 bash "$SCRIPT_DIR/${BASH_SOURCE[0]##*/}"
+else
+  kde_seed_user_config
+fi
 
 if [ -n "${XIOS_KDE_NO_KAMD+x}" ]; then
   case "$XIOS_KDE_NO_KAMD" in
@@ -824,6 +927,7 @@ if [ "$KDE_PLASMA_FLAVOR" = mobile ]; then
   echo "   iosc output before KWin: $(cat "$XIOS_JSON_PATH" 2>/dev/null)"
 fi
 
+kde_resolve_output_scale
 if [ -z "$KDE_KWIN_SIZE_WAS_SET" ]; then
   case "$KDE_PLASMA_FLAVOR" in
     mobile) KDE_KWIN_SIZE="$(mobile_kwin_size_from_logical)" ;;
@@ -836,7 +940,15 @@ KWIN_H="${KDE_KWIN_SIZE#*x}"
 echo "==> launch KWin + plasmashell ($KDE_PLASMA_LABEL) in one session bus -> $KDE_LOG"
 echo "   KWin logical size: ${KWIN_W}x${KWIN_H}"
 echo "   nofile soft limit: $(ulimit -Sn 2>/dev/null || echo unknown)"
-nohup "$SETSID" env \
+if [ -n "$KDE_AS_USER" ]; then
+  # The session marks these down when it exits, and tmp is sticky, so it has to own them.
+  for f in "${XIOS_SESSION_STATUS_FILE:-}" "${XIOS_SESSION_ACTIVE_FILE:-}"; do
+    [ -z "$f" ] || [ ! -f "$f" ] || chown mobile:mobile "$f"
+  done
+  # A sysintd socket left by a root session can't be replaced by mobile for the same reason.
+  rm -f "${XIOS_SYSINT_SOCK:-$XS_TMP/xios-sysint.sock}"
+fi
+nohup "$SETSID" ${KDE_AS_USER:+"$KDE_AS_USER"} env \
   XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR" \
   WAYLAND_DISPLAY="$WAYLAND_DISPLAY" \
   KWIN_BIN="$KWIN_BIN" \
@@ -854,6 +966,7 @@ nohup "$SETSID" env \
   KWIN_XIOS_HOST_OUTPUT_SCALE="$KWIN_XIOS_HOST_OUTPUT_SCALE" \
   KDE_KWIN_OUTPUT_SCALE="$KDE_KWIN_OUTPUT_SCALE" \
   IOS_INPUTD_BIN="$IOS_INPUTD_BIN" \
+  CLIPBOARD_BRIDGE_BIN="$CLIPBOARD_BRIDGE_BIN" \
   IOSC_INPUT_SOCK="$IOSC_INPUT_SOCK" \
   KDE_AUTO_KEYBOARD="${KDE_AUTO_KEYBOARD:-1}" \
   KDE_SESSION_BUS_FILE="$KDE_SESSION_BUS_FILE" \
@@ -863,10 +976,9 @@ nohup "$SETSID" env \
   PLASMA_NO_RESPAWN="${PLASMA_NO_RESPAWN:-1}" \
   DYLD_LIBRARY_PATH="$XS_PREFIX/lib:$ANGLE" \
   XDG_DATA_DIRS="$XS_PREFIX/share" \
-  XDG_CONFIG_HOME="${XDG_CONFIG_HOME:-$XS_VAR/root/.config}" \
   XDG_CONFIG_DIRS="$(jb_path /etc/xdg):$XS_PREFIX/etc/xdg" \
   GSETTINGS_SCHEMA_DIR="$XS_PREFIX/share/glib-2.0/schemas" \
-  HOME="$XS_VAR/root" \
+  HOME="$KDE_USER_HOME" \
   KDE_FULL_SESSION=true \
   KDE_SESSION_VERSION=6 \
   XDG_CURRENT_DESKTOP=KDE \
@@ -1017,8 +1129,7 @@ nohup "$SETSID" env \
 	      # which races the child we just launched and silently disables the auto
 	      # keyboard. Publishing the identical command in kwinrc makes that callback
 	      # a no-op (setInputMethodCommand returns early on an unchanged command).
-	      im_desktop="$XDG_DATA_DIRS/applications/ios-inputd.desktop"
-	      mkdir -p "$(dirname "$im_desktop")" 2>/dev/null || true
+	      im_desktop="$XDG_RUNTIME_DIR/ios-inputd.desktop"
 	      # Double quotes, not single: this block is inside a single-quoted bash -lc
 	      # string, so a nested single quote closes it and the \n stops being an
 	      # escape. bash -n does not catch that; the file just comes out on one line.
@@ -1033,7 +1144,6 @@ nohup "$SETSID" env \
 	    fi
 	    "$KWIN_BIN" --wayland-display "$WAYLAND_DISPLAY" --socket "$KWIN_SOCKET" \
 	      --width "$KWIN_W" --height "$KWIN_H" --scale "$KDE_KWIN_OUTPUT_SCALE" \
-	      --no-global-shortcuts \
 	      ${kwin_im_args:+$kwin_im_args "$kwin_im_cmd"} &
     kwin_pid=$!
     for _ in $(seq 1 60); do
@@ -1072,17 +1182,43 @@ nohup "$SETSID" env \
         unset QSG_RHI_BACKEND QMLSCENE_DEVICE
         unset WAYLAND_DISPLAY QT_WAYLAND_CLIENT_BUFFER_INTEGRATION
         "$POWERDEVIL_BIN"
-      ) >>"$KDE_LOG" 2>&1 &
+      ) &
       powerdevil_pid=$!
       echo "launch powerdevil: $POWERDEVIL_BIN"
     fi
+    # The nested KWin backend has no clipboard code, so the clipboard link of the
+    # Xios app (which reaches iosc only) never got to KDE apps. The bridge mirrors
+    # the selection between iosc and KWin over data-control, and exits when either
+    # goes away. With --ios it also reads iOS copies, which the sandboxed app cannot.
+    # (This whole block is inside single quotes: no apostrophes in these comments.)
+    if [ -x "${CLIPBOARD_BRIDGE_BIN:-}" ]; then
+      echo "launch clipboard bridge: iOS + $WAYLAND_DISPLAY <-> $KWIN_SOCKET"
+      "$CLIPBOARD_BRIDGE_BIN" --ios "$WAYLAND_DISPLAY" "$KWIN_SOCKET" &
+    else
+      echo "launch clipboard bridge: none at $CLIPBOARD_BRIDGE_BIN; no clipboard between iOS and KDE apps"
+    fi
     export WAYLAND_DISPLAY="$KWIN_SOCKET"
+    # This bus started with the iosc socket in its environment, and it hands that
+    # environment to every app it activates. Without this, DBusActivatable apps
+    # (Console, Nautilus) bypass KWin and open directly on iosc: no KWin window
+    # management, no move cursor, and a window that sits above the panel.
     xios_export_or_unset QT_QUICK_BACKEND "$PLASMA_QT_QUICK_BACKEND"
     xios_export_or_unset QSG_RHI_BACKEND "$PLASMA_QSG_RHI_BACKEND"
     xios_export_or_unset QMLSCENE_DEVICE "$PLASMA_QMLSCENE_DEVICE"
     xios_export_or_unset QT_QPA_PLATFORMTHEME "$KDE_QT_QPA_PLATFORMTHEME"
     xios_export_or_unset QT_STYLE_OVERRIDE "$KDE_QT_STYLE_OVERRIDE"
     xios_export_or_unset QT_WAYLAND_CLIENT_BUFFER_INTEGRATION "$PLASMA_QT_WAYLAND_CLIENT_BUFFER_INTEGRATION"
+    # D-Bus-activated Qt Quick programs (the logout dialog, ksmserver-logout-greeter)
+    # get the environment of the bus, not ours: without QSG_RHI_BACKEND=opengl Qt Quick
+    # picks Metal on Apple and crashes on its first frame in a Wayland window.
+    # Only set values are passed: the tool has no way to unset a name.
+    activation_env=(WAYLAND_DISPLAY="$KWIN_SOCKET")
+    for name in QT_QUICK_BACKEND QSG_RHI_BACKEND QMLSCENE_DEVICE QT_QPA_PLATFORMTHEME \
+        QT_STYLE_OVERRIDE QT_WAYLAND_CLIENT_BUFFER_INTEGRATION; do
+      [ -n "${!name:-}" ] && activation_env+=("$name=${!name}")
+    done
+    dbus-update-activation-environment "${activation_env[@]}" ||
+      echo "WARNING: activation environment not updated; DBusActivatable apps will open on iosc"
     plasma_args=()
     if [ -n "${PLASMA_SHELL_PLUGIN:-}" ]; then
       plasma_args+=(--shell-plugin "$PLASMA_SHELL_PLUGIN")

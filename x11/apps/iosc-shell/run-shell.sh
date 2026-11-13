@@ -121,6 +121,17 @@ case "$WAYLAND_DISPLAY" in
 esac
 pid_file() { printf '%s/%s-%s.pid' "$TMP" "$1" "$WAYLAND_DISPLAY"; }
 
+# iosc stays root because it owns the display. The shell clients run as mobile,
+# and so does anything they start.
+AS_USER=""
+if [ "$(id -u)" = 0 ]; then
+    AS_USER=$(jb_path /libexec/xios-session/xios-user-shell)
+    if [ ! -x "$AS_USER" ]; then
+        log "ERROR: $AS_USER missing; install xios-session"
+        exit 1
+    fi
+fi
+
 is_running() {  # is_running <name>: our <name> client for this compositor is alive
     _pf=$(pid_file "$1")
     [ -f "$_pf" ] || return 1
@@ -134,7 +145,7 @@ is_running() {  # is_running <name>: our <name> client for this compositor is al
 start() {  # start <name> (skips if this compositor's client is already running)
     if is_running "$1"; then log "$1 already running"; return; fi
     if [ -x "$BIN/$1" ]; then
-        nohup "$BIN/$1" >"$TMP/$1$SHELL_SUF.log" 2>&1 &
+        nohup $AS_USER "$BIN/$1" >"$TMP/$1$SHELL_SUF.log" 2>&1 &
         printf '%s\n' "$!" >"$(pid_file "$1")"
         log "$1 started";
     else log "WARNING: $BIN/$1 not found (skipped)"; fi
@@ -147,5 +158,19 @@ if [ ! -x "$BIN/ioscbar" ] || [ ! -x "$BIN/ioscdock" ]; then
 fi
 start ioscbar
 start ioscdock
+
+# iOS copies -> this desktop. The Xios app writes desktop copies to iOS, but its
+# sandbox can't read other apps' copies; the bridge reads them from outside it.
+# It exits by itself when this compositor goes away.
+if is_running xios-clipboard-bridge; then
+    log "xios-clipboard-bridge already running"
+elif [ -x "$BIN/xios-clipboard-bridge" ]; then
+    nohup $AS_USER "$BIN/xios-clipboard-bridge" --ios "$WAYLAND_DISPLAY" \
+        >"$TMP/xios-clipboard-bridge$SHELL_SUF.log" 2>&1 &
+    printf '%s\n' "$!" >"$(pid_file xios-clipboard-bridge)"
+    log "xios-clipboard-bridge started"
+else
+    log "WARNING: $BIN/xios-clipboard-bridge not found: iOS copies won't reach this desktop"
+fi
 
 log "shell up. Dock apps button opens overview; status cluster opens Control Center."

@@ -20,6 +20,10 @@ G_DECLARE_FINAL_TYPE (MetaVirtualInputDeviceIOS, meta_virtual_input_device_ios,
 /* Touch-cancel (XIOS_IN_TOUCH state=3): not part of ClutterVirtualInputDeviceClass (which
  * only defines notify_touch_down/motion/up), so it is exposed here directly instead of
  * through clutter_virtual_input_device_notify_*(). Called from meta-input-ios.c. */
+void meta_virtual_input_device_ios_notify_physical_key (ClutterVirtualInputDevice *virtual_device,
+                                                        uint64_t                   time_us,
+                                                        uint32_t                   us_keyval,
+                                                        ClutterKeyState            key_state);
 void meta_virtual_input_device_ios_notify_touch_cancel (ClutterVirtualInputDevice *virtual_device,
                                                         uint64_t                   time_us,
                                                         int                        slot);

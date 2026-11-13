@@ -101,17 +101,22 @@ if [ "${IOSC_XBUILD_INNER:-0}" != "1" ]; then
 fi
 
 # ---- inner build (runs inside the container) ----------------------------------
-X11=/work/x11
-WORK=/tmp/iosc-build
-SYS="$WORK/sysroot"
+# A native Procursus recipe (recipes/iosc.mk) sets IOSC_X11, IOSC_WORK and IOSC_OUT, and IOSC_SYSROOT to
+# its build_base, which already holds every input, so nothing is extracted from debs.
+X11="${IOSC_X11:-/work/x11}"
+WORK="${IOSC_WORK:-/tmp/iosc-build}"
+OUT="${IOSC_OUT:-/out}"
+SYS="${IOSC_SYSROOT:-$WORK/sysroot}"
 GEN="$WORK/gen"
-rm -rf "$WORK"; mkdir -p "$SYS" "$GEN" /out
+rm -rf "$WORK"; mkdir -p "$WORK" "$GEN" "$OUT"
+[ -n "${IOSC_SYSROOT:-}" ] || mkdir -p "$SYS"
 
 # Shared helpers (xdeb_extract). Sourced via walk-up so it works at any depth,
 # including inside the container where X11 is /work/x11.
 _x="$X11"; while [ "$_x" != / ] && [ ! -f "$_x/lib/xlib.sh" ]; do _x="$(dirname "$_x")"; done
 . "$_x/lib/xlib.sh"
 
+if [ -z "${IOSC_SYSROOT:-}" ]; then
 # Deb search dirs, in priority order (either mount may be absent; first with the
 # deb wins): linux-build/out then the published repo/debs.
 DEB_DIRS=""
@@ -131,6 +136,7 @@ xdeb_extract "$SYS" "$DEB_DIRS" \
   libwayland-dev libwayland0 libepoll-shim-dev libepoll-shim0 wayland-protocols angle \
   libxkbcommon-dev libxkbcommon0 \
   $XCB_DEBS
+fi
 PREFIX="$SYS$XIOS_PREFIX/usr"       # wayland headers/libs
 ANGLE_INC="$SYS$XIOS_PREFIX/include" # angle EGL/GLES headers
 ANGLE_LIB="$SYS$XIOS_PREFIX/lib/angle"
@@ -151,6 +157,7 @@ LAYER_SHELL_XML="$X11/apps/iosc-shell/protocols/wlr-layer-shell-unstable-v1.xml"
 FOREIGN_TOPLEVEL_XML="$X11/apps/iosc-shell/protocols/wlr-foreign-toplevel-management-unstable-v1.xml"
 SCREENCOPY_XML="$X11/apps/iosc-shell/protocols/wlr-screencopy-unstable-v1.xml"
 DATA_CONTROL_XML="$X11/apps/iosc-shell/protocols/wlr-data-control-unstable-v1.xml"
+EXT_DATA_CONTROL_XML="$PREFIX/share/wayland-protocols/staging/ext-data-control/ext-data-control-v1.xml"
 POINTER_CONSTRAINTS_XML="$PREFIX/share/wayland-protocols/unstable/pointer-constraints/pointer-constraints-unstable-v1.xml"
 RELATIVE_POINTER_XML="$PREFIX/share/wayland-protocols/unstable/relative-pointer/relative-pointer-unstable-v1.xml"
 POINTER_GESTURES_XML="$PREFIX/share/wayland-protocols/unstable/pointer-gestures/pointer-gestures-unstable-v1.xml"
@@ -254,6 +261,8 @@ wayland-scanner private-code  "$SCREENCOPY_XML" "$GEN/wlr-screencopy-unstable-v1
 wayland-scanner server-header "$DATA_CONTROL_XML" "$GEN/wlr-data-control-unstable-v1-server-protocol.h"
 wayland-scanner client-header "$DATA_CONTROL_XML" "$GEN/wlr-data-control-unstable-v1-client-protocol.h"
 wayland-scanner private-code  "$DATA_CONTROL_XML" "$GEN/wlr-data-control-unstable-v1-protocol.c"
+wayland-scanner client-header "$EXT_DATA_CONTROL_XML" "$GEN/ext-data-control-v1-client-protocol.h"
+wayland-scanner private-code  "$EXT_DATA_CONTROL_XML" "$GEN/ext-data-control-v1-protocol.c"
 wayland-scanner server-header "$POINTER_CONSTRAINTS_XML" "$GEN/pointer-constraints-unstable-v1-server-protocol.h"
 wayland-scanner private-code  "$POINTER_CONSTRAINTS_XML" "$GEN/pointer-constraints-unstable-v1-protocol.c"
 wayland-scanner server-header "$RELATIVE_POINTER_XML" "$GEN/relative-pointer-unstable-v1-server-protocol.h"
@@ -308,7 +317,10 @@ done
 SDK="$(dirname "$(command -v "$CC")")/../SDK/iPhoneOS.sdk"
 echo "   CC=$CC  SDK=$SDK"
 
-CFLAGS="-arch arm64 -isysroot $SDK -miphoneos-version-min=16.0 -O2 -Wall -Wextra -Wno-unused-parameter -fblocks"
+CFLAGS="-arch arm64 -isysroot $SDK -miphoneos-version-min=16.0 -O2 -Wall -Wextra -Wno-unused-parameter -fblocks $XIOS_ROOT_CFLAGS"
+# On a Procursus sysroot its libc headers redirect posix_spawn and friends to libiosexec.
+# ANGLE comes first so -lGLESv2 cannot bind the libGLESv2 that build_base has in usr/lib.
+[ -z "${IOSC_SYSROOT:-}" ] || CFLAGS="$CFLAGS -L$ANGLE_LIB -L$PREFIX/lib -liosexec"
 INCS="-I$PREFIX/include -I$GEN -I$X11/linux-build/patches/xios -I$X11/apps/shared"
 RPATH="-Wl,-rpath,$XIOS_PREFIX/usr/lib"
 XWM_CFLAGS=()
@@ -392,23 +404,23 @@ $CC $CFLAGS "${XWM_CFLAGS[@]}" $INCS -I"$ANGLE_INC" \
     -L"$PREFIX/lib" -lwayland-server -lxkbcommon "${XWM_LIBS[@]}" \
     -L"$ANGLE_LIB" -lEGL -lGLESv2 \
     -framework IOSurface -framework CoreFoundation -framework Foundation -framework Metal \
-    $RPATH -Wl,-rpath,$XIOS_PREFIX/lib/angle -o /out/iosc
-echo "   built /out/iosc"
+    $RPATH -Wl,-rpath,$XIOS_PREFIX/lib/angle -o $OUT/iosc
+echo "   built $OUT/iosc"
 
 # Package-owned Mach-service broker. MTLSharedEventHandle is transported by
 # NSXPC exactly once; high-frequency frame values remain on the existing wires.
 $CC $CFLAGS \
     "$X11/wayland/xios-metal-event-broker.m" \
     -framework Foundation -framework Metal \
-    -o /out/xios-metal-event-broker
-echo "   built /out/xios-metal-event-broker"
+    $RPATH -o $OUT/xios-metal-event-broker
+echo "   built $OUT/xios-metal-event-broker"
 
 # Input injector: a tiny client that writes the iosc input-socket protocol (no
 # Wayland) so keyboard/pointer dispatch can be tested without the Xios app.
 $CC $CFLAGS \
     "$X11/wayland/iosc-input-test.c" \
-    $RPATH -o /out/iosc-input-test
-echo "   built /out/iosc-input-test"
+    $RPATH -o $OUT/iosc-input-test
+echo "   built $OUT/iosc-input-test"
 
 # External-compositor input bridge. Root mode (wlroots): listens for the same Xios
 # input socket as iosc and forwards text/keys through input-method-v2 +
@@ -421,16 +433,27 @@ $CC $CFLAGS $INCS \
     "$GEN/input-method-unstable-v2-protocol.c" \
     "$GEN/virtual-keyboard-unstable-v1-protocol.c" \
     -L"$PREFIX/lib" -lwayland-client -lxkbcommon \
-    $RPATH -o /out/ios-inputd
-echo "   built /out/ios-inputd"
+    $RPATH -o $OUT/ios-inputd
+echo "   built $OUT/ios-inputd"
+
+# Clipboard bridge between iosc and a nested compositor (KDE's KWin), both over
+# wlr-data-control. Also a wl-paste/wl-copy stand-in for tests (--paste, --copy).
+$CC $CFLAGS $INCS \
+    "$X11/wayland/xios-clipboard-bridge.c" \
+    "$GEN/wlr-data-control-unstable-v1-protocol.c" \
+    "$GEN/ext-data-control-v1-protocol.c" \
+    "$X11/wayland/xios-pasteboard.m" \
+    -L"$PREFIX/lib" -lwayland-client -framework Foundation -framework UIKit \
+    $RPATH -o $OUT/xios-clipboard-bridge
+echo "   built $OUT/xios-clipboard-bridge"
 
 # wl_shm test client (pure software; no Apple frameworks).
 $CC $CFLAGS $INCS \
     "$X11/wayland/iosc-client.c" \
     "$GEN/xdg-shell-protocol.c" \
     -L"$PREFIX/lib" -lwayland-client \
-    $RPATH -o /out/iosc-client
-echo "   built /out/iosc-client"
+    $RPATH -o $OUT/iosc-client
+echo "   built $OUT/iosc-client"
 
 # layer-shell test client: an anchored top-edge panel to validate §5.1
 # (configure handshake + anchored placement + exclusive-zone/work-area + banding).
@@ -439,8 +462,8 @@ $CC $CFLAGS $INCS \
     "$GEN/wlr-layer-shell-unstable-v1-protocol.c" \
     "$GEN/xdg-shell-protocol.c" \
     -L"$PREFIX/lib" -lwayland-client \
-    $RPATH -o /out/iosc-layer-test
-echo "   built /out/iosc-layer-test"
+    $RPATH -o $OUT/iosc-layer-test
+echo "   built $OUT/iosc-layer-test"
 
 # foreign-toplevel test client: bind the manager, list open windows, and
 # optionally activate/close one -- validates §5.2 (the taskbar side).
@@ -448,8 +471,8 @@ $CC $CFLAGS $INCS \
     "$X11/wayland/iosc-ftl-test.c" \
     "$GEN/wlr-foreign-toplevel-management-unstable-v1-protocol.c" \
     -L"$PREFIX/lib" -lwayland-client \
-    $RPATH -o /out/iosc-ftl-test
-echo "   built /out/iosc-ftl-test"
+    $RPATH -o $OUT/iosc-ftl-test
+echo "   built $OUT/iosc-ftl-test"
 
 # single-pixel-buffer test client: 1x1 solid colour scaled via viewporter (no wl_shm).
 $CC $CFLAGS $INCS \
@@ -458,8 +481,8 @@ $CC $CFLAGS $INCS \
     "$GEN/viewporter-protocol.c" \
     "$GEN/xdg-shell-protocol.c" \
     -L"$PREFIX/lib" -lwayland-client \
-    $RPATH -o /out/iosc-spb-test
-echo "   built /out/iosc-spb-test"
+    $RPATH -o $OUT/iosc-spb-test
+echo "   built $OUT/iosc-spb-test"
 
 # drag-and-drop test client: press-drag-release inside its window self-drops a
 # text/plain payload through the full data_device flow; --no-drag = pure target.
@@ -467,16 +490,16 @@ $CC $CFLAGS $INCS \
     "$X11/wayland/iosc-dnd-test.c" \
     "$GEN/xdg-shell-protocol.c" \
     -L"$PREFIX/lib" -lwayland-client \
-    $RPATH -o /out/iosc-dnd-test
-echo "   built /out/iosc-dnd-test"
+    $RPATH -o $OUT/iosc-dnd-test
+echo "   built $OUT/iosc-dnd-test"
 
 # touch test client: prints wl_touch events; drive with iosc-input-test -t.
 $CC $CFLAGS $INCS \
     "$X11/wayland/iosc-touch-test.c" \
     "$GEN/xdg-shell-protocol.c" \
     -L"$PREFIX/lib" -lwayland-client \
-    $RPATH -o /out/iosc-touch-test
-echo "   built /out/iosc-touch-test"
+    $RPATH -o $OUT/iosc-touch-test
+echo "   built $OUT/iosc-touch-test"
 
 # mutter pointer logger: fullscreen shm toplevel that logs wl_pointer
 # enter/motion/button and writes /var/jb/tmp/mutter-pointer-hit on press;
@@ -485,8 +508,8 @@ $CC $CFLAGS $INCS \
     "$X11/wayland/mutter-pointer-test.c" \
     "$GEN/xdg-shell-protocol.c" \
     -L"$PREFIX/lib" -lwayland-client \
-    $RPATH -o /out/mutter-pointer-test
-echo "   built /out/mutter-pointer-test"
+    $RPATH -o $OUT/mutter-pointer-test
+echo "   built $OUT/mutter-pointer-test"
 
 # tablet test client: prints zwp_tablet_tool_v2 pen strokes with pressure/tilt;
 # drive with iosc-input-test -p.
@@ -495,24 +518,24 @@ $CC $CFLAGS $INCS \
     "$GEN/tablet-v2-protocol.c" \
     "$GEN/xdg-shell-protocol.c" \
     -L"$PREFIX/lib" -lwayland-client \
-    $RPATH -o /out/iosc-tablet-test
-echo "   built /out/iosc-tablet-test"
+    $RPATH -o $OUT/iosc-tablet-test
+echo "   built $OUT/iosc-tablet-test"
 
 # session-lock test client: locks, shows a red lock screen for 10s, unlocks.
 $CC $CFLAGS $INCS \
     "$X11/wayland/iosc-lock-test.c" \
     "$GEN/ext-session-lock-v1-protocol.c" \
     -L"$PREFIX/lib" -lwayland-client \
-    $RPATH -o /out/iosc-lock-test
-echo "   built /out/iosc-lock-test"
+    $RPATH -o $OUT/iosc-lock-test
+echo "   built $OUT/iosc-lock-test"
 
 # screencopy test client: captures the whole output into wl_shm + prints a probe.
 $CC $CFLAGS $INCS \
     "$X11/wayland/iosc-screenshot-test.c" \
     "$GEN/wlr-screencopy-unstable-v1-protocol.c" \
     -L"$PREFIX/lib" -lwayland-client \
-    $RPATH -o /out/iosc-screenshot-test
-echo "   built /out/iosc-screenshot-test"
+    $RPATH -o $OUT/iosc-screenshot-test
+echo "   built $OUT/iosc-screenshot-test"
 
 # GPU test client: renders GLES->IOSurface via ANGLE, hands it over iosc_iosurface.
 $CC $CFLAGS $INCS -I"$ANGLE_INC" \
@@ -524,8 +547,8 @@ $CC $CFLAGS $INCS -I"$ANGLE_INC" \
     -L"$PREFIX/lib" -lwayland-client \
     -L"$ANGLE_LIB" -lEGL -lGLESv2 \
     -framework IOSurface -framework CoreFoundation -framework Foundation -framework Metal \
-    -Wl,-rpath,$XIOS_PREFIX/usr/lib -Wl,-rpath,$XIOS_PREFIX/lib/angle -o /out/iosc-gpu-client
-echo "   built /out/iosc-gpu-client"
+    -Wl,-rpath,$XIOS_PREFIX/usr/lib -Wl,-rpath,$XIOS_PREFIX/lib/angle -o $OUT/iosc-gpu-client
+echo "   built $OUT/iosc-gpu-client"
 
 fi   # end of the -lEGL section skipped by IOSC_SHIM_ONLY
 
@@ -541,8 +564,8 @@ $CC $CFLAGS $INCS -I"$ANGLE_INC" \
     -L"$PREFIX/lib" -lwayland-client \
     -L"$ANGLE_LIB" -lGLESv2 \
     -framework IOSurface -framework CoreFoundation -framework Foundation -framework Metal \
-    -Wl,-rpath,$XIOS_PREFIX/usr/lib -Wl,-rpath,$XIOS_PREFIX/lib/angle -o /out/libiosc_egl.dylib
-echo "   built /out/libiosc_egl.dylib"
+    -Wl,-rpath,$XIOS_PREFIX/usr/lib -Wl,-rpath,$XIOS_PREFIX/lib/angle -o $OUT/libiosc_egl.dylib
+echo "   built $OUT/libiosc_egl.dylib"
 if [ "${IOSC_SHIM_ONLY:-0}" = "1" ]; then
   echo "==> shim-only bootstrap done. Next: package ANGLE for this target with it,"
   echo "    then re-run without IOSC_SHIM_ONLY to build iosc itself."
@@ -555,14 +578,14 @@ $CC $CFLAGS $INCS -I"$ANGLE_INC" \
     "$X11/wayland/iosc-egl-client.c" \
     "$GEN/xdg-shell-protocol.c" \
     -L"$PREFIX/lib" -lwayland-client -lwayland-egl \
-    -L/out -liosc_egl \
+    -L"$OUT" -liosc_egl \
     -L"$ANGLE_LIB" -lGLESv2 \
     -Wl,-rpath,$XIOS_PREFIX/usr/lib -Wl,-rpath,$XIOS_PREFIX/lib/angle -Wl,-rpath,$XIOS_PREFIX/usr/local/lib \
-    -o /out/iosc-egl-client
-echo "   built /out/iosc-egl-client"
+    -o $OUT/iosc-egl-client
+echo "   built $OUT/iosc-egl-client"
 
 echo "==> done:"
-file /out/iosc /out/iosc-client /out/iosc-gpu-client 2>/dev/null \
-  || ls -l /out/iosc /out/iosc-client /out/iosc-gpu-client
+file $OUT/iosc $OUT/iosc-client $OUT/iosc-gpu-client 2>/dev/null \
+  || ls -l $OUT/iosc $OUT/iosc-client $OUT/iosc-gpu-client
 echo "==> sanity: libs referenced by iosc-gpu-client"
-( command -v aarch64-apple-darwin-otool >/dev/null 2>&1 && aarch64-apple-darwin-otool -L /out/iosc-gpu-client ) || true
+( command -v aarch64-apple-darwin-otool >/dev/null 2>&1 && aarch64-apple-darwin-otool -L $OUT/iosc-gpu-client ) || true
