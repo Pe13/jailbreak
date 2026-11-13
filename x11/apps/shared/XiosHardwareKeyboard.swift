@@ -47,9 +47,47 @@ final class XiosHardwareKeyboard {
             forName: UIApplication.willResignActiveNotification, object: nil, queue: .main
         ) { [weak self] _ in self?.releaseAll() })
         attach()
+        observeCommandQ()
+    }
+
+    // MARK: Cmd+Q from the XiosCmdQ tweak
+
+    /// SpringBoard owns Cmd+Q and never delivers the Q to apps. The optional XiosCmdQ tweak
+    /// (tweaks/XiosCmdQ) posts this Darwin notification instead while Xios is displayed.
+    private static let cmdQNotification = "com.max.xios.cmd-q"
+    private static let hidQ = 0x14
+
+    private func observeCommandQ() {
+        CFNotificationCenterAddObserver(
+            CFNotificationCenterGetDarwinNotifyCenter(),
+            Unmanaged.passUnretained(self).toOpaque(),
+            { _, observer, _, _, _ in
+                guard let observer else { return }
+                let keyboard = Unmanaged<XiosHardwareKeyboard>.fromOpaque(observer).takeUnretainedValue()
+                DispatchQueue.main.async { keyboard.forwardCommandQ() }
+            },
+            Self.cmdQNotification as CFString, nil, .deliverImmediately)
+    }
+
+    /// Send Q to the desktop while Cmd is held, as if iPadOS had delivered it.
+    /// Ignored if Cmd is no longer down: a late notification must not type a bare Q.
+    private func forwardCommandQ() {
+        guard pressed[0xe3] != nil || pressed[0xe7] != nil else {
+            NSLog("xios-key cmd-q notification ignored, Cmd not held")
+            return
+        }
+        NSLog("xios-key cmd-q forwarded from SpringBoard")
+        transition(hid: Self.hidQ, down: true)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
+            self?.transition(hid: Self.hidQ, down: false)
+        }
     }
 
     func stop() {
+        CFNotificationCenterRemoveObserver(
+            CFNotificationCenterGetDarwinNotifyCenter(),
+            Unmanaged.passUnretained(self).toOpaque(),
+            CFNotificationName(Self.cmdQNotification as CFString), nil)
         releaseAll()
         GCKeyboard.coalesced?.keyboardInput?.keyChangedHandler = nil
         for observer in observers { NotificationCenter.default.removeObserver(observer) }
