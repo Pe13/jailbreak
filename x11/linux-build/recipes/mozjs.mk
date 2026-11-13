@@ -8,7 +8,7 @@ endif
 
 SUBPROJECTS   += mozjs
 MOZJS_VERSION := 115.12.0
-DEB_MOZJS_V   ?= $(MOZJS_VERSION)+ios1
+DEB_MOZJS_V   ?= $(MOZJS_VERSION)+ios3
 # mozjs ships inside the firefox-esr source tarball; the standalone "mozjs" tarball mirrors it.
 MOZJS_SRC     := mozjs-$(MOZJS_VERSION)
 
@@ -66,12 +66,14 @@ mozjs: mozjs-setup readline zlib
 		python3 ./mach build
 	# `mach install` isn't a command for --enable-project=js; the build already populates
 	# obj/dist/{bin,include}. Stage that as the install tree.
-	mkdir -p $(BUILD_STAGE)/mozjs$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/{lib,include,bin,lib/pkgconfig}
-	cp -a $(BUILD_WORK)/mozjs/obj/dist/bin/libmozjs-115*.dylib $(BUILD_STAGE)/mozjs$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/
+	mkdir -p $(BUILD_STAGE)/mozjs$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/{lib,include/mozjs-115,bin,lib/pkgconfig}
+	cp -aL $(BUILD_WORK)/mozjs/obj/dist/bin/libmozjs-115*.dylib $(BUILD_STAGE)/mozjs$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/
 	# obj/dist/include is a tree of SYMLINKS into obj/ + the source tree; -aL DEREFERENCES
 	# them to real files so the -dev deb is self-contained (plain -a captures dangling
 	# symlinks once build_work is cleaned, and the on-device gir build can't compile against them).
-	cp -aL $(BUILD_WORK)/mozjs/obj/dist/include/. $(BUILD_STAGE)/mozjs$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/include/
+	# Stage under include/mozjs-115 matching mozjs-115.pc Cflags (-isystem ${includedir}/mozjs-115)
+	# and preventing mozjs's bundled ICU 73 headers from clobbering system icu4c headers in build_base.
+	cp -aL $(BUILD_WORK)/mozjs/obj/dist/include/. $(BUILD_STAGE)/mozjs$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/include/mozjs-115/
 	-cp -a $(BUILD_WORK)/mozjs/obj/dist/bin/js-config $(BUILD_STAGE)/mozjs$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/bin/ 2>/dev/null
 	# SpiderMonkey emits the pkg-config file as obj/js/src/build/js.pc, not mozjs-115.pc.
 	# Rename it and retarget its prefix (js.pc ships prefix=/usr/local) so gjs-1.0.pc's
@@ -79,7 +81,7 @@ mozjs: mozjs-setup readline zlib
 	sed 's|^prefix=.*|prefix=$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)|' \
 		$(BUILD_WORK)/mozjs/obj/js/src/build/js.pc \
 		> $(BUILD_STAGE)/mozjs$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/pkgconfig/mozjs-115.pc
-	$(call AFTER_BUILD)
+	$(call AFTER_BUILD,copy)
 endif
 
 mozjs-package: mozjs-stage
@@ -88,7 +90,7 @@ mozjs-package: mozjs-stage
 		$(BUILD_DIST)/libmozjs-115-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib
 
 	# runtime: the shared JS engine
-	cp -a $(BUILD_STAGE)/mozjs/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/libmozjs-115*.dylib \
+	cp -aL $(BUILD_STAGE)/mozjs/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/libmozjs-115*.dylib \
 		$(BUILD_DIST)/libmozjs-115-0/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib
 
 	# dev: real-file headers (deref'd at stage) + mozjs-115.pc + js-config. NO libjs_static.a

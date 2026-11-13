@@ -14,7 +14,7 @@ endif # ($(MEMO_TARGET),darwin-\*)
 # the deb then ships /usr/lib/tmpfiles.d/sudo.conf outside /var/jb, a path a rootless
 # dpkg cannot create.
 SUDO_VERSION  := 1.9.17p2
-DEB_SUDO_V    ?= $(SUDO_VERSION)+ios1
+DEB_SUDO_V    ?= $(SUDO_VERSION)+ios2
 
 sudo-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://www.sudo.ws/dist/sudo-$(SUDO_VERSION).tar.gz{$(comma).sig})
@@ -34,7 +34,7 @@ else
 ifneq (,$(findstring darwin,$(MEMO_TARGET)))
 sudo: sudo-setup gettext
 else
-sudo: sudo-setup gettext openpam libiosexec
+sudo: sudo-setup gettext openpam libiosexec libgtkintl openssl zlib
 endif
 	cd $(BUILD_WORK)/sudo && ./configure -C \
 		$(DEFAULT_CONFIGURE_FLAGS) \

@@ -7,7 +7,7 @@ endif
 
 SUBPROJECTS       += appstream
 APPSTREAM_VERSION := 1.0.3
-DEB_APPSTREAM_V   ?= $(APPSTREAM_VERSION)+ios1
+DEB_APPSTREAM_V   ?= $(APPSTREAM_VERSION)+ios2
 
 appstream-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://www.freedesktop.org/software/appstream/releases/AppStream-$(APPSTREAM_VERSION).tar.xz)
@@ -34,7 +34,7 @@ ifneq ($(wildcard $(BUILD_WORK)/appstream/.build_complete),)
 appstream:
 	@echo "Using previously built appstream."
 else
-appstream: appstream-setup glib2.0 libxml2 libyaml libxmlb curl
+appstream: appstream-setup glib2.0 libxml2 libyaml libxmlb curl libgtkintl
 	cd $(BUILD_WORK)/appstream/build && meson \
 		--cross-file cross.txt \
 		-Dgir=false \

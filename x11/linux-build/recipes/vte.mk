@@ -14,11 +14,12 @@ endif
 SUBPROJECTS  += vte
 VTE_MAJOR_V  := 0.76
 VTE_VERSION  := $(VTE_MAJOR_V).6
-DEB_VTE_V    ?= $(VTE_VERSION)+ios1
+DEB_VTE_V    ?= $(VTE_VERSION)+ios2
 
 vte-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://download.gnome.org/sources/vte/$(VTE_MAJOR_V)/vte-$(VTE_VERSION).tar.xz)
 	$(call EXTRACT_TAR,vte-$(VTE_VERSION).tar.xz,vte-$(VTE_VERSION),vte)
+	$(call DO_PATCH,vte,vte,-p1)
 	rm -rf $(BUILD_WORK)/vte/build && mkdir -p $(BUILD_WORK)/vte/build
 	echo -e "[host_machine]\n \
 	system = 'darwin'\n \
@@ -39,11 +40,11 @@ ifneq ($(wildcard $(BUILD_WORK)/vte/.build_complete),)
 vte:
 	@echo "Using previously built vte."
 else
-vte: vte-setup gtk4 libxml2 pcre2 gnutls icu4c
+vte: vte-setup gtk+3.0 gtk4 libxml2 pcre2 gnutls icu4c lz4
 	cd $(BUILD_WORK)/vte/build && meson \
 		--cross-file cross.txt \
 		-D_systemd=false \
-		-Dgtk3=false \
+		-Dgtk3=true \
 		-Dgtk4=true \
 		-Dvapi=false \
 		-Dgir=false \
@@ -58,8 +59,9 @@ vte: vte-setup gtk4 libxml2 pcre2 gnutls icu4c
 endif
 
 vte-package: vte-stage
-	rm -rf $(BUILD_DIST)/libvte-2.91-gtk4-0 $(BUILD_DIST)/libvte-2.91-dev
+	rm -rf $(BUILD_DIST)/libvte-2.91-gtk4-0 $(BUILD_DIST)/libvte-2.91-0 $(BUILD_DIST)/libvte-2.91-dev
 	mkdir -p $(BUILD_DIST)/libvte-2.91-gtk4-0/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib \
+		$(BUILD_DIST)/libvte-2.91-0/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib \
 		$(BUILD_DIST)/libvte-2.91-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib
 
 	# libvte-2.91-gtk4-0 (GTK4 runtime dylib + shell-integration helper)
@@ -68,18 +70,18 @@ vte-package: vte-stage
 		cp -a $(BUILD_STAGE)/vte/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/libexec $(BUILD_DIST)/libvte-2.91-gtk4-0/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX); \
 	fi
 
-	# libvte-2.91-dev (headers, symlinks, .pc); GTK4 flavor only by default
-	cp -a $(BUILD_STAGE)/vte/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/!(libvte-2.91-gtk4.0.dylib) $(BUILD_DIST)/libvte-2.91-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib
+	# libvte-2.91-0 (GTK3 runtime dylib)
+	cp -a $(BUILD_STAGE)/vte/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/libvte-2.91.0.dylib $(BUILD_DIST)/libvte-2.91-0/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib
+
+	# libvte-2.91-dev (headers, symlinks, .pc); GTK3 + GTK4 flavors
+	cp -a $(BUILD_STAGE)/vte/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/!(libvte-2.91-gtk4.0.dylib|libvte-2.91.0.dylib) $(BUILD_DIST)/libvte-2.91-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib
 	cp -a $(BUILD_STAGE)/vte/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/include $(BUILD_DIST)/libvte-2.91-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)
 
-	# --- GTK3 re-enable (when -Dgtk3=true): also stage the GTK3 dylib into libvte-2.91-0 ---
-	# mkdir -p $(BUILD_DIST)/libvte-2.91-0/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib
-	# cp -a $(BUILD_STAGE)/vte/.../lib/libvte-2.91.0.dylib $(BUILD_DIST)/libvte-2.91-0/.../lib
-	# $(call SIGN,libvte-2.91-0,general.xml); $(call PACK,libvte-2.91-0,DEB_VTE_V)
-
 	$(call SIGN,libvte-2.91-gtk4-0,general.xml)
+	$(call SIGN,libvte-2.91-0,general.xml)
 	$(call PACK,libvte-2.91-gtk4-0,DEB_VTE_V)
+	$(call PACK,libvte-2.91-0,DEB_VTE_V)
 	$(call PACK,libvte-2.91-dev,DEB_VTE_V)
-	rm -rf $(BUILD_DIST)/libvte-2.91-gtk4-0 $(BUILD_DIST)/libvte-2.91-dev
+	rm -rf $(BUILD_DIST)/libvte-2.91-gtk4-0 $(BUILD_DIST)/libvte-2.91-0 $(BUILD_DIST)/libvte-2.91-dev
 
 .PHONY: vte vte-package

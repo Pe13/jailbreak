@@ -7,7 +7,7 @@ SUBPROJECTS        += libarchive
 # RCE, 3.7.4), CVE-2024-48957/48958 (3.7.5), CVE-2025-5914 (double free, 3.8.0)
 # and the 3.8.x point fixes. Soname libarchive.13 unchanged.
 LIBARCHIVE_VERSION := 3.8.10
-DEB_LIBARCHIVE_V   ?= $(LIBARCHIVE_VERSION)+ios1
+DEB_LIBARCHIVE_V   ?= $(LIBARCHIVE_VERSION)+ios2
 
 libarchive-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://www.libarchive.org/downloads/libarchive-$(LIBARCHIVE_VERSION).tar.xz)
@@ -18,7 +18,7 @@ ifneq ($(wildcard $(BUILD_WORK)/libarchive/.build_complete),)
 libarchive:
 	@echo "Using previously built libarchive."
 else
-libarchive: libarchive-setup lz4 liblzo2 zstd xz nettle
+libarchive: libarchive-setup lz4 liblzo2 zstd xz nettle zlib
 	cd $(BUILD_WORK)/libarchive && ./configure \
 		$(DEFAULT_CONFIGURE_FLAGS) \
 		--disable-dependency-tracking \

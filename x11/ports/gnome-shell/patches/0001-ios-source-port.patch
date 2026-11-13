@@ -210,22 +210,6 @@ diff -ruN gnome-shell-46.0/src/st/meson.build gnome-shell-46.0.noeds/src/st/meso
    kwargs: introspection_common,
  )
 +endif
-diff -ruN gnome-shell-46.0/subprojects/extensions-app/subprojects/shew/src/meson.build gnome-shell-46.0.noeds/subprojects/extensions-app/subprojects/shew/src/meson.build
---- gnome-shell-46.0/subprojects/extensions-app/subprojects/shew/src/meson.build	2024-03-15 17:56:52
-+++ gnome-shell-46.0.noeds/subprojects/extensions-app/subprojects/shew/src/meson.build	2026-07-04 23:06:26
-@@ -17,6 +17,7 @@
-   install: true,
- )
- 
-+if not meson.is_cross_build()
- libshew_gir = gnome.generate_gir(libshew,
-   sources: shew_sources + shew_public_headers,
-   nsversion: api_version,
-@@ -28,3 +29,4 @@
-   install_dir_typelib: typelibdir,
-   install: true,
- )
-+endif
 diff -ruN gnome-shell-46.0/subprojects/shew/src/meson.build gnome-shell-46.0.noeds/subprojects/shew/src/meson.build
 --- gnome-shell-46.0/subprojects/shew/src/meson.build	2024-03-15 17:56:52
 +++ gnome-shell-46.0.noeds/subprojects/shew/src/meson.build	2026-07-04 23:06:26

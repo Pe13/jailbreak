@@ -3,15 +3,27 @@ Subject: [PATCH] Give the native GIR compiler its host include directory
 
 The typelib compiler runs on the Linux build host while Folks is cross-built.
 Pass the host GIR directory explicitly so it can resolve GLib, GObject and Gio
-instead of looking only in the target sysroot.
+instead of looking only in the target sysroot, and add the project gir directory.
 
 --- a/folks/meson.build
 +++ b/folks/meson.build
-@@ -116,6 +116,7 @@ custom_target(libfolks_gir_name + '.typelib',
+@@ -116,6 +116,8 @@ custom_target(libfolks_gir_name + '.typelib',
    command: [ g_ir_compiler,
      '--output', '@OUTPUT@',
      '--shared-library', 'lib' + libfolks_lib.name(),
 +    '--includedir=/usr/share/gir-1.0',
++    '--includedir=' + meson.project_source_root() / 'gir',
      meson.current_build_dir() / (libfolks_gir_name + '.gir')
    ],
    output: libfolks_gir_name + '.typelib',
+--- a/backends/dummy/lib/meson.build
++++ b/backends/dummy/lib/meson.build
+@@ -58,6 +58,8 @@ install_data('folks-dummy.deps',
+ custom_target(dummy_backendlib_gir_name + '.typelib',
+   command: [ g_ir_compiler,
+     '--includedir', libfolks_gir_include_dir,
++    '--includedir=/usr/share/gir-1.0',
++    '--includedir=' + meson.project_source_root() / 'gir',
+     '--output', '@OUTPUT@',
+     '--shared-library', 'lib' + dummy_backendlib.name(),
+     meson.current_build_dir() / (dummy_backendlib_gir_name + '.gir')

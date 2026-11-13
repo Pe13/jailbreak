@@ -28,7 +28,8 @@ dconf-setup: setup
 	[binaries]\n \
 	c = '$(CC)'\n \
 	cpp = '$(CXX)'\n \
-	pkgconfig = '$(BUILD_TOOLS)/cross-pkg-config'\n" > $(BUILD_WORK)/dconf/build/cross.txt
+	pkgconfig = '$(BUILD_TOOLS)/cross-pkg-config'\n \
+	gdbus-codegen = '$(BUILD_TOOLS)/gdbus-codegen'\n" > $(BUILD_WORK)/dconf/build/cross.txt
 
 ifneq ($(wildcard $(BUILD_WORK)/dconf/.build_complete),)
 dconf:
@@ -44,6 +45,10 @@ dconf: dconf-setup glib2.0
 		..
 	+ninja -C $(BUILD_WORK)/dconf/build
 	+DESTDIR="$(BUILD_STAGE)/dconf" ninja -C $(BUILD_WORK)/dconf/build install
+	if [ -d "$(BUILD_STAGE)/dconf$(BUILD_BASE)" ]; then \
+		cp -af $(BUILD_STAGE)/dconf$(BUILD_BASE)/* $(BUILD_STAGE)/dconf/; \
+		rm -rf $(BUILD_STAGE)/dconf/home; \
+	fi
 	$(call AFTER_BUILD,copy)
 endif
 

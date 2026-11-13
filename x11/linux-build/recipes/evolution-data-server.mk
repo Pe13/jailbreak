@@ -56,7 +56,7 @@ ifneq ($(wildcard $(BUILD_WORK)/evolution-data-server/.build_complete),)
 evolution-data-server:
 	@echo "Using previously built evolution-data-server."
 else
-evolution-data-server: evolution-data-server-setup glib2.0 sqlite3 libxml2 json-glib \
+evolution-data-server: evolution-data-server-setup glib2.0 sqlite3 libxml2 json-glib libgtkintl \
 		libsoup3 libsecret libical icu4c
 	rm -rf $(BUILD_WORK)/evolution-data-server/build
 	mkdir -p $(BUILD_WORK)/evolution-data-server/build

@@ -25,11 +25,12 @@ libdazzle-setup: setup
 	needs_exe_wrapper = true\n \
 	[built-in options]\n \
 	prefix ='$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)'\n \
-	c_link_args = ['-lobjc']\n \
+	c_link_args = ['-lobjc', '-L$(BUILD_BASE)/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib', '-Wl,-rpath,$(BUILD_BASE)/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib']\n \
 	[binaries]\n \
 	c = '$(CC)'\n \
 	cpp = '$(CXX)'\n \
-	pkgconfig = '$(BUILD_TOOLS)/cross-pkg-config'\n" > $(BUILD_WORK)/libdazzle/build/cross.txt
+	pkgconfig = '$(BUILD_TOOLS)/cross-pkg-config'\n \
+	gdbus-codegen = '$(BUILD_TOOLS)/gdbus-codegen'\n" > $(BUILD_WORK)/libdazzle/build/cross.txt
 
 ifneq ($(wildcard $(BUILD_WORK)/libdazzle/.build_complete),)
 libdazzle:

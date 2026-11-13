@@ -31,6 +31,7 @@ gnome-settings-daemon-setup: setup
 	c = '$(CC)'\n \
 	cpp = '$(CXX)'\n \
 	pkgconfig = '$(BUILD_TOOLS)/cross-pkg-config'\n \
+	gdbus-codegen = '$(BUILD_TOOLS)/gdbus-codegen'\n \
 	exe_wrapper = '/bin/true'\n" > $(BUILD_WORK)/gnome-settings-daemon/build/cross.txt
 
 ifneq ($(wildcard $(BUILD_WORK)/gnome-settings-daemon/.build_complete),)

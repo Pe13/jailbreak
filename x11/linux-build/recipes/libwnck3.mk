@@ -14,6 +14,7 @@ DEB_LIBWNCK3_V   ?= $(LIBWNCK3_VERSION)+ios1
 libwnck3-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://ftp.gnome.org/pub/gnome/sources/libwnck/$(LIBWNCK3_MAJOR_V)/libwnck-$(LIBWNCK3_VERSION).tar.xz)
 	$(call EXTRACT_TAR,libwnck-$(LIBWNCK3_VERSION).tar.xz,libwnck-$(LIBWNCK3_VERSION),libwnck3)
+	$(call DO_PATCH,libwnck3,libwnck3,-p1)
 	rm -rf $(BUILD_WORK)/libwnck3/build
 	mkdir -p $(BUILD_WORK)/libwnck3/build
 	echo -e "[host_machine]\n \
@@ -29,7 +30,8 @@ libwnck3-setup: setup
 	[binaries]\n \
 	c = '$(CC)'\n \
 	cpp = '$(CXX)'\n \
-	pkgconfig = '$(BUILD_TOOLS)/cross-pkg-config'\n" > $(BUILD_WORK)/libwnck3/build/cross.txt
+	pkgconfig = '$(BUILD_TOOLS)/cross-pkg-config'\n \
+	gdbus-codegen = '$(BUILD_TOOLS)/gdbus-codegen'\n" > $(BUILD_WORK)/libwnck3/build/cross.txt
 
 ifneq ($(wildcard $(BUILD_WORK)/libwnck3/.build_complete),)
 libwnck3:

@@ -10,8 +10,9 @@ GUSB_VERSION := 0.4.8
 DEB_GUSB_V   ?= $(GUSB_VERSION)+ios1
 
 gusb-setup: setup
-	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://download.gnome.org/sources/gusb/$(basename $(GUSB_VERSION))/gusb-$(GUSB_VERSION).tar.xz)
-	$(call EXTRACT_TAR,gusb-$(GUSB_VERSION).tar.xz,gusb-$(GUSB_VERSION),gusb)
+	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://github.com/hughsie/libgusb/releases/download/$(GUSB_VERSION)/libgusb-$(GUSB_VERSION).tar.xz)
+	$(call EXTRACT_TAR,libgusb-$(GUSB_VERSION).tar.xz,libgusb-$(GUSB_VERSION),gusb)
+	[ ! -d $(BUILD_PATCH)/gusb ] || $(call DO_PATCH,gusb,gusb,-p1)
 	rm -rf $(BUILD_WORK)/gusb/build && mkdir -p $(BUILD_WORK)/gusb/build
 	echo -e "[host_machine]\n \
 	system = 'darwin'\n \
@@ -26,21 +27,24 @@ gusb-setup: setup
 	[binaries]\n \
 	c = '$(CC)'\n \
 	cpp = '$(CXX)'\n \
-	pkgconfig = '$(BUILD_TOOLS)/cross-pkg-config'\n" > $(BUILD_WORK)/gusb/build/cross.txt
+	pkgconfig = '$(BUILD_TOOLS)/cross-pkg-config'\n \
+	gdbus-codegen = '$(BUILD_TOOLS)/gdbus-codegen'\n \
+	exe_wrapper = '/bin/true'\n" > $(BUILD_WORK)/gusb/build/cross.txt
 
 ifneq ($(wildcard $(BUILD_WORK)/gusb/.build_complete),)
 gusb:
 	@echo "Using previously built gusb."
 else
-gusb: gusb-setup glib2.0 libusb
-	cd $(BUILD_WORK)/gusb/build && meson \
+gusb: gusb-setup glib2.0 libusb json-glib
+	cd $(BUILD_WORK)/gusb/build && meson setup \
 		--cross-file cross.txt \
 		-Dintrospection=false \
 		-Ddocs=false \
 		-Dtests=false \
 		-Dvapi=false \
-		.. ; \
-		DESTDIR="$(BUILD_STAGE)/gusb" ninja install
+		..
+	+ninja -C $(BUILD_WORK)/gusb/build
+	+DESTDIR="$(BUILD_STAGE)/gusb" ninja -C $(BUILD_WORK)/gusb/build install
 	$(call AFTER_BUILD,copy)
 endif
 

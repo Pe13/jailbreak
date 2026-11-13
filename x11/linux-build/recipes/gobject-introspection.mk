@@ -40,7 +40,7 @@ ifneq ($(wildcard $(BUILD_WORK)/gobject-introspection/.build_complete),)
 gobject-introspection:
 	@echo "Using previously built gobject-introspection."
 else
-gobject-introspection: gobject-introspection-setup glib2.0 libffi python3
+gobject-introspection: gobject-introspection-setup glib2.0 libffi
 	cd $(BUILD_WORK)/gobject-introspection/build && meson \
 		--cross-file cross.txt \
 		-Dbuild_introspection_data=false \

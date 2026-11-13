@@ -1,0 +1,11 @@
+Install the desktop file on iOS. Upstream skips it on Darwin, which makes the app
+invisible to every launcher.
+
+--- a/data/meson.build
++++ b/data/meson.build
+@@ -1,4 +1,4 @@
+-if host_machine.system() not in ['windows', 'darwin']
++if host_machine.system() not in ['windows']
+ 
+ desktop_file_in_config = configuration_data()
+ desktop_file_in_config.set('app_id', app_id)

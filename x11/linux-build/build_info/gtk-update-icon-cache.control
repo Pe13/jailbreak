@@ -1,0 +1,14 @@
+Package: gtk-update-icon-cache
+Version: @DEB_LIBGTK_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Section: Utilities
+Priority: optional
+Homepage: https://www.gtk.org/
+Depends: libglib2.0-0, libgdk-pixbuf-2.0-0, libgtkintl
+Replaces: gtk-3-bin (<< 3.24.52+ios2)
+Breaks: gtk-3-bin (<< 3.24.52+ios2)
+Description: Icon theme caching utility
+ Builds the icon-theme.cache file of each installed icon theme, and rebuilds them
+ whenever a package changes an icon theme. Without this cache, Qt and GTK check every
+ directory of a theme for each icon they look up.

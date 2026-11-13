@@ -32,13 +32,14 @@ epiphany-setup: setup
 	c = '$(CC)'\n \
 	cpp = '$(CXX)'\n \
 	pkgconfig = '$(BUILD_TOOLS)/cross-pkg-config'\n \
+	gdbus-codegen = '$(BUILD_TOOLS)/gdbus-codegen'\n \
 	exe_wrapper = '/bin/true'\n" > $(BUILD_WORK)/epiphany/build/cross.txt
 
 ifneq ($(wildcard $(BUILD_WORK)/epiphany/.build_complete),)
 epiphany:
 	@echo "Using previously built GNOME Web."
 else
-epiphany: epiphany-setup libhandy libdazzle libportal
+epiphany: epiphany-setup libhandy libdazzle libportal gcr3 webkitgtk-modern json-glib libarchive libgmp10 libsecret libsoup3 libxml2 nettle sqlite3
 	cd $(BUILD_WORK)/epiphany/build && meson \
 		--cross-file cross.txt \
 		--buildtype=release \

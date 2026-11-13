@@ -28,13 +28,14 @@ libgdm-setup: setup
 	[binaries]\n \
 	c = '$(CC)'\n \
 	cpp = '$(CXX)'\n \
-	pkgconfig = '$(BUILD_TOOLS)/cross-pkg-config'\n" > $(BUILD_WORK)/libgdm/build/cross.txt
+	pkgconfig = '$(BUILD_TOOLS)/cross-pkg-config'\n \
+	gdbus-codegen = '$(BUILD_TOOLS)/gdbus-codegen'\n" > $(BUILD_WORK)/libgdm/build/cross.txt
 
 ifneq ($(wildcard $(BUILD_WORK)/libgdm/.build_complete),)
 libgdm:
 	@echo "Using previously built libgdm."
 else
-libgdm: libgdm-setup
+libgdm: libgdm-setup glib2.0 libgtkintl
 	cd $(BUILD_WORK)/libgdm/build && meson \
 		--cross-file cross.txt \
 		..

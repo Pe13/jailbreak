@@ -24,7 +24,7 @@ poppler:
 	@echo "Using previously built poppler."
 else
 # Deps are pre-staged in build_base; no make-level prereqs needed.
-poppler: poppler-setup
+poppler: poppler-setup cairo libgtkintl libjpeg-turbo
 	# Wipe the build dir so a prior crashed configure can't leave a poisoned CMake cache.
 	rm -rf $(BUILD_WORK)/poppler/build
 	cd $(BUILD_WORK)/poppler && cmake -B build \

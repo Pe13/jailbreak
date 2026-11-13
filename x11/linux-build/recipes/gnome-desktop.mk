@@ -8,7 +8,7 @@ endif
 SUBPROJECTS           += gnome-desktop
 GNOME-DESKTOP_MAJOR_V := 44
 GNOME-DESKTOP_VERSION := $(GNOME-DESKTOP_MAJOR_V).1
-DEB_GNOME-DESKTOP_V   ?= $(GNOME-DESKTOP_VERSION)+ios2
+DEB_GNOME-DESKTOP_V   ?= $(GNOME-DESKTOP_VERSION)+ios3
 
 gnome-desktop-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://download.gnome.org/sources/gnome-desktop/$(GNOME-DESKTOP_MAJOR_V)/gnome-desktop-$(GNOME-DESKTOP_VERSION).tar.xz)
@@ -29,13 +29,14 @@ gnome-desktop-setup: setup
 	[binaries]\n \
 	c = '$(CC)'\n \
 	cpp = '$(CXX)'\n \
-	pkgconfig = '$(BUILD_TOOLS)/cross-pkg-config'\n" > $(BUILD_WORK)/gnome-desktop/build/cross.txt
+	pkgconfig = '$(BUILD_TOOLS)/cross-pkg-config'\n \
+	gdbus-codegen = '$(BUILD_TOOLS)/gdbus-codegen'\n" > $(BUILD_WORK)/gnome-desktop/build/cross.txt
 
 ifneq ($(wildcard $(BUILD_WORK)/gnome-desktop/.build_complete),)
 gnome-desktop:
 	@echo "Using previously built gnome-desktop."
 else
-gnome-desktop: gnome-desktop-setup gtk4 gsettings-desktop-schemas iso-codes libxkbcommon xkeyboard-config
+gnome-desktop: gnome-desktop-setup libgtkintl gtk4 gsettings-desktop-schemas iso-codes libxkbcommon xkeyboard-config
 	cd $(BUILD_WORK)/gnome-desktop/build && meson \
 		--cross-file cross.txt \
 		-Dintrospection=false \
@@ -47,6 +48,10 @@ gnome-desktop: gnome-desktop-setup gtk4 gsettings-desktop-schemas iso-codes libx
 		..
 	+ninja -C $(BUILD_WORK)/gnome-desktop/build
 	+DESTDIR="$(BUILD_STAGE)/gnome-desktop" ninja -C $(BUILD_WORK)/gnome-desktop/build install
+	for f in $$(find $(BUILD_STAGE)/gnome-desktop/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib \
+			$(BUILD_STAGE)/gnome-desktop/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/bin -type f 2>/dev/null); do \
+		$(I_N_T) -change @rpath/libintl.dylib @rpath/libgtkintl.dylib $$f 2>/dev/null || true; \
+	done
 	! grep -R -a -q '/work/Procursus' \
 		$(BUILD_STAGE)/gnome-desktop/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib
 	$(call AFTER_BUILD,copy)
@@ -58,13 +63,13 @@ gnome-desktop-package: gnome-desktop-stage
 		$(BUILD_DIST)/libgnome-desktop-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib
 
 	# libgnome-desktop-4-2 (runtime dylib + share data)
-	cp -a $(BUILD_STAGE)/gnome-desktop/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/libgnome-desktop-4.*.dylib $(BUILD_DIST)/libgnome-desktop-4-2/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib
+	cp -a $(BUILD_STAGE)/gnome-desktop/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/libgnome-{desktop,bg,rr}-4.*.dylib $(BUILD_DIST)/libgnome-desktop-4-2/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib
 	if [ -d "$(BUILD_STAGE)/gnome-desktop/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share" ]; then \
 		cp -a $(BUILD_STAGE)/gnome-desktop/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share $(BUILD_DIST)/libgnome-desktop-4-2/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX); \
 	fi
 
 	# libgnome-desktop-dev (headers, symlink, .pc)
-	cp -a $(BUILD_STAGE)/gnome-desktop/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/!(libgnome-desktop-4.*.dylib) $(BUILD_DIST)/libgnome-desktop-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib
+	cp -a $(BUILD_STAGE)/gnome-desktop/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/!(libgnome-@(desktop|bg|rr)-4.*.dylib) $(BUILD_DIST)/libgnome-desktop-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib
 	cp -a $(BUILD_STAGE)/gnome-desktop/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/include $(BUILD_DIST)/libgnome-desktop-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)
 
 	$(call SIGN,libgnome-desktop-4-2,general.xml)

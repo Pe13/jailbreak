@@ -29,14 +29,20 @@ folks-setup: setup
 	[binaries]\n \
 	c = '$(CC)'\n \
 	cpp = '$(CXX)'\n \
-	pkgconfig = '$(BUILD_TOOLS)/cross-pkg-config'\n" > $(BUILD_WORK)/folks/build/cross.txt
+	vala = 'valac'\n \
+	pkgconfig = '$(BUILD_TOOLS)/cross-pkg-config'\n \
+	gdbus-codegen = '$(BUILD_TOOLS)/gdbus-codegen'\n" > $(BUILD_WORK)/folks/build/cross.txt
 
 ifneq ($(wildcard $(BUILD_WORK)/folks/.build_complete),)
 folks:
 	@echo "Using previously built Folks."
 else
 folks: folks-setup libgee glib2.0
-	cd $(BUILD_WORK)/folks/build && meson \
+	mkdir -p $(BUILD_WORK)/folks/gir
+	if [ -f "$(BUILD_WORK)/libgee/gee/Gee-0.8.gir" ]; then \
+		cp -f $(BUILD_WORK)/libgee/gee/Gee-0.8.gir $(BUILD_WORK)/folks/gir/; \
+	fi
+	cd $(BUILD_WORK)/folks/build && XDG_DATA_DIRS="$(BUILD_BASE)/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share:/usr/share:$${XDG_DATA_DIRS:-/usr/local/share:/usr/share}" meson \
 		--cross-file cross.txt \
 		--buildtype=release \
 		-Dbluez_backend=false \
@@ -49,10 +55,8 @@ folks: folks-setup libgee glib2.0
 		-Dinstalled_tests=false \
 		-Ddocs=false \
 		..
-	cp $(BUILD_WORK)/libgee/gee/Gee-0.8.gir \
-		/usr/share/gir-1.0/Gee-0.8.gir
-	+ninja -C $(BUILD_WORK)/folks/build
-	+DESTDIR="$(BUILD_STAGE)/folks" ninja -C $(BUILD_WORK)/folks/build install
+	+XDG_DATA_DIRS="$(BUILD_BASE)/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share:/usr/share:$${XDG_DATA_DIRS:-/usr/local/share:/usr/share}" ninja -C $(BUILD_WORK)/folks/build
+	+DESTDIR="$(BUILD_STAGE)/folks" XDG_DATA_DIRS="$(BUILD_BASE)/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share:/usr/share:$${XDG_DATA_DIRS:-/usr/local/share:/usr/share}" ninja -C $(BUILD_WORK)/folks/build install
 	$(call AFTER_BUILD,copy)
 endif
 

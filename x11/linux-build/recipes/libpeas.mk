@@ -36,7 +36,7 @@ ifneq ($(wildcard $(BUILD_WORK)/libpeas/.build_complete),)
 libpeas:
 	@echo "Using previously built libpeas."
 else
-libpeas: libpeas-setup glib2.0
+libpeas: libpeas-setup glib2.0 gobject-introspection libgtkintl
 	cd $(BUILD_WORK)/libpeas/build && meson \
 		--cross-file cross.txt \
 		-Dintrospection=false \

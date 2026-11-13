@@ -1,0 +1,14 @@
+#!/bin/sh
+# Runs at install and whenever a package changes anything under share/icons. A theme is only
+# cached if it has an index.theme, and Qt ignores a cache older than its directories, so a
+# stale or missing cache just means the old slow lookup, never a wrong icon.
+case "$1" in
+  configure|triggered)
+    for theme in @MEMO_PREFIX@@MEMO_SUB_PREFIX@/share/icons/*; do
+      if [ -f "$theme/index.theme" ]; then
+        @MEMO_PREFIX@@MEMO_SUB_PREFIX@/bin/gtk-update-icon-cache -q -f "$theme" >/dev/null 2>&1 || true
+      fi
+    done
+    ;;
+esac
+exit 0

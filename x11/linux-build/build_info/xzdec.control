@@ -4,7 +4,7 @@ Architecture: @DEB_ARCH@
 Maintainer: @DEB_MAINTAINER@
 Replaces: xz, lzma
 Conflicts: xz (<<1:0), lzma (<<3:0)
-Depends: libintl8
+Depends: libintl8, libgtkintl
 Section: Archiving
 Priority: optional
 Homepage: https://tukaani.org/xz/

@@ -14,6 +14,8 @@ DEB_GLIB_NETWORKING_V    ?= $(GLIB_NETWORKING_VERSION)+ios1
 glib-networking-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://download.gnome.org/sources/glib-networking/$(GLIB_NETWORKING_MAJOR_V)/glib-networking-$(GLIB_NETWORKING_VERSION).tar.xz)
 	$(call EXTRACT_TAR,glib-networking-$(GLIB_NETWORKING_VERSION).tar.xz,glib-networking-$(GLIB_NETWORKING_VERSION),glib-networking)
+	sed -i -e "s|gio_module_dir = .*|gio_module_dir = join_paths(libdir, 'gio', 'modules')|" \
+		-e "/pkgconfig_define.*join_paths/d" $(BUILD_WORK)/glib-networking/meson.build
 	rm -rf $(BUILD_WORK)/glib-networking/build
 	mkdir -p $(BUILD_WORK)/glib-networking/build
 	echo -e "[host_machine]\n \
@@ -34,7 +36,7 @@ ifneq ($(wildcard $(BUILD_WORK)/glib-networking/.build_complete),)
 glib-networking:
 	@echo "Using previously built glib-networking."
 else
-glib-networking: glib-networking-setup glib2.0 gnutls
+glib-networking: glib-networking-setup glib2.0 gnutls libgtkintl
 	cd $(BUILD_WORK)/glib-networking/build && meson \
 		--cross-file cross.txt \
 		--buildtype=release \

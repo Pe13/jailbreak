@@ -7,7 +7,7 @@ STRAPPROJECTS += p11-kit
 # from ports/p11-kit/patches (Procursus's fix-intl.diff; its strerror_r patch is
 # upstream now).
 P11_VERSION   := 0.26.5
-DEB_P11_V     ?= $(P11_VERSION)+ios1
+DEB_P11_V     ?= $(P11_VERSION)+ios2
 
 p11-kit-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://github.com/p11-glue/p11-kit/releases/download/$(P11_VERSION)/p11-kit-$(P11_VERSION).tar.xz{$(comma).sig})
@@ -19,7 +19,7 @@ ifneq ($(wildcard $(BUILD_WORK)/p11-kit/.build_complete),)
 p11-kit:
 	@echo "Using previously built p11-kit."
 else
-p11-kit: p11-kit-setup gettext libtasn1 libffi
+p11-kit: p11-kit-setup gettext libtasn1 libffi libgtkintl
 	cd $(BUILD_WORK)/p11-kit && autoreconf -fi
 	cd $(BUILD_WORK)/p11-kit && ./configure -C \
 		$(DEFAULT_CONFIGURE_FLAGS) \

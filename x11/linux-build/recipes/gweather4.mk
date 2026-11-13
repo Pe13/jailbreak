@@ -33,7 +33,7 @@ ifneq ($(wildcard $(BUILD_WORK)/gweather4/.build_complete),)
 gweather4:
 	@echo "Using previously built gweather4."
 else
-gweather4: gweather4-setup glib2.0 libxml2 geocode-glib libsoup3
+gweather4: gweather4-setup glib2.0 libxml2 geocode-glib libsoup3 libgtkintl
 	cd $(BUILD_WORK)/gweather4/build && meson \
 		--cross-file cross.txt \
 		-Dintrospection=false \

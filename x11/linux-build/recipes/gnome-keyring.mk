@@ -19,7 +19,7 @@ ifneq ($(wildcard $(BUILD_WORK)/gnome-keyring/.build_complete),)
 gnome-keyring:
 	@echo "Using previously built gnome-keyring."
 else
-gnome-keyring: gnome-keyring-setup
+gnome-keyring: gnome-keyring-setup at-spi2-core cairo gcr3
 	cd $(BUILD_WORK)/gnome-keyring && ./configure -C \
 		$(DEFAULT_CONFIGURE_FLAGS) \
 		--disable-static \

@@ -9,7 +9,7 @@ endif
 SUBPROJECTS       += librsvg
 LIBRSVG_MAJOR_V   := 2.56
 LIBRSVG_VERSION   := $(LIBRSVG_MAJOR_V).6
-DEB_LIBRSVG_V     ?= $(LIBRSVG_VERSION)+ios1
+DEB_LIBRSVG_V     ?= $(LIBRSVG_VERSION)+ios2
 LIBRSVG_BIN       := $(BUILD_WORK)/librsvg/.bin
 LIBRSVG_RUSTFLAGS := -Clink-arg=-B$(LIBRSVG_BIN)/ -Clink-arg=-isysroot -Clink-arg=$(TARGET_SYSROOT) -Clink-arg=-miphoneos-version-min=16.0
 
@@ -27,7 +27,7 @@ ifneq ($(wildcard $(BUILD_WORK)/librsvg/.build_complete),)
 librsvg:
 	@echo "Using previously built librsvg."
 else
-librsvg: librsvg-setup glib2.0 gdk-pixbuf cairo pango harfbuzz freetype libxml2
+librsvg: librsvg-setup glib2.0 gdk-pixbuf cairo pango harfbuzz freetype libxml2 libgtkintl
 	cd $(BUILD_WORK)/librsvg && \
 		export PATH="$(BUILD_TOOLS):$$PATH"; \
 		export PKG_CONFIG_ALLOW_CROSS=1; \

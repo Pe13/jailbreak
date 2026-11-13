@@ -9,7 +9,7 @@ endif
 SUBPROJECTS               += gnome-text-editor
 GNOME-TEXT-EDITOR_MAJOR_V := 46
 GNOME-TEXT-EDITOR_VERSION := $(GNOME-TEXT-EDITOR_MAJOR_V).3
-DEB_GNOME-TEXT-EDITOR_V   ?= $(GNOME-TEXT-EDITOR_VERSION)+ios1
+DEB_GNOME-TEXT-EDITOR_V   ?= $(GNOME-TEXT-EDITOR_VERSION)+ios3
 
 gnome-text-editor-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://download.gnome.org/sources/gnome-text-editor/$(GNOME-TEXT-EDITOR_MAJOR_V)/gnome-text-editor-$(GNOME-TEXT-EDITOR_VERSION).tar.xz)
@@ -35,7 +35,7 @@ ifneq ($(wildcard $(BUILD_WORK)/gnome-text-editor/.build_complete),)
 gnome-text-editor:
 	@echo "Using previously built gnome-text-editor."
 else
-gnome-text-editor: gnome-text-editor-setup gtk4 libadwaita gtksourceview5 editorconfig enchant
+gnome-text-editor: gnome-text-editor-setup gtk4 libadwaita gtksourceview5 editorconfig enchant icu4c
 	cd $(BUILD_WORK)/gnome-text-editor/build && meson \
 		--cross-file cross.txt \
 		-Ddevelopment=false \

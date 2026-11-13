@@ -37,9 +37,13 @@ LDID="$(pick ldid)"
 DEB="$(pick dpkg-deb)"
 SHIM=libgtkintl
 GPU_ENT="$(dirname "$0")/../build_info/iosc-gpu-client-ent.xml"
+[ -f "$GPU_ENT" ] || GPU_ENT="${BUILD_INFO:-}/iosc-gpu-client-ent.xml"
+[ -f "$GPU_ENT" ] || GPU_ENT="${BUILD_MISC:-}/entitlements/iosc-gpu-client-ent.xml"
 [ -f "$GPU_ENT" ] || GPU_ENT="/work/build_info/iosc-gpu-client-ent.xml"
 [ -f "$GPU_ENT" ] || GPU_ENT="/work/Procursus/build_misc/entitlements/iosc-gpu-client-ent.xml"
 GL_ENT="$(dirname "$0")/../build_info/iosc-gl-ent.xml"
+[ -f "$GL_ENT" ] || GL_ENT="${BUILD_INFO:-}/iosc-gl-ent.xml"
+[ -f "$GL_ENT" ] || GL_ENT="${BUILD_MISC:-}/entitlements/iosc-gl-ent.xml"
 [ -f "$GL_ENT" ] || GL_ENT="/work/build_info/iosc-gl-ent.xml"
 [ -f "$GL_ENT" ] || GL_ENT="/work/Procursus/build_misc/entitlements/iosc-gl-ent.xml"
 

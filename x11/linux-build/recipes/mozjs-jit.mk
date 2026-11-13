@@ -41,7 +41,7 @@ ifneq ($(wildcard $(MOZJSJIT_WORK)/.build_complete),)
 mozjs-jit:
 	@echo "Using previously built mozjs-jit."
 else
-mozjs-jit: mozjs-jit-setup
+mozjs-jit: mozjs-jit-setup zlib
 	# No readline/zlib prereqs: zlib is the SDK's system libz (--with-system-zlib), and
 	# readline is only for the interactive js shell, which patch 0002 removes.
 	# Fake `xcrun` so the Rust cc-crate finds the iOS SDK on Linux; CRATE_CC_NO_DEFAULTS=1
@@ -63,12 +63,13 @@ mozjs-jit: mozjs-jit-setup
 		python3 ./mach configure && \
 		python3 ./mach build
 	# Stage obj/dist/{bin,include} (mach install isn't a thing for --enable-project=js).
-	mkdir -p $(BUILD_STAGE)/mozjs-jit$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/{lib,include,bin,lib/pkgconfig}
+	mkdir -p $(BUILD_STAGE)/mozjs-jit$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/{lib,include/mozjs-115,bin,lib/pkgconfig}
 	# -aL: obj/dist/bin/libmozjs-115.dylib is a SYMLINK into obj/js/src/build; dereference it so
 	# the packaged deb ships the real Mach-O, not a build-tree-relative dangling symlink.
 	cp -aL $(MOZJSJIT_WORK)/obj/dist/bin/libmozjs-115*.dylib $(BUILD_STAGE)/mozjs-jit$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/
 	# -aL DEREFERENCES the dist/include symlink tree so the -dev deb is self-contained.
-	cp -aL $(MOZJSJIT_WORK)/obj/dist/include/. $(BUILD_STAGE)/mozjs-jit$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/include/
+	# Stage under include/mozjs-115 matching mozjs-115.pc Cflags (-isystem ${includedir}/mozjs-115).
+	cp -aL $(MOZJSJIT_WORK)/obj/dist/include/. $(BUILD_STAGE)/mozjs-jit$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/include/mozjs-115/
 	-cp -a $(MOZJSJIT_WORK)/obj/dist/bin/js-config $(BUILD_STAGE)/mozjs-jit$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/bin/ 2>/dev/null
 	# js.pc -> mozjs-115.pc with our prefix (so gjs-1.0.pc Requires.private resolves).
 	sed 's|^prefix=.*|prefix=$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)|' \

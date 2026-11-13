@@ -27,21 +27,23 @@ baobab-setup: setup
 	needs_exe_wrapper = true\n \
 	[built-in options]\n \
 	prefix ='$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)'\n \
+	vala_args = ['--vapidir=$(BUILD_TOOLS)/vapi', '--vapidir=$(BUILD_BASE)/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share/vala/vapi']\n \
 	[binaries]\n \
 	c = '$(CC)'\n \
 	cpp = '$(CXX)'\n \
 	vala = 'valac'\n \
-	pkgconfig = '$(BUILD_TOOLS)/cross-pkg-config'\n" > $(BUILD_WORK)/baobab/build/cross.txt
+	pkgconfig = '$(BUILD_TOOLS)/cross-pkg-config'\n \
+	gdbus-codegen = '$(BUILD_TOOLS)/gdbus-codegen'\n" > $(BUILD_WORK)/baobab/build/cross.txt
 
 ifneq ($(wildcard $(BUILD_WORK)/baobab/.build_complete),)
 baobab:
 	@echo "Using previously built baobab."
 else
 baobab: baobab-setup gtk4 libadwaita
-	cd $(BUILD_WORK)/baobab/build && meson \
+	cd $(BUILD_WORK)/baobab/build && VALAFLAGS="--vapidir=$(BUILD_TOOLS)/vapi --vapidir=$(BUILD_BASE)/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share/vala/vapi" meson \
 		--cross-file cross.txt \
 		..
-	+ninja -C $(BUILD_WORK)/baobab/build
+	+VALAFLAGS="--vapidir=$(BUILD_TOOLS)/vapi --vapidir=$(BUILD_BASE)/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share/vala/vapi" ninja -C $(BUILD_WORK)/baobab/build
 	+DESTDIR="$(BUILD_STAGE)/baobab" ninja -C $(BUILD_WORK)/baobab/build install
 	$(call AFTER_BUILD,copy)
 endif

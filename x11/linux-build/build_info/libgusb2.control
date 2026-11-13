@@ -1,0 +1,12 @@
+Package: libgusb2
+Version: @DEB_GUSB_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Depends: libglib2.0-0, libusb-1.0-0, libjson-glib-1.0-0
+Section: Libraries
+Priority: optional
+Homepage: https://github.com/hughsie/libgusb
+Description: GLib wrapper around libusb1 - runtime library
+ GUsb is a GLib wrapper around libusb1 that makes it easy to do
+ asynchronous control, bulk and interrupt transfers with proper
+ cancellation and integration into a mainloop.

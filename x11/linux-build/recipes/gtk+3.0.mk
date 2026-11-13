@@ -5,10 +5,7 @@ endif
 SUBPROJECTS    += gtk+3.0
 GTK_MAJOR_V    := 3.24
 GTK_VERSION    := $(GTK_MAJOR_V).52
-DEB_LIBGTK_V   ?= $(GTK_VERSION)+ios1
-# libgtkintl: the proxy-libintl symbol shim (see gtkintl_shim.c). Built during the
-# gtk+3.0 step and shipped as its own deb; both GTK3 and GTK4 relink onto it.
-DEB_LIBGTKINTL_V ?= 1.1
+DEB_LIBGTK_V   ?= $(GTK_VERSION)+ios2
 
 gtk+3.0-setup: setup
 	# download.gnome.org stops at 3.24.43; 3.24.44+ exist only as GitLab tag archives (meson
@@ -44,13 +41,14 @@ gtk+3.0-setup: setup
 	[binaries]\n \
 	c = '$(CC)'\n \
 	cpp = '$(CXX)'\n \
-	pkgconfig = '$(BUILD_TOOLS)/cross-pkg-config'\n" > $(BUILD_WORK)/gtk+3.0/build/cross.txt
+	pkgconfig = '$(BUILD_TOOLS)/cross-pkg-config'\n \
+	gdbus-codegen = '$(BUILD_TOOLS)/gdbus-codegen'\n" > $(BUILD_WORK)/gtk+3.0/build/cross.txt
 
 ifneq ($(wildcard $(BUILD_WORK)/gtk+3.0/.build_complete),)
 gtk+3.0:
 	@echo "Using previously built gtk+3.0."
 else
-gtk+3.0: gtk+3.0-setup glib2.0 pango gdk-pixbuf atk cairo libepoxy fribidi \
+gtk+3.0: gtk+3.0-setup libgtkintl glib2.0 pango gdk-pixbuf atk cairo libepoxy fribidi libxcomposite libxkbcommon wayland \
 		libx11 libxext libxrender libxi libxrandr libxcursor libxfixes \
 		libxdamage libxinerama
 	cd $(BUILD_WORK)/gtk+3.0/build && meson \
@@ -79,7 +77,7 @@ gtk+3.0: gtk+3.0-setup glib2.0 pango gdk-pixbuf atk cairo libepoxy fribidi \
 	# can't ship libintl.dylib (gettext owns that path), and the system libintl.8 only
 	# has libintl_* (not g_libintl_*), so a bare redirect makes dyld abort at load
 	# ("Symbol not found: _g_libintl_gettext"). We relink every GTK mach-o that imports
-	# the proxy onto @rpath/libgtkintl.dylib — a shim built in the package step that
+	# the proxy onto @rpath/libgtkintl.dylib — a shim from libgtkintl.mk that
 	# reexports libintl.8 and re-adds the g_libintl_* names (see gtkintl_shim.c).
 	# (install_name_tool -change rewrites the path string only; the shim need not exist
 	# yet.) Then drop the unshippable proxy.
@@ -88,35 +86,18 @@ gtk+3.0: gtk+3.0-setup glib2.0 pango gdk-pixbuf atk cairo libepoxy fribidi \
 		$(I_N_T) -change @rpath/libintl.dylib @rpath/libgtkintl.dylib $$f 2>/dev/null || true; \
 	done
 	rm -f $(BUILD_STAGE)/gtk+3.0/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/libintl.dylib \
-		$(BUILD_STAGE)/gtk+3.0/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/libintl.a
+		$(BUILD_STAGE)/gtk+3.0/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/libintl.a \
+		$(BUILD_STAGE)/gtk+3.0/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/include/libintl.h
 	$(call AFTER_BUILD,copy)
 endif
 
 gtk+3.0-package: gtk+3.0-stage
 	# gtk+3.0.mk Package Structure
-	rm -rf $(BUILD_DIST)/libgtk-3-0 $(BUILD_DIST)/libgtk-3-dev $(BUILD_DIST)/gtk-3-bin $(BUILD_DIST)/libgtkintl
+	rm -rf $(BUILD_DIST)/libgtk-3-0 $(BUILD_DIST)/libgtk-3-dev $(BUILD_DIST)/gtk-3-bin $(BUILD_DIST)/gtk-update-icon-cache
 	mkdir -p $(BUILD_DIST)/libgtk-3-0/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/{lib,share} \
 		$(BUILD_DIST)/libgtk-3-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib \
 		$(BUILD_DIST)/gtk-3-bin/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX) \
-		$(BUILD_DIST)/libgtkintl/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib
-
-	# gtk+3.0.mk Build libgtkintl (the proxy-libintl shim GTK3/GTK4 are relinked onto;
-	# see gtkintl_shim.c). Compiled here in the package step so it is always produced
-	# even on a cached gtk+3.0 build. -Wl,-reexport-lintl pulls in libintl.8 so real
-	# libintl_* still resolve; the wrappers add the g_libintl_* names dyld needs.
-	# NOTE: glib's build stages its *bundled proxy-libintl* (exports g_libintl_* only,
-	# install_name @rpath/libintl.dylib) into $(BUILD_BASE)/.../lib as libintl.8.dylib so
-	# GTK's own link resolves g_libintl_*. That means build_base's libintl no longer carries
-	# the real gettext libintl_* the shim must reexport, so a bare `-lintl` against build_base
-	# fails ("Undefined symbols: _libintl_gettext"). Prepend gettext's own build_stage lib
-	# dir (the real libintl.8.dylib, install_name @rpath/libintl.8.dylib, exports libintl_*)
-	# so -reexport-lintl records a reexport onto @rpath/libintl.8.dylib — the device's real
-	# gettext — while the wrappers still add the g_libintl_* names.
-	$(CC) -dynamiclib -fno-common -install_name @rpath/libgtkintl.dylib \
-		$(BUILD_TOOLS)/gtkintl_shim.c \
-		-L$(BUILD_STAGE)/gettext/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib \
-		-L$(BUILD_BASE)/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib -Wl,-reexport-lintl \
-		-o $(BUILD_DIST)/libgtkintl/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/libgtkintl.dylib
+		$(BUILD_DIST)/gtk-update-icon-cache/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/bin
 
 	# gtk+3.0.mk Prep libgtk-3-0 (runtime dylibs + loadable modules + data)
 	cp -a $(BUILD_STAGE)/gtk+3.0/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/*-3.0.dylib $(BUILD_DIST)/libgtk-3-0/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib
@@ -137,19 +118,22 @@ gtk+3.0-package: gtk+3.0-stage
 	if [ -d "$(BUILD_STAGE)/gtk+3.0/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/bin" ]; then \
 		cp -a $(BUILD_STAGE)/gtk+3.0/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/bin $(BUILD_DIST)/gtk-3-bin/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX); \
 	fi
+	# gtk+3.0.mk Prep gtk-update-icon-cache (its own package, so no desktop needs GTK3's tools for it)
+	mv $(BUILD_DIST)/gtk-3-bin/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/bin/gtk-update-icon-cache \
+		$(BUILD_DIST)/gtk-update-icon-cache/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/bin/
 
 	# gtk+3.0.mk Sign
 	$(call SIGN,libgtk-3-0,general.xml)
 	$(call SIGN,gtk-3-bin,general.xml)
-	$(call SIGN,libgtkintl,general.xml)
+	$(call SIGN,gtk-update-icon-cache,general.xml)
 
 	# gtk+3.0.mk Make .debs
 	$(call PACK,libgtk-3-0,DEB_LIBGTK_V)
 	$(call PACK,libgtk-3-dev,DEB_LIBGTK_V)
 	$(call PACK,gtk-3-bin,DEB_LIBGTK_V)
-	$(call PACK,libgtkintl,DEB_LIBGTKINTL_V)
+	$(call PACK,gtk-update-icon-cache,DEB_LIBGTK_V)
 
 	# gtk+3.0.mk Build cleanup
-	rm -rf $(BUILD_DIST)/libgtk-3-0 $(BUILD_DIST)/libgtk-3-dev $(BUILD_DIST)/gtk-3-bin $(BUILD_DIST)/libgtkintl
+	rm -rf $(BUILD_DIST)/libgtk-3-0 $(BUILD_DIST)/libgtk-3-dev $(BUILD_DIST)/gtk-3-bin $(BUILD_DIST)/gtk-update-icon-cache
 
 .PHONY: gtk+3.0 gtk+3.0-package

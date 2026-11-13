@@ -5,7 +5,7 @@ Maintainer: @DEB_MAINTAINER@
 Section: Libraries
 Priority: optional
 Homepage: https://libical.github.io/libical/
-Depends: libglib2.0-0, libxml2, libicu74
+Depends: libglib2.0-0, libxml2, libicu78, libgtkintl
 Description: iCalendar parser library - runtime
  libical parses, generates and operates on the iCalendar formats (RFC 5545
  and friends). This package bundles the libical, libicalss, libicalvcal and

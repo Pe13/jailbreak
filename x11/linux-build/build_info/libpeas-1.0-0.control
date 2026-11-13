@@ -5,7 +5,7 @@ Maintainer: @DEB_MAINTAINER@
 Section: Libraries
 Priority: optional
 Homepage: https://wiki.gnome.org/Projects/Libpeas
-Depends: libglib2.0-0, libgirepository-1.0-1
+Depends: libglib2.0-0, libgirepository-1.0-1, libgtkintl
 Description: GObject plugin engine - runtime
  libpeas is a GObject-based plugin engine. This iOS build ships the core C
  loader only, without Python/Lua loaders or GTK widgetry.

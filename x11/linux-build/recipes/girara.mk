@@ -34,7 +34,7 @@ ifneq ($(wildcard $(BUILD_WORK)/girara/.build_complete),)
 girara:
 	@echo "Using previously built girara."
 else
-girara: girara-setup gtk+3.0
+girara: girara-setup gtk+3.0 json-glib
 	cd $(BUILD_WORK)/girara/build && meson \
 		--cross-file cross.txt \
 		-Ddocs=disabled \

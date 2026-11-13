@@ -28,13 +28,14 @@ gnome-online-accounts-setup: setup
 	[binaries]\n \
 	c = '$(CC)'\n \
 	cpp = '$(CXX)'\n \
-	pkgconfig = '$(BUILD_TOOLS)/cross-pkg-config'\n" > $(BUILD_WORK)/gnome-online-accounts/build/cross.txt
+	pkgconfig = '$(BUILD_TOOLS)/cross-pkg-config'\n \
+	gdbus-codegen = '$(BUILD_TOOLS)/gdbus-codegen'\n" > $(BUILD_WORK)/gnome-online-accounts/build/cross.txt
 
 ifneq ($(wildcard $(BUILD_WORK)/gnome-online-accounts/.build_complete),)
 gnome-online-accounts:
 	@echo "Using previously built GNOME Online Accounts."
 else
-gnome-online-accounts: gnome-online-accounts-setup glib2.0 dbus
+gnome-online-accounts: gnome-online-accounts-setup glib2.0 dbus json-glib libsoup3
 	cd $(BUILD_WORK)/gnome-online-accounts/build && meson \
 		--cross-file cross.txt \
 		--buildtype=release \

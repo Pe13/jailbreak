@@ -7,13 +7,14 @@ endif
 # Build-host tools required: itstool + desktop-file-utils (desktop-file-validate).
 
 SUBPROJECTS             += gnome-terminal
-GNOME-TERMINAL_MAJOR_V  := 3.50
-GNOME-TERMINAL_VERSION  := $(GNOME-TERMINAL_MAJOR_V).1
+GNOME-TERMINAL_MAJOR_V  := 3.52
+GNOME-TERMINAL_VERSION  := $(GNOME-TERMINAL_MAJOR_V).4
 DEB_GNOME-TERMINAL_V    ?= $(GNOME-TERMINAL_VERSION)+ios1
 
 gnome-terminal-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://download.gnome.org/sources/gnome-terminal/$(GNOME-TERMINAL_MAJOR_V)/gnome-terminal-$(GNOME-TERMINAL_VERSION).tar.xz)
 	$(call EXTRACT_TAR,gnome-terminal-$(GNOME-TERMINAL_VERSION).tar.xz,gnome-terminal-$(GNOME-TERMINAL_VERSION),gnome-terminal)
+	$(call DO_PATCH,gnome-terminal,gnome-terminal,-p1)
 	mkdir -p $(BUILD_WORK)/gnome-terminal/build
 	echo -e "[host_machine]\n \
 	system = 'darwin'\n \
@@ -28,13 +29,14 @@ gnome-terminal-setup: setup
 	[binaries]\n \
 	c = '$(CC)'\n \
 	cpp = '$(CXX)'\n \
-	pkgconfig = '$(BUILD_TOOLS)/cross-pkg-config'\n" > $(BUILD_WORK)/gnome-terminal/build/cross.txt
+	pkgconfig = '$(BUILD_TOOLS)/cross-pkg-config'\n \
+	gdbus-codegen = '$(BUILD_TOOLS)/gdbus-codegen'\n" > $(BUILD_WORK)/gnome-terminal/build/cross.txt
 
 ifneq ($(wildcard $(BUILD_WORK)/gnome-terminal/.build_complete),)
 gnome-terminal:
 	@echo "Using previously built gnome-terminal."
 else
-gnome-terminal: gnome-terminal-setup gtk+3.0 vte pcre2 gsettings-desktop-schemas dconf
+gnome-terminal: gnome-terminal-setup gtk+3.0 libhandy vte pcre2 gsettings-desktop-schemas dconf
 	cd $(BUILD_WORK)/gnome-terminal/build && meson \
 		--cross-file cross.txt \
 		-Dsearch_provider=false \

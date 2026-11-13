@@ -1,0 +1,24 @@
+From: Xios Project <xios@localhost>
+Subject: [PATCH] Use the soft NOFILE limit for fdwalk on Darwin
+
+Darwin reports RLIM_INFINITY as the hard limit. fdwalk() then fails with ENFILE before it reaches
+its proc_pidinfo path, so every shell spawn dies with "Too many open files in system".
+
+--- a/src/missing.cc
++++ b/src/missing.cc
+@@ -123,6 +123,15 @@
+         /* fallback */
+ #endif /* __GLIBC__ */
+
++#ifdef __APPLE__
++{
++        struct rlimit rlim;
++
++        if (getrlimit(RLIMIT_NOFILE, &rlim) == 0)
++                return rlim.rlim_cur;
++}
++#endif /* __APPLE__ */
++
+ #endif /* HAVE_SYS_RESOURCE_H */
+
+ #if defined(__FreeBSD__) || defined(__NetBSD__) || defined(__OpenBSD__) || defined(__APPLE__)

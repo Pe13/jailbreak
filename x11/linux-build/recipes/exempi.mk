@@ -19,10 +19,11 @@ DEB_EXEMPI_V     ?= $(EXEMPI_VERSION)+ios1
 exempi-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://libopenraw.freedesktop.org/download/exempi-$(EXEMPI_VERSION).tar.bz2)
 	$(call EXTRACT_TAR,exempi-$(EXEMPI_VERSION).tar.bz2,exempi-$(EXEMPI_VERSION),exempi)
+	$(call DO_PATCH,exempi,exempi,-p1)
 	# The 2020 tarball's config.sub predates the aarch64-apple-darwin triple — refresh it
-	# with the host's modern copy.
-	find $(BUILD_WORK)/exempi -name config.sub  -exec cp -f /usr/share/misc/config.sub  {} \; || true
-	find $(BUILD_WORK)/exempi -name config.guess -exec cp -f /usr/share/misc/config.guess {} \; || true
+	# with Procursus's modern copy.
+	find $(BUILD_WORK)/exempi -name config.sub  -exec cp -f $(BUILD_MISC)/config.sub  {} \; || true
+	find $(BUILD_WORK)/exempi -name config.guess -exec cp -f $(BUILD_MISC)/config.guess {} \; || true
 
 ifneq ($(wildcard $(BUILD_WORK)/exempi/.build_complete),)
 exempi:
@@ -30,7 +31,7 @@ exempi:
 else
 # No make-level deps: expat/zlib/iconv are pre-staged in build_base and have no standalone
 # recipe targets.
-exempi: exempi-setup
+exempi: exempi-setup zlib
 	cd $(BUILD_WORK)/exempi && CXXFLAGS="$(CXXFLAGS) -std=c++11" ./configure -C \
 		$(DEFAULT_CONFIGURE_FLAGS) \
 		--disable-static \

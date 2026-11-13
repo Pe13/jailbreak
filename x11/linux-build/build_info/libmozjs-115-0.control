@@ -3,7 +3,7 @@ Version: @DEB_MOZJS_V@
 Architecture: iphoneos-arm64
 MinimumOSVersion: 14.0.0
 Maintainer: Max Leiter <maxwell.leiter@gmail.com>
-Depends: 
+Depends: libz1
 Section: Libraries
 Homepage: https://spidermonkey.dev/
 Description: JavaScript engine library (SpiderMonkey 115)

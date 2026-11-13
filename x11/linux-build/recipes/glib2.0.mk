@@ -5,7 +5,7 @@ endif
 SUBPROJECTS     += glib2.0
 GLIB2.0_MAJOR_V := 2.78
 GLIB2.0_VERSION := $(GLIB2.0_MAJOR_V).0
-DEB_GLIB2.0_V   ?= $(GLIB2.0_VERSION)
+DEB_GLIB2.0_V   ?= $(GLIB2.0_VERSION)+ios2
 
 glib2.0-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://ftp.gnome.org/pub/gnome/sources/glib/$(GLIB2.0_MAJOR_V)/glib-$(GLIB2.0_VERSION).tar.xz)
@@ -51,7 +51,7 @@ ifneq ($(wildcard $(BUILD_WORK)/glib2.0/.build_complete),)
 glib2.0: $(BUILD_TOOLS)/gdbus-codegen
 	@echo "Using previously built glib2.0."
 else
-glib2.0: glib2.0-setup $(BUILD_TOOLS)/gdbus-codegen gettext pcre2 libffi
+glib2.0: glib2.0-setup $(BUILD_TOOLS)/gdbus-codegen gettext pcre2 libffi zlib
 	cd $(BUILD_WORK)/glib2.0/build && meson \
 		--cross-file cross.txt \
 		-Ddtrace=false \
@@ -68,13 +68,14 @@ endif
 glib2.0-package: glib2.0-stage
 	# glib2.0.mk Package Structure
 	rm -rf $(BUILD_DIST)/libglib2.0-{0,bin,dev{,-bin}}
-	mkdir -p $(BUILD_DIST)/libglib2.0-0/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/{lib,share} \
+	mkdir -p $(BUILD_DIST)/libglib2.0-0/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/{lib,libexec,share} \
 		$(BUILD_DIST)/libglib2.0-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/{lib,share/glib-2.0} \
 		$(BUILD_DIST)/libglib2.0-bin/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/{bin,share} \
 		$(BUILD_DIST)/libglib2.0-dev-bin/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/{bin,share/glib-2.0}
 
 	# glib2.0.mk Prep libglib2.0-0
 	cp -a $(BUILD_STAGE)/glib2.0/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/*2.0.0.dylib $(BUILD_DIST)/libglib2.0-0/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib
+	cp -a $(BUILD_STAGE)/glib2.0/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/libexec/gio-launch-desktop $(BUILD_DIST)/libglib2.0-0/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/libexec
 	cp -a $(BUILD_STAGE)/glib2.0/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share/locale $(BUILD_DIST)/libglib2.0-0/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share
 
 	# glib2.0.mk Prep libglib2.0-dev

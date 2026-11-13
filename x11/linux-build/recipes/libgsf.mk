@@ -19,7 +19,7 @@ ifneq ($(wildcard $(BUILD_WORK)/libgsf/.build_complete),)
 libgsf:
 	@echo "Using previously built libgsf."
 else
-libgsf: libgsf-setup glib2.0 libxml2 zlib-ng
+libgsf: libgsf-setup glib2.0 libxml2 zlib-ng libgtkintl
 	cd $(BUILD_WORK)/libgsf && rm -f config.cache && \
 		PKG_CONFIG=$(BUILD_TOOLS)/cross-pkg-config ./configure -C \
 		$(DEFAULT_CONFIGURE_FLAGS) \

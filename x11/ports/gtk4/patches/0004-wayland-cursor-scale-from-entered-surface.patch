@@ -1,0 +1,31 @@
+--- a/gdk/wayland/gdkseat-wayland.c	2026-11-13 17:06:16.141932502 +0100
++++ b/gdk/wayland/gdkseat-wayland.c	2026-11-13 17:06:16.153717337 +0100
+@@ -17,6 +17,8 @@
+ 
+ #include "config.h"
+ 
++#include <math.h>
++
+ #include "gdkdevice-wayland-private.h"
+ 
+ #include "gdkclipboard-wayland.h"
+@@ -699,6 +701,19 @@
+                                   GDK_NOTIFY_NONLINEAR);
+   gdk_wayland_seat_set_frame_event (seat, event);
+ 
++  /* xios: until the compositor sends wl_surface.enter for the cursor surface,
++   * current_output_scale stays 1, so on a scaled output the cursor goes out
++   * as a 2x image at buffer scale 1, i.e. twice its size. Nested KWin sends that
++   * enter late (seconds), so Console showed a double-size cursor. Start from the
++   * scale of the surface the pointer entered; the enter, when it comes,
++   * recomputes it from the outputs as before. */
++  if (!seat->pointer_info.pointer_surface_outputs)
++    {
++      guint32 surface_scale = (guint32) ceil (gdk_surface_get_scale (seat->pointer_info.focus));
++      if (surface_scale > 1)
++        seat->pointer_info.current_output_scale = surface_scale;
++    }
++
+   gdk_wayland_device_update_surface_cursor (seat->logical_pointer);
+ 
+   GDK_SEAT_DEBUG (seat, EVENTS,

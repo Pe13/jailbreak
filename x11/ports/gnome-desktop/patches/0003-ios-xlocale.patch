@@ -1,0 +1,17 @@
+Subject: [PATCH] gnome-desktop: include xlocale.h on Darwin for locale_t and newlocale
+
+On Darwin/Apple platforms, extended locale types (locale_t, newlocale, freelocale,
+LC_MESSAGES_MASK) are declared in <xlocale.h>.
+
+--- a/libgnome-desktop/gnome-gettext-portable.h
++++ b/libgnome-desktop/gnome-gettext-portable.h
+@@ -21,6 +21,9 @@
+ #include <glib.h>
+ 
+ #include <locale.h>
++#ifdef __APPLE__
++#include <xlocale.h>
++#endif
+ #include <string.h>
+ 
+ #ifndef GETTEXT_PACKAGE

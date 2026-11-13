@@ -7,7 +7,7 @@ endif
 SUBPROJECTS            += gnome-console
 GNOME-CONSOLE_MAJOR_V  := 46
 GNOME-CONSOLE_VERSION  := $(GNOME-CONSOLE_MAJOR_V).0
-DEB_GNOME-CONSOLE_V    ?= $(GNOME-CONSOLE_VERSION)+ios1
+DEB_GNOME-CONSOLE_V    ?= $(GNOME-CONSOLE_VERSION)+ios2
 
 gnome-console-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://download.gnome.org/sources/gnome-console/$(GNOME-CONSOLE_MAJOR_V)/gnome-console-$(GNOME-CONSOLE_VERSION).tar.xz)
@@ -26,7 +26,8 @@ gnome-console-setup: setup
 	[binaries]\n \
 	c = '$(CC)'\n \
 	cpp = '$(CXX)'\n \
-	pkgconfig = '$(BUILD_TOOLS)/cross-pkg-config'\n" > $(BUILD_WORK)/gnome-console/build/cross.txt
+	pkgconfig = '$(BUILD_TOOLS)/cross-pkg-config'\n \
+	gdbus-codegen = '$(BUILD_TOOLS)/gdbus-codegen'\n" > $(BUILD_WORK)/gnome-console/build/cross.txt
 
 ifneq ($(wildcard $(BUILD_WORK)/gnome-console/.build_complete),)
 gnome-console:

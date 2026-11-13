@@ -32,7 +32,7 @@ ifneq ($(wildcard $(BUILD_WORK)/gtksourceview5/.build_complete),)
 gtksourceview5:
 	@echo "Using previously built gtksourceview5."
 else
-gtksourceview5: gtksourceview5-setup gtk4 libxml2 pcre2
+gtksourceview5: gtksourceview5-setup gtk4 libxml2 pcre2 libgtkintl
 	cd $(BUILD_WORK)/gtksourceview5/build && meson \
 		--cross-file cross.txt \
 		-Dintrospection=disabled \

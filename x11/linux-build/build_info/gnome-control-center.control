@@ -5,7 +5,7 @@ Maintainer: @DEB_MAINTAINER@
 Section: System
 Priority: optional
 Homepage: https://gitlab.gnome.org/GNOME/gnome-control-center
-Depends: libgtk-4-1, libadwaita-1-0, libgnome-desktop-4-2, gsettings-desktop-schemas, libcolord2, libaccountsservice0, libpolkit-gobject-1-0, libgcr-4-4, libpulse0, libupower-glib3, gnome-settings-daemon, dconf, xios-desktop-stublibs, libgtkintl
+Depends: libgtk-4-1, libadwaita-1-0, libgnome-desktop-4-2, gsettings-desktop-schemas, libcolord2, libaccountsservice0, libpolkit-gobject-1-0, libgcr-4-4, libpulse0, libupower-glib3, gnome-settings-daemon, dconf, xios-desktop-stublibs, libgtkintl, libgnome-desktop-dev
 Description: GNOME Settings for the Xios desktop
  gnome-control-center 46 (GNOME Settings) built for rootless iOS. The
  config panels that make sense on a Wayland tablet are built (appearance/

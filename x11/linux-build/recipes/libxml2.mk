@@ -22,7 +22,7 @@ endif
 SUBPROJECTS     += libxml2
 LIBXML2_VERSION := 2.13.9
 LIBXML2_MAJMIN  := 2.13
-DEB_LIBXML2_V   ?= $(LIBXML2_VERSION)+ios2
+DEB_LIBXML2_V   ?= $(LIBXML2_VERSION)+ios3
 
 ### Provided by macOS/iOS and only used for tools. Try not to link anything to this.
 
@@ -59,7 +59,7 @@ libxml2: libxml2-setup xz zlib ncurses readline
 	+$(MAKE) -C $(BUILD_WORK)/libxml2 install \
 		DESTDIR=$(BUILD_STAGE)/libxml2 \
 		RDL_LIBS="-lreadline -lhistory -lncursesw"
-	$(call AFTER_BUILD)
+	$(call AFTER_BUILD,copy)
 endif
 
 libxml2-package: libxml2-stage

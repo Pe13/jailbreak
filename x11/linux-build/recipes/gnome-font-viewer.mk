@@ -10,6 +10,7 @@ DEB_GNOME-FONT-VIEWER_V    ?= $(GNOME-FONT-VIEWER_VERSION)+ios1
 gnome-font-viewer-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://download.gnome.org/sources/gnome-font-viewer/$(GNOME-FONT-VIEWER_MAJOR_V)/gnome-font-viewer-$(GNOME-FONT-VIEWER_VERSION).tar.xz)
 	$(call EXTRACT_TAR,gnome-font-viewer-$(GNOME-FONT-VIEWER_VERSION).tar.xz,gnome-font-viewer-$(GNOME-FONT-VIEWER_VERSION),gnome-font-viewer)
+	$(call DO_PATCH,gnome-font-viewer,gnome-font-viewer,-p1)
 	mkdir -p $(BUILD_WORK)/gnome-font-viewer/build
 	echo -e "[host_machine]\n \
 	system = 'darwin'\n \
@@ -24,7 +25,8 @@ gnome-font-viewer-setup: setup
 	[binaries]\n \
 	c = '$(CC)'\n \
 	cpp = '$(CXX)'\n \
-	pkgconfig = '$(BUILD_TOOLS)/cross-pkg-config'\n" > $(BUILD_WORK)/gnome-font-viewer/build/cross.txt
+	pkgconfig = '$(BUILD_TOOLS)/cross-pkg-config'\n \
+	gdbus-codegen = '$(BUILD_TOOLS)/gdbus-codegen'\n" > $(BUILD_WORK)/gnome-font-viewer/build/cross.txt
 
 ifneq ($(wildcard $(BUILD_WORK)/gnome-font-viewer/.build_complete),)
 gnome-font-viewer:

@@ -1,0 +1,29 @@
+Subject: [PATCH] gtk3: guard doc-shooter on gtk_doc and define sincos for Darwin
+
+On Darwin/iOS, sincos() is __sincos() in math.h. Guard doc-shooter (used only for
+generating gtk-doc documentation) on get_option('gtk_doc') and supply __sincos
+definition on Apple platforms for gtkgears.
+
+--- a/docs/tools/meson.build
++++ b/docs/tools/meson.build
+@@ -1,7 +1,7 @@
+-if x11_enabled
++if x11_enabled and get_option('gtk_doc')
+   doc_shooter_sources = [
+     'shadow.c',
+     'shooter.c',
+     'widgets.c',
+     '../../tests/gtkgears.c',
+   ]
+--- a/tests/gtkgears.c
++++ b/tests/gtkgears.c
+@@ -38,6 +38,9 @@
+ #include "config.h"
+
+ #include <math.h>
++#if defined(__APPLE__) && !defined(sincos)
++#define sincos(th, s, c) __sincos(th, s, c)
++#endif
+ #include <stdlib.h>
+ #include <string.h>
+ #include <epoxy/gl.h>

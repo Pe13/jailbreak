@@ -39,7 +39,7 @@ ifneq ($(wildcard $(BUILD_WORK)/gnome-autoar/.build_complete),)
 gnome-autoar:
 	@echo "Using previously built gnome-autoar."
 else
-gnome-autoar: gnome-autoar-setup glib2.0 gtk4
+gnome-autoar: gnome-autoar-setup glib2.0 gtk4 gtk+3.0 libarchive
 	cd $(BUILD_WORK)/gnome-autoar/build && meson \
 		--cross-file cross.txt \
 		-Dintrospection=disabled \

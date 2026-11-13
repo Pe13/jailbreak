@@ -1,0 +1,11 @@
+Package: libei1
+Version: @DEB_LIBEI_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Section: Libraries
+Priority: optional
+Description: emulated input library (inert iOS shim)
+ libei/libeis is the freedesktop emulated-input library. Mutter dependency()s
+ libeis unconditionally but only uses it under remote-desktop (disabled on iOS).
+ This package ships an inert libeis.dylib so libmutter-clutter-14 resolves its
+ load command; no remote-desktop / EIS functionality is provided.

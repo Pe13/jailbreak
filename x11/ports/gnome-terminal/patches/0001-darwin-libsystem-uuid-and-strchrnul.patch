@@ -1,0 +1,115 @@
+diff -ru a/meson.build b/meson.build
+--- a/meson.build
++++ b/meson.build
+@@ -381,7 +381,13 @@
+ pthreads_dep  = dependency('threads')
+ schemas_dep   = dependency('gsettings-desktop-schemas',
+                                            version: '>=' + schemas_req_version)
+-uuid_dep      = dependency('uuid')
++# Darwin: uuid_parse/uuid_generate/uuid_unparse live in libSystem (<uuid/uuid.h>).
++# The sysroot's uuid.pc is OSSP uuid, whose <uuid.h> clashes with the SDK uuid_t.
++if host_machine.system() == 'darwin'
++  uuid_dep    = declare_dependency()
++else
++  uuid_dep    = dependency('uuid')
++endif
+ 
+ if get_option('nautilus_extension')
+   libnautilus_extension_dep = dependency('libnautilus-extension-4', version: '>=' + libnautilus_ext_req_version,)
+diff -ru a/src/terminal-prefs.cc b/src/terminal-prefs.cc
+--- a/src/terminal-prefs.cc
++++ b/src/terminal-prefs.cc
+@@ -20,7 +20,11 @@
+ 
+ #include <string.h>
+ 
++#ifdef __APPLE__
++#include <uuid/uuid.h>
++#else
+ #include <uuid.h>
++#endif
+ 
+ #include <glib.h>
+ #include <glib/gi18n.h>
+diff -ru a/src/terminal-profiles-list.cc b/src/terminal-profiles-list.cc
+--- a/src/terminal-profiles-list.cc
++++ b/src/terminal-profiles-list.cc
+@@ -26,7 +26,11 @@
+ #include "terminal-libgsystem.hh"
+ 
+ #include <string.h>
++#ifdef __APPLE__
++#include <uuid/uuid.h>
++#else
+ #include <uuid.h>
++#endif
+ 
+ /* Counts occurrences of @str in @strv */
+ static guint
+diff -ru a/src/terminal-screen.cc b/src/terminal-screen.cc
+--- a/src/terminal-screen.cc
++++ b/src/terminal-screen.cc
+@@ -29,7 +29,11 @@
+ #include <unistd.h>
+ #include <sys/wait.h>
+ #include <fcntl.h>
++#ifdef __APPLE__
++#include <uuid/uuid.h>
++#else
+ #include <uuid.h>
++#endif
+ 
+ #if defined(__FreeBSD__) || defined(__DragonFly__) || defined(__OpenBSD__)
+ #include <sys/sysctl.h>
+diff -ru a/src/terminal-settings-list.cc b/src/terminal-settings-list.cc
+--- a/src/terminal-settings-list.cc
++++ b/src/terminal-settings-list.cc
+@@ -21,7 +21,11 @@
+ #include "terminal-client-utils.hh"
+ 
+ #include <string.h>
++#ifdef __APPLE__
++#include <uuid/uuid.h>
++#else
+ #include <uuid.h>
++#endif
+ 
+ #define G_SETTINGS_ENABLE_BACKEND
+ #include <gio/gsettingsbackend.h>
+diff -ru a/src/terminal-util.cc b/src/terminal-util.cc
+--- a/src/terminal-util.cc
++++ b/src/terminal-util.cc
+@@ -31,6 +31,18 @@
+ #include <langinfo.h>
+ #include <errno.h>
+ 
++#ifdef __APPLE__
++/* Darwin libc (iOS 16 SDK) has no strchrnul(). */
++static inline char *
++terminal_strchrnul (const char *s, int c)
++{
++  while (*s && *s != (char) c)
++    s++;
++  return (char *) s;
++}
++#define strchrnul terminal_strchrnul
++#endif
++
+ #include <glib.h>
+ #include <glib/gi18n.h>
+ 
+diff -ru a/src/terminal-window.cc b/src/terminal-window.cc
+--- a/src/terminal-window.cc
++++ b/src/terminal-window.cc
+@@ -26,7 +26,11 @@
+ #include <glib/gi18n.h>
+ 
+ #include <gtk/gtk.h>
++#ifdef __APPLE__
++#include <uuid/uuid.h>
++#else
+ #include <uuid.h>
++#endif
+ 
+ #include "terminal-app.hh"
+ #include "terminal-debug.hh"

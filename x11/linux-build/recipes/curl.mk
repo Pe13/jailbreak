@@ -9,7 +9,7 @@ endif
 
 SUBPROJECTS  += curl
 CURL_VERSION := 8.7.1
-DEB_CURL_V   ?= $(CURL_VERSION)+ios1
+DEB_CURL_V   ?= $(CURL_VERSION)+ios2
 
 curl-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://curl.haxx.se/download/curl-$(CURL_VERSION).tar.xz{$(comma).asc})
@@ -21,7 +21,7 @@ ifneq ($(wildcard $(BUILD_WORK)/curl/.build_complete),)
 curl:
 	@echo "Using previously built curl."
 else
-curl: curl-setup gettext openssl libidn2 brotli zstd nghttp2
+curl: curl-setup gettext openssl libidn2 brotli zstd nghttp2 libpsl zlib
 	cd $(BUILD_WORK)/curl && autoreconf -vi
 	cd $(BUILD_WORK)/curl && ./configure -C \
 		$(DEFAULT_CONFIGURE_FLAGS) \

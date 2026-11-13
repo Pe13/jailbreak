@@ -5,7 +5,7 @@ Maintainer: @DEB_MAINTAINER@
 Section: Libraries
 Priority: optional
 Homepage: https://gitlab.gnome.org/GNOME/gdm
-Depends: libglib2.0-0
+Depends: libglib2.0-0, libgtkintl
 Description: GNOME Display Manager (client library)
  The libgdm client library for rootless iOS. gnome-shell imports gi://Gdm at
  boot (dependencies, system actions, the unlock and login dialogs), so this

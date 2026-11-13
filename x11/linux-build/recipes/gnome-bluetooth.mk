@@ -31,13 +31,14 @@ gnome-bluetooth-setup: setup
 	c = '$(CC)'\n \
 	cpp = '$(CXX)'\n \
 	pkgconfig = '$(BUILD_TOOLS)/cross-pkg-config'\n \
+	gdbus-codegen = '$(BUILD_TOOLS)/gdbus-codegen'\n \
 	exe_wrapper = '/bin/true'\n" > $(BUILD_WORK)/gnome-bluetooth/build/cross.txt
 
 ifneq ($(wildcard $(BUILD_WORK)/gnome-bluetooth/.build_complete),)
 gnome-bluetooth:
 	@echo "Using previously built gnome-bluetooth."
 else
-gnome-bluetooth: gnome-bluetooth-setup gtk4 libadwaita libnotify upower
+gnome-bluetooth: gnome-bluetooth-setup gtk4 libadwaita libnotify upower xios-desktop-stublibs
 	cd $(BUILD_WORK)/gnome-bluetooth/build && meson \
 		--cross-file cross.txt \
 		-Dintrospection=false \

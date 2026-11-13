@@ -1,2 +1,4 @@
 0001-ios-keep-wayland-backend.patch
 0002-gdkdisplay-wayland-sysmacros.patch
+0003-gskglframe-flush-before-waiting-on-fence.patch
+0004-wayland-cursor-scale-from-entered-surface.patch

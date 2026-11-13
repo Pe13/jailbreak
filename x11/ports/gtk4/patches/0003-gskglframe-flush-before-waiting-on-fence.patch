@@ -1,0 +1,33 @@
+Flush when waiting on a frame fence. An off-screen render, such as the tab
+thumbnail libadwaita takes when a page closes, has no buffer swap to flush it,
+so the fence is never submitted and an infinite wait hangs on ANGLE/Metal.
+
+--- a/gsk/gpu/gskglframe.c
++++ b/gsk/gpu/gskglframe.c
+@@ -40,7 +40,7 @@
+   if (!self->sync)
+     return FALSE;
+ 
+-  return glClientWaitSync (self->sync, 0, 0) == GL_TIMEOUT_EXPIRED;
++  return glClientWaitSync (self->sync, GL_SYNC_FLUSH_COMMANDS_BIT, 0) == GL_TIMEOUT_EXPIRED;
+ }
+ 
+ static void
+@@ -51,7 +51,7 @@
+   if (!self->sync)
+     return;
+ 
+-  glClientWaitSync (self->sync, 0, G_MAXINT64);
++  glClientWaitSync (self->sync, GL_SYNC_FLUSH_COMMANDS_BIT, G_MAXINT64);
+ }
+ 
+ static void
+@@ -69,7 +69,7 @@
+ 
+   if (self->sync)
+     {
+-      glClientWaitSync (self->sync, 0, -1);
++      glClientWaitSync (self->sync, GL_SYNC_FLUSH_COMMANDS_BIT, -1);
+ 
+       /* can't use g_clear_pointer() on glDeleteSync(), see MR !7294 */
+       glDeleteSync (self->sync);

@@ -43,7 +43,7 @@ libei: libei-setup
 	printf '/* iOS links-only stub: input capture inert (remote-desktop only). */\n' \
 		> $(BUILD_WORK)/libei/eis_stub.c
 	for s in $(EIS_SYMS); do echo "long $$s(){return 0;}" >> $(BUILD_WORK)/libei/eis_stub.c; done
-	$(CC) -dynamiclib -install_name @rpath/libeis.dylib \
+	$(CC) $(CFLAGS) -dynamiclib -install_name @rpath/libeis.dylib \
 		-current_version $(LIBEI_VERSION) -compatibility_version 1.0.0 \
 		-o $(BUILD_STAGE)/libei$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/libeis.dylib \
 		$(BUILD_WORK)/libei/eis_stub.c
@@ -53,4 +53,12 @@ libei: libei-setup
 	$(call AFTER_BUILD,copy)
 endif
 
-.PHONY: libei
+libei-package: libei-stage
+	rm -rf $(BUILD_DIST)/libei1
+	mkdir -p $(BUILD_DIST)/libei1/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib
+	cp -a $(BUILD_STAGE)/libei/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/libeis.dylib $(BUILD_DIST)/libei1/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib
+	$(call SIGN,libei1,general.xml)
+	$(call PACK,libei1,DEB_LIBEI_V)
+	rm -rf $(BUILD_DIST)/libei1
+
+.PHONY: libei libei-package

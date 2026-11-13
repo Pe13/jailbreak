@@ -1,0 +1,10 @@
+Package: libgjs0
+Version: @DEB_GJS_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Depends: libgtkintl, libglib2.0-0, libgirepository-1.0-1, libmozjs-115-0, libcairo2, libffi8, libcairo-gobject2
+Section: Libraries
+Priority: optional
+Homepage: https://gitlab.gnome.org/GNOME/gjs
+Description: JavaScript bindings for GNOME (runtime library)
+ JavaScript bindings for GNOME (runtime library) for the X11/GNOME-on-iOS stack.

@@ -30,13 +30,14 @@ accountsservice-setup: setup
 	[binaries]\n \
 	c = '$(CC)'\n \
 	cpp = '$(CXX)'\n \
-	pkgconfig = '$(BUILD_TOOLS)/cross-pkg-config'\n" > $(BUILD_WORK)/accountsservice/build/cross.txt
+	pkgconfig = '$(BUILD_TOOLS)/cross-pkg-config'\n \
+	gdbus-codegen = '$(BUILD_TOOLS)/gdbus-codegen'\n" > $(BUILD_WORK)/accountsservice/build/cross.txt
 
 ifneq ($(wildcard $(BUILD_WORK)/accountsservice/.build_complete),)
 accountsservice:
 	@echo "Using previously built accountsservice."
 else
-accountsservice: accountsservice-setup polkit
+accountsservice: accountsservice-setup polkit libxcrypt
 	cd $(BUILD_WORK)/accountsservice/build && meson \
 		--cross-file cross.txt \
 		-Dintrospection=false \

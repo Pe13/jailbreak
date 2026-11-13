@@ -55,7 +55,7 @@ export HOST_CXX=clang++
 # Rust: a host rustup toolchain (current stable) cross-compiling to iOS.
 #   rustup target add aarch64-apple-ios   (build-host tool, NOT a Procursus recipe;
 #   Procursus rust.mk is WIP and pins 1.56, too old for mozjs115).
-export RUSTFLAGS="-Clink-args=-isysroot @TARGET_SYSROOT@"
+export RUSTFLAGS="-Clink-arg=-isysroot -Clink-arg=@TARGET_SYSROOT@"
 # CARGO_TARGET_AARCH64_APPLE_IOS_LINKER is set by the recipe to the cross clang.
 
 # Mach-O / iOS portability knobs:

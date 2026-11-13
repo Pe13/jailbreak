@@ -8,7 +8,7 @@ STRAPPROJECTS += xz
 # drop-in: same soname liblzma.5.dylib, exports a superset of 5.4.4's (checked by
 # bin/lib/check-procursus-shadow.py). Configure flags are Procursus's unchanged.
 XZ_VERSION    := 5.8.4
-DEB_XZ_V      ?= $(XZ_VERSION)+ios1
+DEB_XZ_V      ?= $(XZ_VERSION)+ios2
 
 xz-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://github.com/tukaani-project/xz/releases/download/v$(XZ_VERSION)/xz-$(XZ_VERSION).tar.xz{.sig$(comma)})
@@ -19,7 +19,7 @@ ifneq ($(wildcard $(BUILD_WORK)/xz/.build_complete),)
 xz:
 	@echo "Using previously built xz."
 else
-xz: xz-setup gettext
+xz: xz-setup gettext libgtkintl
 	cd $(BUILD_WORK)/xz && ./configure -C \
 		$(DEFAULT_CONFIGURE_FLAGS) \
 		--libdir="$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)$(MEMO_ALT_PREFIX)/lib" \

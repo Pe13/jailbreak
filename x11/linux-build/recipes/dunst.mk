@@ -35,7 +35,7 @@ ifneq ($(wildcard $(BUILD_WORK)/dunst/.build_complete),)
 dunst:
 	@echo "Using previously built dunst."
 else
-dunst: dunst-setup wayland wayland-protocols cairo pango gdk-pixbuf
+dunst: dunst-setup wayland wayland-protocols cairo pango gdk-pixbuf libgtkintl
 	# Native wayland-scanner (via WAYLAND_NATIVE_ROOT on PATH), since the cross-built binary
 	# can't run on the host. cross-pkg-config's pkgdatadir returns the logical /var/jb path,
 	# not the real on-disk build_base path, so point DATA_DIR_WAYLAND_PROTOCOLS there directly.

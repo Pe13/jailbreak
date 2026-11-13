@@ -13,7 +13,7 @@ MUTTER_MAJOR_V := 46
 # release number — the cogl/clutter/mtk dylibs + plugins install to lib/mutter-14/.
 MUTTER_API_V   := 14
 MUTTER_VERSION := $(MUTTER_MAJOR_V).0
-DEB_MUTTER_V   ?= $(MUTTER_VERSION)+ios11
+DEB_MUTTER_V   ?= $(MUTTER_VERSION)+ios16
 
 # The dead X11/xcb closure to weak-link in mutter-package (see the mutter-package weaken step).
 # EVERYTHING X11/xcb that libmutter/cogl/mtk pull in — EXCEPT libxkbcommon.0, which the Wayland
@@ -42,7 +42,7 @@ mutter-setup: setup xios-glue
 	needs_exe_wrapper = true\n \
 	[built-in options]\n \
 	prefix ='$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)'\n \
-	c_args = ['-DSOCK_CLOEXEC=0']\n \
+	c_args = ['-DSOCK_CLOEXEC=0', '-idirafter', '$(XIOS_X11_DIR)/apps/shared/root-path', '-DXIOS_PREFIX=$(MEMO_PREFIX)']\n \
 	[binaries]\n \
 	c = '$(CC)'\n \
 	cpp = '$(CXX)'\n \
@@ -57,7 +57,7 @@ else
 # NOTE: wayland/wayland-protocols are NOT prereqs — they're already staged in build_base by the
 # Wayland (W0) track's Darwin-patched recipe. Listing them here would trigger an unpatched rebuild
 # (fails on Linux SOCK_CLOEXEC/timerfd). Same for the gtk4 stack: pre-built, used from build_base.
-mutter: mutter-setup glib2.0 gtk4 graphene gdk-pixbuf pango cairo fribidi harfbuzz \
+mutter: mutter-setup glib2.0 gtk4 graphene gdk-pixbuf pango cairo fribidi harfbuzz at-spi2-core libxkbfile libxtst \
 		gsettings-desktop-schemas json-glib libxkbcommon lcms2 colord \
 		libpixman libxcomposite libdrm libei \
 		libx11 libxext libxi libxrandr libxcursor libxfixes libxdamage libxinerama

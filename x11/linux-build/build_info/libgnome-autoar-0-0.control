@@ -5,7 +5,7 @@ Maintainer: @DEB_MAINTAINER@
 Section: Libraries
 Priority: optional
 Homepage: https://gitlab.gnome.org/GNOME/gnome-autoar
-Depends: libglib2.0-0, libarchive13, libgtk-4-1
+Depends: libglib2.0-0, libarchive13, libgtk-4-1, libgtk-3-0
 Description: Automatic archive extraction/compression library - runtime
  gnome-autoar wraps libarchive with a GLib/GObject API for (de)compressing
  archives. Used by nautilus. This package contains the shared library.

@@ -1,5 +1,6 @@
 Package: libexempi8
 Version: @DEB_EXEMPI_V@
+Depends: libz1
 Architecture: @DEB_ARCH@
 Maintainer: @DEB_MAINTAINER@
 Section: Libraries

@@ -5,7 +5,7 @@ endif
 STRAPPROJECTS += libidn2
 # 2.3.7 -> 2.3.8, the GnuTLS stack batch. Soname libidn2.0 unchanged.
 IDN2_VERSION  := 2.3.8
-DEB_IDN2_V    ?= $(IDN2_VERSION)+ios1
+DEB_IDN2_V    ?= $(IDN2_VERSION)+ios2
 
 libidn2-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://ftpmirror.gnu.org/libidn/libidn2-$(IDN2_VERSION).tar.gz{$(comma).sig})
@@ -16,7 +16,7 @@ ifneq ($(wildcard $(BUILD_WORK)/libidn2/.build_complete),)
 libidn2:
 	@echo "Using previously built libidn2."
 else
-libidn2: libidn2-setup gettext libunistring
+libidn2: libidn2-setup gettext libunistring libgtkintl
 	cd $(BUILD_WORK)/libidn2 && ./configure -C \
 		$(DEFAULT_CONFIGURE_FLAGS)
 	+$(MAKE) -C $(BUILD_WORK)/libidn2

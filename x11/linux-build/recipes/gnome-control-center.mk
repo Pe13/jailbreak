@@ -38,13 +38,14 @@ gnome-control-center-setup: setup
 	c = '$(CC)'\n \
 	cpp = '$(CXX)'\n \
 	pkgconfig = '$(BUILD_TOOLS)/cross-pkg-config'\n \
+	gdbus-codegen = '$(BUILD_TOOLS)/gdbus-codegen'\n \
 	exe_wrapper = '/bin/true'\n" > $(BUILD_WORK)/gnome-control-center/build/cross.txt
 
 ifneq ($(wildcard $(BUILD_WORK)/gnome-control-center/.build_complete),)
 gnome-control-center:
 	@echo "Using previously built gnome-control-center."
 else
-gnome-control-center: gnome-control-center-setup gtk4 libadwaita gnome-desktop gsettings-desktop-schemas colord accountsservice polkit gcr pulseaudio upower gnome-settings-daemon
+gnome-control-center: gnome-control-center-setup gtk4 libadwaita gnome-desktop gsettings-desktop-schemas colord accountsservice polkit gcr pulseaudio upower gnome-settings-daemon xios-desktop-stublibs wayland
 	cd $(BUILD_WORK)/gnome-control-center/build && meson \
 		--cross-file cross.txt \
 		-Dtests=false \

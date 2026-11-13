@@ -28,7 +28,7 @@ ifneq ($(wildcard $(BUILD_WORK)/libical/.build_complete),)
 libical:
 	@echo "Using previously built libical."
 else
-libical: libical-setup glib2.0 libxml2 icu4c
+libical: libical-setup glib2.0 libxml2 icu4c libgtkintl
 	# cmake pulls CFLAGS/LDFLAGS from the environment; the parent Makefile exports darwin
 	# flags (-arch arm64 -isysroot ... -miphoneos-version-min) that make host gcc choke.
 	# Pinning the compilers alone isn't enough -- scrub the env too (same leak class as

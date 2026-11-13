@@ -44,13 +44,14 @@ gnome-shell-setup: setup
 	c = '$(CC)'\n \
 	cpp = '$(CXX)'\n \
 	pkgconfig = '$(BUILD_TOOLS)/cross-pkg-config'\n \
+	gdbus-codegen = '$(BUILD_TOOLS)/gdbus-codegen'\n \
 	exe_wrapper = '/bin/true'\n" > $(BUILD_WORK)/gnome-shell/build/cross.txt
 
 ifneq ($(wildcard $(BUILD_WORK)/gnome-shell/.build_complete),)
 gnome-shell:
 	@echo "Using previously built gnome-shell."
 else
-gnome-shell: gnome-shell-setup mutter gtk4 gtk+3.0 gdk-pixbuf gnome-desktop \
+gnome-shell: gnome-shell-setup mutter gtk4 gtk+3.0 gdk-pixbuf gnome-desktop gjs \
 		gsettings-desktop-schemas startup-notification at-spi2-core gcr polkit ibus \
 		pulseaudio libxml2 \
 		$(if $(filter 1,$(GNOME_SHELL_WITH_EDS)),evolution-data-server)

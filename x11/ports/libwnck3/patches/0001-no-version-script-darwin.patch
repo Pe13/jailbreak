@@ -1,0 +1,24 @@
+From: Xios Project <xios@localhost>
+Subject: [PATCH] libwnck: do not use GNU ld version-script on Darwin
+
+Darwin ld64 does not support --version-script. Omit libwnck_ldflags on Darwin.
+
+--- a/libwnck/meson.build
++++ b/libwnck/meson.build
+@@ -77,9 +77,13 @@ libwnck_cflags = [
+ ]
+ 
+ mapfile = MODULE_NAME + '.map'
+-libwnck_ldflags = [
+-  '-Wl,--version-script,@0@/@1@'.format(meson.current_source_dir(), mapfile),
+-]
++if host_machine.system() != 'darwin'
++  libwnck_ldflags = [
++    '-Wl,--version-script,@0@/@1@'.format(meson.current_source_dir(), mapfile),
++  ]
++else
++  libwnck_ldflags = []
++endif
+ 
+ if get_option('deprecation_flags')
+   foreach domain: ['G', 'ATK', 'GDK', 'GDK_PIXBUF', 'GTK', 'WNCK']

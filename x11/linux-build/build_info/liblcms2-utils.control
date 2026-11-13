@@ -2,7 +2,7 @@ Package: liblcms2-utils
 Version: @DEB_LCMS2_V@
 Architecture: @DEB_ARCH@
 Maintainer: @DEB_MAINTAINER@
-Depends: liblcms2-2 (>= @DEB_LCMS2_V@), libjpeg62-turbo, libtiff6 (>= 4.7.2)
+Depends: liblcms2-2 (>= @DEB_LCMS2_V@), libjpeg62-turbo, libtiff5, libz1
 Section: Multimedia
 Priority: standard
 Description: Little CMS 2 color management library (utilities)

@@ -27,13 +27,14 @@ libsecret-setup: setup
 	[binaries]\n \
 	c = '$(CC)'\n \
 	cpp = '$(CXX)'\n \
-	pkgconfig = '$(BUILD_TOOLS)/cross-pkg-config'\n" > $(BUILD_WORK)/libsecret/build/cross.txt
+	pkgconfig = '$(BUILD_TOOLS)/cross-pkg-config'\n \
+	gdbus-codegen = '$(BUILD_TOOLS)/gdbus-codegen'\n" > $(BUILD_WORK)/libsecret/build/cross.txt
 
 ifneq ($(wildcard $(BUILD_WORK)/libsecret/.build_complete),)
 libsecret:
 	@echo "Using previously built libsecret."
 else
-libsecret: libsecret-setup glib2.0
+libsecret: libsecret-setup glib2.0 libgcrypt
 	cd $(BUILD_WORK)/libsecret/build && meson \
 		--cross-file cross.txt \
 		-Dintrospection=false \

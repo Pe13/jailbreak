@@ -5,7 +5,7 @@ endif
 SUBPROJECTS        += gdk-pixbuf
 GDK_PIXBUF_MAJOR_V := 2.42
 GDK_PIXBUF_VERSION := $(GDK_PIXBUF_MAJOR_V).12
-DEB_LIBGDKPIXBUF_V ?= $(GDK_PIXBUF_VERSION)+ios2
+DEB_LIBGDKPIXBUF_V ?= $(GDK_PIXBUF_VERSION)+ios3
 
 gdk-pixbuf-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://ftp.gnome.org/pub/gnome/sources/gdk-pixbuf/$(GDK_PIXBUF_MAJOR_V)/gdk-pixbuf-$(GDK_PIXBUF_VERSION).tar.xz)
@@ -61,12 +61,18 @@ gdk-pixbuf-package: gdk-pixbuf-stage
 		cp -a $(BUILD_STAGE)/gdk-pixbuf/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/gdk-pixbuf-2.0 $(BUILD_DIST)/libgdk-pixbuf-2.0-0/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib; \
 	fi
 
+	# Without this tool no loaders.cache gets written, so optional loaders such as SVG never register.
+	mkdir -p $(BUILD_DIST)/libgdk-pixbuf-2.0-0/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/bin
+	cp -a $(BUILD_STAGE)/gdk-pixbuf/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/bin/gdk-pixbuf-query-loaders $(BUILD_DIST)/libgdk-pixbuf-2.0-0/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/bin
+
 	# gdk-pixbuf.mk Prep libgdk-pixbuf-2.0-dev (headers, symlink, .pc, tools)
 	cp -a $(BUILD_STAGE)/gdk-pixbuf/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/include $(BUILD_DIST)/libgdk-pixbuf-2.0-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)
 	cp -a $(BUILD_STAGE)/gdk-pixbuf/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/!(*-2.0.0.dylib|gdk-pixbuf-2.0) $(BUILD_DIST)/libgdk-pixbuf-2.0-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib
 	if [ -d "$(BUILD_STAGE)/gdk-pixbuf/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/bin" ]; then \
 		cp -a $(BUILD_STAGE)/gdk-pixbuf/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/bin $(BUILD_DIST)/libgdk-pixbuf-2.0-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX); \
 	fi
+
+	rm -f $(BUILD_DIST)/libgdk-pixbuf-2.0-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/bin/gdk-pixbuf-query-loaders
 
 	# gdk-pixbuf.mk Sign
 	$(call SIGN,libgdk-pixbuf-2.0-0,general.xml)

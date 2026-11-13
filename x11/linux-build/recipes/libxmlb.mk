@@ -31,7 +31,7 @@ ifneq ($(wildcard $(BUILD_WORK)/libxmlb/.build_complete),)
 libxmlb:
 	@echo "Using previously built libxmlb."
 else
-libxmlb: libxmlb-setup glib2.0
+libxmlb: libxmlb-setup glib2.0 xz zstd
 	cd $(BUILD_WORK)/libxmlb/build && meson \
 		--cross-file cross.txt \
 		-Dintrospection=false \

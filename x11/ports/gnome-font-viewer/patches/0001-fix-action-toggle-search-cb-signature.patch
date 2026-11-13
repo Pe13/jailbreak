@@ -1,0 +1,22 @@
+From: Xios Project <xios@localhost>
+Subject: [PATCH] Fix action_toggle_search_cb callback signature for GtkWidgetActionActivateFunc
+
+Clang 16+ strictly errors on -Wincompatible-function-pointer-types when passing
+`void (*)(FontViewWindow *)` to `gtk_widget_class_install_action()`, which expects
+`void (*)(GtkWidget *, const char *, GVariant *)`.
+
+--- a/src/font-view-window.c
++++ b/src/font-view-window.c
+@@ -758,8 +758,11 @@ font_view_window_show_overview (FontViewWindow *self)
+ }
+ 
+ static void
+-action_toggle_search_cb (FontViewWindow *self)
++action_toggle_search_cb (GtkWidget  *widget,
++                         const char *action_name,
++                         GVariant   *parameter)
+ {
++  FontViewWindow *self = FONT_VIEW_WINDOW (widget);
+ 
+  gtk_toggle_button_set_active (self->search_button,
+                                !gtk_toggle_button_get_active (self->search_button));

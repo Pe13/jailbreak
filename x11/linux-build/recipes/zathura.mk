@@ -43,7 +43,7 @@ ifneq ($(wildcard $(BUILD_WORK)/zathura/.build_complete),)
 zathura:
 	@echo "Using previously built zathura."
 else
-zathura: zathura-setup girara gtk+3.0
+zathura: zathura-setup girara gtk+3.0 sqlite3
 	cd $(BUILD_WORK)/zathura/build && meson \
 		--cross-file cross.txt \
 		-Dseccomp=disabled \

@@ -16,7 +16,7 @@ ifneq ($(wildcard $(BUILD_WORK)/exiv2/.build_complete),)
 exiv2:
 	@echo "Using previously built exiv2."
 else
-exiv2: exiv2-setup
+exiv2: exiv2-setup zlib
 	mkdir -p $(BUILD_WORK)/exiv2/build
 	cd $(BUILD_WORK)/exiv2/build && cmake .. \
 		-G Ninja \

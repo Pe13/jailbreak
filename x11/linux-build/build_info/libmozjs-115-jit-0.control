@@ -1,5 +1,6 @@
 Package: libmozjs-115-jit-0
 Version: @DEB_MOZJSJIT_V@
+Depends: libz1
 Architecture: iphoneos-arm64
 MinimumOSVersion: 14.0.0
 Maintainer: Max Leiter <maxwell.leiter@gmail.com>

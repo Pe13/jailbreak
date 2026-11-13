@@ -1,0 +1,10 @@
+Package: libgjs-dev
+Version: @DEB_GJS_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Depends: libgjs0 (>= 1.78.0), libgirepository-1.0-dev, libmozjs-115-dev, libglib2.0-dev, libcairo2-dev
+Section: Development
+Priority: optional
+Homepage: https://gitlab.gnome.org/GNOME/gjs
+Description: JavaScript bindings for GNOME (development files)
+ JavaScript bindings for GNOME (development files) for the X11/GNOME-on-iOS stack.

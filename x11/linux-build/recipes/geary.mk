@@ -3,7 +3,6 @@ $(error Use the main Makefile)
 endif
 
 # Geary 46 is the GTK3/WebKitGTK 4.1 release used by the Xios GNOME lane.
-# WebKitGTK, Folks, gcr-3/gck-1 and the GOA client API are staged separately.
 # libhandy 1.2.1 is built from Geary's pinned subproject and shipped in the
 # application package so this port does not conflict with GTK4/libadwaita.
 
@@ -26,18 +25,20 @@ geary-setup: setup
 	needs_exe_wrapper = true\n \
 	[built-in options]\n \
 	prefix ='$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)'\n \
+	vala_args = ['--vapidir=$(BUILD_TOOLS)/vapi', '--vapidir=$(BUILD_BASE)/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share/vala/vapi']\n \
 	[binaries]\n \
 	c = '$(CC)'\n \
 	cpp = '$(CXX)'\n \
 	pkgconfig = '$(BUILD_TOOLS)/cross-pkg-config'\n \
+	gdbus-codegen = '$(BUILD_TOOLS)/gdbus-codegen'\n \
 	exe_wrapper = '/bin/true'\n" > $(BUILD_WORK)/geary/build/cross.txt
 
 ifneq ($(wildcard $(BUILD_WORK)/geary/.build_complete),)
 geary:
 	@echo "Using previously built Geary."
 else
-geary: geary-setup
-	cd $(BUILD_WORK)/geary/build && meson \
+geary: geary-setup glib2.0 gmime gtk+3.0 sqlite3 webkitgtk-modern cairo enchant folks gcr3 libgee gnome-online-accounts gspell icu4c iso-codes json-glib libhandy libpeas libsecret libsoup3 libxml2 libstemmer at-spi2-core gdk-pixbuf pango libgtkintl xios-desktop-stublibs
+	cd $(BUILD_WORK)/geary/build && XDG_DATA_DIRS="$(BUILD_BASE)/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share:/usr/share:$${XDG_DATA_DIRS:-/usr/local/share:/usr/share}" meson \
 		--cross-file cross.txt \
 		--buildtype=release \
 		-Dprofile=release \
@@ -46,8 +47,8 @@ geary: geary-setup
 		-Dtnef=disabled \
 		-Dcontractor=disabled \
 		..
-	+ninja -C $(BUILD_WORK)/geary/build
-	+DESTDIR="$(BUILD_STAGE)/geary" ninja -C $(BUILD_WORK)/geary/build install
+	+XDG_DATA_DIRS="$(BUILD_BASE)/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share:/usr/share:$${XDG_DATA_DIRS:-/usr/local/share:/usr/share}" ninja -C $(BUILD_WORK)/geary/build
+	+DESTDIR="$(BUILD_STAGE)/geary" XDG_DATA_DIRS="$(BUILD_BASE)/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share:/usr/share:$${XDG_DATA_DIRS:-/usr/local/share:/usr/share}" ninja -C $(BUILD_WORK)/geary/build install
 	$(call AFTER_BUILD,copy)
 endif
 

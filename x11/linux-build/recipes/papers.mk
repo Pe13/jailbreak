@@ -14,11 +14,31 @@ SUBPROJECTS      += papers
 PAPERS_MAJOR_V   := 46
 PAPERS_VERSION   := 46.2
 DEB_PAPERS_V     ?= $(PAPERS_VERSION)+ios1
+PAPERS_BIN       := $(BUILD_WORK)/papers/.bin
+PAPERS_RUSTFLAGS := -Clink-arg=-B$(PAPERS_BIN)/ -Clink-arg=-isysroot -Clink-arg=$(TARGET_SYSROOT) -Clink-arg=-miphoneos-version-min=16.0 -L$(BUILD_BASE)$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib -Clink-arg=-rpath -Clink-arg=$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib -Clink-arg=-liosexec -Clink-arg=-framework -Clink-arg=CoreFoundation -Clink-arg=-liconv
+
+PAPERS_ENV := \
+	PATH="$(BUILD_TOOLS):$$PATH" \
+	PKG_CONFIG="$(BUILD_TOOLS)/aarch64-apple-ios-pkg-config" \
+	PKG_CONFIG_aarch64_apple_ios="$(BUILD_TOOLS)/aarch64-apple-ios-pkg-config" \
+	PKG_CONFIG_ALLOW_CROSS=1 \
+	CARGO_TARGET_AARCH64_APPLE_IOS_LINKER="$(GNU_HOST_TRIPLE)-clang" \
+	CARGO_TARGET_AARCH64_APPLE_IOS_RUSTFLAGS="$(PAPERS_RUSTFLAGS)" \
+	RUSTFLAGS="$(PAPERS_RUSTFLAGS)" \
+	RUST_TARGET=aarch64-apple-ios \
+	CC_aarch64_apple_ios="$(CC)" \
+	CFLAGS_aarch64_apple_ios="$(CFLAGS)" \
+	AR_aarch64_apple_ios="$(GNU_HOST_TRIPLE)-ar" \
+	GETTEXT_BIN_DIR="/usr/bin" \
+	GETTEXT_LIB_DIR="$(BUILD_BASE)$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib" \
+	GETTEXT_INCLUDE_DIR="$(BUILD_BASE)$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/include"
 
 papers-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://download.gnome.org/sources/papers/$(PAPERS_MAJOR_V)/papers-$(PAPERS_VERSION).tar.xz)
 	$(call EXTRACT_TAR,papers-$(PAPERS_VERSION).tar.xz,papers-$(PAPERS_VERSION),papers)
 	$(call DO_PATCH,papers,papers,-p1)
+	mkdir -p $(PAPERS_BIN)
+	ln -sf $$(command -v $(GNU_HOST_TRIPLE)-ld) $(PAPERS_BIN)/ld || true
 	mkdir -p $(BUILD_WORK)/papers/build
 	echo -e "[host_machine]\n \
 	system = 'darwin'\n \
@@ -33,7 +53,8 @@ papers-setup: setup
 	[binaries]\n \
 	c = '$(CC)'\n \
 	cpp = '$(CXX)'\n \
-	pkgconfig = '$(BUILD_TOOLS)/cross-pkg-config'\n" > $(BUILD_WORK)/papers/build/cross.txt
+	pkgconfig = '$(BUILD_TOOLS)/cross-pkg-config'\n \
+	gdbus-codegen = '$(BUILD_TOOLS)/gdbus-codegen'\n" > $(BUILD_WORK)/papers/build/cross.txt
 
 ifneq ($(wildcard $(BUILD_WORK)/papers/.build_complete),)
 papers:
@@ -41,7 +62,9 @@ papers:
 else
 # Deps (gtk4/libadwaita/poppler-glib/exempi/gsettings-desktop-schemas) pre-staged in build_base;
 # the driver sequences poppler/exempi before papers. No make-level prereqs.
-papers: papers-setup
+papers: papers-setup cairo exempi gdk-pixbuf graphene gtk4 libadwaita poppler
+	mkdir -p $(PAPERS_BIN)
+	ln -sf $$(command -v $(GNU_HOST_TRIPLE)-ld) $(PAPERS_BIN)/ld || true
 	cd $(BUILD_WORK)/papers/build && meson \
 		--cross-file cross.txt \
 		-Dintrospection=false \
@@ -59,8 +82,8 @@ papers: papers-setup
 		-Dkeyring=disabled \
 		-Dgtk_unix_print=disabled \
 		..
-	+ninja -C $(BUILD_WORK)/papers/build
-	+DESTDIR="$(BUILD_STAGE)/papers" ninja -C $(BUILD_WORK)/papers/build install
+	+$(PAPERS_ENV) ninja -C $(BUILD_WORK)/papers/build
+	+DESTDIR="$(BUILD_STAGE)/papers" $(PAPERS_ENV) ninja -C $(BUILD_WORK)/papers/build install
 	$(call AFTER_BUILD,copy)
 endif
 

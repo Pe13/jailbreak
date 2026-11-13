@@ -40,7 +40,7 @@ ifneq ($(wildcard $(BUILD_WORK)/tracker/.build_complete),)
 tracker:
 	@echo "Using previously built tracker."
 else
-tracker: tracker-setup glib2.0 sqlite3 json-glib icu4c
+tracker: tracker-setup glib2.0 sqlite3 json-glib icu4c libsoup3
 	# unicode_support=icu now that icu4c.mk fixes the cross-build (it was blocked by a
 	# MAKEFLAGS CC/CXX leak into ICU's native host tools). Gives tracker-fts real ICU
 	# collation/tokenization instead of unistring's fallback.

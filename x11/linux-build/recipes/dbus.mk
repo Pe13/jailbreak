@@ -7,7 +7,7 @@ endif
 # dbus <=1.14 is autotools; 1.16+ is meson-only, so we pin 1.14.x.
 SUBPROJECTS  += dbus
 DBUS_VERSION := 1.14.10
-DEB_DBUS_V   ?= $(DBUS_VERSION)+ios1
+DEB_DBUS_V   ?= $(DBUS_VERSION)+ios2
 
 dbus-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://dbus.freedesktop.org/releases/dbus/dbus-$(DBUS_VERSION).tar.xz)
@@ -28,7 +28,7 @@ dbus: dbus-setup expat
 		--disable-xml-docs \
 		--disable-ducktype-docs \
 		--without-x \
-		--with-session-socket-dir=$(MEMO_PREFIX)/var/run/dbus \
+		--with-session-socket-dir=$(MEMO_PREFIX)/tmp \
 		--with-system-pid-file=$(MEMO_PREFIX)/var/run/dbus/pid \
 		--with-system-socket=$(MEMO_PREFIX)/var/run/dbus/system_bus_socket \
 		--with-dbus-daemondir=$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/bin

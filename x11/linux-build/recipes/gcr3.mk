@@ -27,13 +27,14 @@ gcr3-setup: setup
 	[binaries]\n \
 	c = '$(CC)'\n \
 	cpp = '$(CXX)'\n \
-	pkgconfig = '$(BUILD_TOOLS)/cross-pkg-config'\n" > $(BUILD_WORK)/gcr3/build/cross.txt
+	pkgconfig = '$(BUILD_TOOLS)/cross-pkg-config'\n \
+	gdbus-codegen = '$(BUILD_TOOLS)/gdbus-codegen'\n" > $(BUILD_WORK)/gcr3/build/cross.txt
 
 ifneq ($(wildcard $(BUILD_WORK)/gcr3/.build_complete),)
 gcr3:
 	@echo "Using previously built gcr-3."
 else
-gcr3: gcr3-setup glib2.0 gtk+3.0
+gcr3: gcr3-setup glib2.0 gtk+3.0 libgcrypt p11-kit
 	cd $(BUILD_WORK)/gcr3/build && meson \
 		--cross-file cross.txt \
 		--buildtype=release \

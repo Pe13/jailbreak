@@ -18,7 +18,7 @@ ifneq ($(wildcard $(BUILD_WORK)/lcms2/.build_complete),)
 lcms2:
 	@echo "Using previously built lcms2."
 else
-lcms2: lcms2-setup libjpeg-turbo libtiff
+lcms2: lcms2-setup libjpeg-turbo libtiff zlib
 	cd $(BUILD_WORK)/lcms2 && ./configure -C \
 		$(DEFAULT_CONFIGURE_FLAGS)
 	+$(MAKE) -C $(BUILD_WORK)/lcms2

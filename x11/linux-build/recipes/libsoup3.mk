@@ -35,7 +35,7 @@ ifneq ($(wildcard $(BUILD_WORK)/libsoup3/.build_complete),)
 libsoup3:
 	@echo "Using previously built libsoup3."
 else
-libsoup3: libsoup3-setup glib2.0 libpsl libxml2 nghttp2 sqlite3 brotli
+libsoup3: libsoup3-setup glib2.0 libpsl libxml2 nghttp2 sqlite3 brotli libgtkintl
 	cd $(BUILD_WORK)/libsoup3/build && meson \
 		--cross-file cross.txt \
 		-Dintrospection=disabled \

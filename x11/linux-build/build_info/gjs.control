@@ -1,0 +1,10 @@
+Package: gjs
+Version: @DEB_GJS_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Depends: libgjs0 (>= 1.78.0), gir1.2-glib-2.0, gir1.2-freedesktop
+Section: Interpreters
+Priority: optional
+Homepage: https://gitlab.gnome.org/GNOME/gjs
+Description: JavaScript interpreter for GNOME
+ JavaScript interpreter for GNOME for the X11/GNOME-on-iOS stack.

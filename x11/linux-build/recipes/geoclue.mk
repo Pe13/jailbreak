@@ -14,6 +14,7 @@ DEB_GEOCLUE_V    ?= $(GEOCLUE_VERSION)+ios1
 geoclue-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://gitlab.freedesktop.org/geoclue/geoclue/-/archive/$(GEOCLUE_VERSION)/geoclue-$(GEOCLUE_VERSION).tar.bz2)
 	$(call EXTRACT_TAR,geoclue-$(GEOCLUE_VERSION).tar.bz2,geoclue-$(GEOCLUE_VERSION),geoclue)
+	$(call DO_PATCH,geoclue,geoclue,-p1)
 	rm -rf $(BUILD_WORK)/geoclue/build && mkdir -p $(BUILD_WORK)/geoclue/build
 	echo -e "[host_machine]\n \
 	system = 'darwin'\n \
@@ -28,13 +29,14 @@ geoclue-setup: setup
 	[binaries]\n \
 	c = '$(CC)'\n \
 	cpp = '$(CXX)'\n \
-	pkgconfig = '$(BUILD_TOOLS)/cross-pkg-config'\n" > $(BUILD_WORK)/geoclue/build/cross.txt
+	pkgconfig = '$(BUILD_TOOLS)/cross-pkg-config'\n \
+	gdbus-codegen = '$(BUILD_TOOLS)/gdbus-codegen'\n" > $(BUILD_WORK)/geoclue/build/cross.txt
 
 ifneq ($(wildcard $(BUILD_WORK)/geoclue/.build_complete),)
 geoclue:
 	@echo "Using previously built geoclue."
 else
-geoclue: geoclue-setup glib2.0 json-glib libsoup3
+geoclue: geoclue-setup glib2.0 json-glib libsoup3 libgtkintl
 	cd $(BUILD_WORK)/geoclue/build && meson \
 		--cross-file cross.txt \
 		-Dlibgeoclue=true \

@@ -5,7 +5,7 @@ endif
 SUBPROJECTS   += gtk4
 GTK4_MAJOR_V  := 4.14
 GTK4_VERSION  := $(GTK4_MAJOR_V).5
-DEB_LIBGTK4_V ?= $(GTK4_VERSION)+wl2
+DEB_LIBGTK4_V ?= $(GTK4_VERSION)+wl5
 
 gtk4-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://ftp.gnome.org/pub/gnome/sources/gtk/$(GTK4_MAJOR_V)/gtk-$(GTK4_VERSION).tar.xz)
@@ -37,7 +37,7 @@ ifneq ($(wildcard $(BUILD_WORK)/gtk4/.build_complete),)
 gtk4:
 	@echo "Using previously built gtk4."
 else
-gtk4: gtk4-setup glib2.0 pango gdk-pixbuf cairo libepoxy fribidi harfbuzz graphene \
+gtk4: gtk4-setup glib2.0 pango gdk-pixbuf cairo libepoxy fribidi harfbuzz graphene libxkbcommon wayland \
 		libpng16 libjpeg-turbo libtiff \
 		libx11 libxext libxi libxrandr libxcursor libxfixes libxdamage libxinerama
 	cd $(BUILD_WORK)/gtk4/build && meson \
@@ -65,7 +65,7 @@ gtk4: gtk4-setup glib2.0 pango gdk-pixbuf cairo libepoxy fribidi harfbuzz graphe
 		DESTDIR="$(BUILD_STAGE)/gtk4" meson install
 	# Like GTK3, GTK4 links its bundled proxy-libintl (@rpath/libintl.dylib, exports
 	# renamed g_libintl_*) which we can't ship and the system libintl.8 doesn't provide.
-	# Relink every GTK4 mach-o onto the libgtkintl shim (built + packaged by gtk+3.0.mk;
+	# Relink every GTK4 mach-o onto the libgtkintl shim (built + packaged by libgtkintl.mk;
 	# install_name_tool -change needs only the path, not the file). Drop the proxy.
 	for f in $$(find $(BUILD_STAGE)/gtk4/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib \
 			$(BUILD_STAGE)/gtk4/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/bin -type f 2>/dev/null); do \

@@ -30,23 +30,26 @@ gnome-calculator-setup: setup
 	needs_exe_wrapper = true\n \
 	[built-in options]\n \
 	prefix ='$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)'\n \
+	vala_args = ['--vapidir=$(BUILD_TOOLS)/vapi', '--vapidir=$(BUILD_BASE)/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share/vala/vapi']\n \
 	[binaries]\n \
 	c = '$(CC)'\n \
 	cpp = '$(CXX)'\n \
 	vala = 'valac'\n \
-	pkgconfig = '$(BUILD_TOOLS)/cross-pkg-config'\n" > $(BUILD_WORK)/gnome-calculator/build/cross.txt
+	pkgconfig = '$(BUILD_TOOLS)/cross-pkg-config'\n \
+	gdbus-codegen = '$(BUILD_TOOLS)/gdbus-codegen'\n" > $(BUILD_WORK)/gnome-calculator/build/cross.txt
 
 ifneq ($(wildcard $(BUILD_WORK)/gnome-calculator/.build_complete),)
 gnome-calculator:
 	@echo "Using previously built gnome-calculator."
 else
 gnome-calculator: gnome-calculator-setup gtk4 libadwaita gtksourceview5 libsoup3 libgee mpfr4 mpclib3
-	cd $(BUILD_WORK)/gnome-calculator/build && meson \
+	cd $(BUILD_WORK)/gnome-calculator/build && VALAFLAGS="--vapidir=$(BUILD_TOOLS)/vapi --vapidir=$(BUILD_BASE)/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share/vala/vapi" XDG_DATA_DIRS="$(BUILD_BASE)/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share:/usr/share:$${XDG_DATA_DIRS:-/usr/local/share:/usr/share}" meson \
 		--cross-file cross.txt \
 		-Dui-tests=false \
 		-Ddisable-introspection=true \
+		-Ddoc=false \
 		..
-	+ninja -C $(BUILD_WORK)/gnome-calculator/build
+	+VALAFLAGS="--vapidir=$(BUILD_TOOLS)/vapi --vapidir=$(BUILD_BASE)/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share/vala/vapi" XDG_DATA_DIRS="$(BUILD_BASE)/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share:/usr/share:$${XDG_DATA_DIRS:-/usr/local/share:/usr/share}" ninja -C $(BUILD_WORK)/gnome-calculator/build
 	+DESTDIR="$(BUILD_STAGE)/gnome-calculator" ninja -C $(BUILD_WORK)/gnome-calculator/build install
 	$(call AFTER_BUILD,copy)
 endif
