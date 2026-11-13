@@ -8,14 +8,18 @@ endif
 # Editing Shaders.metal fails this build, because the pinned metallib would no longer match it.
 
 SUBPROJECTS          += com.max.xios
-DEB_COM_MAX_XIOS_V   ?= 0.2.2+ios14
+DEB_COM_MAX_XIOS_V   ?= 0.2.2+ios15
 COM_MAX_XIOS_DEB     := com.max.xios_0.2.2_iphoneos-arm64.deb
 COM_MAX_XIOS_SHA256  := 4d72517188873e2f55e4cd2772e84be06ba146a682619147b4560fe6e39d4f0d
 COM_MAX_XIOS_SHADERS := e742e49c565eca0cf3a77eb2140135ae2f0262973dc66e09b196fbfc6607ba1c
 COM_MAX_XIOS_WORK    := $(BUILD_WORK)/com.max.xios
 COM_MAX_XIOS_SRC     := $(XIOS_X11_DIR)/apps/Xios
 COM_MAX_XIOS_SHARED  := $(XIOS_X11_DIR)/apps/shared
-COM_MAX_XIOS_THEOS   ?= $(HOME)/theos
+# Theos is assumed to be installed at $THEOS on the build host (also what bin/build.sh uses).
+ifeq ($(THEOS),)
+$(error THEOS is not set: com.max.xios is built with the Theos toolchain)
+endif
+COM_MAX_XIOS_THEOS   := $(THEOS)
 COM_MAX_XIOS_TC      := $(COM_MAX_XIOS_THEOS)/toolchain/linux/iphone
 COM_MAX_XIOS_SDK     := $(COM_MAX_XIOS_THEOS)/sdks/iPhoneOS16.5.sdk
 COM_MAX_XIOS_TARGET  := arm64-apple-ios16.0
@@ -50,14 +54,15 @@ com.max.xios:
 	touch $(COM_MAX_XIOS_WORK)/.build_complete
 endif
 
-com.max.xios-package: com.max.xios
+# The SpringBoard tweak that gives the desktop Cmd+Q and Cmd+H: built with the app, and a dependency of it.
+com.max.xios-package: com.max.xios com.max.xioscmdq-package
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://repo.maxleiter.com/debs/$(COM_MAX_XIOS_DEB))
 	echo "$(COM_MAX_XIOS_SHA256)  $(BUILD_SOURCE)/$(COM_MAX_XIOS_DEB)" | sha256sum -c -
 	mkdir -p $(BUILD_DIST)/../com.max.xios
 	rm -rf $(BUILD_DIST)/com.max.xios-repack
 	dpkg-deb -R $(BUILD_SOURCE)/$(COM_MAX_XIOS_DEB) $(BUILD_DIST)/com.max.xios-repack
 	sed -i -e 's/^Version: .*/Version: $(DEB_COM_MAX_XIOS_V)/' \
-		-e 's/^Depends: \(.*\)$$/Depends: \1, xios-launcher-tools/' $(BUILD_DIST)/com.max.xios-repack/DEBIAN/control
+		-e 's/^Depends: \(.*\)$$/Depends: \1, xios-launcher-tools, com.max.xioscmdq (>= $(DEB_COM_MAX_XIOSCMDQ_V))/' $(BUILD_DIST)/com.max.xios-repack/DEBIAN/control
 	install -m 0755 $(COM_MAX_XIOS_WORK)/Xios $(BUILD_DIST)/com.max.xios-repack$(MEMO_PREFIX)/Applications/Xios.app/Xios
 	ldid -S$(COM_MAX_XIOS_SRC)/entitlements.plist $(BUILD_DIST)/com.max.xios-repack$(MEMO_PREFIX)/Applications/Xios.app/Xios
 	dpkg-deb --root-owner-group -Zzstd -b $(BUILD_DIST)/com.max.xios-repack $(BUILD_DIST)/../com.max.xios/com.max.xios_$(DEB_COM_MAX_XIOS_V)_iphoneos-arm64.deb

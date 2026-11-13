@@ -1,6 +1,6 @@
 Package: com.max.xioscmdq
 Name: XiosCmdQ
-Version: 0.2.0
+Version: 0.2.1
 Architecture: iphoneos-arm64
 Description: Lets Cmd+Q and Cmd+H reach the Xios desktop. SpringBoard owns them as system key commands, so Xios never receives the key; while Xios is the displayed app this forwards the chord to it instead. Other apps keep the stock behaviour.
 Maintainer: Max
