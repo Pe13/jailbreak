@@ -1,0 +1,16 @@
+--- a/pbpaste/pbpaste.m
++++ b/pbpaste/pbpaste.m
+@@ -29,6 +29,11 @@
+ 
+         UIPasteboard *pasteboard = [UIPasteboard generalPasteboard];
+         NSString *pasteboardContents = pasteboard.string;
+-        printf("%s\n", [pasteboardContents UTF8String]);
++        // xios: like macOS pbpaste, print the text exactly as copied, with no
++        // added newline (editors such as micro paste this output verbatim), and
++        // print nothing at all for an empty pasteboard instead of "(null)".
++        if (pasteboardContents.length > 0) {
++            fputs([pasteboardContents UTF8String], stdout);
++        }
+     }
+ }
+\ No newline at end of file
