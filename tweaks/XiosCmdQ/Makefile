@@ -6,8 +6,8 @@ THEOS_PACKAGE_SCHEME = rootless
 include $(THEOS)/makefiles/common.mk
 
 TWEAK_NAME = XiosCmdQ
-XiosCmdQ_FILES = Tweak.x
-XiosCmdQ_CFLAGS = -fobjc-arc
-XiosCmdQ_FRAMEWORKS = Foundation
+XiosCmdQ_FILES = Tweak.c
+XiosCmdQ_CFLAGS = -fno-objc-arc
+XiosCmdQ_FRAMEWORKS = CoreFoundation
 
 include $(THEOS_MAKE_PATH)/tweak.mk
