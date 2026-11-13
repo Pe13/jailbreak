@@ -26,7 +26,7 @@ ifneq ($(wildcard $(BUILD_WORK)/openal-soft/.build_complete),)
 openal-soft:
 	@echo "Using previously built OpenAL Soft."
 else
-openal-soft: openal-soft-setup
+openal-soft: openal-soft-setup dbus pulseaudio
 	cd $(BUILD_WORK)/openal-soft/build && cmake .. -G Ninja \
 		$(DEFAULT_CMAKE_FLAGS) \
 		-DCMAKE_BUILD_TYPE=Release \

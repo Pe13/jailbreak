@@ -5,6 +5,6 @@ Maintainer: @DEB_MAINTAINER@
 Section: Libraries
 Priority: optional
 Homepage: https://openal-soft.org/
-Depends: libpulse0
+Depends: libpulse0, dbus
 Description: OpenAL Soft runtime for Xios games
  OpenAL Soft built for rootless iOS with PulseAudio as its device backend.

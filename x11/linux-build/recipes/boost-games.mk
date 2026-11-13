@@ -41,7 +41,7 @@ else
 # all of Boost, and failed in libs/process on wordexp being unavailable on iOS.
 # Wesnoth's find_package requires the graph component, and a subset build only
 # creates targets for the libraries named there.
-boost-games: boost-games-setup icu4c
+boost-games: boost-games-setup icu4c xz zlib zstd
 	cd $(BUILD_WORK)/boost-games/build && cmake .. -G Ninja \
 		$(DEFAULT_CMAKE_FLAGS) \
 		-DCMAKE_BUILD_TYPE=Release \

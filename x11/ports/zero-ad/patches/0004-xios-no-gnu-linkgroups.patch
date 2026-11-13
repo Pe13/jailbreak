@@ -1,0 +1,38 @@
+premake wraps the static libs in -Wl,--start-group/--end-group on every system
+but macosx; with OS=Linux that reaches Apple ld64, which rejects the option.
+ld64 resolves inter-archive cycles by itself, so skip linkgroups for --xios.
+
+--- a/build/premake/premake5.lua	2026-11-04 02:09:47.536822714 +0100
++++ b/build/premake/premake5.lua	2026-11-04 02:09:47.610666198 +0100
+@@ -1078,9 +1078,12 @@
+ 	local target_type = get_main_project_target_type()
+ 	project_create("pyrogenesis", target_type)
+ 
+-	filter "system:not macosx"
+-		linkgroups 'On'
+-	filter {}
++	-- ld64 has no --start-group/--end-group; it already rescans archives.
++	if not _OPTIONS["xios"] then
++		filter "system:not macosx"
++			linkgroups 'On'
++		filter {}
++	end
+ 
+ 	links { "mocks_real" }
+ 
+@@ -1488,9 +1491,12 @@
+ 
+ 	cxxtest.configure_project(test_files)
+ 
+-	filter "system:not macosx"
+-		linkgroups 'On'
+-	filter {}
++	-- ld64 has no --start-group/--end-group; it already rescans archives.
++	if not _OPTIONS["xios"] then
++		filter "system:not macosx"
++			linkgroups 'On'
++		filter {}
++	end
+ 
+ 	links { static_lib_names }
+ 	filter "Debug"

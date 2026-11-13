@@ -1,0 +1,6 @@
+0001-xios-premake-target.patch
+0002-premake-mozdebug-probe-honour-PKG_CONFIG.patch
+0003-xios-darwin-link-flags-collada-dylib.patch
+0004-xios-no-gnu-linkgroups.patch
+0005-xios-sysroot-link-names.patch
+0006-xios-use-osx-sysdep-iconv-foundation.patch

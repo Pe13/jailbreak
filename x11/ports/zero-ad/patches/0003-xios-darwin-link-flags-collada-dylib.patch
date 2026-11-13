@@ -1,0 +1,33 @@
+premake runs with OS=Linux for the iOS cross build, so it emits GNU ld options
+(-Wl,--no-undefined/--as-needed/-z,relro, and -Wl,-soname for SharedLib) that
+Apple ld64 rejects. Drop the former for --xios and build libCollada as a Darwin
+dylib (system "ios") that keeps the libCollada.so filename DllLoader expects.
+
+--- a/build/premake/premake5.lua	2026-11-04 01:58:42.560645896 +0100
++++ b/build/premake/premake5.lua	2026-11-04 01:58:42.670349921 +0100
+@@ -347,7 +347,10 @@
+ 
+ 				if os.istarget("linux") or os.istarget("bsd") then
+ 					buildoptions { "-fPIC" }
+-					linkoptions { "-Wl,--no-undefined", "-Wl,--as-needed", "-Wl,-z,relro" }
++					-- GNU ld only; Apple ld64 rejects them (and errors on undefined symbols by default)
++					if not _OPTIONS["xios"] then
++						linkoptions { "-Wl,--no-undefined", "-Wl,--as-needed", "-Wl,-z,relro" }
++					end
+ 				end
+ 
+ 				if arch == "x86" then
+@@ -1347,6 +1350,13 @@
+ function setup_collada_project(project_name, target_type, rel_source_dirs, rel_include_dirs, extern_libs, extra_params)
+ 
+ 	project_create(project_name, target_type)
++	if _OPTIONS["xios"] then
++		-- Link as a Darwin dylib (-dynamiclib, -install_name @rpath/...) instead of
++		-- the ELF -soname premake emits for system "linux"; keep the .so name that
++		-- DllLoader dlopen()s on non-macOS UNIX.
++		system "ios"
++		targetextension ".so"
++	end
+ 	local source_root = source_root.."collada/"
+ 	extra_params["pch_dir"] = source_root
+ 	project_add_contents(source_root, rel_source_dirs, rel_include_dirs, extra_params)

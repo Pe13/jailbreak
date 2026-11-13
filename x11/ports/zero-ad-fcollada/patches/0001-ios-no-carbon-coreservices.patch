@@ -1,0 +1,134 @@
+FCollada's __APPLE__ branches assume macOS Carbon (CoreServices.h, MPCriticalRegionID,
+MPTaskID, Debugger()). iOS has none of them; the members are unused storage (only WIN32
+is implemented), so on TARGET_OS_IPHONE take the LINUX-style no-op path. The
+installed copies under include/ (what 0 A.D. compiles against) get the same change.
+
+diff -ru a/src/FCollada/FUtils/FUAssert.cpp b/src/FCollada/FUtils/FUAssert.cpp
+--- a/src/FCollada/FUtils/FUAssert.cpp	2020-11-25 14:33:55.000000000 +0100
++++ b/src/FCollada/FUtils/FUAssert.cpp	2026-11-04 01:34:56.477194761 +0100
+@@ -16,6 +16,9 @@
+ #endif
+ 
+ #ifdef __APPLE__
++	#include <TargetConditionals.h>
++#endif
++#if defined(__APPLE__) && !TARGET_OS_IPHONE
+ 	#include <CoreServices/CoreServices.h>
+ #endif
+ 
+@@ -49,9 +52,12 @@
+ 		{ 
+ 			return true; 
+ 		}
+-	#elif defined(__APPLE__)
++	#elif defined(__APPLE__) && !TARGET_OS_IPHONE
+ 		// Use apple builtins
+ 		Debugger();
++	#elif defined(__APPLE__)
++		// iOS has no Carbon Debugger(); trap like the other UNIX-like targets
++		__builtin_debugtrap();
+ 	#elif defined(__i386__) or defined(__x86_64__)
+ 		// Use hardware breakpoints on UNIX-like x86 based hardware
+ 		__asm__("int $0x03");
+diff -ru a/src/FCollada/FUtils/FUCriticalSection.h b/src/FCollada/FUtils/FUCriticalSection.h
+--- a/src/FCollada/FUtils/FUCriticalSection.h	2020-11-25 14:33:55.000000000 +0100
++++ b/src/FCollada/FUtils/FUCriticalSection.h	2026-11-04 01:34:56.476687579 +0100
+@@ -15,6 +15,9 @@
+ #define _FU_CRITICAL_SECTION_H_
+ 
+ #ifdef __APPLE__
++#include <TargetConditionals.h>
++#endif
++#if defined(__APPLE__) && !TARGET_OS_IPHONE
+ #include <CoreServices/CoreServices.h>
+ #endif
+ 
+@@ -30,10 +33,10 @@
+ private:
+ #ifdef WIN32
+ 	CRITICAL_SECTION criticalSection; // WIN32
+-#elif defined(__APPLE__)
++#elif defined(__APPLE__) && !TARGET_OS_IPHONE
+ 	//Do something here.
+ 	MPCriticalRegionID criticalSection;
+-#elif defined(LINUX) || defined(__FreeBSD__) || defined(__FreeBSD_kernel__) || defined(__OpenBSD__)
++#elif defined(__APPLE__) || defined(LINUX) || defined(__FreeBSD__) || defined(__FreeBSD_kernel__) || defined(__OpenBSD__)
+ #else
+ #warning "FUCriticalSection: Critical section not implemented for other platforms."
+ #endif
+diff -ru a/src/FCollada/FUtils/FUSemaphore.h b/src/FCollada/FUtils/FUSemaphore.h
+--- a/src/FCollada/FUtils/FUSemaphore.h	2020-11-25 14:33:55.000000000 +0100
++++ b/src/FCollada/FUtils/FUSemaphore.h	2026-11-04 01:34:56.476979843 +0100
+@@ -15,6 +15,9 @@
+ #define _FU_SEMAPHORE_H_
+ 
+ #ifdef __APPLE__
++#include <TargetConditionals.h>
++#endif
++#if defined(__APPLE__) && !TARGET_OS_IPHONE
+ #include <CoreServices/CoreServices.h>
+ #endif
+ 
+@@ -30,8 +33,10 @@
+ private:
+ #ifdef WIN32
+ 	HANDLE semaphoreHandle; // WIN32
+-#elif defined (__APPLE__)
++#elif defined (__APPLE__) && !TARGET_OS_IPHONE
+ 	MPTaskID semaphoreHandle;
++#elif defined (__APPLE__)
++	// iOS: no Carbon Multiprocessing Services; like LINUX, nothing to store.
+ #else
+ #warning "FUSemaphore: Semaphore not implemented for non Windows"
+ #endif
+diff -ru a/include/FUtils/FUCriticalSection.h b/include/FUtils/FUCriticalSection.h
+--- a/include/FUtils/FUCriticalSection.h	2020-11-25 14:33:55.000000000 +0100
++++ b/include/FUtils/FUCriticalSection.h	2026-11-04 01:34:56.476687579 +0100
+@@ -15,6 +15,9 @@
+ #define _FU_CRITICAL_SECTION_H_
+ 
+ #ifdef __APPLE__
++#include <TargetConditionals.h>
++#endif
++#if defined(__APPLE__) && !TARGET_OS_IPHONE
+ #include <CoreServices/CoreServices.h>
+ #endif
+ 
+@@ -30,10 +33,10 @@
+ private:
+ #ifdef WIN32
+ 	CRITICAL_SECTION criticalSection; // WIN32
+-#elif defined(__APPLE__)
++#elif defined(__APPLE__) && !TARGET_OS_IPHONE
+ 	//Do something here.
+ 	MPCriticalRegionID criticalSection;
+-#elif defined(LINUX) || defined(__FreeBSD__) || defined(__FreeBSD_kernel__) || defined(__OpenBSD__)
++#elif defined(__APPLE__) || defined(LINUX) || defined(__FreeBSD__) || defined(__FreeBSD_kernel__) || defined(__OpenBSD__)
+ #else
+ #warning "FUCriticalSection: Critical section not implemented for other platforms."
+ #endif
+diff -ru a/include/FUtils/FUSemaphore.h b/include/FUtils/FUSemaphore.h
+--- a/include/FUtils/FUSemaphore.h	2020-11-25 14:33:55.000000000 +0100
++++ b/include/FUtils/FUSemaphore.h	2026-11-04 01:34:56.476979843 +0100
+@@ -15,6 +15,9 @@
+ #define _FU_SEMAPHORE_H_
+ 
+ #ifdef __APPLE__
++#include <TargetConditionals.h>
++#endif
++#if defined(__APPLE__) && !TARGET_OS_IPHONE
+ #include <CoreServices/CoreServices.h>
+ #endif
+ 
+@@ -30,8 +33,10 @@
+ private:
+ #ifdef WIN32
+ 	HANDLE semaphoreHandle; // WIN32
+-#elif defined (__APPLE__)
++#elif defined (__APPLE__) && !TARGET_OS_IPHONE
+ 	MPTaskID semaphoreHandle;
++#elif defined (__APPLE__)
++	// iOS: no Carbon Multiprocessing Services; like LINUX, nothing to store.
+ #else
+ #warning "FUSemaphore: Semaphore not implemented for non Windows"
+ #endif

@@ -1,0 +1,84 @@
+On iOS the SDK defines __APPLE__/__MACH__, so OS_MACOSX=1 and the engine
+references the lib/sysdep/os/osx entry points (osx_*, os_cpu_*, sys_*,
+debug_*). Build that tree for --xios, minus osx_atlas.mm (AppKit; Atlas is
+disabled) and the FSEvents dir_watch (replaced by the BSD no-op), link
+Foundation/CoreFoundation and the SDK libiconv, and skip the macOS-only
+ApplicationServices include and Atlas relaunch.
+
+diff -ru a/build/premake/extern_libs5.lua b/build/premake/extern_libs5.lua
+--- a/build/premake/extern_libs5.lua	2026-11-04 05:44:00.616772824 +0100
++++ b/build/premake/extern_libs5.lua	2026-11-04 05:44:14.196692332 +0100
+@@ -442,6 +442,8 @@
+ 			add_default_links({
+ 				win_names  = { "libiconv" },
+ 				osx_names = { "iconv" },
++				-- --xios: iconv is libiconv in the iOS SDK, not part of libc.
++				unix_names = _OPTIONS["xios"] and { "iconv" } or nil,
+ 				dbg_suffix = "",
+ 				no_delayload = 1,
+ 			})
+diff -ru a/build/premake/premake5.lua b/build/premake/premake5.lua
+--- a/build/premake/premake5.lua	2026-11-04 05:44:00.597539684 +0100
++++ b/build/premake/premake5.lua	2026-11-04 05:44:14.196428792 +0100
+@@ -940,7 +940,11 @@
+ 		bsd = { "lib/sysdep/os/bsd", "lib/sysdep/os/unix", "lib/sysdep/os/unix/x" },
+ 	}
+ 	local selected_sysdep_dirs = sysdep_dirs[os.target()]
+-	if _OPTIONS["xios"] then selected_sysdep_dirs = { "lib/sysdep/os/unix" } end
++	-- --xios: the iOS SDK defines __APPLE__/__MACH__, so lib/sysdep/os.h sets
++	-- OS_MACOSX and the engine calls the osx_* / os_cpu_* / sys_* entry points
++	-- that live in lib/sysdep/os/osx. Use that tree (Foundation-only on iOS)
++	-- minus its two macOS-only files, replaced below.
++	if _OPTIONS["xios"] then selected_sysdep_dirs = { "lib/sysdep/os/osx", "lib/sysdep/os/unix" } end
+ 	for i,v in pairs(selected_sysdep_dirs) do
+ 		table.insert(source_dirs, v);
+ 	end
+@@ -969,6 +973,13 @@
+ 	end
+ 
+ 	setup_static_lib_project("lowlevel", source_dirs, extern_libs, extra_params)
++	if _OPTIONS["xios"] then
++		-- osx_atlas.mm needs AppKit (and Atlas is not built); osx/dir_watch.cpp
++		-- needs FSEvents, whose headers the iOS SDK lacks. Use the BSD no-op
++		-- dir_watch (file hot-reload is a developer feature).
++		removefiles { source_root.."lib/sysdep/os/osx/osx_atlas.mm", source_root.."lib/sysdep/os/osx/dir_watch.cpp" }
++		files { source_root.."lib/sysdep/os/bsd/dir_watch.cpp" }
++	end
+ 
+ 
+ 	extern_libs = { "glad" }
+@@ -1150,6 +1161,9 @@
+ 		-- Threading support
+ 		if _OPTIONS["xios"] then
+ 			links { "pthread" }
++			-- lib/sysdep/os/osx (*.mm) uses Foundation/CoreFoundation. premake only
++			-- turns "X.framework" links into -framework for system macosx.
++			linkoptions { "-framework Foundation", "-framework CoreFoundation" }
+ 		else
+ 			buildoptions { "-pthread" }
+ 			if not _OPTIONS["android"] then
+diff -ru a/source/lib/sysdep/os/osx/osx.cpp b/source/lib/sysdep/os/osx/osx.cpp
+--- a/source/lib/sysdep/os/osx/osx.cpp	2026-11-04 05:44:00.655224321 +0100
++++ b/source/lib/sysdep/os/osx/osx.cpp	2026-11-04 05:44:14.198796891 +0100
+@@ -27,7 +27,9 @@
+ #include "lib/utf8.h"
+ #include "osx_bundle.h"
+ 
++#ifndef XIOS // macOS-only umbrella; nothing in this file needs it
+ #include <ApplicationServices/ApplicationServices.h>
++#endif
+ #include <AvailabilityMacros.h> // MAC_OS_X_VERSION_MIN_REQUIRED
+ #include <CoreFoundation/CoreFoundation.h>
+ #include <mach-o/dyld.h> // _NSGetExecutablePath
+diff -ru a/source/main.cpp b/source/main.cpp
+--- a/source/main.cpp	2026-11-04 05:44:00.638743891 +0100
++++ b/source/main.cpp	2026-11-04 05:44:14.198613462 +0100
+@@ -709,7 +709,7 @@
+ 
+ 	} while (g_Shutdown == ShutdownType::Restart);
+ 
+-#if OS_MACOSX
++#if OS_MACOSX && !defined(XIOS)
+ 	if (g_Shutdown == ShutdownType::RestartAsAtlas)
+ 		startNewAtlasProcess(g_Mods.GetEnabledMods());
+ #else

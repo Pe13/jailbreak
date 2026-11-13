@@ -28,7 +28,7 @@ ifneq ($(wildcard $(BUILD_WORK)/openttd/.build_complete),)
 openttd:
 	@echo "Using previously built OpenTTD."
 else
-openttd: openttd-setup
+openttd: openttd-setup curl fontconfig harfbuzz sdl2 xz
 	if [ ! -f "$(BUILD_WORK)/openttd/build-host/build.ninja" ]; then \
 		cd $(BUILD_WORK)/openttd/build-host && \
 			env CC=/usr/bin/cc CXX=/usr/bin/c++ CFLAGS= CXXFLAGS= CPPFLAGS= LDFLAGS= \

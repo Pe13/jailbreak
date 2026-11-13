@@ -65,7 +65,7 @@ ifeq ($(CRISPY_DOOM_BUILT),1)
 crispy-doom:
 	@echo "Using previously built Crispy Doom."
 else
-crispy-doom: crispy-doom-setup
+crispy-doom: crispy-doom-setup libpng16 sdl2 sdl2-mixer
 	if [ ! -f "$(BUILD_WORK)/crispy-doom/build/build.ninja" ]; then \
 		cd $(BUILD_WORK)/crispy-doom/build && cmake .. -G Ninja \
 			$(DEFAULT_CMAKE_FLAGS) \

@@ -1,0 +1,42 @@
+Link names for the iOS sysroot (--xios):
+- Boost.System is header-only since 1.69 and Boost 1.89 removed its stub library,
+  so -lboost_system fails against Boost 1.90; the -mt probes also ran os.findlib()
+  against the HOST. Link only boost_filesystem.
+- ENet's CMake build installs no libenet.pc, so pkg-config yields nothing and the
+  network code is left with undefined enet_* symbols. Link -lenet directly.
+
+--- a/build/premake/extern_libs5.lua	2026-11-04 02:18:29.562053931 +0100
++++ b/build/premake/extern_libs5.lua	2026-11-04 02:19:12.556181346 +0100
+@@ -249,7 +249,10 @@
+ 				-- The following are not strictly link dependencies on all systems, but
+ 				-- are included for compatibility with different versions of Boost
+ 				android_names = { "boost_filesystem-gcc-mt", "boost_system-gcc-mt" },
+-				unix_names = { os.findlib("boost_filesystem-mt") and "boost_filesystem-mt" or "boost_filesystem", os.findlib("boost_system-mt") and "boost_system-mt" or "boost_system" },
++				-- --xios: os.findlib() probes the HOST library dirs, and Boost.System has
++				-- been header-only since 1.69 with its stub library dropped in 1.89, so
++				-- the target sysroot (Boost 1.90) has only boost_filesystem.
++				unix_names = _OPTIONS["xios"] and { "boost_filesystem" } or { os.findlib("boost_filesystem-mt") and "boost_filesystem-mt" or "boost_filesystem", os.findlib("boost_system-mt") and "boost_system-mt" or "boost_system" },
+ 				osx_names = { "boost_filesystem", "boost_system" },
+ 			})
+ 		end,
+@@ -282,6 +285,9 @@
+ 		compile_settings = function()
+ 			if os.istarget("windows") then
+ 				add_default_include_paths("enet")
++			elseif _OPTIONS["xios"] then
++				-- ENet's CMake build installs no libenet.pc; <enet/enet.h> is in the
++				-- sysroot include dir already on the compiler command line.
+ 			else
+ 				pkgconfig.add_includes("libenet")
+ 			end
+@@ -292,6 +298,10 @@
+ 				add_default_links({
+ 					win_names  = { "enet" },
+ 				})
++			elseif _OPTIONS["xios"] then
++				add_default_links({
++					unix_names = { "enet" },
++				})
+ 			else
+ 				pkgconfig.add_links("libenet")
+ 			end

@@ -20,7 +20,7 @@ ifneq ($(wildcard $(BUILD_WORK)/warzone2100/.build_complete),)
 warzone2100:
 	@echo "Using previously built Warzone 2100."
 else
-warzone2100: warzone2100-setup sdl3 openal-soft physfs
+warzone2100: warzone2100-setup sdl3 openal-soft physfs libogg libvorbis libopus libtheora libsodium libzip sqlite3 curl openssl libpng16 libjpeg-turbo freetype harfbuzz fribidi pulseaudio
 	if [ ! -f "$(BUILD_WORK)/warzone2100/build/build.ninja" ]; then \
 		cd $(BUILD_WORK)/warzone2100/build && cmake .. -G Ninja \
 			$(DEFAULT_CMAKE_FLAGS) \
@@ -40,7 +40,8 @@ warzone2100: warzone2100-setup sdl3 openal-soft physfs
 			-DENABLE_DOCS=OFF \
 			-DENABLE_NLS=OFF \
 			-DWZ_INCLUDE_TERRAIN_HIGH=OFF \
-			-DWZ_DOWNLOAD_PREBUILT_PACKAGES=OFF; \
+			-DWZ_DOWNLOAD_PREBUILT_PACKAGES=OFF \
+			-DWZ_USE_SYSTEM_LIBJPEG_TURBO=ON; \
 	fi
 	+ninja -C $(BUILD_WORK)/warzone2100/build
 	+DESTDIR="$(BUILD_STAGE)/warzone2100" ninja -C $(BUILD_WORK)/warzone2100/build install

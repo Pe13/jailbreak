@@ -11,12 +11,12 @@ ZERO_AD_VERSION    := 0.27.1
 DEB_ZERO_AD_V     ?= $(ZERO_AD_VERSION)+ios1
 # Bump when the patch series changes, so an existing source tree is
 # re-extracted and re-patched. Same mechanism as OPENTTD_PATCH_REV.
-ZERO_AD_PATCH_REV := 2
+ZERO_AD_PATCH_REV := 7
 
 # Everything needed to keep a HOST build free of the cross toolchain. Procursus
 # exports the cross compiler, flags and binutils, so a host tool picks them up
 # silently and fails somewhere that looks unrelated to cross-compilation.
-XIOS_HOST_TOOLCHAIN := \
+ZERO_AD_HOST_TOOLCHAIN := \
 	CC=/usr/bin/cc CXX=/usr/bin/c++ CPP=/usr/bin/cpp \
 	AR=/usr/bin/ar RANLIB=/usr/bin/ranlib NM=/usr/bin/nm \
 	STRIP=/usr/bin/strip LD=/usr/bin/ld OBJDUMP=/usr/bin/objdump \
@@ -32,7 +32,7 @@ zero-ad-setup: setup
 			mkdir -p zero-ad && \
 			cp -a 0ad-$(ZERO_AD_VERSION)/. zero-ad/ && \
 			rm -rf 0ad-$(ZERO_AD_VERSION); \
-		$(call DO_PATCH,0ad,zero-ad,-p1); \
+		$(call DO_PATCH,zero-ad,zero-ad,-p1); \
 		grep -q 'trigger = "xios"' $(BUILD_WORK)/zero-ad/build/premake/premake5.lua || \
 			{ echo "ERROR: 0ad patch series did not apply" >&2; exit 1; }; \
 		touch "$(BUILD_WORK)/zero-ad/.xios_setup_$(DEB_ZERO_AD_V)_p$(ZERO_AD_PATCH_REV)"; \
@@ -42,7 +42,7 @@ ifneq ($(wildcard $(BUILD_WORK)/zero-ad/.build_complete),)
 zero-ad:
 	@echo "Using previously built 0 A.D."
 else
-zero-ad: zero-ad-setup sdl2 boost-games enet openal-soft mozjs
+zero-ad: zero-ad-setup sdl2 boost-games enet openal-soft mozjs curl freetype libfmt libsodium libxml2
 	# premake and update-workspaces build HOST tools, so they must use the host
 	# compiler. Setting it in the environment is not enough: this recipe runs
 	# with CC=/CXX= as make COMMAND-LINE variables, which travel through
@@ -59,17 +59,53 @@ zero-ad: zero-ad-setup sdl2 boost-games enet openal-soft mozjs
 	# failed to link against its own bundled Lua. Pin the whole host toolchain
 	# rather than wait to discover a fourth channel.
 	cd $(BUILD_WORK)/zero-ad/libraries/source/premake-core && \
-		env -u MAKEFLAGS -u MFLAGS $(XIOS_HOST_TOOLCHAIN) \
+		env -u MAKEFLAGS -u MFLAGS $(ZERO_AD_HOST_TOOLCHAIN) \
 			OS=Linux MAKE=/usr/bin/make \
-			JOBS=-j$(JOBS) ./build.sh
+			JOBS=-j$(CORE_COUNT) ./build.sh
+	# cxxtest ships only headers and the cxxtestgen script (nothing compiled), but
+	# the always-built mocks_real project includes <cxxtest/Mock.h>, so unpack it.
+	cd $(BUILD_WORK)/zero-ad/libraries/source/cxxtest-4.4 && \
+		env -u MAKEFLAGS -u MFLAGS ./build.sh
+	# FCollada (the Collada model importer behind libCollada) is a TARGET static
+	# library that upstream's build-source-libs.sh builds with the host toolchain.
+	# Build its release archive with the cross compiler instead: OS_DEFINE= keeps
+	# the __APPLE__ platform path (not -DLINUX), INCLUDES replaces the Makefile's
+	# bare host `pkg-config libxml-2.0`, and CXXFLAGS comes from the environment
+	# so the Makefile's own `+=` flags (visibility, PIC, no-strict-aliasing) stay.
+	# Extract once: DO_PATCH skips patches whose .done marker exists, so
+	# re-extracting over a patched tree on a resumed build would silently
+	# restore the unpatched sources.
+	cd $(BUILD_WORK)/zero-ad/libraries/source/fcollada && \
+		{ [ -f fcollada-28209/src/Makefile ] || tar -xf fcollada-28209.tar.xz; } && \
+		mkdir -p lib
+	# FCollada ships as a tarball inside the 0 A.D. tree, so its patches live in
+	# their own port (x11/ports/zero-ad-fcollada) and apply after extraction.
+	$(call DO_PATCH,zero-ad-fcollada,zero-ad/libraries/source/fcollada/fcollada-28209,-p1)
+	+$(MAKE) -C $(BUILD_WORK)/zero-ad/libraries/source/fcollada/fcollada-28209/src \
+		output/libFColladaSR.a \
+		CXX="$(CXX)" OS_DEFINE= \
+		INCLUDES="-IFCollada $$($(BUILD_TOOLS)/cross-pkg-config libxml-2.0 --cflags)"
+	# The Makefile archives with the host `ar`/`ranlib`, which leaves no Mach-O
+	# symbol table for ld64; re-create the archive with the cross binutils.
+	cd $(BUILD_WORK)/zero-ad/libraries/source/fcollada/fcollada-28209/src && \
+		rm -f output/libFColladaSR.a && \
+		find output/release -name '*.o' | sort | xargs $(AR) -cr output/libFColladaSR.a && \
+		$(RANLIB) output/libFColladaSR.a
+	mkdir -p $(BUILD_WORK)/zero-ad/libraries/source/fcollada/include
+	cp -R $(BUILD_WORK)/zero-ad/libraries/source/fcollada/fcollada-28209/include/. \
+		$(BUILD_WORK)/zero-ad/libraries/source/fcollada/include/
+	cp $(BUILD_WORK)/zero-ad/libraries/source/fcollada/fcollada-28209/src/output/libFColladaSR.a \
+		$(BUILD_WORK)/zero-ad/libraries/source/fcollada/lib/
 	# update-workspaces runs premake (a HOST tool) but queries pkg-config for
-	# TARGET libraries. 0 A.D. calls bare `pkg-config`, which has none of the
-	# cross wrapper's configuration, so every lookup missed the sysroot and
-	# mozjs came back not-found. Mirror what build_tools/*-pkg-config exports.
+	# TARGET libraries. 0 A.D. calls bare `pkg-config` unless $$PKG_CONFIG is
+	# set (build/premake/pkgconfig/pkgconfig.lua), which misses the sysroot and
+	# mozjs came back not-found. Point it at the cross wrapper.
+	# premake also derives the TARGET arch from the host `cc -dumpmachine`
+	# (x86_64), compiling lib/sysdep/arch/x86_x64 for arm64; HOSTTYPE overrides it.
 	cd $(BUILD_WORK)/zero-ad/build/workspaces && \
-		env -u MAKEFLAGS -u MFLAGS $(XIOS_HOST_TOOLCHAIN) \
-			PKG_CONFIG_LIBDIR=$(BUILD_BASE)$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/pkgconfig \
-			PKG_CONFIG_SYSROOT_DIR=$(BUILD_BASE) \
+		env -u MAKEFLAGS -u MFLAGS $(ZERO_AD_HOST_TOOLCHAIN) \
+			PKG_CONFIG=$(BUILD_TOOLS)/cross-pkg-config \
+			HOSTTYPE=aarch64 \
 			OS=Linux ./update-workspaces.sh \
 			--xios \
 			--gles \
@@ -86,8 +122,7 @@ zero-ad: zero-ad-setup sdl2 boost-games enet openal-soft mozjs
 	+$(MAKE) -C $(BUILD_WORK)/zero-ad/build/workspaces/gcc \
 		config=release \
 		CC="$(CC)" CXX="$(CXX)" AR="$(AR)" \
-		CFLAGS="$(CFLAGS)" CXXFLAGS="$(CXXFLAGS)" LDFLAGS="$(LDFLAGS)" \
-		-j$(JOBS)
+		CFLAGS="$(CFLAGS)" CXXFLAGS="$(CXXFLAGS)" LDFLAGS="$(LDFLAGS)"
 	rm -rf $(BUILD_STAGE)/zero-ad
 	mkdir -p \
 		$(BUILD_STAGE)/zero-ad/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/libexec/games \

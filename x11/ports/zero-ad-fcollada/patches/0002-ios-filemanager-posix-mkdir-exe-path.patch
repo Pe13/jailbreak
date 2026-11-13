@@ -1,0 +1,43 @@
+FUFileManager's __APPLE__ branches use Carbon AddFolderDescriptor() and the
+NSLookupAndBindSymbol()/NSAddressOfSymbol() dyld APIs, none of which exist on iOS.
+On TARGET_OS_IPHONE use POSIX mkdir (as LINUX does) and _NSGetExecutablePath().
+
+diff -ru a/src/FCollada/FUtils/FUFileManager.cpp b/src/FCollada/FUtils/FUFileManager.cpp
+--- a/src/FCollada/FUtils/FUFileManager.cpp	2020-11-25 14:33:55.000000000 +0100
++++ b/src/FCollada/FUtils/FUFileManager.cpp	2026-11-04 01:36:30.335153709 +0100
+@@ -22,7 +22,10 @@
+ #if defined(WIN32)
+ 	#include <direct.h>
+ #elif defined(__APPLE__)
++	#include <TargetConditionals.h>
+ 	#include <mach-o/dyld.h>
++	#include <sys/types.h>
++	#include <sys/stat.h>
+ 	typedef int (*NSGetExecutablePathProcPtr)(char *buf, size_t *bufsize);
+ #elif defined(LINUX)
+ #include <sys/types.h>
+@@ -212,7 +215,8 @@
+ 	if (_mkdir(TO_STRING(absoluteDirectory).c_str()) == 0) return true;
+ 	errno_t err; _get_errno(&err);
+ 	if (err == EEXIST) return true;
+-#elif defined(LINUX)
++#elif defined(LINUX) || (defined(__APPLE__) && TARGET_OS_IPHONE)
++	// iOS has no Carbon AddFolderDescriptor(); plain POSIX mkdir like LINUX.
+ 	if (mkdir(TO_STRING(absoluteDirectory).c_str(), ~0u) == 0) return true; // I think this means all permissions..
+ #elif defined(__APPLE__)
+ 	fm::string _fname = TO_STRING(directory);
+@@ -401,6 +405,14 @@
+ 	//"path" should have the application folder path in it.
+ 	const char * exeName = &path[0];
+ 	_uri = TO_FSTRING(exeName);
++#elif defined(__APPLE__) && TARGET_OS_IPHONE
++	// NSLookupAndBindSymbol/NSAddressOfSymbol are unavailable on iOS; call
++	// _NSGetExecutablePath from <mach-o/dyld.h> directly.
++	char path[1024];
++	uint32_t pathLength = 1023;
++	if (_NSGetExecutablePath(path, &pathLength) != 0) path[0] = 0;
++	path[1023] = 0;
++	_uri = TO_FSTRING((const char*) path);
+ #elif defined(__APPLE__)
+ 	char path[1024];
+ 	size_t pathLength = 1023;

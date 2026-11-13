@@ -1,0 +1,19 @@
+The system-mozjs debug probe hardcodes `pkg-config`, while every other
+pkg-config lookup (build/premake/pkgconfig/pkgconfig.lua) honours $PKG_CONFIG.
+When cross-compiling with PKG_CONFIG pointing at the cross wrapper, the bare
+host pkg-config cannot find mozjs-115, the probe fails to compile and premake
+wrongly decides mozjs is a debug build, adding -DDEBUG to every TU (which
+js-config.h of a --disable-debug SpiderMonkey rejects with #error).
+
+--- a/build/premake/premake5.lua
++++ b/build/premake/premake5.lua
+@@ -139,7 +139,8 @@
+ -- The pc file doesn't specify the required -DDEBUG needed in that case
+ local mozjs_is_debug_build = false
+ if _OPTIONS["with-system-mozjs"] then
+-	local _, errorCode = os.outputof(cc .. " $(pkg-config mozjs-115 --cflags) ./tests/mozdebug.c -o /dev/null")
++	local pkg_config = os.getenv("PKG_CONFIG") or "pkg-config"
++	local _, errorCode = os.outputof(cc .. " $(" .. pkg_config .. " mozjs-115 --cflags) ./tests/mozdebug.c -o /dev/null")
+ 	if errorCode ~= 0 then
+ 		mozjs_is_debug_build = true
+ 	end
