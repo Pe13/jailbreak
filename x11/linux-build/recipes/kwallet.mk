@@ -26,7 +26,7 @@ kwallet:
 else
 # Deps come pre-staged from build_base (mutter.mk precedent, no make-level
 # prereqs); build-kf6.sh runs the targets in audit wave order.
-kwallet: kwallet-setup
+kwallet: kwallet-setup kconfig
 	mkdir -p $(BUILD_WORK)/kwallet/build
 	cd $(BUILD_WORK)/kwallet/build && cmake .. \
 		-G Ninja \

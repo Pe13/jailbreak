@@ -30,7 +30,7 @@ kcmutils:
 else
 # Deps come pre-staged from build_base (mutter.mk precedent, no make-level
 # prereqs); build-kf6.sh runs the targets in audit wave order.
-kcmutils: kcmutils-setup
+kcmutils: kcmutils-setup kcolorscheme kconfig kconfigwidgets kcoreaddons kguiaddons ki18n kio kitemviews kservice kwidgetsaddons kxmlgui qtbase qtdeclarative
 	mkdir -p $(BUILD_WORK)/kcmutils/build
 	cd $(BUILD_WORK)/kcmutils/build && cmake .. \
 		-G Ninja \

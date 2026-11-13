@@ -23,7 +23,7 @@ kcolorscheme:
 else
 # Deps come pre-staged from build_base (mutter.mk precedent, no make-level
 # prereqs); build-kf6.sh runs the targets in audit wave order.
-kcolorscheme: kcolorscheme-setup
+kcolorscheme: kcolorscheme-setup kconfig kguiaddons ki18n libxkbcommon qtbase
 	mkdir -p $(BUILD_WORK)/kcolorscheme/build
 	cd $(BUILD_WORK)/kcolorscheme/build && cmake .. \
 		-G Ninja \

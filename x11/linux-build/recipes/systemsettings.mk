@@ -19,7 +19,7 @@ ifneq ($(wildcard $(BUILD_WORK)/systemsettings/.build_complete),)
 systemsettings:
 	@echo "Using previously built systemsettings."
 else
-systemsettings: systemsettings-setup
+systemsettings: systemsettings-setup kauth kcmutils kitemmodels krunner plasma-activities
 	rm -rf $(BUILD_WORK)/systemsettings/build
 	mkdir -p $(BUILD_WORK)/systemsettings/build
 	cd $(BUILD_WORK)/systemsettings/build && cmake .. \

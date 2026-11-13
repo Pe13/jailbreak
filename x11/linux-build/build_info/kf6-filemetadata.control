@@ -5,7 +5,7 @@ Maintainer: @DEB_MAINTAINER@
 Section: Libraries
 Priority: optional
 Homepage: https://kde.org/
-Depends: qt6-base, kf6-archive, kf6-coreaddons, kf6-i18n
+Depends: qt6-base, kf6-archive, kf6-coreaddons, kf6-i18n, kf6-codecs, libavcodec59, libavformat59, libavutil57, libexiv2-28, libpoppler-qt6-3, libpoppler154
 Description: KFileMetaData for the Xios desktop
  File metadata extraction library.
  .

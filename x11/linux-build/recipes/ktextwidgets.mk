@@ -26,7 +26,7 @@ ktextwidgets:
 else
 # Deps come pre-staged from build_base (mutter.mk precedent, no make-level
 # prereqs); build-kf6.sh runs the targets in audit wave order.
-ktextwidgets: ktextwidgets-setup
+ktextwidgets: ktextwidgets-setup kcompletion ki18n sonnet
 	mkdir -p $(BUILD_WORK)/ktextwidgets/build
 	cd $(BUILD_WORK)/ktextwidgets/build && cmake .. \
 		-G Ninja \

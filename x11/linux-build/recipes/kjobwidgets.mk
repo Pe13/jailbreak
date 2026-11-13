@@ -25,7 +25,7 @@ kjobwidgets:
 else
 # Deps come pre-staged from build_base (mutter.mk precedent, no make-level
 # prereqs); build-kf6.sh runs the targets in audit wave order.
-kjobwidgets: kjobwidgets-setup
+kjobwidgets: kjobwidgets-setup kcoreaddons knotifications kwidgetsaddons
 	mkdir -p $(BUILD_WORK)/kjobwidgets/build
 	cd $(BUILD_WORK)/kjobwidgets/build && cmake .. \
 		-G Ninja \

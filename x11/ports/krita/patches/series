@@ -16,3 +16,5 @@
 0016-ios-multisample-token-alias.patch
 0017-ios-disable-print-dialog-include.patch
 0018-ios-disable-unused-print-support-in-view-manager.patch
+0019-transform-tool-no-gsl-qapp-include.patch
+0020-ios-single-instance-per-desktop.patch

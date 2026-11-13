@@ -36,7 +36,7 @@ knotifications:
 else
 # Deps come pre-staged from build_base (mutter.mk precedent, no make-level
 # prereqs); build-kf6.sh runs the targets in audit wave order.
-knotifications: knotifications-setup
+knotifications: knotifications-setup kconfig
 	mkdir -p $(BUILD_WORK)/knotifications/build
 	cd $(BUILD_WORK)/knotifications/build && cmake .. \
 		-G Ninja \

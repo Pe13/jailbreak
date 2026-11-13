@@ -1,5 +1,6 @@
 Package: kf6-breeze-icons
 Version: @DEB_BREEZEICONS_V@
+Depends: angle, qt6-base
 Architecture: @DEB_ARCH@
 Maintainer: @DEB_MAINTAINER@
 Section: Themes

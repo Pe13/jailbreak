@@ -1,0 +1,31 @@
+Return no theme name for an icon given as a file path. KIconEngine::iconName()
+returned the file's base name, so Kirigami's Icon looked "md.obsidian" up as a
+theme icon on every repaint: every theme, every dash-shortened fallback, then
+KIconLoader again, all to fail. Xios generates a launcher with a PNG path for
+each iOS app, about a hundred of them, which made the launcher's search lag.
+
+--- a/src/kiconengine.cpp	2026-11-08 16:33:31.862457493 +0100
++++ b/src/kiconengine.cpp	2026-11-08 16:33:31.874474479 +0100
+@@ -12,6 +12,7 @@
+ 
+ #include "kiconcolors.h"
+ #include <KIconTheme>
++#include <QDir>
+ #include <QFileInfo>
+ #include <QPainter>
+ #include <qscopeguard.h>
+@@ -162,6 +163,14 @@
+         return QString();
+     }
+ 
++    // An icon given as a file path has no theme name. Its base name would send
++    // callers such as Kirigami's QIcon::hasThemeIcon() through every theme,
++    // fallback name and directory on each repaint, and could even match an
++    // unrelated themed icon.
++    if (QDir::isAbsolutePath(mIconName)) {
++        return QString();
++    }
++
+     const QString iconPath = KIconLoaderPrivate::get(d->mIconLoader)->preferredIconPath(mIconName);
+     if (iconPath.isEmpty()) {
+         return QString();

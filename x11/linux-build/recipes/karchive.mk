@@ -18,7 +18,7 @@ endif
 
 SUBPROJECTS += karchive
 KARCHIVE_VERSION = $(KF6_VERSION)
-DEB_KARCHIVE_V ?= $(KARCHIVE_VERSION)+ios1
+DEB_KARCHIVE_V ?= $(KARCHIVE_VERSION)+ios2
 
 karchive-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),$(call KF6_URL,karchive))
@@ -33,7 +33,7 @@ karchive:
 else
 # Deps come pre-staged from build_base (mutter.mk precedent, no make-level
 # prereqs); build-kf6.sh runs the targets in audit wave order.
-karchive: karchive-setup
+karchive: karchive-setup openssl qtbase zstd
 	mkdir -p $(BUILD_WORK)/karchive/build
 	cd $(BUILD_WORK)/karchive/build && cmake .. \
 		-G Ninja \

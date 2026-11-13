@@ -1,0 +1,650 @@
+Add a C++23 <expected> shim for Apple libc++ 15 (iOS 16.5 SDK has no <expected>; libc++ added it in 16).
+KWin 6.7 uses std::expected in core/session, core/iccprofile and utils/dbus. The recipe puts
+xios-compat/ first on the include path; the header defers to the real one via #include_next when present.
+
+--- a/xios-compat/expected	1970-01-01 01:00:00.000000000 +0100
++++ b/xios-compat/expected	1970-01-01 01:00:00.000000000 +0100
+@@ -0,0 +1,643 @@
++// -*- C++ -*-
++// xios-compat <expected>: C++23 std::expected / std::unexpected for Apple libc++ < 16.
++//
++// The iOS 16.5 SDK ships libc++ 15 (Xcode 14.3), which has no <expected> header; libc++
++// added it in 16. KWin 6.7 uses std::expected in its core (session, ICC profiles, D-Bus
++// helpers). This header is put first on the include path; when the toolchain's libc++
++// does provide <expected> it defers to it via #include_next, so it is inert on newer SDKs.
++//
++// Coverage: the C++23 surface KWin uses -- expected<T, E> / expected<void, E>,
++// unexpected<E> (with CTAD), unexpect_t, bad_expected_access, has_value / operator bool,
++// operator* / ->, value(), error(), value_or(), emplace(), assignment and equality.
++// Monadic operations (and_then / transform / or_else) are not provided.
++#ifndef XIOS_COMPAT_EXPECTED
++#define XIOS_COMPAT_EXPECTED
++
++#if __has_include_next(<expected>)
++#include_next <expected>
++#else
++
++#include <cstdlib>
++#include <exception>
++#include <initializer_list>
++#include <memory>
++#include <type_traits>
++#include <utility>
++
++_LIBCPP_BEGIN_NAMESPACE_STD
++
++template <class _Err>
++class bad_expected_access;
++
++template <>
++class bad_expected_access<void> : public exception
++{
++protected:
++    bad_expected_access() noexcept = default;
++    bad_expected_access(const bad_expected_access &) = default;
++    bad_expected_access(bad_expected_access &&) = default;
++    bad_expected_access &operator=(const bad_expected_access &) = default;
++    bad_expected_access &operator=(bad_expected_access &&) = default;
++    ~bad_expected_access() override = default;
++
++public:
++    const char *what() const noexcept override
++    {
++        return "bad access to std::expected without expected value";
++    }
++};
++
++template <class _Err>
++class bad_expected_access : public bad_expected_access<void>
++{
++public:
++    explicit bad_expected_access(_Err __e)
++        : __xios_err_(std::move(__e))
++    {
++    }
++    _Err &error() & noexcept { return __xios_err_; }
++    const _Err &error() const & noexcept { return __xios_err_; }
++    _Err &&error() && noexcept { return std::move(__xios_err_); }
++    const _Err &&error() const && noexcept { return std::move(__xios_err_); }
++
++private:
++    _Err __xios_err_;
++};
++
++template <class _Err>
++[[noreturn]] inline void __xios_throw_bad_expected_access(_Err &&__e)
++{
++#if defined(__cpp_exceptions) || defined(__EXCEPTIONS)
++    throw bad_expected_access<decay_t<_Err>>(std::forward<_Err>(__e));
++#else
++    (void)__e;
++    std::abort();
++#endif
++}
++
++struct unexpect_t
++{
++    explicit unexpect_t() = default;
++};
++inline constexpr unexpect_t unexpect{};
++
++template <class _Err>
++class unexpected
++{
++public:
++    constexpr unexpected(const unexpected &) = default;
++    constexpr unexpected(unexpected &&) = default;
++
++    template <class _Up = _Err>
++        requires(!is_same_v<remove_cvref_t<_Up>, unexpected> && !is_same_v<remove_cvref_t<_Up>, in_place_t>
++                 && is_constructible_v<_Err, _Up>)
++    constexpr explicit unexpected(_Up &&__e)
++        : __xios_val_(std::forward<_Up>(__e))
++    {
++    }
++
++    template <class... _Args>
++        requires is_constructible_v<_Err, _Args...>
++    constexpr explicit unexpected(in_place_t, _Args &&...__args)
++        : __xios_val_(std::forward<_Args>(__args)...)
++    {
++    }
++
++    constexpr unexpected &operator=(const unexpected &) = default;
++    constexpr unexpected &operator=(unexpected &&) = default;
++
++    constexpr const _Err &error() const & noexcept { return __xios_val_; }
++    constexpr _Err &error() & noexcept { return __xios_val_; }
++    constexpr const _Err &&error() const && noexcept { return std::move(__xios_val_); }
++    constexpr _Err &&error() && noexcept { return std::move(__xios_val_); }
++
++    template <class _Err2>
++    friend constexpr bool operator==(const unexpected &__x, const unexpected<_Err2> &__y)
++    {
++        return __x.error() == __y.error();
++    }
++
++private:
++    _Err __xios_val_;
++};
++
++template <class _Err>
++unexpected(_Err) -> unexpected<_Err>;
++
++template <class _Tp>
++struct __xios_is_unexpected : false_type
++{
++};
++template <class _Err>
++struct __xios_is_unexpected<unexpected<_Err>> : true_type
++{
++};
++
++template <class _Tp, class _Err>
++class expected;
++
++template <class _Tp>
++struct __xios_is_expected : false_type
++{
++};
++template <class _Tp, class _Err>
++struct __xios_is_expected<expected<_Tp, _Err>> : true_type
++{
++};
++
++template <class _Tp, class _Err>
++class expected
++{
++public:
++    using value_type = _Tp;
++    using error_type = _Err;
++    using unexpected_type = unexpected<_Err>;
++    template <class _Up>
++    using rebind = expected<_Up, error_type>;
++
++    constexpr expected()
++        requires is_default_constructible_v<_Tp>
++        : __xios_val_()
++        , __xios_has_(true)
++    {
++    }
++
++    constexpr expected(const expected &__o)
++        requires(is_copy_constructible_v<_Tp> && is_copy_constructible_v<_Err>)
++        : __xios_has_(__o.__xios_has_)
++    {
++        if (__xios_has_) {
++            std::construct_at(std::addressof(__xios_val_), __o.__xios_val_);
++        } else {
++            std::construct_at(std::addressof(__xios_err_), __o.__xios_err_);
++        }
++    }
++
++    constexpr expected(expected &&__o) noexcept(is_nothrow_move_constructible_v<_Tp> && is_nothrow_move_constructible_v<_Err>)
++        requires(is_move_constructible_v<_Tp> && is_move_constructible_v<_Err>)
++        : __xios_has_(__o.__xios_has_)
++    {
++        if (__xios_has_) {
++            std::construct_at(std::addressof(__xios_val_), std::move(__o.__xios_val_));
++        } else {
++            std::construct_at(std::addressof(__xios_err_), std::move(__o.__xios_err_));
++        }
++    }
++
++    template <class _Up = _Tp>
++        requires(!is_same_v<remove_cvref_t<_Up>, in_place_t> && !is_same_v<remove_cvref_t<_Up>, expected>
++                 && !is_same_v<remove_cvref_t<_Up>, unexpect_t> && !__xios_is_unexpected<remove_cvref_t<_Up>>::value
++                 && is_constructible_v<_Tp, _Up>)
++    constexpr explicit(!is_convertible_v<_Up, _Tp>) expected(_Up &&__v)
++        : __xios_val_(std::forward<_Up>(__v))
++        , __xios_has_(true)
++    {
++    }
++
++    template <class _Up, class _Gp>
++        requires(!is_same_v<expected<_Up, _Gp>, expected> && is_constructible_v<_Tp, const _Up &>
++                 && is_constructible_v<_Err, const _Gp &>)
++    constexpr explicit(!is_convertible_v<const _Up &, _Tp> || !is_convertible_v<const _Gp &, _Err>)
++        expected(const expected<_Up, _Gp> &__o)
++        : __xios_has_(__o.has_value())
++    {
++        if (__xios_has_) {
++            std::construct_at(std::addressof(__xios_val_), *__o);
++        } else {
++            std::construct_at(std::addressof(__xios_err_), __o.error());
++        }
++    }
++
++    template <class _Up, class _Gp>
++        requires(!is_same_v<expected<_Up, _Gp>, expected> && is_constructible_v<_Tp, _Up> && is_constructible_v<_Err, _Gp>)
++    constexpr explicit(!is_convertible_v<_Up, _Tp> || !is_convertible_v<_Gp, _Err>) expected(expected<_Up, _Gp> &&__o)
++        : __xios_has_(__o.has_value())
++    {
++        if (__xios_has_) {
++            std::construct_at(std::addressof(__xios_val_), std::move(*__o));
++        } else {
++            std::construct_at(std::addressof(__xios_err_), std::move(__o.error()));
++        }
++    }
++
++    template <class _Gp>
++        requires is_constructible_v<_Err, const _Gp &>
++    constexpr explicit(!is_convertible_v<const _Gp &, _Err>) expected(const unexpected<_Gp> &__u)
++        : __xios_err_(__u.error())
++        , __xios_has_(false)
++    {
++    }
++
++    template <class _Gp>
++        requires is_constructible_v<_Err, _Gp>
++    constexpr explicit(!is_convertible_v<_Gp, _Err>) expected(unexpected<_Gp> &&__u)
++        : __xios_err_(std::move(__u.error()))
++        , __xios_has_(false)
++    {
++    }
++
++    template <class... _Args>
++        requires is_constructible_v<_Tp, _Args...>
++    constexpr explicit expected(in_place_t, _Args &&...__args)
++        : __xios_val_(std::forward<_Args>(__args)...)
++        , __xios_has_(true)
++    {
++    }
++
++    template <class... _Args>
++        requires is_constructible_v<_Err, _Args...>
++    constexpr explicit expected(unexpect_t, _Args &&...__args)
++        : __xios_err_(std::forward<_Args>(__args)...)
++        , __xios_has_(false)
++    {
++    }
++
++    constexpr ~expected()
++    {
++        __xios_destroy();
++    }
++
++    constexpr expected &operator=(const expected &__o)
++        requires(is_copy_constructible_v<_Tp> && is_copy_assignable_v<_Tp> && is_copy_constructible_v<_Err>
++                 && is_copy_assignable_v<_Err>)
++    {
++        if (this != std::addressof(__o)) {
++            if (__xios_has_ && __o.__xios_has_) {
++                __xios_val_ = __o.__xios_val_;
++            } else if (!__xios_has_ && !__o.__xios_has_) {
++                __xios_err_ = __o.__xios_err_;
++            } else {
++                __xios_destroy();
++                __xios_has_ = __o.__xios_has_;
++                if (__xios_has_) {
++                    std::construct_at(std::addressof(__xios_val_), __o.__xios_val_);
++                } else {
++                    std::construct_at(std::addressof(__xios_err_), __o.__xios_err_);
++                }
++            }
++        }
++        return *this;
++    }
++
++    constexpr expected &operator=(expected &&__o)
++        requires(is_move_constructible_v<_Tp> && is_move_assignable_v<_Tp> && is_move_constructible_v<_Err>
++                 && is_move_assignable_v<_Err>)
++    {
++        if (this != std::addressof(__o)) {
++            if (__xios_has_ && __o.__xios_has_) {
++                __xios_val_ = std::move(__o.__xios_val_);
++            } else if (!__xios_has_ && !__o.__xios_has_) {
++                __xios_err_ = std::move(__o.__xios_err_);
++            } else {
++                __xios_destroy();
++                __xios_has_ = __o.__xios_has_;
++                if (__xios_has_) {
++                    std::construct_at(std::addressof(__xios_val_), std::move(__o.__xios_val_));
++                } else {
++                    std::construct_at(std::addressof(__xios_err_), std::move(__o.__xios_err_));
++                }
++            }
++        }
++        return *this;
++    }
++
++    template <class _Up = _Tp>
++        requires(!is_same_v<remove_cvref_t<_Up>, expected> && !__xios_is_unexpected<remove_cvref_t<_Up>>::value
++                 && is_constructible_v<_Tp, _Up> && is_assignable_v<_Tp &, _Up>)
++    constexpr expected &operator=(_Up &&__v)
++    {
++        if (__xios_has_) {
++            __xios_val_ = std::forward<_Up>(__v);
++        } else {
++            __xios_destroy();
++            std::construct_at(std::addressof(__xios_val_), std::forward<_Up>(__v));
++            __xios_has_ = true;
++        }
++        return *this;
++    }
++
++    template <class _Gp>
++        requires(is_constructible_v<_Err, const _Gp &> && is_assignable_v<_Err &, const _Gp &>)
++    constexpr expected &operator=(const unexpected<_Gp> &__u)
++    {
++        __xios_assign_error(__u.error());
++        return *this;
++    }
++
++    template <class _Gp>
++        requires(is_constructible_v<_Err, _Gp> && is_assignable_v<_Err &, _Gp>)
++    constexpr expected &operator=(unexpected<_Gp> &&__u)
++    {
++        __xios_assign_error(std::move(__u.error()));
++        return *this;
++    }
++
++    template <class... _Args>
++        requires is_nothrow_constructible_v<_Tp, _Args...>
++    constexpr _Tp &emplace(_Args &&...__args) noexcept
++    {
++        __xios_destroy();
++        std::construct_at(std::addressof(__xios_val_), std::forward<_Args>(__args)...);
++        __xios_has_ = true;
++        return __xios_val_;
++    }
++
++    constexpr const _Tp *operator->() const noexcept { return std::addressof(__xios_val_); }
++    constexpr _Tp *operator->() noexcept { return std::addressof(__xios_val_); }
++    constexpr const _Tp &operator*() const & noexcept { return __xios_val_; }
++    constexpr _Tp &operator*() & noexcept { return __xios_val_; }
++    constexpr const _Tp &&operator*() const && noexcept { return std::move(__xios_val_); }
++    constexpr _Tp &&operator*() && noexcept { return std::move(__xios_val_); }
++
++    constexpr explicit operator bool() const noexcept { return __xios_has_; }
++    constexpr bool has_value() const noexcept { return __xios_has_; }
++
++    constexpr const _Tp &value() const &
++    {
++        if (!__xios_has_) {
++            __xios_throw_bad_expected_access(as_const(__xios_err_));
++        }
++        return __xios_val_;
++    }
++    constexpr _Tp &value() &
++    {
++        if (!__xios_has_) {
++            __xios_throw_bad_expected_access(as_const(__xios_err_));
++        }
++        return __xios_val_;
++    }
++    constexpr const _Tp &&value() const &&
++    {
++        if (!__xios_has_) {
++            __xios_throw_bad_expected_access(std::move(__xios_err_));
++        }
++        return std::move(__xios_val_);
++    }
++    constexpr _Tp &&value() &&
++    {
++        if (!__xios_has_) {
++            __xios_throw_bad_expected_access(std::move(__xios_err_));
++        }
++        return std::move(__xios_val_);
++    }
++
++    constexpr const _Err &error() const & noexcept { return __xios_err_; }
++    constexpr _Err &error() & noexcept { return __xios_err_; }
++    constexpr const _Err &&error() const && noexcept { return std::move(__xios_err_); }
++    constexpr _Err &&error() && noexcept { return std::move(__xios_err_); }
++
++    template <class _Up>
++    constexpr _Tp value_or(_Up &&__v) const &
++    {
++        return __xios_has_ ? __xios_val_ : static_cast<_Tp>(std::forward<_Up>(__v));
++    }
++    template <class _Up>
++    constexpr _Tp value_or(_Up &&__v) &&
++    {
++        return __xios_has_ ? std::move(__xios_val_) : static_cast<_Tp>(std::forward<_Up>(__v));
++    }
++
++    template <class _Gp = _Err>
++    constexpr _Err error_or(_Gp &&__e) const &
++    {
++        return __xios_has_ ? static_cast<_Err>(std::forward<_Gp>(__e)) : __xios_err_;
++    }
++
++    template <class _T2, class _E2>
++        requires(!is_void_v<_T2>)
++    friend constexpr bool operator==(const expected &__x, const expected<_T2, _E2> &__y)
++    {
++        if (__x.has_value() != __y.has_value()) {
++            return false;
++        }
++        return __x.has_value() ? (*__x == *__y) : (__x.error() == __y.error());
++    }
++
++    template <class _T2>
++        requires(!__xios_is_expected<_T2>::value && !__xios_is_unexpected<_T2>::value)
++    friend constexpr bool operator==(const expected &__x, const _T2 &__v)
++    {
++        return __x.has_value() && static_cast<bool>(*__x == __v);
++    }
++
++    template <class _E2>
++    friend constexpr bool operator==(const expected &__x, const unexpected<_E2> &__e)
++    {
++        return !__x.has_value() && static_cast<bool>(__x.error() == __e.error());
++    }
++
++private:
++    constexpr void __xios_destroy() noexcept
++    {
++        if (__xios_has_) {
++            std::destroy_at(std::addressof(__xios_val_));
++        } else {
++            std::destroy_at(std::addressof(__xios_err_));
++        }
++    }
++
++    template <class _Gp>
++    constexpr void __xios_assign_error(_Gp &&__e)
++    {
++        if (!__xios_has_) {
++            __xios_err_ = std::forward<_Gp>(__e);
++        } else {
++            __xios_destroy();
++            std::construct_at(std::addressof(__xios_err_), std::forward<_Gp>(__e));
++            __xios_has_ = false;
++        }
++    }
++
++    union {
++        _Tp __xios_val_;
++        _Err __xios_err_;
++    };
++    bool __xios_has_;
++};
++
++template <class _Tp, class _Err>
++    requires is_void_v<_Tp>
++class expected<_Tp, _Err>
++{
++public:
++    using value_type = _Tp;
++    using error_type = _Err;
++    using unexpected_type = unexpected<_Err>;
++    template <class _Up>
++    using rebind = expected<_Up, error_type>;
++
++    constexpr expected() noexcept
++        : __xios_has_(true)
++    {
++    }
++
++    constexpr expected(const expected &__o)
++        requires is_copy_constructible_v<_Err>
++        : __xios_has_(__o.__xios_has_)
++    {
++        if (!__xios_has_) {
++            std::construct_at(std::addressof(__xios_err_), __o.__xios_err_);
++        }
++    }
++
++    constexpr expected(expected &&__o) noexcept(is_nothrow_move_constructible_v<_Err>)
++        requires is_move_constructible_v<_Err>
++        : __xios_has_(__o.__xios_has_)
++    {
++        if (!__xios_has_) {
++            std::construct_at(std::addressof(__xios_err_), std::move(__o.__xios_err_));
++        }
++    }
++
++    template <class _Gp>
++        requires is_constructible_v<_Err, const _Gp &>
++    constexpr explicit(!is_convertible_v<const _Gp &, _Err>) expected(const unexpected<_Gp> &__u)
++        : __xios_err_(__u.error())
++        , __xios_has_(false)
++    {
++    }
++
++    template <class _Gp>
++        requires is_constructible_v<_Err, _Gp>
++    constexpr explicit(!is_convertible_v<_Gp, _Err>) expected(unexpected<_Gp> &&__u)
++        : __xios_err_(std::move(__u.error()))
++        , __xios_has_(false)
++    {
++    }
++
++    constexpr explicit expected(in_place_t) noexcept
++        : __xios_has_(true)
++    {
++    }
++
++    template <class... _Args>
++        requires is_constructible_v<_Err, _Args...>
++    constexpr explicit expected(unexpect_t, _Args &&...__args)
++        : __xios_err_(std::forward<_Args>(__args)...)
++        , __xios_has_(false)
++    {
++    }
++
++    constexpr ~expected()
++    {
++        if (!__xios_has_) {
++            std::destroy_at(std::addressof(__xios_err_));
++        }
++    }
++
++    constexpr expected &operator=(const expected &__o)
++        requires(is_copy_constructible_v<_Err> && is_copy_assignable_v<_Err>)
++    {
++        if (this != std::addressof(__o)) {
++            if (__o.__xios_has_) {
++                emplace();
++            } else {
++                __xios_assign_error(__o.__xios_err_);
++            }
++        }
++        return *this;
++    }
++
++    constexpr expected &operator=(expected &&__o)
++        requires(is_move_constructible_v<_Err> && is_move_assignable_v<_Err>)
++    {
++        if (this != std::addressof(__o)) {
++            if (__o.__xios_has_) {
++                emplace();
++            } else {
++                __xios_assign_error(std::move(__o.__xios_err_));
++            }
++        }
++        return *this;
++    }
++
++    template <class _Gp>
++        requires(is_constructible_v<_Err, const _Gp &> && is_assignable_v<_Err &, const _Gp &>)
++    constexpr expected &operator=(const unexpected<_Gp> &__u)
++    {
++        __xios_assign_error(__u.error());
++        return *this;
++    }
++
++    template <class _Gp>
++        requires(is_constructible_v<_Err, _Gp> && is_assignable_v<_Err &, _Gp>)
++    constexpr expected &operator=(unexpected<_Gp> &&__u)
++    {
++        __xios_assign_error(std::move(__u.error()));
++        return *this;
++    }
++
++    constexpr void emplace() noexcept
++    {
++        if (!__xios_has_) {
++            std::destroy_at(std::addressof(__xios_err_));
++            __xios_has_ = true;
++        }
++    }
++
++    constexpr explicit operator bool() const noexcept { return __xios_has_; }
++    constexpr bool has_value() const noexcept { return __xios_has_; }
++    constexpr void operator*() const noexcept { }
++
++    constexpr void value() const &
++    {
++        if (!__xios_has_) {
++            __xios_throw_bad_expected_access(as_const(__xios_err_));
++        }
++    }
++    constexpr void value() &&
++    {
++        if (!__xios_has_) {
++            __xios_throw_bad_expected_access(std::move(__xios_err_));
++        }
++    }
++
++    constexpr const _Err &error() const & noexcept { return __xios_err_; }
++    constexpr _Err &error() & noexcept { return __xios_err_; }
++    constexpr const _Err &&error() const && noexcept { return std::move(__xios_err_); }
++    constexpr _Err &&error() && noexcept { return std::move(__xios_err_); }
++
++    template <class _Gp = _Err>
++    constexpr _Err error_or(_Gp &&__e) const &
++    {
++        return __xios_has_ ? static_cast<_Err>(std::forward<_Gp>(__e)) : __xios_err_;
++    }
++
++    template <class _T2, class _E2>
++        requires is_void_v<_T2>
++    friend constexpr bool operator==(const expected &__x, const expected<_T2, _E2> &__y)
++    {
++        if (__x.has_value() != __y.has_value()) {
++            return false;
++        }
++        return __x.has_value() || static_cast<bool>(__x.error() == __y.error());
++    }
++
++    template <class _E2>
++    friend constexpr bool operator==(const expected &__x, const unexpected<_E2> &__e)
++    {
++        return !__x.has_value() && static_cast<bool>(__x.error() == __e.error());
++    }
++
++private:
++    template <class _Gp>
++    constexpr void __xios_assign_error(_Gp &&__e)
++    {
++        if (!__xios_has_) {
++            __xios_err_ = std::forward<_Gp>(__e);
++        } else {
++            std::construct_at(std::addressof(__xios_err_), std::forward<_Gp>(__e));
++            __xios_has_ = false;
++        }
++    }
++
++    union {
++        _Err __xios_err_;
++    };
++    bool __xios_has_;
++};
++
++_LIBCPP_END_NAMESPACE_STD
++
++#endif // __has_include_next(<expected>)
++#endif // XIOS_COMPAT_EXPECTED

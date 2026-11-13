@@ -32,6 +32,8 @@ ktexteditor-setup: setup
 	# libc++ mode B): swap in a plain operator-new allocator with the same allocate/deallocate/release surface.
 	perl -0pi -e 's|#include <memory_resource>\n|#include <cstddef>\n#include <new>\n\nstruct KateFallbackPool {\n    void *allocate(std::size_t size, std::size_t align) { return ::operator new(size, std::align_val_t(align)); }\n    void deallocate(void *p, std::size_t size, std::size_t align) { ::operator delete(p, size, std::align_val_t(align)); }\n    void release() {}\n};\n|; s|std::pmr::unsynchronized_pool_resource|KateFallbackPool|g' $(BUILD_WORK)/ktexteditor/src/render/katelayoutcache.h
 	sed -i -e 's/std::pmr::unsynchronized_pool_resource/KateFallbackPool/g' -e 's/m_allocator(std::pmr::pool_options{.largest_required_pool_block = sizeof(KateLineLayout)})/m_allocator()/' $(BUILD_WORK)/ktexteditor/src/render/katelayoutcache.cpp
+	perl -0777 -i -pe 's/auto ks = std::views::keys\(m_completionRanges\);\s*const std::vector<KTextEditor::CodeCompletionModel \*> checkCompletionRanges\{ks\.begin\(\), ks\.end\(\)\};/std::vector<KTextEditor::CodeCompletionModel *> checkCompletionRanges; for (const auto &p : m_completionRanges) checkCompletionRanges.push_back(p.first);/g' $(BUILD_WORK)/ktexteditor/src/completion/katecompletionwidget.cpp
+	perl -0777 -i -pe 's/auto ks = std::views::keys\(m_marks\);\s*const std::vector<QChar> keys\{ks\.begin\(\), ks\.end\(\)\};/std::vector<QChar> keys; for (const auto &p : m_marks) keys.push_back(p.first);/g' $(BUILD_WORK)/ktexteditor/src/vimode/marks.cpp
 	$(call QT6_WRITE_IOSEXEC_FIXUP)
 	$(call QT6_RM_SHADOW_HEADERS)
 
@@ -39,7 +41,7 @@ ifneq ($(wildcard $(BUILD_WORK)/ktexteditor/.build_complete),)
 ktexteditor:
 	@echo "Using previously built ktexteditor."
 else
-ktexteditor: ktexteditor-setup ksyntaxhighlighting
+ktexteditor: ktexteditor-setup ksyntaxhighlighting karchive kcodecs kcolorscheme kcompletion kconfigwidgets kio kparts sonnet
 	rm -rf $(BUILD_WORK)/ktexteditor/build
 	mkdir -p $(BUILD_WORK)/ktexteditor/build
 	cd $(BUILD_WORK)/ktexteditor/build && cmake .. \

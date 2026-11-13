@@ -27,7 +27,7 @@ sonnet:
 else
 # Deps come pre-staged from build_base (mutter.mk precedent, no make-level
 # prereqs); build-kf6.sh runs the targets in audit wave order.
-sonnet: sonnet-setup
+sonnet: sonnet-setup qtbase qtdeclarative
 	mkdir -p $(BUILD_WORK)/sonnet/build
 	cd $(BUILD_WORK)/sonnet/build && cmake .. \
 		-G Ninja \

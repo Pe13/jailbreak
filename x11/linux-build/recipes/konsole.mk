@@ -37,7 +37,7 @@ endif
 
 SUBPROJECTS += konsole
 KONSOLE_VERSION = 26.08.1
-DEB_KONSOLE_V ?= $(KONSOLE_VERSION)+ios1
+DEB_KONSOLE_V ?= $(KONSOLE_VERSION)+ios3
 
 konsole-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://download.kde.org/stable/release-service/26.08.1/src/konsole-$(KONSOLE_VERSION).tar.xz)
@@ -53,16 +53,17 @@ ifneq ($(wildcard $(BUILD_WORK)/konsole/.build_complete),)
 konsole:
 	@echo "Using previously built konsole."
 else
-konsole: konsole-setup kpty
-	rm -rf $(BUILD_WORK)/konsole/build
+konsole: konsole-setup kpty attica kbookmarks kcolorscheme kcompletion kconfigwidgets kcrash kiconthemes kio knewstuff knotifyconfig kparts ktextwidgets kxmlgui qt5compat sonnet
 	mkdir -p $(BUILD_WORK)/konsole/build
-	cd $(BUILD_WORK)/konsole/build && cmake .. \
-		-G Ninja \
-		$(KF6_CMAKE_FLAGS) \
-		-DUSE_DBUS=OFF \
-		-DINSTALL_ICONS=OFF \
-		-DKONSOLE_BUILD_UNI2CHARACTERWIDTH=OFF \
-		-DCMAKE_DISABLE_FIND_PACKAGE_KF6DocTools=TRUE
+	if [ ! -f $(BUILD_WORK)/konsole/build/build.ninja ]; then \
+		cd $(BUILD_WORK)/konsole/build && cmake .. \
+			-G Ninja \
+			$(KF6_CMAKE_FLAGS) \
+			-DUSE_DBUS=OFF \
+			-DINSTALL_ICONS=OFF \
+			-DKONSOLE_BUILD_UNI2CHARACTERWIDTH=OFF \
+			-DCMAKE_DISABLE_FIND_PACKAGE_KF6DocTools=TRUE; \
+	fi
 	+ninja -C $(BUILD_WORK)/konsole/build
 	+DESTDIR="$(BUILD_STAGE)/konsole" ninja -C $(BUILD_WORK)/konsole/build install
 	$(call AFTER_BUILD,copy)
@@ -87,7 +88,7 @@ konsole-package: konsole-stage
 		mv "$(BUILD_DIST)/konsole/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/bin/konsole" "$(BUILD_DIST)/konsole/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/libexec/kde/konsole.real"; \
 	fi
 	mkdir -p $(BUILD_DIST)/konsole/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/bin
-	printf '%s\n' '#!/bin/sh' 'export QT_QPA_PLATFORM="$${QT_QPA_PLATFORM:-wayland}"' 'export QT_WAYLAND_DISABLE_WINDOWDECORATION="$${QT_WAYLAND_DISABLE_WINDOWDECORATION:-1}"' '# konsole 24.08 profile default Command is qgetenv("SHELL") with no Unix fallback.' 'export SHELL="$${SHELL:-$(MEMO_PREFIX)/bin/bash}"' 'if [ -x "$(MEMO_PREFIX)/Applications/KDE/konsole.app/konsole" ]; then exec $(MEMO_PREFIX)/Applications/KDE/konsole.app/konsole "$$@"; fi' 'exec $(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/libexec/kde/konsole.real "$$@"' \
+	printf '%s\n' '#!/bin/sh' 'export QT_QPA_PLATFORM="$${QT_QPA_PLATFORM:-wayland}"' 'export QT_WAYLAND_DISABLE_WINDOWDECORATION="$${QT_WAYLAND_DISABLE_WINDOWDECORATION:-1}"' '# konsole 24.08 profile default Command is qgetenv("SHELL") with no Unix fallback.' 'export SHELL="$${SHELL:-$(MEMO_PREFIX)/bin/bash}"' '# Run a login shell in the home directory, on every launch route and in a fresh home. Qt on Apple platforms ignores system-wide konsolerc and profile files, and xios-user-shell resets SHELL for the child.' 'if [ -x "$(MEMO_PREFIX)/libexec/xios-session/xios-user-shell" ]; then export SHELL="$(MEMO_PREFIX)/libexec/xios-session/xios-user-shell"; fi' 'if [ -x "$(MEMO_PREFIX)/Applications/KDE/konsole.app/konsole" ]; then exec $(MEMO_PREFIX)/Applications/KDE/konsole.app/konsole "$$@"; fi' 'exec $(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/libexec/kde/konsole.real "$$@"' \
 		> $(BUILD_DIST)/konsole/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/bin/konsole
 	chmod 0755 $(BUILD_DIST)/konsole/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/bin/konsole
 	rm -rf $(BUILD_DIST)/konsole/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share/doc \

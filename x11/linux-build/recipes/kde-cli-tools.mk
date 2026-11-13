@@ -31,7 +31,7 @@ ifneq ($(wildcard $(BUILD_WORK)/kde-cli-tools/.build_complete),)
 kde-cli-tools:
 	@echo "Using previously built kde-cli-tools."
 else
-kde-cli-tools: kde-cli-tools-setup
+kde-cli-tools: kde-cli-tools-setup kcmutils kcompletion kiconthemes kjobwidgets kparts kwindowsystem qtsvg
 	rm -rf $(BUILD_WORK)/kde-cli-tools/build
 	mkdir -p $(BUILD_WORK)/kde-cli-tools/build
 	cd $(BUILD_WORK)/kde-cli-tools/build && cmake .. \

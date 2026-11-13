@@ -27,7 +27,7 @@ kirigami:
 else
 # Deps come pre-staged from build_base (mutter.mk precedent, no make-level
 # prereqs); build-kf6.sh runs the targets in audit wave order.
-kirigami: kirigami-setup
+kirigami: kirigami-setup libxkbcommon qtbase qtdeclarative
 	mkdir -p $(BUILD_WORK)/kirigami/build
 	cd $(BUILD_WORK)/kirigami/build && cmake .. \
 		-G Ninja \

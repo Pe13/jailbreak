@@ -19,7 +19,7 @@ ifneq ($(wildcard $(BUILD_WORK)/kscreen/.build_complete),)
 kscreen:
 	@echo "Using previously built kscreen."
 else
-kscreen: kscreen-setup libkscreen
+kscreen: kscreen-setup libkscreen libplasma kcmutils kirigami layer-shell-qt wayland
 	rm -rf $(BUILD_WORK)/kscreen/build
 	mkdir -p $(BUILD_WORK)/kscreen/build
 	cd $(BUILD_WORK)/kscreen/build && cmake .. \

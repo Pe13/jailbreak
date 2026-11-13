@@ -28,7 +28,7 @@ kded:
 else
 # Deps come pre-staged from build_base (mutter.mk precedent, no make-level
 # prereqs); build-kf6.sh runs the targets in audit wave order.
-kded: kded-setup
+kded: kded-setup kconfig kcoreaddons kcrash kdbusaddons kservice
 	mkdir -p $(BUILD_WORK)/kded/build
 	cd $(BUILD_WORK)/kded/build && cmake .. \
 		-G Ninja \

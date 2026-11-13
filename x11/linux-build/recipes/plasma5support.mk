@@ -2,12 +2,12 @@ ifneq ($(PROCURSUS),1)
 $(error Use the main Makefile)
 endif
 
-# Data engines are deferred (dataengines/ skipped in the fixes script) because
-# devicenotifications there pulls in KSysGuard.
+# Only the powermanagement data engine is built (see the fixes script): the
+# others are unused, and devicenotifications pulls in KSysGuard.
 
 SUBPROJECTS += plasma5support
 PLASMA5SUPPORT_VERSION = $(PLASMA_VERSION)
-DEB_PLASMA5SUPPORT_V ?= $(PLASMA5SUPPORT_VERSION)+ios1
+DEB_PLASMA5SUPPORT_V ?= $(PLASMA5SUPPORT_VERSION)+ios2
 
 plasma5support-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),$(call PLASMA_URL,plasma5support))
@@ -20,7 +20,7 @@ ifneq ($(wildcard $(BUILD_WORK)/plasma5support/.build_complete),)
 plasma5support:
 	@echo "Using previously built plasma5support."
 else
-plasma5support: plasma5support-setup
+plasma5support: plasma5support-setup kconfig kcoreaddons ki18n
 	rm -rf $(BUILD_WORK)/plasma5support/build
 	mkdir -p $(BUILD_WORK)/plasma5support/build
 	cd $(BUILD_WORK)/plasma5support/build && cmake .. \

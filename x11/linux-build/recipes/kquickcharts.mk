@@ -6,7 +6,7 @@ endif
 
 SUBPROJECTS += kquickcharts
 KQUICKCHARTS_VERSION = $(KF6_VERSION)
-DEB_KQUICKCHARTS_V ?= $(KQUICKCHARTS_VERSION)+ios1
+DEB_KQUICKCHARTS_V ?= $(KQUICKCHARTS_VERSION)+ios2
 
 kquickcharts-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),$(call KF6_URL,kquickcharts))
@@ -19,7 +19,7 @@ ifneq ($(wildcard $(BUILD_WORK)/kquickcharts/.build_complete),)
 kquickcharts:
 	@echo "Using previously built kquickcharts."
 else
-kquickcharts: kquickcharts-setup
+kquickcharts: kquickcharts-setup qtbase qtdeclarative
 	rm -rf $(BUILD_WORK)/kquickcharts/build
 	mkdir -p $(BUILD_WORK)/kquickcharts/build
 	cd $(BUILD_WORK)/kquickcharts/build && cmake .. \

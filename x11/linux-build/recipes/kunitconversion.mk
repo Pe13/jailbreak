@@ -8,7 +8,7 @@ endif
 
 SUBPROJECTS += kunitconversion
 KUNITCONVERSION_VERSION = $(KF6_VERSION)
-DEB_KUNITCONVERSION_V ?= $(KUNITCONVERSION_VERSION)+ios1
+DEB_KUNITCONVERSION_V ?= $(KUNITCONVERSION_VERSION)+ios2
 
 kunitconversion-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),$(call KF6_URL,kunitconversion))
@@ -23,7 +23,7 @@ kunitconversion:
 else
 # Deps come pre-staged from build_base (mutter.mk precedent, no make-level
 # prereqs); build-kf6.sh runs the targets in audit wave order.
-kunitconversion: kunitconversion-setup
+kunitconversion: kunitconversion-setup ki18n
 	mkdir -p $(BUILD_WORK)/kunitconversion/build
 	cd $(BUILD_WORK)/kunitconversion/build && cmake .. \
 		-G Ninja \

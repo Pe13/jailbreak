@@ -24,7 +24,7 @@ kdbusaddons:
 else
 # Deps come pre-staged from build_base (mutter.mk precedent, no make-level
 # prereqs); build-kf6.sh runs the targets in audit wave order.
-kdbusaddons: kdbusaddons-setup
+kdbusaddons: kdbusaddons-setup qtbase
 	mkdir -p $(BUILD_WORK)/kdbusaddons/build
 	cd $(BUILD_WORK)/kdbusaddons/build && cmake .. \
 		-G Ninja \

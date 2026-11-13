@@ -19,7 +19,7 @@ ifneq ($(wildcard $(BUILD_WORK)/plasma-integration/.build_complete),)
 plasma-integration:
 	@echo "Using previously built plasma-integration."
 else
-plasma-integration: plasma-integration-setup
+plasma-integration: plasma-integration-setup kbookmarks kcolorscheme kcompletion kiconthemes kio kstatusnotifieritem
 	rm -rf $(BUILD_WORK)/plasma-integration/build
 	mkdir -p $(BUILD_WORK)/plasma-integration/build
 	cd $(BUILD_WORK)/plasma-integration/build && cmake .. \

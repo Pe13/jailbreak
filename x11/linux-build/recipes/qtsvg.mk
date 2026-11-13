@@ -7,7 +7,7 @@ endif
 
 SUBPROJECTS   += qtsvg
 QTSVG_VERSION := 6.10.3
-DEB_QTSVG_V   ?= $(QTSVG_VERSION)+ios1
+DEB_QTSVG_V   ?= $(QTSVG_VERSION)+ios2
 
 qtsvg-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),$(call QT6_MODULE_URL,qtsvg))

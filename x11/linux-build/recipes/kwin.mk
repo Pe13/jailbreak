@@ -7,7 +7,7 @@ endif
 
 SUBPROJECTS += kwin
 KWIN_VERSION = $(PLASMA_VERSION)
-DEB_KWIN_V ?= $(KWIN_VERSION)+ios4
+DEB_KWIN_V ?= $(KWIN_VERSION)+ios11
 # The epoxy vs QtGui-iOS-GLES header collision once forced -DKWIN_IOS_QT_NO_OPENGL=1 here.
 # The gl-coexist shim in kwin-ios-compat.h fixed the collision (epoxy included first, then
 # OpenGLES.framework guards pre-defined so Qt's qopengl.h defers to epoxy's Khronos
@@ -20,12 +20,21 @@ DEB_KWIN_V ?= $(KWIN_VERSION)+ios4
 # FEATURE_opengl=ON / INPUT_opengl=es2. Do not delete them as "unused" — they cost nothing
 # on this Qt and they are what keeps a no-OpenGL Qt compiling.
 KWIN_IOS_COMPAT_DEFS :=
+# KWin 6.7 uses C++23 library features the iOS 16.5 SDK libc++ (15) lacks. ports/kwin patches add
+# xios-compat/: `expected` (a real header name, #include_next's the SDK one if present) and
+# xios-cxx23.h (std::ranges::to, views::keys/values, ranges::contains; force-included).
+KWIN_CXX23_COMPAT_INC = -isystem $(BUILD_WORK)/kwin/xios-compat
+KWIN_CXX23_COMPAT_FORCE = -include $(BUILD_WORK)/kwin/xios-compat/xios-cxx23.h
+# core/syncobjtimeline.cpp includes <sys/eventfd.h>; epoll-shim provides it (and -lepoll-shim is
+# already on the link line). Same dir as epoll-shim.pc's Cflags.
+KWIN_EPOLL_SHIM_INC = -isystem $(BUILD_BASE)$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/include/libepoll-shim
 KWIN_ANGLE_PREFIX := $(BUILD_BASE)$(MEMO_PREFIX)
 KWIN_ANGLE_LIB := $(KWIN_ANGLE_PREFIX)/lib/angle
 
 kwin-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),$(call PLASMA_URL,kwin))
 	$(call EXTRACT_TAR,kwin-$(PLASMA_VERSION).tar.xz,kwin-$(PLASMA_VERSION),kwin)
+	$(call DO_PATCH,kwin,kwin,-p1)
 	bash $(BUILD_FIXES)/kwin-ios-fixes.sh $(BUILD_WORK)/kwin
 	$(call QT6_WRITE_IOSEXEC_FIXUP)
 	$(call QT6_RM_SHADOW_HEADERS)
@@ -34,7 +43,7 @@ ifneq ($(wildcard $(BUILD_WORK)/kwin/.build_complete),)
 kwin:
 	@echo "Using previously built kwin."
 else
-kwin: kwin-setup host-qtbase host-kf6
+kwin: kwin-setup host-qtbase host-kf6 epoll-shim gbm kcmutils kdecoration kglobalaccel kglobalacceld knighttime kpackage ksvg kwayland lcms2 libdisplay-info libdrm libepoxy libxcvt qttools
 	rm -rf $(BUILD_WORK)/kwin/host-tools-build
 	env -u CC -u CXX -u CFLAGS -u CXXFLAGS -u CPPFLAGS -u LDFLAGS \
 	cmake -S $(BUILD_WORK)/kwin/src/wayland/tools -B $(BUILD_WORK)/kwin/host-tools-build \
@@ -50,8 +59,8 @@ kwin: kwin-setup host-qtbase host-kf6
 	cd $(BUILD_WORK)/kwin/build && cmake .. \
 		-G Ninja \
 		$(KF6_CMAKE_FLAGS) \
-		-DCMAKE_CXX_FLAGS="$(CXXFLAGS) $(KWIN_IOS_COMPAT_DEFS) -include $(QT6_IOSEXEC_FIXUP_H) -include $(BUILD_WORK)/kwin/src/kwin-ios-compat.h" \
-		-DCMAKE_OBJCXX_FLAGS="$(CXXFLAGS) $(KWIN_IOS_COMPAT_DEFS) -include $(QT6_IOSEXEC_FIXUP_H) -include $(BUILD_WORK)/kwin/src/kwin-ios-compat.h" \
+		-DCMAKE_CXX_FLAGS="$(KWIN_CXX23_COMPAT_INC) $(KWIN_EPOLL_SHIM_INC) $(CXXFLAGS) $(KWIN_IOS_COMPAT_DEFS) -include $(QT6_IOSEXEC_FIXUP_H) -include $(BUILD_WORK)/kwin/src/kwin-ios-compat.h $(KWIN_CXX23_COMPAT_FORCE)" \
+		-DCMAKE_OBJCXX_FLAGS="$(KWIN_CXX23_COMPAT_INC) $(KWIN_EPOLL_SHIM_INC) $(CXXFLAGS) $(KWIN_IOS_COMPAT_DEFS) -include $(QT6_IOSEXEC_FIXUP_H) -include $(BUILD_WORK)/kwin/src/kwin-ios-compat.h $(KWIN_CXX23_COMPAT_FORCE)" \
 		-DCMAKE_SHARED_LINKER_FLAGS="$(LDFLAGS) $(QT6_IOS_FRAMEWORKS) -framework IOSurface -framework CoreFoundation -lepoll-shim" \
 		-DCMAKE_MODULE_LINKER_FLAGS="$(LDFLAGS) $(QT6_IOS_FRAMEWORKS) -framework IOSurface -framework CoreFoundation -lepoll-shim" \
 		-DCMAKE_EXE_LINKER_FLAGS="$(LDFLAGS) $(QT6_IOS_FRAMEWORKS) -framework IOSurface -framework CoreFoundation -lepoll-shim" \
@@ -61,7 +70,7 @@ kwin: kwin-setup host-qtbase host-kf6
 		-DKWIN_BUILD_RUNNERS=OFF \
 		-DKWIN_BUILD_EIS=OFF \
 		-DKWIN_BUILD_NOTIFICATIONS=OFF \
-		-DKWIN_BUILD_TABBOX=OFF \
+		-DKWIN_BUILD_TABBOX=ON \
 		-DKWIN_BUILD_ACTIVITIES=OFF \
 		-DKWIN_BUILD_DECORATIONS=ON \
 		-DKWIN_BUILD_GLOBALSHORTCUTS=ON \

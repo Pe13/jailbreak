@@ -5,7 +5,7 @@ Maintainer: @DEB_MAINTAINER@
 Section: Libraries
 Priority: optional
 Homepage: https://kde.org/
-Depends: qt6-base, qt6-wayland
+Depends: qt6-base, qt6-wayland, qt6-declarative
 Description: KGuiAddons for the Xios desktop
  Utilities for graphical user interfaces (color, font, keys, cursors).
  .

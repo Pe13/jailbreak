@@ -11,8 +11,8 @@
 #     replaced by the above. Layers stay WaylandLayer subclasses, so subsurface commit, viewport, damage and frame
 #     callbacks are upstream's.
 #   - small patches to upstream files, each marked "ios-gpu-*" (a marker also makes the patch idempotent).
-# The QPA plugin is NOT touched: KWin-as-a-client keeps the raster/QPainter path (kwin-ios-fixes.sh), exactly as the
-# shipped 6.1 lane did in practice ("EGL not available -> software QtQuick" is benign there).
+#   - Qt Quick inside KWin (Overview, the window switcher panel, other QML effects) renders into the same IOSurface
+#     allocator: see "Qt Quick inside KWin" below.
 set -euo pipefail
 
 src=${1:?usage: kwin-ios-gpu-backend.sh /path/to/kwin-source}
@@ -325,6 +325,117 @@ if "ios-gpu-texture-load" not in text:
 
 '''
     p.write_text(text.replace(anchor, implementation + anchor, 1))
+
+# ---- Qt Quick inside KWin --------------------------------------------------------------------------------------------
+# Upstream hands Qt dmabufs from the DRM device. Here both Qt Quick routes render into IOSurface swapchain buffers from
+# ioscGpuAllocator(), which the compositor's own output already uses.
+#
+# Orientation: an IOSurface texture is GL origin (see loadIoscTexture), where upstream's dmabuf textures carry a FlipY
+# content transform. So what upstream flips to match that must stay unflipped here, or the content is upside down.
+#
+# Fences: there are no native fences on ANGLE (EGLNativeFence is a no-op), and upstream relies on that fence for its
+# flush, so the quick view flushes explicitly. Both contexts share one EGLDisplay and so one Metal queue.
+replace("src/plugins/qpa/eglplatformcontext.cpp",
+        '#include "eglhelpers.h"\n',
+        '#include "backends/wayland/iosc_gpu_support.h" // ios-gpu-qpa-context-include\n#include "eglhelpers.h"\n',
+        "ios-gpu-qpa-context-include")
+# The formats upstream reads from the display come from dmabuf queries, which ANGLE doesn't have. An empty map would make
+# Window::swapchain() throw the swapchain away on every frame.
+replace("src/plugins/qpa/eglplatformcontext.cpp",
+        "        Swapchain *swapchain = window->swapchain(m_eglContext, m_eglDisplay->nonExternalOnlySupportedDrmFormats());\n",
+        "        static const FormatModifierMap ioscFormats = {{DRM_FORMAT_ARGB8888, {DRM_FORMAT_MOD_LINEAR}}}; // ios-gpu-qpa-formats\n"
+        "        Swapchain *swapchain = window->swapchain(m_eglContext, ioscFormats);\n",
+        "ios-gpu-qpa-formats")
+replace("src/plugins/qpa/eglplatformcontext.cpp",
+        "            std::shared_ptr<GLTexture> texture = m_eglContext->importDmaBufAsTexture(*buffer->dmabufAttributes());\n",
+        "            std::shared_ptr<GLTexture> texture = importIoscBufferAsTexture(m_eglContext.get(), buffer); // ios-gpu-qpa-import\n",
+        "ios-gpu-qpa-import")
+replace("src/plugins/qpa/eglplatformcontext.cpp",
+        "            .bufferTransform = OutputTransform::FlipY,\n",
+        "            .bufferTransform = OutputTransform::Normal, // ios-gpu-qpa-orientation\n",
+        "ios-gpu-qpa-orientation")
+replace("src/plugins/qpa/eglplatformcontext.cpp",
+        '#include "logging.h"\n',
+        '#include "logging.h"\n\n#include <drm_fourcc.h> // ios-gpu-qpa-fourcc\n',
+        "ios-gpu-qpa-fourcc")
+replace("src/plugins/qpa/window.cpp",
+        '#include "window.h"\n',
+        '#include "window.h"\n#include "backends/wayland/iosc_gpu_support.h" // ios-gpu-qpa-window-include\n',
+        "ios-gpu-qpa-window-include")
+replace("src/plugins/qpa/window.cpp",
+        "        if (!software) {\n"
+        "            qCWarning(KWIN_QPA) << \"QPA OpenGL windows are disabled on the iOS first-light build\";\n"
+        "            return nullptr;\n"
+        "        }\n\n"
+        "        static ShmGraphicsBufferAllocator shmAllocator;\n"
+        "        GraphicsBufferAllocator *allocator = &shmAllocator;\n",
+        "        static ShmGraphicsBufferAllocator shmAllocator;\n"
+        "        GraphicsBufferAllocator *allocator = software ? static_cast<GraphicsBufferAllocator *>(&shmAllocator) : ioscGpuAllocator(); // ios-gpu-qpa-allocator\n",
+        "ios-gpu-qpa-allocator")
+replace("src/plugins/qpa/window.cpp",
+        "            .software = true,\n",
+        "            .software = software, // ios-gpu-qpa-software\n",
+        "ios-gpu-qpa-software")
+
+replace("src/effect/offscreenquickview.cpp",
+        '#include "compositor.h"\n',
+        '#include "backends/wayland/iosc_gpu_support.h" // ios-gpu-quickview-include\n#include "compositor.h"\n',
+        "ios-gpu-quickview-include")
+# drmDevice() is null here, and the IOSurface allocator takes one format.
+replace("src/effect/offscreenquickview.cpp",
+        "                d->m_swapchain = EglSwapchain::create(Compositor::self()->backend()->drmDevice()->allocator(),\n"
+        "                                                      EglContext::currentContext(), nativeSize,\n"
+        "                                                      format, Compositor::self()->backend()->supportedFormats()[format]);\n",
+        "                Q_UNUSED(format)\n"
+        "                d->m_swapchain = EglSwapchain::create(ioscGpuAllocator(), EglContext::currentContext(), nativeSize, // ios-gpu-quickview-swapchain\n"
+        "                                                      DRM_FORMAT_ARGB8888, {DRM_FORMAT_MOD_LINEAR});\n",
+        "ios-gpu-quickview-swapchain")
+replace("src/effect/offscreenquickview.cpp",
+        "        renderTarget.setMirrorVertically(true);\n",
+        "        renderTarget.setMirrorVertically(false); // ios-gpu-quickview-orientation\n",
+        "ios-gpu-quickview-orientation")
+replace("src/effect/offscreenquickview.cpp",
+        "        EGLNativeFence fence(EglContext::currentContext()->displayObject());\n",
+        "        glFlush(); // ios-gpu-quickview-flush\n"
+        "        EGLNativeFence fence(EglContext::currentContext()->displayObject());\n",
+        "ios-gpu-quickview-flush")
+
+# Destroying the view destroys Qt's context, which leaves no context current. The effect's teardown then frees the cursor
+# image's texture a moment later (QuickSceneEffect::stopInternal -> stopMouseInterception -> ~ImageItem), and GLTexture
+# leaks it with "Could not delete texture because no context is current", once per close. Put the caller's context back.
+replace("src/effect/offscreenquickview.cpp",
+        "    disconnect(d->m_renderControl.get(), &QQuickRenderControl::sceneChanged, this, &OffscreenQuickView::handleSceneChanged);\n\n"
+        "#if !defined(KWIN_IOS_QT_NO_OPENGL)\n"
+        "    if (d->m_glcontext) {\n",
+        "    disconnect(d->m_renderControl.get(), &QQuickRenderControl::sceneChanged, this, &OffscreenQuickView::handleSceneChanged);\n\n"
+        "    EglContext *const previousContext = EglContext::currentContext(); // ios-gpu-quickview-restore-context\n"
+        "#if !defined(KWIN_IOS_QT_NO_OPENGL)\n"
+        "    if (d->m_glcontext) {\n",
+        "ios-gpu-quickview-restore-context")
+replace("src/effect/offscreenquickview.cpp",
+        "    d->m_view.reset();\n    d->m_renderControl.reset();\n}\n",
+        "    d->m_view.reset();\n    d->m_renderControl.reset();\n"
+        "    d.reset(); // ios-gpu-quickview-restore-context-end\n"
+        "    if (previousContext) {\n"
+        "        (void)previousContext->makeCurrent();\n"
+        "    }\n"
+        "}\n",
+        "ios-gpu-quickview-restore-context-end")
+
+# A quick view's render time query outlives the view: the frame owns it until presentation, and by then closing an effect
+# has destroyed the Qt context that created it. GL query objects aren't shared between contexts and die with their
+# context, so nothing is left to delete. Only a live context that can't be made current really leaks one.
+replace("src/opengl/glrendertimequery.cpp",
+        "    const auto context = m_context.lock();\n"
+        "    if (!context || !context->makeCurrent()) {\n"
+        "        qCWarning(KWIN_OPENGL, \"Could not delete render time query because no context is current\");\n",
+        "    const auto context = m_context.lock();\n"
+        "    if (!context) { // ios-gpu-query-context-gone\n"
+        "        return;\n"
+        "    }\n"
+        "    if (!context->makeCurrent()) {\n"
+        "        qCWarning(KWIN_OPENGL, \"Could not delete render time query because no context is current\");\n",
+        "ios-gpu-query-context-gone")
 
 # ---- presentation feedback is matched to its frame, not to the oldest one -------------------------------------------
 # Upstream pairs every presented/discarded event with m_frames.front(). iosc up to 0.9.53 answered the feedbacks of a

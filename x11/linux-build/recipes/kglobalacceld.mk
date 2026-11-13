@@ -26,7 +26,7 @@ kglobalacceld:
 else
 # Deps come pre-staged from build_base (mutter.mk precedent, no make-level
 # prereqs); build-kf6.sh runs the targets in audit wave order.
-kglobalacceld: kglobalacceld-setup
+kglobalacceld: kglobalacceld-setup kconfig kcoreaddons kcrash kdbusaddons kglobalaccel kio kjobwidgets kservice kwindowsystem
 	mkdir -p $(BUILD_WORK)/kglobalacceld/build
 	cd $(BUILD_WORK)/kglobalacceld/build && cmake .. \
 		-G Ninja \

@@ -17,7 +17,7 @@ ifneq ($(wildcard $(BUILD_WORK)/plasma-nano/.build_complete),)
 plasma-nano:
 	@echo "Using previously built plasma-nano."
 else
-plasma-nano: plasma-nano-setup
+plasma-nano: plasma-nano-setup kservice kwayland kwindowsystem
 	rm -rf $(BUILD_WORK)/plasma-nano/build
 	mkdir -p $(BUILD_WORK)/plasma-nano/build
 	cd $(BUILD_WORK)/plasma-nano/build && cmake .. \

@@ -54,3 +54,25 @@ text = re.sub(
 path.write_text(text)
 PY
 done
+
+# ECM builds executables as .app bundles on Apple, but D-Bus service files and
+# callers name the plain path (org.kde.LogoutPrompt -> libexec/ksmserver-logout-greeter,
+# org.kde.Shutdown -> bin/plasma-shutdown), so without these links Log Out did
+# nothing. Link each bundled tool from where its callers look for it.
+# kactivitymanagerd.mk does the same for its daemon.
+for dir in "$root/var/jb/usr/bin" "$root/var/jb/usr/libexec"; do
+  for bundle in "$dir"/*.app; do
+    [ -d "$bundle" ] || continue
+    name=$(basename "$bundle" .app)
+    [ -x "$bundle/$name" ] && [ ! -e "$dir/$name" ] && ln -s "$name.app/$name" "$dir/$name"
+  done
+done
+# Command-line tools ECM put under Applications/KDE. plasmashell is left out on
+# purpose: the session starts it, and a bin/plasmashell would let the autostart
+# entry start a second one.
+for name in plasma-shutdown plasma-apply-lookandfeel kcolorschemeeditor; do
+  bundle="$root/var/jb/Applications/KDE/$name.app"
+  [ -x "$bundle/$name" ] || continue
+  mkdir -p "$root/var/jb/usr/bin"
+  [ -e "$root/var/jb/usr/bin/$name" ] || ln -s "../../Applications/KDE/$name.app/$name" "$root/var/jb/usr/bin/$name"
+done

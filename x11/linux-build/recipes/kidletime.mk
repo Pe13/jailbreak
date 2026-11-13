@@ -34,7 +34,7 @@ kidletime:
 else
 # Deps come pre-staged from build_base (mutter.mk precedent, no make-level
 # prereqs); build-kf6.sh runs the targets in audit wave order.
-kidletime: kidletime-setup
+kidletime: kidletime-setup qtbase wayland
 	mkdir -p $(BUILD_WORK)/kidletime/build
 	cd $(BUILD_WORK)/kidletime/build && cmake .. \
 		-G Ninja \

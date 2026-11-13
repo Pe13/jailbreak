@@ -25,7 +25,7 @@ attica:
 else
 # Deps come pre-staged from build_base (mutter.mk precedent, no make-level
 # prereqs); build-kf6.sh runs the targets in audit wave order.
-attica: attica-setup
+attica: attica-setup qtbase
 	mkdir -p $(BUILD_WORK)/attica/build
 	cd $(BUILD_WORK)/attica/build && cmake .. \
 		-G Ninja \

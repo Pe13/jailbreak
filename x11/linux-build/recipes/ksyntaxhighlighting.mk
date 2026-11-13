@@ -14,6 +14,7 @@ ksyntaxhighlighting-setup: setup
 	sed -i 's/Core Network Test/Core Network/' $(BUILD_WORK)/ksyntaxhighlighting/CMakeLists.txt
 	sed -i '/^[[:space:]]*ecm_install_po_files_as_qm(/s/^/# ios-bringup-no-linguist: /' $(BUILD_WORK)/ksyntaxhighlighting/CMakeLists.txt
 	sed -i 's/add_subdirectory(examples)/# ios-bringup-no-examples: add_subdirectory(examples)/' $(BUILD_WORK)/ksyntaxhighlighting/CMakeLists.txt
+	sed -i 's|COMMAND Qt6::rcc --name syntax_data|COMMAND Qt6::rcc --no-zstd --name syntax_data|' $(BUILD_WORK)/ksyntaxhighlighting/data/CMakeLists.txt
 	$(call QT6_WRITE_IOSEXEC_FIXUP)
 	$(call QT6_RM_SHADOW_HEADERS)
 
@@ -21,7 +22,7 @@ ifneq ($(wildcard $(BUILD_WORK)/ksyntaxhighlighting/.build_complete),)
 ksyntaxhighlighting:
 	@echo "Using previously built ksyntaxhighlighting."
 else
-ksyntaxhighlighting: ksyntaxhighlighting-setup host-qtbase
+ksyntaxhighlighting: ksyntaxhighlighting-setup host-qtbase qtbase qtdeclarative
 	mkdir -p $(BUILD_TOOLS)/ksyntaxhighlighting-host
 	/usr/bin/c++ -std=c++20 -O2 -fPIC -DQT_CORE_LIB \
 		-I$(QT6_HOST_PATH)/include \

@@ -24,7 +24,7 @@ kactivitymanagerd:
 else
 # Depends on already-staged Qt/KF6/Plasma libraries from the KDE and Plasma
 # waves. Boost is headers-only here and is installed by the build driver.
-kactivitymanagerd: kactivitymanagerd-setup
+kactivitymanagerd: kactivitymanagerd-setup kcolorscheme kconfig kconfigwidgets kcoreaddons kcrash kdbusaddons kglobalaccel kguiaddons ki18n kio kservice kwidgetsaddons kwindowsystem kxmlgui qtbase
 	rm -rf $(BUILD_WORK)/kactivitymanagerd/build
 	mkdir -p $(BUILD_WORK)/kactivitymanagerd/build
 	cd $(BUILD_WORK)/kactivitymanagerd/build && cmake .. \

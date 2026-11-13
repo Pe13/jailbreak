@@ -25,7 +25,7 @@ kcrash:
 else
 # Deps come pre-staged from build_base (mutter.mk precedent, no make-level
 # prereqs); build-kf6.sh runs the targets in audit wave order.
-kcrash: kcrash-setup
+kcrash: kcrash-setup kcoreaddons
 	mkdir -p $(BUILD_WORK)/kcrash/build
 	cd $(BUILD_WORK)/kcrash/build && cmake .. \
 		-G Ninja \

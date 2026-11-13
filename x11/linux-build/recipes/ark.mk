@@ -7,7 +7,7 @@ endif
 
 SUBPROJECTS += ark
 ARK_VERSION = 26.08.1
-DEB_ARK_V ?= $(ARK_VERSION)+ios1
+DEB_ARK_V ?= $(ARK_VERSION)+ios3
 
 ark-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://download.kde.org/stable/release-service/26.08.1/src/ark-$(ARK_VERSION).tar.xz)
@@ -16,6 +16,7 @@ ark-setup: setup
 	sed -i 's/add_subdirectory(doc)/# ios-bringup-no-doc: add_subdirectory(doc)/' $(BUILD_WORK)/ark/CMakeLists.txt
 	sed -i '/kdoctools_install/d' $(BUILD_WORK)/ark/CMakeLists.txt
 	sed -i '/KF6::FileMetaData/d' $(BUILD_WORK)/ark/kerfuffle/CMakeLists.txt
+	sed -i 's/add_subdirectory( cliarjplugin )/# ios: add_subdirectory( cliarjplugin )/' $(BUILD_WORK)/ark/plugins/CMakeLists.txt
 	perl -0pi -e 's/#include <KFileMetaData\/UserMetaData>/#include <QString>\n#include <QStringList>/' $(BUILD_WORK)/ark/kerfuffle/metadatabackup.h
 	perl -0777 -i -pe 's/MetadataBackup::MetadataBackup\(const QString &filePath\)\n\{.*?\n\}\n/MetadataBackup::MetadataBackup(const QString &filePath)\n{\n    Q_UNUSED(filePath)\n    m_rating = 0;\n}\n/s; s/void MetadataBackup::restore\(const QString &filePath\)\n\{.*?\n\}\n/void MetadataBackup::restore(const QString &filePath)\n{\n    Q_UNUSED(filePath)\n}\n/s' $(BUILD_WORK)/ark/kerfuffle/metadatabackup.cpp
 	$(call QT6_WRITE_IOSEXEC_FIXUP)
@@ -25,7 +26,7 @@ ifneq ($(wildcard $(BUILD_WORK)/ark/.build_complete),)
 ark:
 	@echo "Using previously built ark."
 else
-ark: ark-setup
+ark: ark-setup breeze-icons kbookmarks kcolorscheme kcompletion kconfig kconfigwidgets kcoreaddons kcrash kdbusaddons kguiaddons ki18n kiconthemes kio kitemviews kjobwidgets kparts kservice kwidgetsaddons kwindowsystem kxmlgui libarchive qtbase solid
 	rm -rf $(BUILD_WORK)/ark/build
 	mkdir -p $(BUILD_WORK)/ark/build
 	cd $(BUILD_WORK)/ark/build && cmake .. \
@@ -41,7 +42,7 @@ endif
 ark-package: ark-stage
 	rm -rf $(BUILD_DIST)/ark
 	mkdir -p $(BUILD_DIST)/ark/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)
-	for d in bin lib libexec share lib/qt6/plugins; do \
+	for d in bin lib libexec share; do \
 		if [ -e "$(BUILD_STAGE)/ark/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/$$d" ]; then \
 			mkdir -p "$(BUILD_DIST)/ark/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/$$(dirname $$d)"; \
 			cp -a "$(BUILD_STAGE)/ark/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/$$d" \

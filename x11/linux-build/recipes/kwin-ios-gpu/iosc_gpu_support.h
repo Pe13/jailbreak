@@ -4,6 +4,7 @@
 
 #include "core/graphicsbuffer.h"
 #include "core/graphicsbufferallocator.h"
+#include "kwin_export.h"
 #include "opengl/gltexture.h"
 
 #include <QSize>
@@ -41,11 +42,11 @@ std::unique_ptr<RenderDevice> createIoscRenderDevice();
 /** Bind @p iosurface to a new GL texture. The current EGL context must be the compositor's. */
 std::unique_ptr<GLTexture> createIoscSurfaceTexture(EGLDisplay display, void *iosurface, const QSize &size, OutputTransform transform);
 
-/** Render-target flavour for swapchains: GL origin, i.e. no content transform. */
-std::shared_ptr<GLTexture> importIoscBufferAsTexture(EglContext *context, GraphicsBuffer *buffer);
+/** Render-target flavour for swapchains: GL origin, i.e. no content transform. Exported for the QPA plugin. */
+KWIN_EXPORT std::shared_ptr<GLTexture> importIoscBufferAsTexture(EglContext *context, GraphicsBuffer *buffer);
 
-/** Allocator for compositor-owned IOSurface swapchain buffers. */
-GraphicsBufferAllocator *ioscGpuAllocator();
+/** Allocator for compositor-owned IOSurface swapchain buffers. Exported for the QPA plugin. */
+KWIN_EXPORT GraphicsBufferAllocator *ioscGpuAllocator();
 
 /** Export the Metal acquire fence of the work just flushed and remember it on @p buffer. */
 bool ioscSignalAcquireFence(EGLDisplay display, GraphicsBuffer *buffer);

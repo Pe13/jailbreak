@@ -17,6 +17,37 @@ kcodecs-setup: setup
 	sed -i '/^[[:space:]]*ecm_install_po_files_as_qm(/s/^/# ios-bringup-no-linguist: /' $(BUILD_WORK)/kcodecs/CMakeLists.txt
 	$(call QT6_WRITE_IOSEXEC_FIXUP)
 	$(call QT6_RM_SHADOW_HEADERS)
+	@if ! grep -q "std::string_view.*compare" $(BUILD_WORK)/kcodecs/src/kcharsets.cpp; then \
+		sed -i 's|return std::string_view{lhs\.name\.data(), lhs\.name\.size()} <=> std::string_view{rhs\.data(), rhs\.size()};|const int cmp = std::string_view{lhs.name.data(), lhs.name.size()}.compare(std::string_view{rhs.data(), rhs.size()}); return cmp <=> 0;|' $(BUILD_WORK)/kcodecs/src/kcharsets.cpp; \
+	fi
+	@if grep -q "<format>" $(BUILD_WORK)/kcodecs/src/probers/nsCharSetProber.cpp; then \
+		sed -i 's|#include <format>|#include <cstdio>|' $(BUILD_WORK)/kcodecs/src/probers/nsCharSetProber.cpp; \
+		sed -i 's|return std::format("{:1\.3f} \[{}\]", GetConfidence(), GetCharSetName());|char buf[64]; std::snprintf(buf, sizeof(buf), "%.3f [%s]", GetConfidence(), GetCharSetName()); return std::string(buf);|' $(BUILD_WORK)/kcodecs/src/probers/nsCharSetProber.cpp; \
+	fi
+	@if grep -q "<format>" $(BUILD_WORK)/kcodecs/src/probers/nsMBCSGroupProber.cpp; then \
+		sed -i 's|#include <format>|#include <cstdio>|' $(BUILD_WORK)/kcodecs/src/probers/nsMBCSGroupProber.cpp; \
+		sed -i 's|output += std::format("{} #{:02}  MBCS: ", state, i);|char buf[64]; std::snprintf(buf, sizeof(buf), "%c #%02zu  MBCS: ", state, i); output += buf;|' $(BUILD_WORK)/kcodecs/src/probers/nsMBCSGroupProber.cpp; \
+	fi
+	@if grep -q "<format>" $(BUILD_WORK)/kcodecs/src/probers/nsSBCSGroupProber.cpp; then \
+		sed -i 's|#include <format>|#include <cstdio>|' $(BUILD_WORK)/kcodecs/src/probers/nsSBCSGroupProber.cpp; \
+		sed -i 's|output += std::format("{} #{:02}  SBCS: ", state, i);|char buf[64]; std::snprintf(buf, sizeof(buf), "%c #%02zu  SBCS: ", state, i); output += buf;|' $(BUILD_WORK)/kcodecs/src/probers/nsSBCSGroupProber.cpp; \
+	fi
+	@if grep -q "<format>" $(BUILD_WORK)/kcodecs/src/probers/nsSBCharSetProber.cpp; then \
+		sed -i 's|#include <format>|#include <cstdio>|' $(BUILD_WORK)/kcodecs/src/probers/nsSBCharSetProber.cpp; \
+		python3 -c 'p = "$(BUILD_WORK)/kcodecs/src/probers/nsSBCharSetProber.cpp"; s = open(p).read(); old = """    return std::format( //\n        "{:1.3f} [{}] [{} {} {} {} | {}] [{} / {}]",\n        GetConfidence(),\n        GetCharSetName(),\n        mSeqCounters[0],\n        mSeqCounters[1],\n        mSeqCounters[2],\n        mSeqCounters[3],\n        mTotalSeqs,\n        mFreqChar,\n        mTotalChar);"""; new = """    char buf[128];\n    std::snprintf(buf, sizeof(buf), "%.3f [%s] [%u %u %u %u | %u] [%u / %u]",\n        GetConfidence(),\n        GetCharSetName(),\n        mSeqCounters[0],\n        mSeqCounters[1],\n        mSeqCounters[2],\n        mSeqCounters[3],\n        mTotalSeqs,\n        mFreqChar,\n        mTotalChar);\n    return std::string(buf);"""; assert old in s, "target not found"; open(p, "w").write(s.replace(old, new))'; \
+	fi
+	@if grep -q "<format>" $(BUILD_WORK)/kcodecs/src/probers/nsHebrewProber.cpp; then \
+		sed -i 's|#include <format>|#include <cstdio>|' $(BUILD_WORK)/kcodecs/src/probers/nsHebrewProber.cpp; \
+		sed -i 's|auto output = std::format("{:1\.3f} \[HEB\] {} -- {}", GetConfidence(), mFinalCharLogicalScore, mFinalCharVisualScore);|char buf[128]; std::snprintf(buf, sizeof(buf), "%.3f [HEB] %d -- %d", GetConfidence(), mFinalCharLogicalScore, mFinalCharVisualScore); auto output = std::string(buf);|' $(BUILD_WORK)/kcodecs/src/probers/nsHebrewProber.cpp; \
+	fi
+	@if grep -q "<format>" $(BUILD_WORK)/kcodecs/src/probers/nsLatin1Prober.cpp; then \
+		sed -i 's|#include <format>|#include <cstdio>|' $(BUILD_WORK)/kcodecs/src/probers/nsLatin1Prober.cpp; \
+		python3 -c 'p = "$(BUILD_WORK)/kcodecs/src/probers/nsLatin1Prober.cpp"; s = open(p).read(); old = """    return std::format( //\n        "{:1.3f} [{}] [{} {} {} {}]",\n        GetConfidence(),\n        GetCharSetName(),\n        mFreqCounter[0],\n        mFreqCounter[1],\n        mFreqCounter[2],\n        mFreqCounter[3]);"""; new = """    char buf[128];\n    std::snprintf(buf, sizeof(buf), "%.3f [%s] [%u %u %u %u]",\n        GetConfidence(),\n        GetCharSetName(),\n        mFreqCounter[0],\n        mFreqCounter[1],\n        mFreqCounter[2],\n        mFreqCounter[3]);\n    return std::string(buf);"""; assert old in s, "target not found"; open(p, "w").write(s.replace(old, new))'; \
+	fi
+	@if grep -q "<format>" $(BUILD_WORK)/kcodecs/src/probers/UnicodeGroupProber.cpp; then \
+		sed -i 's|#include <format>|#include <cstdio>|' $(BUILD_WORK)/kcodecs/src/probers/UnicodeGroupProber.cpp; \
+		sed -i 's|output += std::format("{} #{:02}   UTF: ", state, i);|char buf[64]; std::snprintf(buf, sizeof(buf), "%c #%02zu   UTF: ", state, i); output += buf;|' $(BUILD_WORK)/kcodecs/src/probers/UnicodeGroupProber.cpp; \
+	fi
 
 ifneq ($(wildcard $(BUILD_WORK)/kcodecs/.build_complete),)
 kcodecs:
@@ -24,7 +55,7 @@ kcodecs:
 else
 # Deps come pre-staged from build_base (mutter.mk precedent, no make-level
 # prereqs); build-kf6.sh runs the targets in audit wave order.
-kcodecs: kcodecs-setup
+kcodecs: kcodecs-setup qtbase
 	mkdir -p $(BUILD_WORK)/kcodecs/build
 	cd $(BUILD_WORK)/kcodecs/build && cmake .. \
 		-G Ninja \

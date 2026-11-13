@@ -1,0 +1,87 @@
+Show plain key names on iOS. On Apple platforms QKeySequence swaps Ctrl and Meta
+and shows glyphs, as Cocoa does, so physical Ctrl appeared as the Command symbol.
+Our apps run on Wayland, where Control and Super arrive as themselves.
+
+--- a/src/gui/kernel/qkeysequence.cpp
++++ b/src/gui/kernel/qkeysequence.cpp
+@@ -13,7 +13,7 @@
+ #endif
+ #include "qvariant.h"
+ 
+-#if defined(Q_OS_APPLE)
++#if defined(Q_OS_MACOS)
+ #include <QtCore/private/qcore_mac_p.h>
+ #endif
+ 
+@@ -24,7 +24,7 @@
+ 
+ using namespace Qt::StringLiterals;
+ 
+-#if defined(Q_OS_APPLE) || defined(Q_QDOC)
++#if defined(Q_OS_MACOS) || defined(Q_QDOC)
+ Q_CONSTINIT static bool qt_sequence_no_mnemonics = true;
+ struct AppleSpecialKey {
+     int key;
+@@ -1047,7 +1047,7 @@
+     if (nativeText) {
+         gmodifs = globalModifs();
+         if (gmodifs->isEmpty()) {
+-#if defined(Q_OS_APPLE)
++#if defined(Q_OS_MACOS)
+             const bool dontSwap = qApp->testAttribute(Qt::AA_MacDontSwapCtrlAndMeta);
+             if (dontSwap)
+                 *gmodifs << QModifKeyName(Qt::META, QChar(kCommandUnicode));
+@@ -1089,7 +1089,7 @@
+     modifs += *gmodifs; // Test non-translated ones last
+ 
+     QString sl = accel;
+-#if defined(Q_OS_APPLE)
++#if defined(Q_OS_MACOS)
+     for (int i = 0; i < modifs.size(); ++i) {
+         const QModifKeyName &mkf = modifs.at(i);
+         if (sl.contains(mkf.name)) {
+@@ -1166,7 +1166,7 @@
+     if (accelRef.isEmpty())
+         return Qt::Key_unknown;
+     else if (accelRef.size() == 1) {
+-#if defined(Q_OS_APPLE)
++#if defined(Q_OS_MACOS)
+         int qtKey = qtkeyForAppleSymbol(accelRef.at(0));
+         if (qtKey != -1) {
+             ret |= qtKey;
+@@ -1232,7 +1232,7 @@
+ 
+     const auto modifiers = keyCombination.keyboardModifiers();
+ 
+-#if defined(Q_OS_APPLE)
++#if defined(Q_OS_MACOS)
+     if (nativeText) {
+         // On Apple platforms the order (by default) is Meta, Alt, Shift, Control.
+         // If the AA_MacDontSwapCtrlAndMeta is enabled, then the order
+@@ -1276,7 +1276,7 @@
+ 
+     QString keyName = QKeySequencePrivate::keyName(key, format);
+ 
+-#if defined(Q_OS_APPLE)
++#if defined(Q_OS_MACOS)
+     if (nativeText)
+         s += keyName;
+     else
+@@ -1310,7 +1310,7 @@
+                            : QString::fromLatin1("F%1").arg(key - Qt::Key_F1 + 1);
+     } else if (key) {
+         int i=0;
+-#if defined(Q_OS_APPLE)
++#if defined(Q_OS_MACOS)
+         if (nativeText) {
+             QChar ch = appleSymbolForQtKey(key);
+             if (!ch.isNull())
+@@ -1320,7 +1320,7 @@
+         } else
+ #endif
+         {
+-#if defined(Q_OS_APPLE)
++#if defined(Q_OS_MACOS)
+ NonSymbol:
+ #endif
+             while (i < numKeyNames) {

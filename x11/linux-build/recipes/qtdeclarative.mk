@@ -23,7 +23,7 @@ SUBPROJECTS           += qtdeclarative
 QTDECLARATIVE_VERSION := 6.10.3
 DEB_QTDECLARATIVE_V   ?= $(QTDECLARATIVE_VERSION)+ios3
 
-qtdeclarative-setup: setup
+qtdeclarative-setup: setup host-qtdeclarative
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),$(call QT6_MODULE_URL,qtdeclarative))
 	$(call EXTRACT_TAR,qtdeclarative-everywhere-src-$(QTDECLARATIVE_VERSION).tar.xz,qtdeclarative-everywhere-src-$(QTDECLARATIVE_VERSION),qtdeclarative)
 	$(call QT6_DISABLE_MACOS_CONDITIONS,qtdeclarative)
@@ -40,7 +40,7 @@ ifneq ($(wildcard $(BUILD_WORK)/qtdeclarative/.build_complete),)
 qtdeclarative:
 	@echo "Using previously built qtdeclarative."
 else
-qtdeclarative: qtdeclarative-setup host-qtdeclarative $(QT6_CC_NOUNUSED) qtshadertools qtbase
+qtdeclarative: qtdeclarative-setup $(QT6_CC_NOUNUSED) qtshadertools qtbase
 	mkdir -p $(BUILD_WORK)/qtdeclarative/build
 # 6.10 lane: qml_profiler/qml_preview are OFF on host AND target (they require QtNetwork+qml_network, which the host
 # Qt does not build; neither tool is useful on device).

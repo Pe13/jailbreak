@@ -30,7 +30,7 @@ QT_MINOR       := 6.10
 # (qprintdialog_unix.cpp needs CUPS, qprintdialog_mac.mm needs AppKit), so the feature turns
 # on but links dead — force printdialog + printpreviewdialog OFF. kxmlgui only wants the
 # module for QPrinter, not the picker UI.
-DEB_QTBASE_V   ?= $(QTBASE_VERSION)-2+ios1
+DEB_QTBASE_V   ?= $(QTBASE_VERSION)-2+ios4
 QTBASE_NINJA_JOBS ?= 12
 
 # Host Qt (QT_HOST_PATH) — built by build-qt.sh stage 1 from the same source tarball.
@@ -159,6 +159,13 @@ qtbase-setup: setup
 	# --- Qt 6.10 lane additions ---
 	# 10) Official Qt CVE diffs (x11/ports/qt610-cve).
 	$(call QT6_APPLY_CVE,qtbase)
+	# Port patches (x11/ports/qtbase/patches): iOS builds run on Wayland, not Cocoa.
+	$(call DO_PATCH,qtbase,qtbase,-p1)
+	# 15) In Clang on ARM64, __has_builtin(__yield) is true but requires <arm_acle.h>; prefer __builtin_arm_yield()
+	sed -i 's|#if __has_builtin(__yield)|#if __has_builtin(__builtin_arm_yield)\n    __builtin_arm_yield();\n#elif __has_builtin(__yield)|' \
+		$(BUILD_WORK)/qtbase/src/corelib/thread/qyieldcpu.h
+	# 16) On Darwin/iOS with older IOKit headers, kIOMainPortDefault is not defined; alias to kIOMasterPortDefault
+	find $(BUILD_WORK)/qtbase/src -name "*.cpp" -o -name "*.mm" | xargs sed -i 's|kIOMainPortDefault|kIOMasterPortDefault|g'
 	# 13) Qt 6.10's fontconfig FEATURE condition itself now says `NOT APPLE AND ...` (6.6 had it only as AUTODETECT);
 	#     forcing it ON under the masquerade then "breaks its condition". Drop the NOT APPLE from the condition.
 	sed -i 's/CONDITION NOT APPLE AND NOT WIN32 AND QT_FEATURE_system_freetype AND Fontconfig_FOUND/CONDITION NOT WIN32 AND QT_FEATURE_system_freetype AND Fontconfig_FOUND/' \
@@ -206,7 +213,7 @@ qtbase-setup: setup
 		> $(BUILD_WORK)/qtbase/cmake/3rdparty/extra-cmake-modules/find-modules/FindWaylandScanner.cmake
 	# 12) Wayland client source edits carried over from the old qtwayland-ios-fixes.sh (popup attach order,
 	#     surfaceRole RTTI across dylibs, qgenericunixthemes hookup nulled), re-homed to the new paths.
-	bash /work/recipes/qtbase-wayland-ios-fixes.sh $(BUILD_WORK)/qtbase
+	bash $(XIOS_X11_DIR)/linux-build/recipes/qtbase-wayland-ios-fixes.sh $(BUILD_WORK)/qtbase
 
 ifneq ($(wildcard $(BUILD_WORK)/qtbase/.build_complete),)
 qtbase:
@@ -230,7 +237,7 @@ else
 #   - FEATURE_zstd=OFF: no libzstd is built anywhere in this repo.
 #   - FEATURE_brotli=OFF: libbrotli1 is built only on the separate Ladybird volume, not staged
 #     into this build's sysroot.
-qtbase: qtbase-setup host-qtbase $(QT6_CC_NOUNUSED) \
+qtbase: qtbase-setup host-qtbase $(QT6_CC_NOUNUSED) mesa wayland \
 	zlib libpng16 libjpeg-turbo freetype fontconfig harfbuzz pcre2 sqlite3 dbus libxkbcommon at-spi2-core icu4c
 	mkdir -p $(BUILD_WORK)/qtbase/build
 	cd $(BUILD_WORK)/qtbase/build && cmake .. \

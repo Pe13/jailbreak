@@ -1,0 +1,10 @@
+--- a/plugins/tools/tool_transform2/kis_free_transform_strategy_gsl_helpers.cpp
++++ b/plugins/tools/tool_transform2/kis_free_transform_strategy_gsl_helpers.cpp
+@@ -9,6 +9,7 @@
+ #include "tool_transform_args.h"
+ #include "kis_transform_utils.h"
+ 
++#include <QApplication>
+ #include <QMessageBox>
+ #include <kis_algebra_2d.h>
+ 

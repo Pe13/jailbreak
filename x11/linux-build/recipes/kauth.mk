@@ -27,7 +27,7 @@ kauth:
 else
 # Deps come pre-staged from build_base (mutter.mk precedent, no make-level
 # prereqs); build-kf6.sh runs the targets in audit wave order.
-kauth: kauth-setup
+kauth: kauth-setup kcoreaddons qtbase
 	mkdir -p $(BUILD_WORK)/kauth/build
 	cd $(BUILD_WORK)/kauth/build && cmake .. \
 		-G Ninja \

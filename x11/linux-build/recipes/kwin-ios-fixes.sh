@@ -5,6 +5,13 @@ set -euo pipefail
 
 src=${1:?usage: kwin-ios-fixes.sh <kwin-source-dir>}
 
+# Idempotency guard: if the tree has already been patched, exit cleanly.
+stamp="$src/.xios-kwin-fixes-applied"
+if [ -f "$stamp" ]; then
+    echo "kwin-ios-fixes.sh: tree already patched (stamp present), skipping"
+    exit 0
+fi
+
 # pperl '<perl code>' <file>: like `perl -0pi -e`, but remembers when the substitution changed NOTHING. The old
 # one-liners "applied" by silently matching nothing; across the 6.1 -> 6.7 port that hid every moved hunk. Every
 # no-match is listed at the end and fails the script (KWIN_FIXES_REPORT=1 lists them and exits 0, for porting).
@@ -55,6 +62,7 @@ target_sources(kwin PRIVATE
     wayland_logging.cpp
     wayland_output.cpp
     wayland_qpainter_backend.cpp
+    wayland_tablet.cpp # ports/kwin/patches/0003 (Apple Pencil as a host tablet)
 )
 
 find_library(EPOLL_SHIM_LIBRARY epoll-shim)
@@ -110,34 +118,28 @@ EOF
 # let cmake's conditionals decide rather than hand-maintaining a subset list;
 # anything that fails to compile on iOS gets pruned individually, with a reason.
 
-# KWin's private QPA plugin must include Qt's real QOpenGL/QPA classes. epoxy's
-# EGL header includes epoxy/gl.h, whose GL macro layer collides with QtGui's iOS
-# OpenGLES headers, so use the plain ANGLE/Khronos EGL headers in QPA only.
-for f in \
-    "$src/src/plugins/qpa/eglhelpers.h" \
-    "$src/src/plugins/qpa/eglplatformcontext.h" \
-    "$src/src/plugins/qpa/integration.h" \
-    "$src/src/plugins/qpa/offscreensurface.h"; do
-    sed -i 's@#include <epoxy/egl.h>@#include <EGL/egl.h>@' "$f"
-done
-
-# First-light keeps the private QPA plugin on the raster/backing-store path.
-# The QPA OpenGL context code mixes QtGui's iOS OpenGLES private headers with
-# KWin's libepoxy OpenGL wrappers in the same translation units. That is a
-# separate GL polish track; the compositor can still boot nested Wayland with
-# QPainter surfaces while the main kwin binary keeps the GPU entitlements.
-pperl 's/[ \t]*eglhelpers\.cpp\n//g; s/[ \t]*eglplatformcontext\.cpp\n//g' "$src/src/plugins/qpa/CMakeLists.txt"
+# QPA's OpenGL context is what lets Qt Quick render inside KWin: Overview, the window switcher panel and other QML
+# effects all need it. The epoxy <-> QtGui GLES collision is handled by the KWIN_IOS_GL_COEXIST shim (kwin-ios-compat.h,
+# enabled for this plugin below), so the GPU build keeps upstream's epoxy includes and context code, and
+# kwin-ios-gpu-backend.sh gives its windows IOSurface buffers. Only the software build (KWIN_IOS_GPU=0), which has no
+# IOSurface allocator to render into, still takes the raster-only cut.
+sed -i 's@#include <epoxy/egl.h>@#include <EGL/egl.h>@' "$src/src/plugins/qpa/integration.h"
+if [ "${KWIN_IOS_GPU:-1}" != 1 ]; then
+    for f in \
+        "$src/src/plugins/qpa/eglhelpers.h" \
+        "$src/src/plugins/qpa/eglplatformcontext.h" \
+        "$src/src/plugins/qpa/offscreensurface.h"; do
+        sed -i 's@#include <epoxy/egl.h>@#include <EGL/egl.h>@' "$f"
+    done
+    pperl 's/[ \t]*eglhelpers\.cpp\n//g; s/[ \t]*eglplatformcontext\.cpp\n//g' "$src/src/plugins/qpa/CMakeLists.txt"
+    pperl 's/#include "eglplatformcontext\.h"\n//g; s/#include "core\/outputbackend\.h"\n//g' "$src/src/plugins/qpa/integration.cpp"
+    pperl 's/QPlatformOpenGLContext \*Integration::createPlatformOpenGLContext\(QOpenGLContext \*context\) const\n\{\n.*?\n\}\n/QPlatformOpenGLContext *Integration::createPlatformOpenGLContext(QOpenGLContext *context) const\n{\n    Q_UNUSED(context)\n    qCWarning(KWIN_QPA) << "QPA OpenGL contexts are disabled in the software build";\n    return nullptr;\n}\n/s' "$src/src/plugins/qpa/integration.cpp"
+fi
 pperl 's/#include <EGL\/egl\.h>\n\n//g' "$src/src/plugins/qpa/integration.h"
-pperl 's/#include "eglplatformcontext\.h"\n//g; s/#include "core\/outputbackend\.h"\n//g; s/#include <QtGui\/private\/qgenericunixthemes_p\.h>\n//g' "$src/src/plugins/qpa/integration.cpp"
-# Anchored on the newline so a re-run cannot match a "return true; // ios-gpu-qpa-capability" line and
-# silently turn QPA GL back off (main 61087ff8).
-pperl_opt 's/case OpenGL:\n        return true;\n/case OpenGL:\n        return false;\n/g' "$src/src/plugins/qpa/integration.cpp"
+pperl 's/#include <QtGui\/private\/qgenericunixthemes_p\.h>\n//g' "$src/src/plugins/qpa/integration.cpp"
 pperl 's/QPlatformTheme \*Integration::createPlatformTheme\(const QString &name\) const\n\{\n    return QGenericUnixTheme::createUnixTheme\(name\);\n\}/QPlatformTheme *Integration::createPlatformTheme(const QString \&name) const\n{\n    Q_UNUSED(name)\n    return nullptr;\n}/g' "$src/src/plugins/qpa/integration.cpp"
 pperl_opt 's/QStringList Integration::themeNames\(\) const\n\{\n    if \(qEnvironmentVariableIsSet\("KDE_FULL_SESSION"\)\) \{\n        return QStringList\(\{QStringLiteral\("kde"\)\}\);\n    \}\n    return QStringList\(\{QLatin1String\(QGenericUnixTheme::name\)\}\);\n\}/QStringList Integration::themeNames() const\n{\n    return {};\n}/g' "$src/src/plugins/qpa/integration.cpp"
-pperl_opt 's/QPlatformOpenGLContext \*Integration::createPlatformOpenGLContext\(QOpenGLContext \*context\) const\n\{\n    if \(kwinApp\(\)->outputBackend\(\)->sceneEglGlobalShareContext\(\) == EGL_NO_CONTEXT\) \{\n        qCWarning\(KWIN_QPA\) << "Attempting to create a QOpenGLContext before the scene is initialized";\n        return nullptr;\n    \}\n    const auto eglDisplay = kwinApp\(\)->outputBackend\(\)->sceneEglDisplayObject\(\);\n    if \(eglDisplay\) \{\n        EGLPlatformContext \*platformContext = new EGLPlatformContext\(context, eglDisplay\);\n        return platformContext;\n    \}\n    return nullptr;\n\}/QPlatformOpenGLContext *Integration::createPlatformOpenGLContext(QOpenGLContext *context) const\n{\n    Q_UNUSED(context)\n    qCWarning(KWIN_QPA) << "QPA OpenGL contexts are disabled on the iOS first-light build";\n    return nullptr;\n}/g' "$src/src/plugins/qpa/integration.cpp"
 pperl 's/#include "core\/outputbackend\.h"\n//g; s/#include "main\.h"\n//g; s/#include "opengl\/egldisplay\.h"\n//g' "$src/src/plugins/qpa/offscreensurface.cpp"
-# 6.7 shape of the QPA GL context factory (the 6.1 one-liner above never matched): replace the whole body.
-pperl 's/QPlatformOpenGLContext \*Integration::createPlatformOpenGLContext\(QOpenGLContext \*context\) const\n\{\n.*?\n\}\n/QPlatformOpenGLContext *Integration::createPlatformOpenGLContext(QOpenGLContext *context) const\n{\n    Q_UNUSED(context)\n    qCWarning(KWIN_QPA) << "QPA OpenGL contexts are disabled on the iOS first-light build";\n    return nullptr;\n}\n/s' "$src/src/plugins/qpa/integration.cpp"
 # window.h pulls core/drm_formats.h (epoxy) before QtGui's qopengl.h, which on iOS takes the OpenGLES.framework
 # branch. Enable the epoxy/GLES coexistence shim (see kwin-ios-compat.h) for the QPA objects too.
 grep -q 'ios-bringup-gl-coexist-target' "$src/src/plugins/qpa/CMakeLists.txt" || cat >> "$src/src/plugins/qpa/CMakeLists.txt" <<'EOF'
@@ -1102,6 +1104,9 @@ if "ios-bringup-fractional-scale" in text:
 def sub_any(pairs):
     global text
     for old, new in pairs:
+        if new in text:
+            return
+    for old, new in pairs:
         if text.count(old) == 1:
             text = text.replace(old, new)
             return
@@ -1109,6 +1114,8 @@ def sub_any(pairs):
 
 def sub(old, new):
     global text
+    if new in text:
+        return
     n = text.count(old)
     if n != 1:
         raise SystemExit(
@@ -1185,7 +1192,9 @@ sub(
 # 6) touch down (sequenceStarted + pointAdded) and touch motion (pointMoved): rescale by the same factor.
 #    6.7 already adds the output origin (o->position() + tp->position()); 6.1 emitted tp->position() untransformed.
 old_touch = "        const QPointF position = o->position() + tp->position();\n"
-if text.count(old_touch) == 3:
+if "ios-bringup-fractional-scale" in text:
+    pass
+elif text.count(old_touch) == 3:
     text = text.replace(old_touch, "        const QPointF position = o->position() + tp->position() * xiosSurfaceToLogicalFactor(o); // ios-bringup-fractional-scale\n")
 else:
     raise SystemExit("wayland_backend.cpp: expected 3 touch position sites, found %d" % text.count(old_touch))
@@ -1372,7 +1381,7 @@ src = Path(sys.argv[1])
 def edit(rel, old, new, marker, required=True):
     p = src / rel
     s = p.read_text()
-    if marker in s:
+    if marker in s or new in s:
         return
     if old not in s:
         msg = f"kwin-ios-fixes.sh: {rel}: anchor not found for {marker}"

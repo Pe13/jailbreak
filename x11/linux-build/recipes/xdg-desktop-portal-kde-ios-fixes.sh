@@ -48,6 +48,7 @@ find_package(Qt6 ${QT_MIN_VERSION} CONFIG REQUIRED COMPONENTS
     Core
     Concurrent
     DBus
+    GuiPrivate
     PrintSupport
     QuickWidgets
     Widgets
@@ -119,6 +120,8 @@ static inline int pipe2(int fds[2], int flags)
 """
 for name in ("src/clipboard.cpp", "src/screenshotdialog.cpp"):
     p = src / name
+    if not p.exists():
+        continue
     t = p.read_text()
     if "xios: Darwin has no pipe2()" not in t:
         # after the first #include line block start: put it before the first #include of a Qt/KDE header

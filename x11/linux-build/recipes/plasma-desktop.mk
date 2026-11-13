@@ -4,7 +4,7 @@ endif
 
 SUBPROJECTS += plasma-desktop
 PLASMADESKTOP_VERSION = $(PLASMA_VERSION)
-DEB_PLASMADESKTOP_V ?= $(PLASMADESKTOP_VERSION)+ios12
+DEB_PLASMADESKTOP_V ?= $(PLASMADESKTOP_VERSION)+ios16
 
 plasma-desktop-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),$(call PLASMA_URL,plasma-desktop))
@@ -17,7 +17,7 @@ ifneq ($(wildcard $(BUILD_WORK)/plasma-desktop/.build_complete),)
 plasma-desktop:
 	@echo "Using previously built plasma-desktop."
 else
-plasma-desktop: plasma-desktop-setup
+plasma-desktop: plasma-desktop-setup attica kbookmarks kcmutils kglobalaccel kirigami kitemmodels knewstuff krunner libplasma plasma-activities-stats plasma-workspace sonnet
 	rm -rf $(BUILD_WORK)/plasma-desktop/build
 	mkdir -p $(BUILD_WORK)/plasma-desktop/build
 	cd $(BUILD_WORK)/plasma-desktop/build && cmake .. \

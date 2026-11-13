@@ -7,11 +7,12 @@ endif
 
 SUBPROJECTS += plasma-workspace
 PLASMAWORKSPACE_VERSION = $(PLASMA_VERSION)
-DEB_PLASMAWORKSPACE_V ?= $(PLASMAWORKSPACE_VERSION)+ios16
+DEB_PLASMAWORKSPACE_V ?= $(PLASMAWORKSPACE_VERSION)+ios20
 
 plasma-workspace-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),$(call PLASMA_URL,plasma-workspace))
 	$(call EXTRACT_TAR,plasma-workspace-$(PLASMA_VERSION).tar.xz,plasma-workspace-$(PLASMA_VERSION),plasma-workspace)
+	$(call DO_PATCH,plasma-workspace,plasma-workspace,-p1)
 	bash $(BUILD_FIXES)/plasma-workspace-ios-fixes.sh $(BUILD_WORK)/plasma-workspace
 	$(call QT6_WRITE_IOSEXEC_FIXUP)
 	$(call QT6_RM_SHADOW_HEADERS)
@@ -20,7 +21,7 @@ ifneq ($(wildcard $(BUILD_WORK)/plasma-workspace/.build_complete),)
 plasma-workspace:
 	@echo "Using previously built plasma-workspace."
 else
-plasma-workspace: plasma-workspace-setup
+plasma-workspace: plasma-workspace-setup qtlocation knighttime attica karchive kbookmarks kcmutils kdeclarative kglobalaccel kidletime kirigami kitemmodels knewstuff krunner kstatusnotifieritem ksvg ktextwidgets kwayland layer-shell-qt libplasma plasma-activities-stats
 	rm -rf $(BUILD_WORK)/plasma-workspace/build
 	mkdir -p $(BUILD_WORK)/plasma-workspace/build
 	cd $(BUILD_WORK)/plasma-workspace/build && cmake .. \

@@ -26,7 +26,7 @@ endif
 
 SUBPROJECTS += kpty
 KPTY_VERSION = $(KF6_VERSION)
-DEB_KPTY_V ?= $(KPTY_VERSION)+ios1
+DEB_KPTY_V ?= $(KPTY_VERSION)+ios2
 
 kpty-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),$(call KF6_URL,kpty))
@@ -42,7 +42,7 @@ ifneq ($(wildcard $(BUILD_WORK)/kpty/.build_complete),)
 kpty:
 	@echo "Using previously built kpty."
 else
-kpty: kpty-setup
+kpty: kpty-setup kcoreaddons ki18n
 	rm -rf $(BUILD_WORK)/kpty/build
 	mkdir -p $(BUILD_WORK)/kpty/build
 	cd $(BUILD_WORK)/kpty/build && cmake .. \

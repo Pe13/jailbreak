@@ -26,7 +26,7 @@ kpackage:
 else
 # Deps come pre-staged from build_base (mutter.mk precedent, no make-level
 # prereqs); build-kf6.sh runs the targets in audit wave order.
-kpackage: kpackage-setup
+kpackage: kpackage-setup karchive kcoreaddons ki18n
 	mkdir -p $(BUILD_WORK)/kpackage/build
 	cd $(BUILD_WORK)/kpackage/build && cmake .. \
 		-G Ninja \

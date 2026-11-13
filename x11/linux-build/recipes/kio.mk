@@ -63,7 +63,7 @@ kio:
 else
 # Deps come pre-staged from build_base (mutter.mk precedent, no make-level
 # prereqs); build-kf6.sh runs the targets in audit wave order.
-kio: kio-setup
+kio: kio-setup kbookmarks kcolorscheme kcompletion kcrash kdbusaddons kiconthemes kitemviews kjobwidgets kservice kwindowsystem solid
 	mkdir -p $(BUILD_WORK)/kio/build
 	cd $(BUILD_WORK)/kio/build && cmake .. \
 		-G Ninja \

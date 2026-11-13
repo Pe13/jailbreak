@@ -1,0 +1,90 @@
+--- a/src/screencast.cpp
++++ b/src/screencast.cpp
+@@ -59,8 +59,10 @@
+         return 0;
+     }
+ 
+-    auto v0 = std::make_unique_for_overwrite<int[]>(b.size() + 1);
+-    auto v1 = std::make_unique_for_overwrite<int[]>(b.size() + 1);
++    // ios: libc++ for iOS 16 lacks std::make_unique_for_overwrite (C++20); new T[n]
++    // is the same default-initialised allocation.
++    auto v0 = std::unique_ptr<int[]>(new int[b.size() + 1]);
++    auto v1 = std::unique_ptr<int[]>(new int[b.size() + 1]);
+     std::iota(v0.get(), v0.get() + b.size(), 0);
+ 
+     for (int i = 0; i < a.size(); ++i) {
+@@ -359,8 +361,11 @@
+             if (restoreRegion.isValid()) {
+                 selectedRegion = restoreRegion;
+                 const auto screens = QGuiApplication::screens();
+-                const auto geometries = std::views::transform(screens, &QScreen::geometry);
+-                const QRect fullWorkspace = std::ranges::fold_left(geometries, QRect(), &QRect::united);
++                // ios: libc++ for iOS 16 lacks std::ranges::fold_left (C++23).
++                QRect fullWorkspace;
++                for (const QScreen *screen : screens) {
++                    fullWorkspace = fullWorkspace.united(screen->geometry());
++                }
+                 valid = fullWorkspace.contains(selectedRegion);
+             }
+ 
+--- a/src/screenchooserdialog.cpp
++++ b/src/screenchooserdialog.cpp
+@@ -24,6 +24,8 @@
+ #include <QTimer>
+ #include <QWindow>
+ 
++#include <algorithm>
++
+ using namespace Qt::StringLiterals;
+ 
+ class FilteredWindowModel : public QSortFilterProxyModel
+@@ -312,7 +314,11 @@
+ 
+ void ScreenChooserDialog::accept()
+ {
+-    if (std::ranges::contains(selectedOutputs(), Output::OutputType::Region, &Output::outputType)) {
++    // ios: libc++ for iOS 16 lacks std::ranges::contains (C++23).
++    const QList<Output> outputs = selectedOutputs();
++    if (std::any_of(outputs.cbegin(), outputs.cend(), [](const Output &output) {
++            return output.outputType() == Output::OutputType::Region;
++        })) {
+         auto selectionEditor = new SelectionEditor(this);
+         connect(selectionEditor, &SelectionEditor::finished, this, [this, selectionEditor](DialogResult result) {
+             selectionEditor->deleteLater();
+--- a/src/settings.cpp
++++ b/src/settings.cpp
+@@ -20,6 +20,8 @@
+ #include <KConfigGroup>
+ #include <KConfigWatcher>
+ 
++#include <algorithm>
++
+ #include "desktopportal.h"
+ #include "tabletmodemanager_interface.h"
+ #include "virtualkeyboard_interface.h"
+@@ -104,7 +106,8 @@
+     QVariant read(const QString &group, const QString &key) final
+     {
+         Q_UNUSED(group);
+-        if (std::ranges::contains(KEYS, key)) {
++        // ios: libc++ for iOS 16 lacks std::ranges::contains (C++23).
++        if (std::find(KEYS.begin(), KEYS.end(), key) != KEYS.end()) {
+             return readInternal(key);
+         }
+         return {};
+--- a/src/waylandintegration.cpp
++++ b/src/waylandintegration.cpp
+@@ -222,8 +222,11 @@
+ std::unique_ptr<ScreencastingStream> WaylandIntegration::WaylandIntegrationPrivate::startStreamingWorkspace(Screencasting::CursorMode mode)
+ {
+     const auto screens = qGuiApp->screens();
+-    const auto geometries = std::views::transform(screens, &QScreen::geometry);
+-    const QRect workspace = std::ranges::fold_left(geometries, QRect(), &QRect::united);
++    // ios: libc++ for iOS 16 lacks std::ranges::fold_left (C++23).
++    QRect workspace;
++    for (const QScreen *screen : screens) {
++        workspace = workspace.united(screen->geometry());
++    }
+     return startStreaming(m_screencasting->createRegionStream(workspace, 1, mode));
+ }
+ 

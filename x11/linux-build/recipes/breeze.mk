@@ -20,7 +20,7 @@ ifneq ($(wildcard $(BUILD_WORK)/breeze/.build_complete),)
 breeze:
 	@echo "Using previously built breeze."
 else
-breeze: breeze-setup
+breeze: breeze-setup host-kf6 kcmutils kcolorscheme kconfig kconfigwidgets kcoreaddons kdecoration kguiaddons ki18n kiconthemes kwidgetsaddons kwindowsystem qtbase qtdeclarative qtsvg
 	rm -rf $(BUILD_WORK)/breeze/build
 	mkdir -p $(BUILD_WORK)/breeze/build
 	cd $(BUILD_WORK)/breeze/build && cmake .. \

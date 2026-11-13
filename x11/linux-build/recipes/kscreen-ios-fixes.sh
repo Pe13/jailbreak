@@ -42,3 +42,28 @@ if "#if defined(HAVE_X11) && HAVE_X11\n    else {" not in text:
     text = text.replace(m.group(0), "    }\n#if defined(HAVE_X11) && HAVE_X11\n    else {\n" + m.group(1) + "    }\n#endif\n", 1)
 path.write_text(text)
 PY
+
+# Build executables as standard binaries rather than .app bundles on iOS,
+# so kscreen-console and hdrcalibrator land in bin/ and kscreen_osd_service in libexec/.
+python3 - "$src/console/CMakeLists.txt" "$src/hdrcalibrator/CMakeLists.txt" "$src/osd/CMakeLists.txt" <<'PY'
+import sys
+from pathlib import Path
+import re
+
+for arg, target in [
+    (sys.argv[1], "kscreen-console"),
+    (sys.argv[2], "hdrcalibrator"),
+    (sys.argv[3], "kscreen_osd_service"),
+]:
+    path = Path(arg)
+    text = path.read_text()
+    fix = f"set_target_properties({target} PROPERTIES MACOSX_BUNDLE FALSE)"
+    if fix in text:
+        text = text.replace(f"\n{fix}\n", "\n")
+    m = re.search(r"^add_executable\(" + re.escape(target) + r"[^\n]*\)$", text, re.M)
+    if not m:
+        raise SystemExit(f"{target} add_executable line not found")
+    text = text.replace(m.group(0), f"{m.group(0)}\n{fix}", 1)
+    path.write_text(text)
+PY
+

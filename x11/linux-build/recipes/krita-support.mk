@@ -30,19 +30,23 @@ DEB_LIBUNIBREAK_V ?= $(LIBUNIBREAK_VERSION)+ios1
 krita-support-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://gitlab.com/libeigen/eigen/-/archive/$(EIGEN3_VERSION)/eigen-$(EIGEN3_VERSION).tar.gz)
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://archives.boost.io/release/$(BOOST_HEADERS_VERSION)/source/boost_$(BOOST_HEADERS_UNDERSCORE).tar.bz2)
-	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://github.com/xtensor-stack/xsimd/archive/refs/tags/$(XSIMD_VERSION).tar.gz)
-	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://github.com/arximboldi/immer/archive/refs/tags/v$(IMMER_VERSION).tar.gz)
-	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://github.com/arximboldi/zug/archive/refs/tags/v$(ZUG_VERSION).tar.gz)
-	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://github.com/dimula73/lager/archive/$(LAGER_COMMIT).tar.gz)
+	# GitHub tag archives are named vX.Y.Z.tar.gz; save them under unique names; a
+	# bare v0.9.1.tar.gz in BUILD_SOURCE already belongs to tofi.
+	$(call DOWNLOAD_FILE,$(BUILD_SOURCE)/xsimd-$(XSIMD_VERSION).tar.gz,https://github.com/xtensor-stack/xsimd/archive/refs/tags/$(XSIMD_VERSION).tar.gz)
+	$(call DOWNLOAD_FILE,$(BUILD_SOURCE)/immer-$(IMMER_VERSION).tar.gz,https://github.com/arximboldi/immer/archive/refs/tags/v$(IMMER_VERSION).tar.gz)
+	$(call DOWNLOAD_FILE,$(BUILD_SOURCE)/zug-$(ZUG_VERSION).tar.gz,https://github.com/arximboldi/zug/archive/refs/tags/v$(ZUG_VERSION).tar.gz)
+	$(call DOWNLOAD_FILE,$(BUILD_SOURCE)/lager-$(LAGER_COMMIT).tar.gz,https://github.com/dimula73/lager/archive/$(LAGER_COMMIT).tar.gz)
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://github.com/adah1972/libunibreak/releases/download/libunibreak_7_0/libunibreak-$(LIBUNIBREAK_VERSION).tar.gz)
-	$(call EXTRACT_TAR,eigen-$(EIGEN3_VERSION).tar.gz,eigen-$(EIGEN3_VERSION),krita-eigen3)
-	$(call EXTRACT_TAR,boost_$(BOOST_HEADERS_UNDERSCORE).tar.bz2,boost_$(BOOST_HEADERS_UNDERSCORE),krita-boost-headers)
-	$(call EXTRACT_TAR,$(XSIMD_VERSION).tar.gz,xsimd-$(XSIMD_VERSION),krita-xsimd)
-	$(call EXTRACT_TAR,v$(IMMER_VERSION).tar.gz,immer-$(IMMER_VERSION),krita-immer)
-	$(call EXTRACT_TAR,v$(ZUG_VERSION).tar.gz,zug-$(ZUG_VERSION),krita-zug)
-	$(call EXTRACT_TAR,$(LAGER_COMMIT).tar.gz,lager-$(LAGER_COMMIT),krita-lager)
-	$(call EXTRACT_TAR,libunibreak-$(LIBUNIBREAK_VERSION).tar.gz,libunibreak-$(LIBUNIBREAK_VERSION),krita-libunibreak)
-	$(call DO_PATCH,krita-lager,krita-lager,-p1)
+	# Every sub-source lives under $(BUILD_WORK)/krita-support/ so that
+	# rebuild-krita-support (which wipes only that directory) re-extracts them all.
+	$(call EXTRACT_TAR,eigen-$(EIGEN3_VERSION).tar.gz,eigen-$(EIGEN3_VERSION),krita-support/eigen3)
+	$(call EXTRACT_TAR,boost_$(BOOST_HEADERS_UNDERSCORE).tar.bz2,boost_$(BOOST_HEADERS_UNDERSCORE),krita-support/boost-headers)
+	$(call EXTRACT_TAR,xsimd-$(XSIMD_VERSION).tar.gz,xsimd-$(XSIMD_VERSION),krita-support/xsimd)
+	$(call EXTRACT_TAR,immer-$(IMMER_VERSION).tar.gz,immer-$(IMMER_VERSION),krita-support/immer)
+	$(call EXTRACT_TAR,zug-$(ZUG_VERSION).tar.gz,zug-$(ZUG_VERSION),krita-support/zug)
+	$(call EXTRACT_TAR,lager-$(LAGER_COMMIT).tar.gz,lager-$(LAGER_COMMIT),krita-support/lager)
+	$(call EXTRACT_TAR,libunibreak-$(LIBUNIBREAK_VERSION).tar.gz,libunibreak-$(LIBUNIBREAK_VERSION),krita-support/libunibreak)
+	$(call DO_PATCH,krita-lager,krita-support/lager,-p1)
 
 ifneq ($(wildcard $(BUILD_WORK)/krita-support/.build_complete),)
 krita-support:
@@ -50,49 +54,48 @@ krita-support:
 else
 krita-support: krita-support-setup
 	rm -rf $(BUILD_STAGE)/krita-support
-	for project in krita-eigen3 krita-xsimd krita-immer krita-zug krita-lager; do \
-		rm -rf "$(BUILD_WORK)/$$project/build"; \
-		mkdir -p "$(BUILD_WORK)/$$project/build"; \
+	for project in eigen3 xsimd immer zug lager; do \
+		rm -rf "$(BUILD_WORK)/krita-support/$$project/build"; \
+		mkdir -p "$(BUILD_WORK)/krita-support/$$project/build"; \
 	done
-	cd $(BUILD_WORK)/krita-eigen3/build && cmake .. -G Ninja \
+	cd $(BUILD_WORK)/krita-support/eigen3/build && cmake .. -G Ninja \
 		$(DEFAULT_CMAKE_FLAGS) \
 		-DBUILD_TESTING=OFF \
 		-DEIGEN_BUILD_BLAS=OFF \
 		-DEIGEN_BUILD_LAPACK=OFF
-	+DESTDIR="$(BUILD_STAGE)/krita-support" ninja -C $(BUILD_WORK)/krita-eigen3/build install
+	+DESTDIR="$(BUILD_STAGE)/krita-support" ninja -C $(BUILD_WORK)/krita-support/eigen3/build install
 	mkdir -p $(BUILD_STAGE)/krita-support/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/include
-	cp -a $(BUILD_WORK)/krita-boost-headers/boost \
+	cp -a $(BUILD_WORK)/krita-support/boost-headers/boost \
 		$(BUILD_STAGE)/krita-support/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/include/
-	cd $(BUILD_WORK)/krita-xsimd/build && cmake .. -G Ninja \
+	cd $(BUILD_WORK)/krita-support/xsimd/build && cmake .. -G Ninja \
 		$(DEFAULT_CMAKE_FLAGS) \
 		-DBUILD_TESTS=OFF \
 		-DBUILD_BENCHMARKS=OFF
-	+DESTDIR="$(BUILD_STAGE)/krita-support" ninja -C $(BUILD_WORK)/krita-xsimd/build install
-	cd $(BUILD_WORK)/krita-immer/build && cmake .. -G Ninja \
+	+DESTDIR="$(BUILD_STAGE)/krita-support" ninja -C $(BUILD_WORK)/krita-support/xsimd/build install
+	cd $(BUILD_WORK)/krita-support/immer/build && cmake .. -G Ninja \
 		$(DEFAULT_CMAKE_FLAGS) \
 		-Dimmer_BUILD_TESTS=OFF \
 		-Dimmer_BUILD_EXAMPLES=OFF
-	+DESTDIR="$(BUILD_STAGE)/krita-support" ninja -C $(BUILD_WORK)/krita-immer/build install
-	cd $(BUILD_WORK)/krita-zug/build && cmake .. -G Ninja \
+	+DESTDIR="$(BUILD_STAGE)/krita-support" ninja -C $(BUILD_WORK)/krita-support/immer/build install
+	cd $(BUILD_WORK)/krita-support/zug/build && cmake .. -G Ninja \
 		$(DEFAULT_CMAKE_FLAGS) \
 		-Dzug_BUILD_TESTS=OFF \
 		-Dzug_BUILD_EXAMPLES=OFF
-	+DESTDIR="$(BUILD_STAGE)/krita-support" ninja -C $(BUILD_WORK)/krita-zug/build install
-	cd $(BUILD_WORK)/krita-lager/build && cmake .. -G Ninja \
+	+DESTDIR="$(BUILD_STAGE)/krita-support" ninja -C $(BUILD_WORK)/krita-support/zug/build install
+	cd $(BUILD_WORK)/krita-support/lager/build && cmake .. -G Ninja \
 		$(DEFAULT_CMAKE_FLAGS) \
 		-DCMAKE_PREFIX_PATH="$(BUILD_STAGE)/krita-support/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)" \
 		-Dlager_BUILD_DEBUGGER_EXAMPLES=OFF \
 		-Dlager_BUILD_TESTS=OFF \
 		-Dlager_BUILD_EXAMPLES=OFF \
 		-Dlager_BUILD_DOCS=OFF
-	+DESTDIR="$(BUILD_STAGE)/krita-support" ninja -C $(BUILD_WORK)/krita-lager/build install
-	cd $(BUILD_WORK)/krita-libunibreak && ./configure -C \
+	+DESTDIR="$(BUILD_STAGE)/krita-support" ninja -C $(BUILD_WORK)/krita-support/lager/build install
+	cd $(BUILD_WORK)/krita-support/libunibreak && ./configure -C \
 		$(DEFAULT_CONFIGURE_FLAGS) \
 		--disable-static \
 		--disable-docs
-	+$(MAKE) -C $(BUILD_WORK)/krita-libunibreak
-	+$(MAKE) -C $(BUILD_WORK)/krita-libunibreak install DESTDIR=$(BUILD_STAGE)/krita-support
-	mkdir -p $(BUILD_WORK)/krita-support
+	+$(MAKE) -C $(BUILD_WORK)/krita-support/libunibreak
+	+$(MAKE) -C $(BUILD_WORK)/krita-support/libunibreak install DESTDIR=$(BUILD_STAGE)/krita-support
 	$(call AFTER_BUILD,copy)
 endif
 

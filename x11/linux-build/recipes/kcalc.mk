@@ -33,7 +33,7 @@ endif
 
 SUBPROJECTS += kcalc
 KCALC_VERSION = 26.08.1
-DEB_KCALC_V ?= $(KCALC_VERSION)+ios1
+DEB_KCALC_V ?= $(KCALC_VERSION)+ios3
 
 kcalc-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://download.kde.org/stable/release-service/26.08.1/src/kcalc-$(KCALC_VERSION).tar.xz)
@@ -46,7 +46,7 @@ ifneq ($(wildcard $(BUILD_WORK)/kcalc/.build_complete),)
 kcalc:
 	@echo "Using previously built kcalc."
 else
-kcalc: kcalc-setup mpfr4
+kcalc: kcalc-setup mpfr4 kcolorscheme kconfig kconfigwidgets kcoreaddons kcrash kguiaddons ki18n knotifications kwidgetsaddons kxmlgui qtbase
 	rm -rf $(BUILD_WORK)/kcalc/build
 	mkdir -p $(BUILD_WORK)/kcalc/build
 	cd $(BUILD_WORK)/kcalc/build && cmake .. \

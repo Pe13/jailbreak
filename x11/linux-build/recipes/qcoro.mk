@@ -8,7 +8,7 @@ endif
 
 SUBPROJECTS += qcoro
 QCORO_VERSION = 0.10.0
-DEB_QCORO_V ?= $(QCORO_VERSION)+ios2
+DEB_QCORO_V ?= $(QCORO_VERSION)+ios3
 
 qcoro-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://github.com/danvratil/qcoro/archive/refs/tags/v$(QCORO_VERSION).tar.gz)
@@ -23,7 +23,7 @@ ifneq ($(wildcard $(BUILD_WORK)/qcoro/.build_complete),)
 qcoro:
 	@echo "Using previously built qcoro."
 else
-qcoro: qcoro-setup
+qcoro: qcoro-setup qtbase qtdeclarative
 	rm -rf $(BUILD_WORK)/qcoro/build
 	mkdir -p $(BUILD_WORK)/qcoro/build
 	cd $(BUILD_WORK)/qcoro/build && cmake .. \

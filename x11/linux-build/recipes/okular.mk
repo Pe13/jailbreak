@@ -4,11 +4,12 @@ endif
 
 SUBPROJECTS    += okular
 OKULAR_VERSION := 26.08.1
-DEB_OKULAR_V   ?= $(OKULAR_VERSION)+ios1
+DEB_OKULAR_V   ?= $(OKULAR_VERSION)+ios2
 
 okular-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://download.kde.org/stable/release-service/26.08.1/src/okular-$(OKULAR_VERSION).tar.xz)
 	$(call EXTRACT_TAR,okular-$(OKULAR_VERSION).tar.xz,okular-$(OKULAR_VERSION),okular)
+	$(call DO_PATCH,okular,okular,-p1)
 	# The comicbook backend tries to require KF6Pty on all UNIX platforms. iOS has
 	# no packaged KPty yet, and the backend can still build without shelling out.
 	sed -i 's/if (UNIX AND NOT ANDROID)/if (UNIX AND NOT ANDROID AND NOT APPLE)/' \
@@ -34,7 +35,7 @@ ifneq ($(wildcard $(BUILD_WORK)/okular/.build_complete),)
 okular:
 	@echo "Using previously built okular."
 else
-okular: okular-setup poppler-qt6 threadweaver
+okular: okular-setup poppler-qt6 threadweaver karchive kbookmarks kcolorscheme kcompletion kconfigwidgets kcrash kiconthemes kio kparts ktextwidgets kwallet poppler
 	mkdir -p $(BUILD_WORK)/okular/build
 	cd $(BUILD_WORK)/okular/build && cmake .. \
 		-G Ninja \

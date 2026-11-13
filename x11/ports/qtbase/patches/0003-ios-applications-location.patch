@@ -1,0 +1,41 @@
+Give ApplicationsLocation real directories on iOS. Upstream leaves it empty
+under UIKit, because iOS apps have no .desktop files. Xios does, so KWin's
+desktop-file lookup failed and every window without a client-sent icon,
+which means every GTK app, showed the Wayland logo in the switcher and
+Overview. Use Application Support/applications, like the other XDG-style
+locations the KDE session links into $prefix/share, and also search
+$prefix/share/applications directly so it works without that link.
+
+--- a/src/corelib/io/qstandardpaths_mac.mm	2026-11-08 16:06:37.947383443 +0100
++++ b/src/corelib/io/qstandardpaths_mac.mm	2026-11-08 16:06:37.959597990 +0100
+@@ -12,6 +12,7 @@
+ 
+ #ifndef QT_BOOTSTRAPPED
+ #include <qcoreapplication.h>
++#include <qlibraryinfo.h>
+ #endif
+ 
+ #import <Foundation/Foundation.h>
+@@ -105,6 +106,7 @@
+         path = pathForDirectory(NSDocumentDirectory, mask) + "/Desktop"_L1;
+         break;
+     case QStandardPaths::ApplicationsLocation:
++        path = pathForDirectory(NSApplicationSupportDirectory, mask) + "/applications"_L1;
+         break;
+     case QStandardPaths::PublicShareLocation:
+         path = pathForDirectory(NSDocumentDirectory, mask) + "/Public"_L1;
+@@ -201,6 +203,14 @@
+         }
+     }
+ 
++#if defined(QT_PLATFORM_UIKIT) && !defined(QT_BOOTSTRAPPED)
++    if (type == ApplicationsLocation) {
++        const QString shared = QLibraryInfo::path(QLibraryInfo::PrefixPath) + "/share/applications"_L1;
++        if (!dirs.contains(shared))
++            dirs.append(shared);
++    }
++#endif
++
+     const QString localDir = writableLocation(type);
+     if (!localDir.isEmpty())
+         dirs.prepend(localDir);

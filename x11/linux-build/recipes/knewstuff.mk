@@ -27,7 +27,7 @@ knewstuff:
 else
 # Deps come pre-staged from build_base (mutter.mk precedent, no make-level
 # prereqs); build-kf6.sh runs the targets in audit wave order.
-knewstuff: knewstuff-setup
+knewstuff: knewstuff-setup attica karchive kconfig kcoreaddons ki18n kpackage kwidgetsaddons
 	mkdir -p $(BUILD_WORK)/knewstuff/build
 	cd $(BUILD_WORK)/knewstuff/build && cmake .. \
 		-G Ninja \

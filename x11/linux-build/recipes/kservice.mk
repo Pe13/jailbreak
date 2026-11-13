@@ -25,7 +25,7 @@ kservice:
 else
 # Deps come pre-staged from build_base (mutter.mk precedent, no make-level
 # prereqs); build-kf6.sh runs the targets in audit wave order.
-kservice: kservice-setup
+kservice: kservice-setup kconfig kcoreaddons ki18n
 	mkdir -p $(BUILD_WORK)/kservice/build
 	cd $(BUILD_WORK)/kservice/build && cmake .. \
 		-G Ninja \

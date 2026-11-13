@@ -26,7 +26,7 @@ kdecoration:
 else
 # Deps come pre-staged from build_base (mutter.mk precedent, no make-level
 # prereqs); build-kf6.sh runs the targets in audit wave order.
-kdecoration: kdecoration-setup
+kdecoration: kdecoration-setup ki18n qtbase
 	mkdir -p $(BUILD_WORK)/kdecoration/build
 	cd $(BUILD_WORK)/kdecoration/build && cmake .. \
 		-G Ninja \

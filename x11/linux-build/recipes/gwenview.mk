@@ -3,14 +3,19 @@ $(error Use the main Makefile)
 endif
 
 # gwenview.mk - KDE image viewer.
+#
+# iOS cut: video playback. Upstream 26.08 plays video with Qt Multimedia, which this stack does
+# not build. x11/ports/gwenview/patches removes VideoViewAdapter: videos stay listed and importable,
+# opening one shows a message, and slideshows skip them.
 
 SUBPROJECTS += gwenview
 GWENVIEW_VERSION = 26.08.1
-DEB_GWENVIEW_V ?= $(GWENVIEW_VERSION)+ios1
+DEB_GWENVIEW_V ?= $(GWENVIEW_VERSION)+ios2
 
 gwenview-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://download.kde.org/stable/release-service/26.08.1/src/gwenview-$(GWENVIEW_VERSION).tar.xz)
 	$(call EXTRACT_TAR,gwenview-$(GWENVIEW_VERSION).tar.xz,gwenview-$(GWENVIEW_VERSION),gwenview)
+	$(call DO_PATCH,gwenview,gwenview,-p1)
 	sed -i 's/add_subdirectory(tests)/# ios-bringup-no-tests: add_subdirectory(tests)/;s/add_subdirectory(doc)/# ios-bringup-no-doc: add_subdirectory(doc)/' $(BUILD_WORK)/gwenview/CMakeLists.txt
 	sed -i '/add_definitions(-DTRANSLATION_DOMAIN/a add_definitions(-DGWENVIEW_NO_WAYLAND_GESTURES)' $(BUILD_WORK)/gwenview/lib/CMakeLists.txt
 	sed -i '/kImageAnnotator-Qt6 PROPERTIES/s/TYPE REQUIRED/TYPE OPTIONAL/' $(BUILD_WORK)/gwenview/CMakeLists.txt
@@ -23,7 +28,7 @@ ifneq ($(wildcard $(BUILD_WORK)/gwenview/.build_complete),)
 gwenview:
 	@echo "Using previously built gwenview."
 else
-gwenview: gwenview-setup phonon
+gwenview: gwenview-setup exiv2 kbookmarks kcolorscheme kcompletion kconfig kconfigwidgets kcoreaddons kguiaddons ki18n kiconthemes kio kitemmodels kitemviews kjobwidgets knotifications kparts kservice kwidgetsaddons kwindowsystem kxmlgui lcms2 libpng16 qtbase qtsvg solid
 	rm -rf $(BUILD_WORK)/gwenview/build
 	mkdir -p $(BUILD_WORK)/gwenview/build
 	cd $(BUILD_WORK)/gwenview/build && cmake .. \
@@ -48,7 +53,7 @@ endif
 gwenview-package: gwenview-stage
 	rm -rf $(BUILD_DIST)/gwenview
 	mkdir -p $(BUILD_DIST)/gwenview/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)
-	for d in bin lib libexec share lib/qt6/plugins; do \
+	for d in bin lib libexec share; do \
 		if [ -e "$(BUILD_STAGE)/gwenview/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/$$d" ]; then \
 			mkdir -p "$(BUILD_DIST)/gwenview/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/$$(dirname $$d)"; \
 			cp -a "$(BUILD_STAGE)/gwenview/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/$$d" \
@@ -59,14 +64,25 @@ gwenview-package: gwenview-stage
 		mkdir -p "$(BUILD_DIST)/gwenview$(MEMO_PREFIX)/Applications/KDE"; \
 		cp -a "$(BUILD_STAGE)/gwenview/Applications/KDE/gwenview.app" "$(BUILD_DIST)/gwenview$(MEMO_PREFIX)/Applications/KDE/gwenview.app"; \
 	fi
+	if [ -d "$(BUILD_STAGE)/gwenview/Applications/KDE/gwenview_importer.app" ]; then \
+		mkdir -p "$(BUILD_DIST)/gwenview$(MEMO_PREFIX)/Applications/KDE"; \
+		cp -a "$(BUILD_STAGE)/gwenview/Applications/KDE/gwenview_importer.app" "$(BUILD_DIST)/gwenview$(MEMO_PREFIX)/Applications/KDE/gwenview_importer.app"; \
+	fi
 	if [ -x "$(BUILD_DIST)/gwenview/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/bin/gwenview" ]; then \
 		mkdir -p "$(BUILD_DIST)/gwenview/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/libexec/kde"; \
 		mv "$(BUILD_DIST)/gwenview/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/bin/gwenview" "$(BUILD_DIST)/gwenview/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/libexec/kde/gwenview.real"; \
+	fi
+	if [ -x "$(BUILD_DIST)/gwenview/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/bin/gwenview_importer" ]; then \
+		mkdir -p "$(BUILD_DIST)/gwenview/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/libexec/kde"; \
+		mv "$(BUILD_DIST)/gwenview/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/bin/gwenview_importer" "$(BUILD_DIST)/gwenview/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/libexec/kde/gwenview_importer.real"; \
 	fi
 	mkdir -p $(BUILD_DIST)/gwenview/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/bin
 	printf '%s\n' '#!/bin/sh' 'export QT_QPA_PLATFORM="$${QT_QPA_PLATFORM:-wayland}"' 'export QT_WAYLAND_DISABLE_WINDOWDECORATION="$${QT_WAYLAND_DISABLE_WINDOWDECORATION:-1}"' 'if [ -x "$(MEMO_PREFIX)/Applications/KDE/gwenview.app/gwenview" ]; then exec $(MEMO_PREFIX)/Applications/KDE/gwenview.app/gwenview "$$@"; fi' 'exec $(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/libexec/kde/gwenview.real "$$@"' \
 		> $(BUILD_DIST)/gwenview/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/bin/gwenview
 	chmod 0755 $(BUILD_DIST)/gwenview/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/bin/gwenview
+	printf '%s\n' '#!/bin/sh' 'export QT_QPA_PLATFORM="$${QT_QPA_PLATFORM:-wayland}"' 'export QT_WAYLAND_DISABLE_WINDOWDECORATION="$${QT_WAYLAND_DISABLE_WINDOWDECORATION:-1}"' 'if [ -x "$(MEMO_PREFIX)/Applications/KDE/gwenview_importer.app/gwenview_importer" ]; then exec $(MEMO_PREFIX)/Applications/KDE/gwenview_importer.app/gwenview_importer "$$@"; fi' 'exec $(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/libexec/kde/gwenview_importer.real "$$@"' \
+		> $(BUILD_DIST)/gwenview/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/bin/gwenview_importer
+	chmod 0755 $(BUILD_DIST)/gwenview/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/bin/gwenview_importer
 	rm -rf $(BUILD_DIST)/gwenview/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share/doc \
 		$(BUILD_DIST)/gwenview/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share/man
 	$(call SIGN,gwenview,iosc-gpu-client-ent.xml,,,nogeneral)

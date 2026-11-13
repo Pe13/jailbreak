@@ -31,7 +31,7 @@ kwindowsystem:
 else
 # Deps come pre-staged from build_base (mutter.mk precedent, no make-level
 # prereqs); build-kf6.sh runs the targets in audit wave order.
-kwindowsystem: kwindowsystem-setup
+kwindowsystem: kwindowsystem-setup libxkbcommon qtbase qtdeclarative wayland
 	mkdir -p $(BUILD_WORK)/kwindowsystem/build
 	cd $(BUILD_WORK)/kwindowsystem/build && cmake .. \
 		-G Ninja \

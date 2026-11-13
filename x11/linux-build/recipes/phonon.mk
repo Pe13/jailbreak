@@ -19,7 +19,7 @@ ifneq ($(wildcard $(BUILD_WORK)/phonon/.build_complete),)
 phonon:
 	@echo "Using previously built phonon."
 else
-phonon: phonon-setup
+phonon: phonon-setup qt5compat
 	mkdir -p $(BUILD_WORK)/phonon/build
 	cd $(BUILD_WORK)/phonon/build && cmake .. \
 		-G Ninja \

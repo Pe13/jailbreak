@@ -486,7 +486,7 @@ PY
 sed -i '/^[[:space:]]*ecm_install_po_files_as_qm(/s/^/# ios-bringup-no-linguist: /' "$src/CMakeLists.txt"
 
 # kcms/CMakeLists.txt below is a hand-picked subset. Upstream's own guards
-# already drop keyboard/mouse/touchpad/baloo/gamecontroller; additionally:
+# already drop mouse/touchpad/baloo/gamecontroller, and would drop keyboard, which is listed by hand below; additionally:
 #   libkwindevices, tablet, touchscreen — need org.kde.KWin.InputDevice.xml,
 #     which only kwin's libinput backend generates. This stack builds kwin
 #     with fakeinput + wayland only (input comes from iosc), so it ships none;
@@ -506,7 +506,226 @@ add_subdirectory(workspaceoptions)
 add_subdirectory(solid_actions)
 add_subdirectory(recentFiles)
 add_subdirectory(activities)
+add_subdirectory(keyboard)
 EOF
+
+# ---- keyboard KCM without X11 ----------------------------------------------------------------------------------------
+# This also ships org.kde.plasma.private.kcm_keyboard, which the keyboardlayout applet imports. KWin owns the layouts on
+# Wayland and reads kxkbrc itself, so what goes is X11-only: the kded daemon (setxkbmap, X key grabs), tastenbrett (the
+# keyboard preview, which reads the X server's geometry, so its two Preview buttons go too; they would do nothing) and the
+# X branches of X11Helper. Those report data only on an X11 session and return nothing on Wayland, which is what the #else
+# below returns too. kcm_keyboard.cpp also writes the first layout to the keyboard file iosc and Mutter read, so a choice
+# here reaches every desktop; run-kde-plasma.sh takes it back to kxkbrc only if the two disagree.
+python3 - "$src/kcms/keyboard" <<'PY'
+import re
+import sys
+from xios_fixlib import Path, todo
+
+d = sys.argv[1]
+
+def sub(text, old, new, what):
+    if old not in text:
+        todo(f"keyboard KCM: {what} not found")
+    return text.replace(old, new)
+
+cm = Path(f"{d}/CMakeLists.txt")
+t = cm.read_text()
+t = sub(t, "add_subdirectory(tastenbrett)\n", "", "tastenbrett subdirectory")
+new = re.sub(r"### kded daemon ###\n.*?### kcm keyboard ###\n",
+             "include_directories(${CMAKE_CURRENT_BINARY_DIR})\n\n### kcm keyboard ###\n", t, flags=re.S)
+if new == t:
+    todo("keyboard KCM: kded block not found")
+t = new
+t = sub(t, "    xkb_helper.cpp\n", "", "xkb_helper source")
+t = sub(t, "    XCB::XCB\n    XCB::XKB\n    X11::X11\n    X11::xkbfile\n", "", "X11 link libraries")
+t = sub(t, "add_dependencies(kcm_keyboard tastenbrett)\n", "", "tastenbrett dependency")
+cm.write_text(t)
+
+h = Path(f"{d}/x11_helper.h")
+t = h.read_text()
+new = re.sub(r"#include <QtGui/private/qtx11extras_p\.h>\n(.*?#undef explicit\n)",
+             lambda m: "#include <config-X11.h>\n#if HAVE_X11\n#include <QtGui/private/qtx11extras_p.h>\n" + m.group(1) + "#endif\n",
+             t, count=1, flags=re.S)
+if new == t:
+    todo("keyboard KCM: x11_helper.h includes not found")
+t = new
+new = re.sub(r"(namespace\n\{\ntypedef union \{.*?)(struct XkbConfig \{)", r"#if HAVE_X11\n\1#endif\n\n\2", t, count=1, flags=re.S)
+if new == t:
+    todo("keyboard KCM: XEventNotifier block not found")
+t = new
+t = sub(t, "    static bool getGroupNames(Display *dpy, XkbConfig *xkbConfig, FetchType fetchType);\n",
+        "#if HAVE_X11\n    static bool getGroupNames(Display *dpy, XkbConfig *xkbConfig, FetchType fetchType);\n#endif\n",
+        "getGroupNames declaration")
+h.write_text(t)
+
+c = Path(f"{d}/x11_helper.cpp")
+t = c.read_text()
+begin = "bool X11Helper::xkbSupported(int *xkbOpcode)\n"
+end = "static const char LAYOUT_VARIANT_SEPARATOR_PREFIX[]"
+if begin not in t or end not in t:
+    todo("keyboard KCM: x11_helper.cpp range not found")
+stubs = """#else
+bool X11Helper::xkbSupported(int *)
+{
+    return false;
+}
+
+void X11Helper::switchToNextLayout()
+{
+}
+
+void X11Helper::scrollLayouts(int)
+{
+}
+
+bool X11Helper::isDefaultLayout()
+{
+    return true;
+}
+
+bool X11Helper::setDefaultLayout()
+{
+    return false;
+}
+
+bool X11Helper::setLayout(const LayoutUnit &)
+{
+    return false;
+}
+
+LayoutUnit X11Helper::getCurrentLayout()
+{
+    return LayoutUnit();
+}
+
+LayoutSet X11Helper::getCurrentLayouts()
+{
+    return LayoutSet();
+}
+
+QList<LayoutUnit> X11Helper::getLayoutsList()
+{
+    return QList<LayoutUnit>();
+}
+
+QStringList X11Helper::getLayoutsListAsString(const QList<LayoutUnit> &layoutsList)
+{
+    QStringList stringList;
+    for (const LayoutUnit &layoutUnit : layoutsList) {
+        stringList << layoutUnit.toString();
+    }
+    return stringList;
+}
+
+unsigned int X11Helper::getGroup()
+{
+    return 0;
+}
+
+bool X11Helper::setGroup(unsigned int)
+{
+    return false;
+}
+#endif
+
+"""
+t = t.replace(begin, "#if HAVE_X11\n" + begin, 1).replace(end, stubs + end, 1)
+c.write_text(t)
+
+m = Path(f"{d}/xkboptionsmodel.cpp")
+t = m.read_text()
+new = re.sub(r"(    XkbConfig xkbConfig;\n    QStringList xkbOptions;\n.*?    setXkbOptions\(xkbOptions\);\n)",
+             r"#if HAVE_X11\n\1#endif\n", t, count=1, flags=re.S)
+if new == t:
+    todo("keyboard KCM: populateWithCurrentXkbOptions body not found")
+m.write_text(new)
+
+# The page's header and footer are fixed, and the layout list gets what's left. A desktop at the default scale has about
+# 420 points of page height, which leaves the list none, so the setting people come here for can't be seen. When the page
+# is too short, the hardware settings wait behind a toolbar button. Larger windows look as upstream intended.
+q = Path(f"{d}/ui/main.qml")
+t = q.read_text()
+t = sub(t, "    actions: [keyBindingsPageAction]\n",
+        "    actions: [hardwareAction, keyBindingsPageAction]\n\n"
+        "    readonly property bool xiosCompact: height < Kirigami.Units.gridUnit * 32\n\n"
+        "    readonly property Kirigami.Action hardwareAction: Kirigami.Action {\n"
+        "        icon.name: \"input-keyboard\"\n"
+        "        text: i18nc(\"@action:button\", \"Hardware\")\n"
+        "        checkable: true\n"
+        "        visible: root.xiosCompact\n"
+        "    }\n",
+        "main.qml actions")
+t = sub(t, "    header: Kirigami.FormLayout {\n        id: headerFormLayout\n",
+        "    header: Kirigami.FormLayout {\n        id: headerFormLayout\n"
+        "        visible: !root.xiosCompact || root.hardwareAction.checked\n",
+        "main.qml header")
+t = sub(t, "    footer: Kirigami.FormLayout {\n        twinFormLayouts: headerFormLayout\n",
+        "    footer: Kirigami.FormLayout {\n        twinFormLayouts: headerFormLayout\n"
+        "        visible: !root.xiosCompact || !root.hardwareAction.checked\n",
+        "main.qml footer")
+t = sub(t, """                Kirigami.Action {
+                    separator: true
+                },
+                Kirigami.Action {
+                    icon.name: "input-keyboard-virtual-symbolic"
+""", """                Kirigami.Action {
+                    visible: false
+                    icon.name: "input-keyboard-virtual-symbolic"
+""", "main.qml Preview action")
+q.write_text(t)
+
+ld = Path(f"{d}/ui/LayoutDialog.qml")
+t = ld.read_text()
+t = sub(t, """        text: i18nc("@action:button", "Preview")\n""",
+        """        visible: false\n        text: i18nc("@action:button", "Preview")\n""", "LayoutDialog Preview button")
+ld.write_text(t)
+
+k = Path(f"{d}/kcm_keyboard.cpp")
+t = k.read_text()
+t = sub(t, '#include "debug.h"\n', '''#include "debug.h"
+
+#include <QDir>
+#include <QFile>
+#include <QSaveFile>
+
+// iosc and Mutter read the first layout from this file at session start, because they have no use for KConfig. Other
+// lines, such as iso_keys=, belong to the user and stay.
+static void xiosWriteKeyboardFile(const QList<LayoutUnit> &layouts)
+{
+    if (layouts.isEmpty()) {
+        return;
+    }
+    const QString dir = QDir::homePath() + QStringLiteral("/.config/xios");
+    const QString path = dir + QStringLiteral("/keyboard");
+    QStringList lines;
+    QFile current(path);
+    if (current.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        const QStringList existing = QString::fromUtf8(current.readAll()).split(QLatin1Char('\\n'), Qt::SkipEmptyParts);
+        for (const QString &line : existing) {
+            if (!line.startsWith(QLatin1String("layout=")) && !line.startsWith(QLatin1String("variant="))) {
+                lines << line;
+            }
+        }
+    }
+    lines.prepend(QStringLiteral("variant=") + layouts.constFirst().variant());
+    lines.prepend(QStringLiteral("layout=") + layouts.constFirst().layout());
+    QDir().mkpath(dir);
+    QSaveFile file(path);
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
+        qCWarning(KCM_KEYBOARD) << "Could not write" << path;
+        return;
+    }
+    file.write(lines.join(QLatin1Char('\\n')).toUtf8() + '\\n');
+    if (!file.commit()) {
+        qCWarning(KCM_KEYBOARD) << "Could not write" << path;
+    }
+}
+''', "kcm_keyboard debug include")
+t = sub(t, "    m_config->save();\n    m_userLayoutModel->reset();\n",
+        "    m_config->save();\n    xiosWriteKeyboardFile(m_config->layouts());\n    m_userLayoutModel->reset();\n",
+        "KCMKeyboard::save")
+k.write_text(t)
+PY
 
 # ---- taskmanager 6.7: Backend::parentPid uses KSysGuard::ProcessCore (libksysguard is not ported) -----------------------
 python3 - "$src/applets/taskmanager" <<'PY'

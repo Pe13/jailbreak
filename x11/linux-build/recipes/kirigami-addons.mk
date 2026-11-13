@@ -13,7 +13,7 @@ DEB_KIRIGAMIADDONS_V ?= $(KIRIGAMIADDONS_VERSION)+ios2
 kirigami-addons-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://download.kde.org/stable/kirigami-addons/kirigami-addons-$(KIRIGAMIADDONS_VERSION).tar.xz)
 	$(call EXTRACT_TAR,kirigami-addons-$(KIRIGAMIADDONS_VERSION).tar.xz,kirigami-addons-$(KIRIGAMIADDONS_VERSION),kirigami-addons)
-	sed -i '/ecm_install_po_files_as_qm/s/^/# ios: skip translations for first-light build /' $(BUILD_WORK)/kirigami-addons/CMakeLists.txt
+	sed -i '/^[[:space:]]*ecm_install_po_files_as_qm(/s/^/# ios-bringup-no-linguist: /' $(BUILD_WORK)/kirigami-addons/CMakeLists.txt
 	$(call QT6_WRITE_IOSEXEC_FIXUP)
 	$(call QT6_RM_SHADOW_HEADERS)
 
@@ -21,7 +21,7 @@ ifneq ($(wildcard $(BUILD_WORK)/kirigami-addons/.build_complete),)
 kirigami-addons:
 	@echo "Using previously built kirigami-addons."
 else
-kirigami-addons: kirigami-addons-setup
+kirigami-addons: kirigami-addons-setup kconfig ki18n
 	rm -rf $(BUILD_WORK)/kirigami-addons/build
 	mkdir -p $(BUILD_WORK)/kirigami-addons/build
 	cd $(BUILD_WORK)/kirigami-addons/build && cmake .. \

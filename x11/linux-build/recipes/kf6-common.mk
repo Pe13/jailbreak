@@ -55,7 +55,8 @@ KF6_CMAKE_FLAGS = \
 	-DKDE_INSTALL_DATADIR=share \
 	-DKDE_INSTALL_QMLDIR=lib/qt6/qml \
 	-DKDE_INSTALL_QTPLUGINDIR=lib/qt6/plugins \
-	-DKDE_INSTALL_PLUGINDIR=lib/qt6/plugins
+	-DKDE_INSTALL_PLUGINDIR=lib/qt6/plugins \
+	-DKSVG2ICNS=OFF
 
 # libc++ "mode B" (clang-19 + LLVM-19 libc++ headers, system dylib; tools/xios-clang19-env.sh, owned by the
 # webkit-toolchain lane). Exported by build-kf6.sh/build-kwin.sh/...; empty (default toolchain) when unset.
@@ -107,3 +108,163 @@ KF6_COPY_ALL = \
 	mkdir -p $$dst; \
 	cp -a $$src/. $$dst/; \
 	rm -rf $$dst/share/man $$dst/share/doc
+
+KF6_HOST_ENV = env -u CC -u CXX -u CFLAGS -u CXXFLAGS -u CPPFLAGS -u LDFLAGS -u AR -u RANLIB -u STRIP
+KF6_HOST_CMAKE_FLAGS = \
+	-DCMAKE_BUILD_TYPE=Release \
+	-DCMAKE_C_COMPILER=/usr/bin/cc \
+	-DCMAKE_CXX_COMPILER=/usr/bin/c++ \
+	-DCMAKE_INSTALL_PREFIX="$(BUILD_TOOLS)/kf6-host" \
+	-DCMAKE_INSTALL_LIBDIR=lib \
+	-DCMAKE_PREFIX_PATH="$(QT6_HOST_PATH);$(BUILD_TOOLS)/kf6-host" \
+	-DBUILD_TESTING=OFF \
+	-DBUILD_PYTHON_BINDINGS=OFF \
+	-DKCOREADDONS_USE_QML=OFF \
+	-DKCONFIG_USE_QML=OFF \
+	-DBUILD_WITH_QML=OFF \
+	-DWITH_BZIP2=OFF \
+	-DWITH_LIBLZMA=OFF \
+	-DWITH_LIBZSTD=OFF \
+	-DCMAKE_DISABLE_FIND_PACKAGE_KF6DocTools=TRUE
+
+ifneq ($(wildcard $(BUILD_TOOLS)/kf6-host/share/ECM/cmake/ECMConfig.cmake),)
+$(BUILD_TOOLS)/kf6-host/share/ECM/cmake/ECMConfig.cmake:
+else
+$(BUILD_TOOLS)/kf6-host/share/ECM/cmake/ECMConfig.cmake:
+	@echo "==> Building HOST extra-cmake-modules into $(BUILD_TOOLS)/kf6-host..."
+	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),$(call KF6_URL,extra-cmake-modules))
+	$(call EXTRACT_TAR,extra-cmake-modules-$(KF6_VERSION).tar.xz,extra-cmake-modules-$(KF6_VERSION),host-ecm)
+	rm -rf $(BUILD_WORK)/host-ecm/build
+	mkdir -p $(BUILD_WORK)/host-ecm/build
+	$(KF6_HOST_ENV) cmake -S $(BUILD_WORK)/host-ecm -B $(BUILD_WORK)/host-ecm/build -G Ninja \
+		-DCMAKE_BUILD_TYPE=Release \
+		-DCMAKE_C_COMPILER=/usr/bin/cc \
+		-DCMAKE_CXX_COMPILER=/usr/bin/c++ \
+		-DCMAKE_INSTALL_PREFIX="$(BUILD_TOOLS)/kf6-host" \
+		-DBUILD_TESTING=OFF
+	ninja -C $(BUILD_WORK)/host-ecm/build install
+endif
+
+ifneq ($(wildcard $(BUILD_TOOLS)/kf6-host/lib/cmake/KF6CoreAddons/KF6CoreAddonsConfig.cmake),)
+$(BUILD_TOOLS)/kf6-host/lib/cmake/KF6CoreAddons/KF6CoreAddonsConfig.cmake:
+else
+$(BUILD_TOOLS)/kf6-host/lib/cmake/KF6CoreAddons/KF6CoreAddonsConfig.cmake: $(BUILD_TOOLS)/kf6-host/share/ECM/cmake/ECMConfig.cmake
+	@echo "==> Building HOST kcoreaddons into $(BUILD_TOOLS)/kf6-host..."
+	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),$(call KF6_URL,kcoreaddons))
+	$(call EXTRACT_TAR,kcoreaddons-$(KF6_VERSION).tar.xz,kcoreaddons-$(KF6_VERSION),host-kcoreaddons)
+	sed -i '/^[[:space:]]*ecm_install_po_files_as_qm(/s/^/# ios-bringup-no-linguist: /' $(BUILD_WORK)/host-kcoreaddons/CMakeLists.txt
+	rm -rf $(BUILD_WORK)/host-kcoreaddons/build
+	mkdir -p $(BUILD_WORK)/host-kcoreaddons/build
+	$(KF6_HOST_ENV) cmake -S $(BUILD_WORK)/host-kcoreaddons -B $(BUILD_WORK)/host-kcoreaddons/build -G Ninja $(KF6_HOST_CMAKE_FLAGS)
+	ninja -C $(BUILD_WORK)/host-kcoreaddons/build install
+endif
+
+ifneq ($(wildcard $(BUILD_TOOLS)/kf6-host/lib/cmake/KF6Archive/KF6ArchiveConfig.cmake),)
+$(BUILD_TOOLS)/kf6-host/lib/cmake/KF6Archive/KF6ArchiveConfig.cmake:
+else
+$(BUILD_TOOLS)/kf6-host/lib/cmake/KF6Archive/KF6ArchiveConfig.cmake: $(BUILD_TOOLS)/kf6-host/share/ECM/cmake/ECMConfig.cmake
+	@echo "==> Building HOST karchive into $(BUILD_TOOLS)/kf6-host..."
+	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),$(call KF6_URL,karchive))
+	$(call EXTRACT_TAR,karchive-$(KF6_VERSION).tar.xz,karchive-$(KF6_VERSION),host-karchive)
+	sed -i '/^[[:space:]]*ecm_install_po_files_as_qm(/s/^/# ios-bringup-no-linguist: /' $(BUILD_WORK)/host-karchive/CMakeLists.txt
+	rm -rf $(BUILD_WORK)/host-karchive/build
+	mkdir -p $(BUILD_WORK)/host-karchive/build
+	$(KF6_HOST_ENV) cmake -S $(BUILD_WORK)/host-karchive -B $(BUILD_WORK)/host-karchive/build -G Ninja $(KF6_HOST_CMAKE_FLAGS)
+	ninja -C $(BUILD_WORK)/host-karchive/build install
+endif
+
+ifneq ($(wildcard $(BUILD_TOOLS)/kf6-host/lib/cmake/KF6Config/KF6ConfigConfig.cmake),)
+$(BUILD_TOOLS)/kf6-host/lib/cmake/KF6Config/KF6ConfigConfig.cmake:
+else
+$(BUILD_TOOLS)/kf6-host/lib/cmake/KF6Config/KF6ConfigConfig.cmake: $(BUILD_TOOLS)/kf6-host/share/ECM/cmake/ECMConfig.cmake
+	@echo "==> Building HOST kconfig into $(BUILD_TOOLS)/kf6-host..."
+	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),$(call KF6_URL,kconfig))
+	$(call EXTRACT_TAR,kconfig-$(KF6_VERSION).tar.xz,kconfig-$(KF6_VERSION),host-kconfig)
+	sed -i '/^[[:space:]]*ecm_install_po_files_as_qm(/s/^/# ios-bringup-no-linguist: /' $(BUILD_WORK)/host-kconfig/CMakeLists.txt
+	rm -rf $(BUILD_WORK)/host-kconfig/build
+	mkdir -p $(BUILD_WORK)/host-kconfig/build
+	$(KF6_HOST_ENV) cmake -S $(BUILD_WORK)/host-kconfig -B $(BUILD_WORK)/host-kconfig/build -G Ninja $(KF6_HOST_CMAKE_FLAGS)
+	ninja -C $(BUILD_WORK)/host-kconfig/build install
+endif
+
+ifneq ($(wildcard $(BUILD_TOOLS)/kf6-host/lib/cmake/KF6I18n/KF6I18nConfig.cmake),)
+$(BUILD_TOOLS)/kf6-host/lib/cmake/KF6I18n/KF6I18nConfig.cmake:
+else
+$(BUILD_TOOLS)/kf6-host/lib/cmake/KF6I18n/KF6I18nConfig.cmake: $(BUILD_TOOLS)/kf6-host/share/ECM/cmake/ECMConfig.cmake
+	@echo "==> Building HOST ki18n into $(BUILD_TOOLS)/kf6-host..."
+	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),$(call KF6_URL,ki18n))
+	$(call EXTRACT_TAR,ki18n-$(KF6_VERSION).tar.xz,ki18n-$(KF6_VERSION),host-ki18n)
+	sed -i '/^[[:space:]]*ecm_install_po_files_as_qm(/s/^/# ios-bringup-no-linguist: /' $(BUILD_WORK)/host-ki18n/CMakeLists.txt
+	rm -rf $(BUILD_WORK)/host-ki18n/build
+	mkdir -p $(BUILD_WORK)/host-ki18n/build
+	$(KF6_HOST_ENV) cmake -S $(BUILD_WORK)/host-ki18n -B $(BUILD_WORK)/host-ki18n/build -G Ninja $(KF6_HOST_CMAKE_FLAGS)
+	ninja -C $(BUILD_WORK)/host-ki18n/build install
+endif
+
+ifneq ($(wildcard $(BUILD_TOOLS)/kf6-host/lib/cmake/KF6Package/KF6PackageConfig.cmake),)
+$(BUILD_TOOLS)/kf6-host/lib/cmake/KF6Package/KF6PackageConfig.cmake:
+else
+$(BUILD_TOOLS)/kf6-host/lib/cmake/KF6Package/KF6PackageConfig.cmake: $(BUILD_TOOLS)/kf6-host/lib/cmake/KF6CoreAddons/KF6CoreAddonsConfig.cmake $(BUILD_TOOLS)/kf6-host/lib/cmake/KF6Archive/KF6ArchiveConfig.cmake $(BUILD_TOOLS)/kf6-host/lib/cmake/KF6I18n/KF6I18nConfig.cmake
+	@echo "==> Building HOST kpackage into $(BUILD_TOOLS)/kf6-host..."
+	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),$(call KF6_URL,kpackage))
+	$(call EXTRACT_TAR,kpackage-$(KF6_VERSION).tar.xz,kpackage-$(KF6_VERSION),host-kpackage)
+	sed -i '/^[[:space:]]*ecm_install_po_files_as_qm(/s/^/# ios-bringup-no-linguist: /' $(BUILD_WORK)/host-kpackage/CMakeLists.txt
+	rm -rf $(BUILD_WORK)/host-kpackage/build
+	mkdir -p $(BUILD_WORK)/host-kpackage/build
+	$(KF6_HOST_ENV) cmake -S $(BUILD_WORK)/host-kpackage -B $(BUILD_WORK)/host-kpackage/build -G Ninja $(KF6_HOST_CMAKE_FLAGS)
+	ninja -C $(BUILD_WORK)/host-kpackage/build install
+endif
+
+ifneq ($(wildcard $(BUILD_TOOLS)/kf6-host/lib/cmake/generate-symbolic-dark),)
+$(BUILD_TOOLS)/kf6-host/lib/cmake/generate-symbolic-dark:
+else
+$(BUILD_TOOLS)/kf6-host/lib/cmake/generate-symbolic-dark: $(BUILD_TOOLS)/kf6-host/share/ECM/cmake/ECMConfig.cmake
+	@echo "==> Building HOST breeze-icons tools into $(BUILD_TOOLS)/kf6-host/lib/cmake..."
+	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),$(call KF6_URL,breeze-icons))
+	$(call EXTRACT_TAR,breeze-icons-$(KF6_VERSION).tar.xz,breeze-icons-$(KF6_VERSION),host-breeze-icons)
+	rm -rf $(BUILD_WORK)/host-breeze-icons/build
+	mkdir -p $(BUILD_WORK)/host-breeze-icons/build
+	$(KF6_HOST_ENV) cmake -S $(BUILD_WORK)/host-breeze-icons -B $(BUILD_WORK)/host-breeze-icons/build -G Ninja \
+		-DCMAKE_BUILD_TYPE=Release \
+		-DCMAKE_C_COMPILER=/usr/bin/cc \
+		-DCMAKE_CXX_COMPILER=/usr/bin/c++ \
+		-DCMAKE_PREFIX_PATH="$(QT6_HOST_PATH);$(BUILD_TOOLS)/kf6-host" \
+		-DBUILD_TESTING=OFF -DBUILD_PYTHON_BINDINGS=OFF -DWITH_ICON_GENERATION=OFF
+	ninja -C $(BUILD_WORK)/host-breeze-icons/build generate-symbolic-dark qrcAlias
+	mkdir -p $(BUILD_TOOLS)/kf6-host/lib/cmake
+	find $(BUILD_WORK)/host-breeze-icons/build -name generate-symbolic-dark -type f -exec cp {} $(BUILD_TOOLS)/kf6-host/lib/cmake/ \;
+	find $(BUILD_WORK)/host-breeze-icons/build -name qrcAlias -type f -exec cp {} $(BUILD_TOOLS)/kf6-host/lib/cmake/ \;
+	chmod +x $(BUILD_TOOLS)/kf6-host/lib/cmake/generate-symbolic-dark $(BUILD_TOOLS)/kf6-host/lib/cmake/qrcAlias
+endif
+
+ifneq ($(wildcard $(BUILD_TOOLS)/kf6-host/lib/cmake/KF6KCMUtils/KF6KCMUtilsToolingTargets.cmake),)
+$(BUILD_TOOLS)/kf6-host/lib/cmake/KF6KCMUtils/KF6KCMUtilsToolingTargets.cmake:
+else
+$(BUILD_TOOLS)/kf6-host/lib/cmake/KF6KCMUtils/KF6KCMUtilsToolingTargets.cmake: $(BUILD_TOOLS)/kf6-host/share/ECM/cmake/ECMConfig.cmake
+	@echo "==> Building HOST kcmdesktopfilegenerator..."
+	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),$(call KF6_URL,kcmutils))
+	$(call EXTRACT_TAR,kcmutils-$(KF6_VERSION).tar.xz,kcmutils-$(KF6_VERSION),host-kcmutils)
+	mkdir -p $(BUILD_TOOLS)/kf6-host/bin $(BUILD_TOOLS)/kf6-host/lib/cmake/KF6KCMUtils
+	g++ -fPIC -std=c++17 $(BUILD_WORK)/host-kcmutils/tools/kcmmetadatagenerator.cpp \
+		-I/usr/include/qt6 -I/usr/include/qt6/QtCore -lQt6Core \
+		-o $(BUILD_TOOLS)/kf6-host/bin/kcmdesktopfilegenerator
+	@# Guarded like upstream tooling target files, so find_package(KF6KCMUtils) twice
+	@# in one project (e.g. plasma-desktop's kcms/recentFiles) doesn't redefine the target.
+	printf 'if(NOT TARGET KF6::kcmdesktopfilegenerator)\n  add_executable(KF6::kcmdesktopfilegenerator IMPORTED)\n  set_target_properties(KF6::kcmdesktopfilegenerator PROPERTIES IMPORTED_LOCATION "$(BUILD_TOOLS)/kf6-host/bin/kcmdesktopfilegenerator")\nendif()\n' > $(BUILD_TOOLS)/kf6-host/lib/cmake/KF6KCMUtils/KF6KCMUtilsToolingTargets.cmake
+	cp $(BUILD_TOOLS)/kf6-host/lib/cmake/KF6KCMUtils/KF6KCMUtilsToolingTargets.cmake $(BUILD_TOOLS)/kf6-host/lib/cmake/KF6KCMUtilsToolingTargets.cmake
+endif
+
+HOST_KF6_TARGETS = \
+	$(BUILD_TOOLS)/kf6-host/share/ECM/cmake/ECMConfig.cmake \
+	$(BUILD_TOOLS)/kf6-host/lib/cmake/KF6CoreAddons/KF6CoreAddonsConfig.cmake \
+	$(BUILD_TOOLS)/kf6-host/lib/cmake/KF6Archive/KF6ArchiveConfig.cmake \
+	$(BUILD_TOOLS)/kf6-host/lib/cmake/KF6Config/KF6ConfigConfig.cmake \
+	$(BUILD_TOOLS)/kf6-host/lib/cmake/KF6I18n/KF6I18nConfig.cmake \
+	$(BUILD_TOOLS)/kf6-host/lib/cmake/KF6Package/KF6PackageConfig.cmake \
+	$(BUILD_TOOLS)/kf6-host/lib/cmake/generate-symbolic-dark \
+	$(BUILD_TOOLS)/kf6-host/lib/cmake/KF6KCMUtils/KF6KCMUtilsToolingTargets.cmake
+
+host-kf6: $(HOST_KF6_TARGETS)
+	@echo "All host-kf6 tools ready."
+
+.PHONY: host-kf6

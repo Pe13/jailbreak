@@ -5,7 +5,7 @@ Maintainer: @DEB_MAINTAINER@
 Section: Libraries
 Priority: optional
 Homepage: https://www.qt.io/
-Depends: qt6-base
+Depends: qt6-base, libz1
 Description: Qt 6 SVG libraries for the Xios desktop
  QtSvg and QtSvgWidgets plus the SVG image format plugin and icon engine.
  KDE theming leans on SVG throughout (Breeze icons, Plasma themes), so most

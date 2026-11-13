@@ -20,7 +20,7 @@ SUBPROJECTS       += qtwayland
 QTWAYLAND_VERSION := 6.10.3
 DEB_QTWAYLAND_V   ?= $(QTWAYLAND_VERSION)-1+ios2
 
-qtwayland:
+qtwayland: libxkbcommon mesa wayland
 	@echo "qtwayland: client is built inside qtbase 6.10; nothing to build."
 
 qtwayland-package:

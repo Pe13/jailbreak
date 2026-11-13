@@ -24,7 +24,7 @@ ifneq ($(wildcard $(BUILD_WORK)/qtlocation/.build_complete),)
 qtlocation:
 	@echo "Using previously built qtlocation."
 else
-qtlocation: qtlocation-setup
+qtlocation: qtlocation-setup libxkbcommon qtbase qtdeclarative qtpositioning
 	mkdir -p $(BUILD_WORK)/qtlocation/build
 	cd $(BUILD_WORK)/qtlocation/build && cmake .. \
 		-G Ninja \

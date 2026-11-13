@@ -10,7 +10,7 @@ endif
 
 SUBPROJECTS += krunner
 KRUNNER_VERSION = $(KF6_VERSION)
-DEB_KRUNNER_V ?= $(KRUNNER_VERSION)+ios1
+DEB_KRUNNER_V ?= $(KRUNNER_VERSION)+ios2
 
 krunner-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),$(call KF6_URL,krunner))
@@ -25,7 +25,7 @@ krunner:
 else
 # Deps come pre-staged from build_base (mutter.mk precedent, no make-level
 # prereqs); build-kf6.sh runs the targets in audit wave order.
-krunner: krunner-setup
+krunner: krunner-setup kconfig kcoreaddons ki18n kitemmodels kwindowsystem
 	mkdir -p $(BUILD_WORK)/krunner/build
 	cd $(BUILD_WORK)/krunner/build && cmake .. \
 		-G Ninja \

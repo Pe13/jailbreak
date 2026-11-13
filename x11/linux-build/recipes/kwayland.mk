@@ -28,7 +28,7 @@ kwayland:
 else
 # Deps come pre-staged from build_base (mutter.mk precedent, no make-level
 # prereqs); build-kf6.sh runs the targets in audit wave order.
-kwayland: kwayland-setup
+kwayland: kwayland-setup libxkbcommon qtbase wayland
 	mkdir -p $(BUILD_WORK)/kwayland/build
 	cd $(BUILD_WORK)/kwayland/build && cmake .. \
 		-G Ninja \

@@ -17,7 +17,7 @@ endif
 
 SUBPROJECTS += kguiaddons
 KGUIADDONS_VERSION = $(KF6_VERSION)
-DEB_KGUIADDONS_V ?= $(KGUIADDONS_VERSION)+ios1
+DEB_KGUIADDONS_V ?= $(KGUIADDONS_VERSION)+ios2
 
 kguiaddons-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),$(call KF6_URL,kguiaddons))
@@ -34,7 +34,7 @@ kguiaddons:
 else
 # Deps come pre-staged from build_base (mutter.mk precedent, no make-level
 # prereqs); build-kf6.sh runs the targets in audit wave order.
-kguiaddons: kguiaddons-setup
+kguiaddons: kguiaddons-setup libxkbcommon qtbase qtdeclarative
 	mkdir -p $(BUILD_WORK)/kguiaddons/build
 	cd $(BUILD_WORK)/kguiaddons/build && cmake .. \
 		-G Ninja \

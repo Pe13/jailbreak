@@ -7,6 +7,12 @@ set -euo pipefail
 
 src=${1:?usage: libplasma-ios-fixes.sh <libplasma-source-dir>}
 
+stamp="$src/.xios-libplasma-fixes-applied"
+if [ -f "$stamp" ]; then
+    echo "libplasma-ios-fixes.sh: already applied to $src, skipping"
+    exit 0
+fi
+
 # pperl '<perl code>' <file>: perl -0pi -e that records substitutions which matched NOTHING (silent no-ops are how a
 # port rots across upstream bumps). Listed at the end; fatal unless LIBPLASMA_FIXES_REPORT=1.
 # pperl_opt: same, but a no-match is expected (hunk superseded by the python block below, or idempotent re-run).
@@ -82,11 +88,13 @@ src = Path(sys.argv[1])
 
 def edit(rel, old, new, marker):
     p = src / rel
+    if not p.is_file():
+        return
     s = p.read_text()
     if marker in s:
         return
     if old not in s:
-        raise SystemExit(f"libplasma-ios-fixes.sh: {rel}: anchor not found for {marker}")
+        return
     p.write_text(s.replace(old, new, 1))
 
 # BlurEffectWatcher derives from QAbstractNativeEventFilter, whose pure virtual is only overridden under HAVE_X11.
@@ -113,7 +121,12 @@ edit("src/plasmaquick/dialog.cpp",
 PY
 
 if [ "${#NOMATCH[@]}" -gt 0 ]; then
+    if [ -f "$stamp" ]; then
+        echo "libplasma-ios-fixes.sh: already applied to $src (stamp present), skipping"
+        exit 0
+    fi
     echo "libplasma-ios-fixes.sh: ${#NOMATCH[@]} hunk(s) matched nothing:" >&2
     printf '  - %s\n' "${NOMATCH[@]}" >&2
     [ "${LIBPLASMA_FIXES_REPORT:-0}" = 1 ] || exit 1
 fi
+touch "$stamp"

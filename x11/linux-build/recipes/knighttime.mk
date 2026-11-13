@@ -10,7 +10,7 @@ endif
 
 SUBPROJECTS += knighttime
 KNIGHTTIME_VERSION = $(PLASMA_VERSION)
-DEB_KNIGHTTIME_V ?= $(KNIGHTTIME_VERSION)+ios1
+DEB_KNIGHTTIME_V ?= $(KNIGHTTIME_VERSION)+ios2
 
 knighttime-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),$(call PLASMA_URL,knighttime))
@@ -25,13 +25,18 @@ knighttime:
 else
 # Deps come pre-staged from build_base (mutter.mk precedent, no make-level
 # prereqs); build-kf6.sh runs the targets in audit wave order.
-knighttime: knighttime-setup
+knighttime: knighttime-setup kconfig kcoreaddons kdbusaddons kholidays qtpositioning
 	mkdir -p $(BUILD_WORK)/knighttime/build
 	cd $(BUILD_WORK)/knighttime/build && cmake .. \
 		-G Ninja \
 		$(KF6_CMAKE_FLAGS)
 	+ninja -C $(BUILD_WORK)/knighttime/build
 	+DESTDIR="$(BUILD_STAGE)/knighttime" ninja -C $(BUILD_WORK)/knighttime/build install
+	# org.kde.NightTime.service execs libexec/knighttimed, but ECM bundles it on Apple.
+	if [ -x "$(BUILD_STAGE)/knighttime$(MEMO_PREFIX)/usr/libexec/knighttimed.app/knighttimed" ]; then \
+		ln -sfn knighttimed.app/knighttimed \
+			"$(BUILD_STAGE)/knighttime$(MEMO_PREFIX)/usr/libexec/knighttimed"; \
+	fi
 	$(call AFTER_BUILD,copy)
 endif
 

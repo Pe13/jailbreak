@@ -29,7 +29,7 @@ qqc2-desktop-style:
 else
 # Deps come pre-staged from build_base (mutter.mk precedent, no make-level
 # prereqs); build-kf6.sh runs the targets in audit wave order.
-qqc2-desktop-style: qqc2-desktop-style-setup
+qqc2-desktop-style: qqc2-desktop-style-setup kcolorscheme kiconthemes kirigami
 	mkdir -p $(BUILD_WORK)/qqc2-desktop-style/build
 	cd $(BUILD_WORK)/qqc2-desktop-style/build && cmake .. \
 		-G Ninja \

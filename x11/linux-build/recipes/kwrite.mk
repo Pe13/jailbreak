@@ -10,11 +10,13 @@ endif
 
 SUBPROJECTS += kwrite
 KWRITE_VERSION = 26.08.1
-DEB_KWRITE_V ?= $(KWRITE_VERSION)+ios2
+DEB_KWRITE_V ?= $(KWRITE_VERSION)+ios3
 
 kwrite-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://download.kde.org/stable/release-service/26.08.1/src/kate-$(KWRITE_VERSION).tar.xz)
 	$(call EXTRACT_TAR,kate-$(KWRITE_VERSION).tar.xz,kate-$(KWRITE_VERSION),kwrite)
+	# Same patch stack as kate.mk (x11/ports/kate/patches): libkateprivate must stay identical.
+	$(call DO_PATCH,kate,kwrite,-p1)
 	# kwrite ships libkateprivate, which BOTH kwrite and kate link, so the
 	# daemon()/SingleApplication surgery has to be applied here too -- kate's
 	# own package drops the library as a duplicate, and would otherwise load
@@ -30,14 +32,15 @@ ifneq ($(wildcard $(BUILD_WORK)/kwrite/.build_complete),)
 kwrite:
 	@echo "Using previously built kwrite."
 else
-kwrite: kwrite-setup ktexteditor
+kwrite: kwrite-setup ktexteditor ktextwidgets
 	mkdir -p $(BUILD_WORK)/kwrite/build
 	cd $(BUILD_WORK)/kwrite/build && cmake .. \
 		-G Ninja \
 		$(KF6_CMAKE_FLAGS) \
 		-DBUILD_PCH=OFF \
 		-DCMAKE_DISABLE_FIND_PACKAGE_KF6DocTools=TRUE \
-		-DCMAKE_DISABLE_FIND_PACKAGE_KUserFeedback=TRUE
+		-DCMAKE_DISABLE_FIND_PACKAGE_KUserFeedback=TRUE \
+		-DCMAKE_DISABLE_FIND_PACKAGE_KF6UserFeedback=TRUE
 	+ninja -C $(BUILD_WORK)/kwrite/build
 	+DESTDIR="$(BUILD_STAGE)/kwrite" ninja -C $(BUILD_WORK)/kwrite/build install
 	$(call AFTER_BUILD,copy)

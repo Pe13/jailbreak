@@ -19,7 +19,7 @@ ifneq ($(wildcard $(BUILD_WORK)/libkscreen/.build_complete),)
 libkscreen:
 	@echo "Using previously built libkscreen."
 else
-libkscreen: libkscreen-setup
+libkscreen: libkscreen-setup libxkbcommon qtbase wayland
 	rm -rf $(BUILD_WORK)/libkscreen/build
 	mkdir -p $(BUILD_WORK)/libkscreen/build
 	cd $(BUILD_WORK)/libkscreen/build && cmake .. \

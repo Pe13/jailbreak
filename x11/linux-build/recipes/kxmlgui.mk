@@ -28,7 +28,7 @@ kxmlgui:
 else
 # Deps come pre-staged from build_base (mutter.mk precedent, no make-level
 # prereqs); build-kf6.sh runs the targets in audit wave order.
-kxmlgui: kxmlgui-setup
+kxmlgui: kxmlgui-setup kcolorscheme kconfigwidgets kiconthemes kitemviews
 	mkdir -p $(BUILD_WORK)/kxmlgui/build
 	cd $(BUILD_WORK)/kxmlgui/build && cmake .. \
 		-G Ninja \

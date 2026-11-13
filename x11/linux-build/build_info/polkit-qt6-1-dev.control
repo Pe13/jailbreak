@@ -1,0 +1,11 @@
+Package: polkit-qt6-1-dev
+Version: @DEB_POLKITQT1_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Section: Development
+Priority: optional
+Homepage: https://invent.kde.org/libraries/polkit-qt-1
+Depends: polkit-qt6-1 (= @DEB_POLKITQT1_V@), qt6-base-dev, polkit-dev
+Description: Development files for PolkitQt6-1
+ Headers, CMake config files and pkg-config metadata for the Qt6 polkit
+ bindings.

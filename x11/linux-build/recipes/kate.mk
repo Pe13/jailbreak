@@ -34,11 +34,13 @@ endif
 
 SUBPROJECTS += kate
 KATE_VERSION = 26.08.1
-DEB_KATE_V ?= $(KATE_VERSION)+ios2
+DEB_KATE_V ?= $(KATE_VERSION)+ios3
 
 kate-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://download.kde.org/stable/release-service/26.08.1/src/kate-$(KATE_VERSION).tar.xz)
 	$(call EXTRACT_TAR,kate-$(KATE_VERSION).tar.xz,kate-$(KATE_VERSION),kate)
+	# x11/ports/kate/patches is shared with kwrite.mk so libkateprivate stays identical.
+	$(call DO_PATCH,kate,kate,-p1)
 	bash $(BUILD_FIXES)/kate-ios-fixes.sh $(BUILD_WORK)/kate
 	sed -i 's/ecm_optional_add_subdirectory(addons)/# ios-bringup-no-addons: ecm_optional_add_subdirectory(addons)/;s/ecm_optional_add_subdirectory(doc)/# ios-bringup-no-doc: ecm_optional_add_subdirectory(doc)/;s/add_subdirectory(appiumtests)/# ios-bringup-no-appiumtests: add_subdirectory(appiumtests)/' $(BUILD_WORK)/kate/CMakeLists.txt
 	sed -i 's/ecm_optional_add_subdirectory(kwrite)/# ios-bringup-kate-only: ecm_optional_add_subdirectory(kwrite)/' $(BUILD_WORK)/kate/apps/CMakeLists.txt
@@ -50,7 +52,7 @@ ifneq ($(wildcard $(BUILD_WORK)/kate/.build_complete),)
 kate:
 	@echo "Using previously built kate."
 else
-kate: kate-setup ktexteditor
+kate: kate-setup ktexteditor kcolorscheme kcompletion kconfig kconfigwidgets kcoreaddons kcrash kguiaddons ki18n kiconthemes kio kjobwidgets kparts kservice ktextwidgets kwidgetsaddons kwindowsystem kxmlgui libgtkintl qtbase sonnet
 	rm -rf $(BUILD_WORK)/kate/build
 	mkdir -p $(BUILD_WORK)/kate/build
 	cd $(BUILD_WORK)/kate/build && cmake .. \

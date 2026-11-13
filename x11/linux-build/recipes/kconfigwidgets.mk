@@ -13,7 +13,7 @@ DEB_KCONFIGWIDGETS_V ?= $(KCONFIGWIDGETS_VERSION)+ios1
 kconfigwidgets-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),$(call KF6_URL,kconfigwidgets))
 	$(call EXTRACT_TAR,kconfigwidgets-$(KF6_VERSION).tar.xz,kconfigwidgets-$(KF6_VERSION),kconfigwidgets)
-	sed -i -e '/std::byte memory\[sizeof(QUrl) \* 32\];/d' -e '/std::pmr::monotonic_buffer_resource resource(memory, sizeof(memory));/d' -e 's/std::pmr::set<QUrl> seenUrls(&resource);/std::set<QUrl> seenUrls;/' $(BUILD_WORK)/kconfigwidgets/src/krecentfilesaction.cpp
+	sed -i -e '/#include <memory_resource>/d' -e '/std::byte memory\[sizeof(QUrl) \* 32\];/d' -e '/std::pmr::monotonic_buffer_resource resource(memory, sizeof(memory));/d' -e 's/std::pmr::set<QUrl> seenUrls(&resource);/std::set<QUrl> seenUrls;/' $(BUILD_WORK)/kconfigwidgets/src/krecentfilesaction.cpp
 	sed -i '/^[[:space:]]*ecm_install_po_files_as_qm(/s/^/# ios-bringup-no-linguist: /' $(BUILD_WORK)/kconfigwidgets/CMakeLists.txt
 	$(call QT6_WRITE_IOSEXEC_FIXUP)
 	$(call QT6_RM_SHADOW_HEADERS)
@@ -24,7 +24,7 @@ kconfigwidgets:
 else
 # Deps come pre-staged from build_base (mutter.mk precedent, no make-level
 # prereqs); build-kf6.sh runs the targets in audit wave order.
-kconfigwidgets: kconfigwidgets-setup
+kconfigwidgets: kconfigwidgets-setup kcodecs kcolorscheme kcoreaddons kwidgetsaddons
 	mkdir -p $(BUILD_WORK)/kconfigwidgets/build
 	cd $(BUILD_WORK)/kconfigwidgets/build && cmake .. \
 		-G Ninja \

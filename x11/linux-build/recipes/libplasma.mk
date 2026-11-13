@@ -23,7 +23,7 @@ ifneq ($(wildcard $(BUILD_WORK)/libplasma/.build_complete),)
 libplasma:
 	@echo "Using previously built libplasma."
 else
-libplasma: libplasma-setup
+libplasma: libplasma-setup kcolorscheme kcompletion kcoreaddons kglobalaccel kiconthemes kio kirigami kpackage ksvg plasma-activities
 	rm -rf $(BUILD_WORK)/libplasma/build
 	mkdir -p $(BUILD_WORK)/libplasma/build
 	cd $(BUILD_WORK)/libplasma/build && cmake .. \

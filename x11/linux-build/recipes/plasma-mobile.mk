@@ -17,7 +17,7 @@ ifneq ($(wildcard $(BUILD_WORK)/plasma-mobile/.build_complete),)
 plasma-mobile:
 	@echo "Using previously built plasma-mobile."
 else
-plasma-mobile: plasma-mobile-setup
+plasma-mobile: plasma-mobile-setup kauth kcompletion ki18n kio kirigami kitemmodels kpackage kwayland layer-shell-qt libkscreen libplasma plasma-workspace qcoro qtsensors
 	rm -rf $(BUILD_WORK)/plasma-mobile/build
 	mkdir -p $(BUILD_WORK)/plasma-mobile/build
 	cd $(BUILD_WORK)/plasma-mobile/build && cmake .. \

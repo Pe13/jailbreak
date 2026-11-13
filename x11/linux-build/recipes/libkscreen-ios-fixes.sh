@@ -249,3 +249,117 @@ for arg, target, anchor in [
     text = text.replace(m.group(0), f"{m.group(0)}\n{fix}", 1)
     path.write_text(text)
 PY
+
+python3 - "$src/src/setconfigoperation.cpp" <<'PY'
+import sys
+from pathlib import Path
+
+path = Path(sys.argv[1])
+text = path.read_text()
+old_code = """    const auto outputs = config->outputs();
+    auto enabled = outputs | std::views::filter([](const auto &output) {
+                       return output->isEnabled();
+                   })
+        | std::ranges::to<QList>();
+    if (enabled.isEmpty()) {
+        return;
+    }
+    std::ranges::sort(enabled, [](const auto &left, const auto &right) {
+        return left->priority() < right->priority();
+    });
+    uint32_t priority = enabled.front()->priority();
+    for (const auto &output : enabled | std::views::drop(1)) {"""
+new_code = """    QList<OutputPtr> enabled;
+    const auto outputs = config->outputs();
+    for (const auto &output : outputs) {
+        if (output->isEnabled()) {
+            enabled.append(output);
+        }
+    }
+    if (enabled.isEmpty()) {
+        return;
+    }
+    std::ranges::sort(enabled, [](const auto &left, const auto &right) {
+        return left->priority() < right->priority();
+    });
+    uint32_t priority = enabled.front()->priority();
+    for (qsizetype i = 1; i < enabled.size(); ++i) {
+        const auto &output = enabled[i];"""
+if old_code in text:
+    text = text.replace(old_code, new_code)
+    path.write_text(text)
+PY
+
+python3 - "$src/src/doctor/doctor.cpp" <<'PY'
+import sys
+from pathlib import Path
+
+path = Path(sys.argv[1])
+text = path.read_text()
+text = text.replace("#include <print>\n", "")
+old_fmt = """            for (const auto &[info, index] : std::views::zip(customModes, std::views::iota(0))) {
+                cout << "\\t\\t" << index << ": ";
+                cout << std::format("{}x{}@{:.2f}", info.size.width(), info.size.height(), info.refreshRate).c_str();"""
+new_fmt = """            int index = 0;
+            for (const auto &info : customModes) {
+                cout << "\\t\\t" << index++ << ": ";
+                char buf[64];
+                std::snprintf(buf, sizeof(buf), "%dx%d@%.2f", info.size.width(), info.size.height(), info.refreshRate);
+                cout << buf;"""
+if old_fmt in text:
+    text = text.replace(old_fmt, new_fmt)
+    path.write_text(text)
+PY
+
+
+# Provide a minimal <expected> shim for iOS SDK libc++ (which lacks C++23 std::expected).
+cat > "$src/src/compat_expected.h" <<'EOF'
+#pragma once
+#include <utility>
+
+namespace std {
+
+template <typename E>
+class unexpected {
+public:
+    constexpr explicit unexpected(const E &e) : m_val(e) {}
+    constexpr explicit unexpected(E &&e) : m_val(std::move(e)) {}
+    constexpr const E &error() const & noexcept { return m_val; }
+    constexpr E &error() & noexcept { return m_val; }
+    constexpr const E &&error() const && noexcept { return std::move(m_val); }
+    constexpr E &&error() && noexcept { return std::move(m_val); }
+    constexpr const E &value() const & noexcept { return m_val; }
+private:
+    E m_val;
+};
+
+template <typename E>
+unexpected(E) -> unexpected<E>;
+
+template <typename T, typename E>
+class expected;
+
+template <typename E>
+class expected<void, E> {
+public:
+    constexpr expected() noexcept : m_has_val(true), m_err() {}
+    constexpr expected(unexpected<E> unex) : m_has_val(false), m_err(std::move(unex.error())) {}
+    constexpr bool has_value() const noexcept { return m_has_val; }
+    constexpr explicit operator bool() const noexcept { return m_has_val; }
+    constexpr const E &error() const & noexcept { return m_err; }
+    constexpr E &error() & noexcept { return m_err; }
+    constexpr const E &&error() const && noexcept { return std::move(m_err); }
+    constexpr E &&error() && noexcept { return std::move(m_err); }
+private:
+    bool m_has_val;
+    E m_err;
+};
+
+} // namespace std
+EOF
+
+cat > "$src/src/expected" <<'EOF'
+#pragma once
+#include "compat_expected.h"
+EOF
+

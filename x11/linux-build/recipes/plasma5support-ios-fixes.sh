@@ -18,8 +18,25 @@ if "ios-firstlight-no-linguist" not in text:
     )
 top.write_text(text)
 
-src_cmake = Path(sys.argv[2])
-text = src_cmake.read_text()
-text = text.replace("add_subdirectory(dataengines)", "# ios-firstlight-skip: add_subdirectory(dataengines)")
-src_cmake.write_text(text)
+PY
+
+# Build only the powermanagement data engine. Plasma 6.7 moved the engines here
+# from plasma-workspace, and Kickoff's Leave buttons read "powermanagement"
+# (KickoffSingleton.qml). The rest stay off: devicenotifications needs KSysGuard,
+# and nothing in the session has asked for another engine.
+python3 - "$src/src/dataengines/CMakeLists.txt" <<'PY'
+import re
+import sys
+from pathlib import Path
+
+path = Path(sys.argv[1])
+text = path.read_text()
+keep = {"powermanagement"}
+text = re.sub(
+    r"^(\s*)add_subdirectory\(([^)]+)\)",
+    lambda m: m.group(0) if m.group(2) in keep else f"{m.group(1)}# ios-dataengine-skip: add_subdirectory({m.group(2)})",
+    text,
+    flags=re.M,
+)
+path.write_text(text)
 PY

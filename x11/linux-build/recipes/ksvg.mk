@@ -20,7 +20,7 @@ ksvg-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),$(call KF6_URL,ksvg))
 	$(call EXTRACT_TAR,ksvg-$(KF6_VERSION).tar.xz,ksvg-$(KF6_VERSION),ksvg)
 	if [ ! -e $(BUILD_WORK)/ksvg/.xios-negcache-applied ]; then \
-		patch -p1 -N --no-backup-if-mismatch -d $(BUILD_WORK)/ksvg < /work/recipes/ksvg-ios-negative-cache.patch && \
+		patch -p1 -N --no-backup-if-mismatch -d $(BUILD_WORK)/ksvg < $(BUILD_FIXES)/ksvg-ios-negative-cache.patch && \
 		touch $(BUILD_WORK)/ksvg/.xios-negcache-applied; \
 	fi
 	sed -i '/^[[:space:]]*ecm_install_po_files_as_qm(/s/^/# ios-bringup-no-linguist: /' $(BUILD_WORK)/ksvg/CMakeLists.txt
@@ -33,7 +33,7 @@ ksvg:
 else
 # Deps come pre-staged from build_base (mutter.mk precedent, no make-level
 # prereqs); build-kf6.sh runs the targets in audit wave order.
-ksvg: ksvg-setup
+ksvg: ksvg-setup karchive kcolorscheme kcoreaddons kirigami qtsvg
 	mkdir -p $(BUILD_WORK)/ksvg/build
 	cd $(BUILD_WORK)/ksvg/build && cmake .. \
 		-G Ninja \

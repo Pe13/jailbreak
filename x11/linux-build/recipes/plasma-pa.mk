@@ -19,7 +19,7 @@ ifneq ($(wildcard $(BUILD_WORK)/plasma-pa/.build_complete),)
 plasma-pa:
 	@echo "Using previously built plasma-pa."
 else
-plasma-pa: plasma-pa-setup
+plasma-pa: plasma-pa-setup glib2.0 kcmutils kglobalaccel kirigami kstatusnotifieritem libplasma pulseaudio pulseaudio-qt
 	rm -rf $(BUILD_WORK)/plasma-pa/build
 	mkdir -p $(BUILD_WORK)/plasma-pa/build
 	cd $(BUILD_WORK)/plasma-pa/build && cmake .. \

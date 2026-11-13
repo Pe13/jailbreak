@@ -43,6 +43,19 @@ for old, new in [
     ("pkg_check_modules(QALCULATE libqalculate>2.0 REQUIRED IMPORTED_TARGET)", "pkg_check_modules(QALCULATE libqalculate>2.0 IMPORTED_TARGET)"),
     ("find_package(KF6Screen CONFIG REQUIRED)", "find_package(KF6Screen CONFIG)"),
     ("find_package(KScreenLocker 5.13.80 REQUIRED)", "find_package(KScreenLocker 5.13.80)"),
+    ("find_package(KWinDBusInterface CONFIG REQUIRED)",
+     "find_package(KWinDBusInterface CONFIG)\n"
+     "if(NOT KWinDBusInterface_FOUND)\n"
+     "    # xios fallback KWin DBus interfaces when kwin-dev is not staged.\n"
+     "    set(KWIN_INTERFACE \"${CMAKE_CURRENT_SOURCE_DIR}/iosc-dbus-interfaces/org.kde.KWin.xml\")\n"
+     "    set(KWIN_COMPOSITING_INTERFACE \"${CMAKE_CURRENT_SOURCE_DIR}/iosc-dbus-interfaces/org.kde.kwin.Compositing.xml\")\n"
+     "    set(KWIN_EFFECTS_INTERFACE \"${CMAKE_CURRENT_SOURCE_DIR}/iosc-dbus-interfaces/org.kde.kwin.Effects.xml\")\n"
+     "    set(KWIN_VIRTUALKEYBOARD_INTERFACE \"${CMAKE_CURRENT_SOURCE_DIR}/iosc-dbus-interfaces/org.kde.kwin.VirtualKeyboard.xml\")\n"
+     "    set(KWIN_TABLETMODE_INTERFACE \"${CMAKE_CURRENT_SOURCE_DIR}/iosc-dbus-interfaces/org.kde.KWin.TabletModeManager.xml\")\n"
+     "    set(KWIN_INPUTDEVICE_INTERFACE \"${CMAKE_CURRENT_SOURCE_DIR}/iosc-dbus-interfaces/org.kde.kwin.InputDevice.xml\")\n"
+     "    set(KWIN_NIGHTLIGHT_INTERFACE \"${CMAKE_CURRENT_SOURCE_DIR}/iosc-dbus-interfaces/org.kde.KWin.NightLight.xml\")\n"
+     "    set(KWIN_WAYLAND_BIN_PATH \"${CMAKE_INSTALL_FULL_BINDIR}/kwin_wayland\")\n"
+     "endif()"),
     ("find_package(ScreenSaverDBusInterface CONFIG REQUIRED)",
      "find_package(ScreenSaverDBusInterface CONFIG)\n"
      "if(NOT SCREENSAVER_DBUS_INTERFACE)\n"
@@ -917,6 +930,143 @@ cat > "$src/iosc-dbus-interfaces/kf6_org.freedesktop.ScreenSaver.xml" <<'XML'
   </interface>
 </node>
 XML
+
+# Mirrors KWin 6.7 VirtualKeyboardDBus (src/virtualkeyboard_dbus.h): 6.7 replaced the bool
+# `enabled` property with `int mode` (Never/NonMouseInput/AnyInput) + modeChanged, which
+# components/keyboardlayout/virtualkeyboard.h re-exports as a Q_PROPERTY.
+cat > "$src/iosc-dbus-interfaces/org.kde.kwin.VirtualKeyboard.xml" <<'XML'
+<!DOCTYPE node PUBLIC "-//freedesktop//DTD D-BUS Object Introspection 1.0//EN"
+"http://www.freedesktop.org/standards/dbus/1.0/introspect.dtd">
+<node>
+  <interface name="org.kde.kwin.VirtualKeyboard">
+    <property name="available" type="b" access="read"/>
+    <property name="mode" type="i" access="readwrite"/>
+    <property name="active" type="b" access="readwrite"/>
+    <property name="visible" type="b" access="read"/>
+    <property name="activeClientSupportsTextInput" type="b" access="read"/>
+    <signal name="modeChanged">
+    </signal>
+    <signal name="activeChanged">
+    </signal>
+    <signal name="visibleChanged">
+    </signal>
+    <signal name="availableChanged">
+    </signal>
+    <signal name="activeClientSupportsTextInputChanged">
+    </signal>
+    <method name="willShowOnActive">
+      <arg type="b" direction="out"/>
+    </method>
+    <method name="forceActivate">
+    </method>
+  </interface>
+</node>
+XML
+
+cat > "$src/iosc-dbus-interfaces/org.kde.KWin.xml" <<'XML'
+<!DOCTYPE node PUBLIC "-//freedesktop//DTD D-BUS Object Introspection 1.0//EN"
+"http://www.freedesktop.org/standards/dbus/1.0/introspect.dtd">
+<node>
+  <interface name="org.kde.KWin">
+    <method name="cascadeDesktop">
+      <annotation name="org.freedesktop.DBus.Method.NoReply" value="true"/>
+    </method>
+    <method name="unclutterDesktop">
+      <annotation name="org.freedesktop.DBus.Method.NoReply" value="true"/>
+    </method>
+    <method name="reconfigure">
+      <annotation name="org.freedesktop.DBus.Method.NoReply" value="true"/>
+    </method>
+    <method name="killWindow">
+      <annotation name="org.freedesktop.DBus.Method.NoReply" value="true"/>
+    </method>
+    <method name="setCurrentDesktop">
+      <arg name="desktop" type="i" direction="in"/>
+      <arg type="b" direction="out"/>
+    </method>
+    <method name="currentDesktop">
+      <arg type="i" direction="out"/>
+    </method>
+    <method name="nextDesktop"/>
+    <method name="previousDesktop"/>
+    <signal name="reloadConfig"/>
+    <method name="stopActivity">
+      <arg name="activityId" type="s" direction="in"/>
+      <arg type="b" direction="out"/>
+    </method>
+    <method name="startActivity">
+      <arg name="activityId" type="s" direction="in"/>
+      <arg type="b" direction="out"/>
+    </method>
+    <method name="supportInformation">
+        <arg type="s" direction="out"/>
+    </method>
+    <method name="activeOutputName">
+        <arg type="s" direction="out"/>
+    </method>
+  </interface>
+</node>
+XML
+
+cat > "$src/iosc-dbus-interfaces/org.kde.kwin.Compositing.xml" <<'XML'
+<!DOCTYPE node PUBLIC "-//freedesktop//DTD D-BUS Object Introspection 1.0//EN" "http://www.freedesktop.org/standards/dbus/1.0/introspect.dtd">
+<node>
+  <interface name="org.kde.kwin.Compositing">
+    <property name="active" type="b" access="read"/>
+    <property name="compositingPossible" type="b" access="read"/>
+    <property name="compositingNotPossibleReason" type="s" access="read"/>
+    <property name="openGLIsBroken" type="b" access="read"/>
+    <property name="compositingType" type="s" access="read"/>
+    <property name="supportedOpenGLPlatformInterfaces" type="as" access="read"/>
+    <property name="platformRequiresCompositing" type="b" access="read"/>
+    <signal name="compositingToggled">
+      <arg name="active" type="b" direction="out"/>
+    </signal>
+  </interface>
+</node>
+XML
+
+cat > "$src/iosc-dbus-interfaces/org.kde.kwin.Effects.xml" <<'XML'
+<!DOCTYPE node PUBLIC "-//freedesktop//DTD D-BUS Object Introspection 1.0//EN" "http://www.freedesktop.org/standards/dbus/1.0/introspect.dtd">
+<node>
+  <interface name="org.kde.kwin.Effects">
+    <property name="activeEffects" type="as" access="read"/>
+    <property name="loadedEffects" type="as" access="read"/>
+    <property name="listOfEffects" type="as" access="read"/>
+  </interface>
+</node>
+XML
+
+cat > "$src/iosc-dbus-interfaces/org.kde.KWin.NightLight.xml" <<'XML'
+<!DOCTYPE node PUBLIC "-//freedesktop//DTD D-BUS Object Introspection 1.0//EN" "http://www.freedesktop.org/standards/dbus/1.0/introspect.dtd">
+<node>
+  <interface name="org.kde.KWin.NightLight">
+    <property name="inhibited" type="b" access="read"/>
+    <property name="enabled" type="b" access="read"/>
+    <property name="running" type="b" access="read"/>
+    <property name="available" type="b" access="read"/>
+  </interface>
+</node>
+XML
+
+cat > "$src/iosc-dbus-interfaces/org.kde.KWin.TabletModeManager.xml" <<'XML'
+<!DOCTYPE node PUBLIC "-//freedesktop//DTD D-BUS Object Introspection 1.0//EN" "http://www.freedesktop.org/standards/dbus/1.0/introspect.dtd">
+<node>
+  <interface name="org.kde.KWin.TabletModeManager">
+    <property name="tabletMode" type="b" access="read"/>
+    <property name="tabletModeAvailable" type="b" access="read"/>
+  </interface>
+</node>
+XML
+
+cat > "$src/iosc-dbus-interfaces/org.kde.kwin.InputDevice.xml" <<'XML'
+<!DOCTYPE node PUBLIC "-//freedesktop//DTD D-BUS Object Introspection 1.0//EN" "http://www.freedesktop.org/standards/dbus/1.0/introspect.dtd">
+<node>
+  <interface name="org.kde.kwin.InputDevice">
+    <property name="name" type="s" access="read"/>
+  </interface>
+</node>
+XML
 python3 - "$src/libkworkspace/CMakeLists.txt" <<'PY'
 import sys
 from xios_fixlib import Path, todo
@@ -975,7 +1125,7 @@ static QString xiosSessionBinary()
     return QString();
 }
 
-static void runXiosSession(const QStringList &arguments)
+[[maybe_unused]] static void runXiosSession(const QStringList &arguments)
 {
     const QString program = xiosSessionBinary();
     if (program.isEmpty()) {
@@ -984,6 +1134,22 @@ static void runXiosSession(const QStringList &arguments)
     }
     if (!QProcess::startDetached(program, arguments)) {
         qWarning() << "failed to start xios-session" << arguments;
+    }
+}
+
+// Ending the desktop goes through ioscd (-d), the root daemon the Xios app uses:
+// this process runs as mobile and can't clear the slot's root-owned registry
+// file, which left the slot marked "up". Stop directly only if ioscd is down.
+static void stopXiosSession()
+{
+    const QString program = xiosSessionBinary();
+    if (program.isEmpty()) {
+        qWarning() << "xios-session is not installed; cannot end the session";
+        return;
+    }
+    const QString shell = QFileInfo::exists(QStringLiteral("/var/jb/bin/sh")) ? QStringLiteral("/var/jb/bin/sh") : QStringLiteral("/bin/sh");
+    if (!QProcess::startDetached(shell, {QStringLiteral("-c"), QStringLiteral("\"$0\" -d stop || exec \"$0\" stop"), program})) {
+        qWarning() << "failed to start xios-session stop";
     }
 }
 
@@ -1002,11 +1168,11 @@ public:
 
     void shutdown() override
     {
-        runXiosSession({QStringLiteral("stop")});
+        stopXiosSession();
     }
     void reboot() override
     {
-        runXiosSession({QStringLiteral("stop")});
+        stopXiosSession();
     }
     void suspend() override
     {
@@ -1104,10 +1270,11 @@ new = """    if (m_shutdownType == KWorkSpace::ShutdownTypeHalt) {
         SessionBackend::self()->reboot();
     } else { // logout
 #if defined(__APPLE__)
+        // Starts a detached "xios-session stop"; quit too, as upstream does,
+        // or this D-Bus-activated process outlives its session.
         SessionBackend::self()->shutdown();
-#else
-        qApp->quit();
 #endif
+        qApp->quit();
     }
 """
 if old in text:

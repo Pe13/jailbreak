@@ -1,0 +1,101 @@
+Cache each icon directory's listing instead of checking every name with a
+stat. KIconTheme looks for an icon in every directory of every theme, for
+four extensions and then for shorter fallback names, so one missing icon
+cost thousands of stats. On iOS that made the first launcher search pause
+for most of a second. The listing is read once and read again only when
+the directory's mtime changes, checked at most every 5 s, so newly
+installed icons still appear. Hits are confirmed with a stat as before.
+
+--- a/src/kicontheme.cpp	2026-11-08 16:08:21.994057023 +0100
++++ b/src/kicontheme.cpp	2026-11-08 16:08:22.060010887 +0100
+@@ -24,6 +24,8 @@
+ #include <QDir>
+ #include <QFileInfo>
+ #include <QMap>
++#include <QMutex>
++#include <QMutexLocker>
+ #include <QResource>
+ #include <QSet>
+ #include <QTimer>
+@@ -34,8 +36,12 @@
+ #include <qplatformdefs.h>
+ 
+ #include <array>
++#include <chrono>
+ #include <cmath>
+ 
++#include <dirent.h>
++#include <sys/stat.h>
++
+ #include "config.h"
+ 
+ Q_GLOBAL_STATIC(QString, _themeOverride)
+@@ -240,6 +246,17 @@
+ 
+     const QString mBaseDir;
+     const QString mThemeDir;
++
++    // Names in this directory, read once and re-read only when its mtime
++    // changes. Checking a name is then a hash lookup instead of a stat:
++    // a missing icon used to cost one stat per directory, per extension,
++    // per fallback name, thousands per icon on iOS.
++    bool hasEntry(const QString &name) const;
++    mutable QMutex mListingLock;
++    mutable QSet<size_t> mEntries;
++    mutable bool mListed = false;
++    mutable struct timespec mListedMtime = {0, 0};
++    mutable std::chrono::steady_clock::time_point mCheckedAt;
+ };
+ 
+ QString KIconThemePrivate::iconPath(const QList<KIconThemeDir *> &dirs, const QString &name, int size, qreal scale, KIconLoader::MatchType match) const
+@@ -831,6 +848,10 @@
+         return QString();
+     }
+ 
++    if (!hasEntry(name)) {
++        return QString();
++    }
++
+     const QString file = constructFileName(name);
+     if (QFileInfo::exists(file)) {
+         return KLocalizedString::localizedFilePath(file);
+@@ -839,6 +860,39 @@
+     return QString();
+ }
+ 
++bool KIconThemeDir::hasEntry(const QString &name) const
++{
++    QMutexLocker locker(&mListingLock);
++    const auto now = std::chrono::steady_clock::now();
++    // Look at the directory again at most every few seconds, so icons
++    // installed while an app runs still show up.
++    if (!mListed || now - mCheckedAt > std::chrono::seconds(5)) {
++        mCheckedAt = now;
++        const QByteArray dirPath = QFile::encodeName(constructFileName(QString()));
++        struct stat st;
++        if (::stat(dirPath.constData(), &st) != 0) {
++            mEntries.clear();
++            mListed = true;
++            mListedMtime = {0, 0};
++        } else if (!mListed || st.st_mtimespec.tv_sec != mListedMtime.tv_sec || st.st_mtimespec.tv_nsec != mListedMtime.tv_nsec) {
++            mEntries.clear();
++            if (DIR *dir = ::opendir(dirPath.constData())) {
++                while (const struct dirent *entry = ::readdir(dir)) {
++                    if (entry->d_name[0] == '.') {
++                        continue;
++                    }
++                    mEntries.insert(qHash(QFile::decodeName(entry->d_name)));
++                }
++                ::closedir(dir);
++            }
++            mListed = true;
++            mListedMtime = st.st_mtimespec;
++        }
++    }
++    // A hash match is confirmed with a real stat by the caller.
++    return mEntries.contains(qHash(name));
++}
++
+ QStringList KIconThemeDir::iconList() const
+ {
+     const QDir icondir = constructFileName(QString());

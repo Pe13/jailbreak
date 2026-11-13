@@ -2,13 +2,10 @@ ifneq ($(PROCURSUS),1)
 $(error Use the main Makefile)
 endif
 
-# BLOCKED: upstream requires PolkitQt6-1 (find_package REQUIRED 0.103.0), which
-# nothing in repo/Packages provides — the published polkit build is
-# -Dlibs-only=true (see polkit.mk) and ships only the C libraries. polkit-qt-1
-# (the Qt binding, built with -DQT_MAJOR_VERSION=6) has no recipe yet and must
-# land first; until then this recipe won't configure.
+# Requires PolkitQt6-1 (find_package REQUIRED 0.103.0), provided by
+# polkit-qt-1.mk (Qt6 binding over the -Dlibs-only=true polkit build).
 #
-# Even once it builds: polkitd isn't built either (no PAM/shadow on iOS), so
+# Runtime caveat: polkitd isn't built (no PAM/shadow on iOS), so
 # PolkitQt1::UnixSessionSubject in main.cpp can't resolve a logind session and
 # registerListener() exits(1) at runtime. This package makes the dialog
 # available to a future authority implementation, not working auth.
@@ -28,7 +25,7 @@ ifneq ($(wildcard $(BUILD_WORK)/polkit-kde-agent-1/.build_complete),)
 polkit-kde-agent-1:
 	@echo "Using previously built polkit-kde-agent-1."
 else
-polkit-kde-agent-1: polkit-kde-agent-1-setup
+polkit-kde-agent-1: polkit-kde-agent-1-setup polkit-qt-1 kcoreaddons kcrash kdbusaddons ki18n knotifications kwindowsystem
 	rm -rf $(BUILD_WORK)/polkit-kde-agent-1/build
 	mkdir -p $(BUILD_WORK)/polkit-kde-agent-1/build
 	cd $(BUILD_WORK)/polkit-kde-agent-1/build && cmake .. \

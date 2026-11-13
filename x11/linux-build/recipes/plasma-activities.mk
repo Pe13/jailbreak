@@ -15,7 +15,7 @@ endif
 
 SUBPROJECTS += plasma-activities
 PLASMAACTIVITIES_VERSION = $(PLASMA_VERSION)
-DEB_PLASMAACTIVITIES_V ?= $(PLASMAACTIVITIES_VERSION)+ios1
+DEB_PLASMAACTIVITIES_V ?= $(PLASMAACTIVITIES_VERSION)+ios2
 
 plasma-activities-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),$(call PLASMA_URL,plasma-activities))
@@ -30,7 +30,7 @@ plasma-activities:
 else
 # Deps come pre-staged from build_base (mutter.mk precedent, no make-level
 # prereqs); build-kf6.sh runs the targets in audit wave order.
-plasma-activities: plasma-activities-setup
+plasma-activities: plasma-activities-setup kconfig kcoreaddons
 	mkdir -p $(BUILD_WORK)/plasma-activities/build
 	cd $(BUILD_WORK)/plasma-activities/build && cmake .. \
 		-G Ninja \

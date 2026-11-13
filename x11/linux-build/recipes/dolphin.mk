@@ -36,7 +36,7 @@ endif
 
 SUBPROJECTS += dolphin
 DOLPHIN_VERSION = 26.08.1
-DEB_DOLPHIN_V ?= $(DOLPHIN_VERSION)+ios1
+DEB_DOLPHIN_V ?= $(DOLPHIN_VERSION)+ios2
 
 dolphin-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://download.kde.org/stable/release-service/26.08.1/src/dolphin-$(DOLPHIN_VERSION).tar.xz)
@@ -50,7 +50,7 @@ ifneq ($(wildcard $(BUILD_WORK)/dolphin/.build_complete),)
 dolphin:
 	@echo "Using previously built dolphin."
 else
-dolphin: dolphin-setup phonon
+dolphin: dolphin-setup phonon attica kbookmarks kcmutils kcodecs kcolorscheme kcompletion kconfig kconfigwidgets kcoreaddons kcrash kdbusaddons kguiaddons ki18n kiconthemes kio kitemviews kjobwidgets knewstuff knotifications kparts kservice ktextwidgets kwidgetsaddons kwindowsystem kxmlgui qtdeclarative solid sonnet
 	rm -rf $(BUILD_WORK)/dolphin/build
 	mkdir -p $(BUILD_WORK)/dolphin/build
 	cd $(BUILD_WORK)/dolphin/build && cmake .. \

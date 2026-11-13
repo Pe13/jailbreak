@@ -19,7 +19,7 @@ ifneq ($(wildcard $(BUILD_WORK)/pulseaudio-qt/.build_complete),)
 pulseaudio-qt:
 	@echo "Using previously built pulseaudio-qt."
 else
-pulseaudio-qt: pulseaudio-qt-setup
+pulseaudio-qt: pulseaudio-qt-setup glib2.0 libgtkintl pulseaudio qtbase
 	rm -rf $(BUILD_WORK)/pulseaudio-qt/build
 	mkdir -p $(BUILD_WORK)/pulseaudio-qt/build
 	cd $(BUILD_WORK)/pulseaudio-qt/build && cmake .. \

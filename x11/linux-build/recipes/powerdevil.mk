@@ -27,7 +27,7 @@ ifneq ($(wildcard $(BUILD_WORK)/powerdevil/.build_complete),)
 powerdevil:
 	@echo "Using previously built powerdevil."
 else
-powerdevil: powerdevil-setup
+powerdevil: powerdevil-setup kauth kcmutils kglobalaccel kidletime kirigami kitemmodels kpackage krunner libkscreen libplasma plasma-workspace qcoro
 	rm -rf $(BUILD_WORK)/powerdevil/build
 	mkdir -p $(BUILD_WORK)/powerdevil/build
 	cd $(BUILD_WORK)/powerdevil/build && cmake .. \

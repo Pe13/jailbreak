@@ -43,7 +43,7 @@ solid:
 else
 # Deps come pre-staged from build_base (mutter.mk precedent, no make-level
 # prereqs); build-kf6.sh runs the targets in audit wave order.
-solid: solid-setup
+solid: solid-setup qtbase
 	mkdir -p $(BUILD_WORK)/solid/build
 	cd $(BUILD_WORK)/solid/build && cmake .. \
 		-G Ninja \

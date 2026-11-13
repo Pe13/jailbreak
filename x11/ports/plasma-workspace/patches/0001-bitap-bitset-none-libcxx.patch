@@ -1,0 +1,14 @@
+Apple libc++ (iOS 16 SDK) only has the member bitset::operator==(const bitset&), so
+`0 == bitset` has no viable overload. Test the masked bit with .none() instead (same semantics).
+
+--- a/runners/services/bitap.h	2026-09-08 12:57:37.000000000 +0200
++++ b/runners/services/bitap.h	2026-11-04 01:05:32.917527795 +0100
+@@ -126,7 +126,7 @@
+ 
+         for (int k = 0; k <= hammingDistance; ++k) {
+             // If the bit at the end of the mask is 0, it means we have a match.
+-            if (0 == (bits[k] & Mask().set(pattern.size()))) {
++            if ((bits[k] & Mask().set(pattern.size())).none()) {
+                 const int newSize = std::min(qsizetype(i + 1), pattern.size());
+                 if (k < match.distance && match.size <= newSize) {
+                     qCDebug(BITAP) << "Match found at index" << i << "with hamming distance" << k << "better than previous match with distance"

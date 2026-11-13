@@ -5,7 +5,7 @@ Maintainer: @DEB_MAINTAINER@
 Section: Libraries
 Priority: optional
 Homepage: https://kde.org/
-Depends: qt6-base
+Depends: qt6-base, qt6-declarative
 Description: KF6 SyntaxHighlighting for the Xios desktop
  Syntax definition engine and bundled definitions used by KTextEditor and
  KDE text-editing applications.

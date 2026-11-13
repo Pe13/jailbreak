@@ -28,7 +28,7 @@ layer-shell-qt:
 else
 # Deps come pre-staged from build_base (mutter.mk precedent, no make-level
 # prereqs); build-kf6.sh runs the targets in audit wave order.
-layer-shell-qt: layer-shell-qt-setup
+layer-shell-qt: layer-shell-qt-setup libxkbcommon qtbase qtdeclarative wayland
 	mkdir -p $(BUILD_WORK)/layer-shell-qt/build
 	cd $(BUILD_WORK)/layer-shell-qt/build && cmake .. \
 		-G Ninja \

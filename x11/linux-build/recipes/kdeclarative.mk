@@ -35,7 +35,7 @@ kdeclarative:
 else
 # Deps come pre-staged from build_base (mutter.mk precedent, no make-level
 # prereqs); build-kf6.sh runs the targets in audit wave order.
-kdeclarative: kdeclarative-setup
+kdeclarative: kdeclarative-setup kconfig kguiaddons ki18n kwidgetsaddons
 	mkdir -p $(BUILD_WORK)/kdeclarative/build
 	cd $(BUILD_WORK)/kdeclarative/build && cmake .. \
 		-G Ninja \

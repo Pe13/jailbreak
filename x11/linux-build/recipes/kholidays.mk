@@ -24,7 +24,7 @@ kholidays:
 else
 # Deps come pre-staged from build_base (mutter.mk precedent, no make-level
 # prereqs); build-kf6.sh runs the targets in audit wave order.
-kholidays: kholidays-setup
+kholidays: kholidays-setup qtbase qtdeclarative
 	mkdir -p $(BUILD_WORK)/kholidays/build
 	cd $(BUILD_WORK)/kholidays/build && cmake .. \
 		-G Ninja \

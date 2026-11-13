@@ -9,7 +9,7 @@ endif
 SUBPROJECTS += krita
 KRITA_COMMIT := 5ea9d77087eacc61ce4efa48d60ffe96fd3038ce
 KRITA_VERSION := 6.1.0~prealpha+git20260730.5ea9d77
-DEB_KRITA_V ?= $(KRITA_VERSION)+ios1
+DEB_KRITA_V ?= $(KRITA_VERSION)+ios6
 
 krita-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://invent.kde.org/graphics/krita/-/archive/$(KRITA_COMMIT)/krita-$(KRITA_COMMIT).tar.gz)
@@ -22,7 +22,7 @@ ifneq ($(wildcard $(BUILD_WORK)/krita/.build_complete),)
 krita:
 	@echo "Using previously built Krita."
 else
-krita: krita-setup libtiff libwebp harfbuzz
+krita: krita-setup krita-support libtiff libwebp harfbuzz exiv2 fontconfig fribidi kcolorscheme kcompletion kcoreaddons kitemviews lcms2 qt5compat qtsvg quazip-qt6 wayland
 	rm -rf $(BUILD_WORK)/krita/build
 	mkdir -p $(BUILD_WORK)/krita/build
 	cd $(BUILD_WORK)/krita/build && cmake .. -G Ninja \
@@ -62,18 +62,24 @@ krita-package: krita-stage
 	rm -rf $(BUILD_DIST)/krita
 	mkdir -p $(BUILD_DIST)/krita$(MEMO_PREFIX)
 	cp -a $(BUILD_STAGE)/krita$(MEMO_PREFIX)/. $(BUILD_DIST)/krita$(MEMO_PREFIX)/
+	# The real binary stays in bin/: Krita finds its plugins (../lib*/kritaplugins) and its
+	# resources (../share/krita) relative to the executable, so moving it elsewhere loses both.
 	if [ -x "$(BUILD_DIST)/krita/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/bin/krita" ]; then \
-		mkdir -p "$(BUILD_DIST)/krita/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/libexec/kde"; \
 		mv "$(BUILD_DIST)/krita/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/bin/krita" \
-			"$(BUILD_DIST)/krita/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/libexec/kde/krita.real"; \
+			"$(BUILD_DIST)/krita/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/bin/krita.real"; \
 	fi
 	mkdir -p $(BUILD_DIST)/krita/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/bin
+	# QSG_RHI_BACKEND: Qt defaults QQuickWidget to Metal on Darwin, which crashes on a Wayland window.
+	# ulimit: Krita holds every font file open and iOS defaults to 256 descriptors; running out
+	# makes FreeType and SQLite fail and ends in a null fallback font crash at startup.
 	printf '%s\n' \
 		'#!/bin/sh' \
 		'export QT_QPA_PLATFORM="$${QT_QPA_PLATFORM:-wayland}"' \
 		'export QT_WAYLAND_DISABLE_WINDOWDECORATION="$${QT_WAYLAND_DISABLE_WINDOWDECORATION:-1}"' \
 		'export KRITA_NO_STYLE_OVERRIDE="$${KRITA_NO_STYLE_OVERRIDE:-1}"' \
-		'exec $(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/libexec/kde/krita.real "$$@"' \
+		'export QSG_RHI_BACKEND="$${QSG_RHI_BACKEND:-opengl}"' \
+		'ulimit -n 10240 2>/dev/null || true' \
+		'exec $(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/bin/krita.real "$$@"' \
 		> $(BUILD_DIST)/krita/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/bin/krita
 	chmod 0755 $(BUILD_DIST)/krita/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/bin/krita
 	rm -rf $(BUILD_DIST)/krita/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share/doc \

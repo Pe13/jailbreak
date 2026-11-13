@@ -20,7 +20,7 @@ ifneq ($(wildcard $(BUILD_WORK)/qtpositioning/.build_complete),)
 qtpositioning:
 	@echo "Using previously built qtpositioning."
 else
-qtpositioning: qtpositioning-setup
+qtpositioning: qtpositioning-setup libxkbcommon qtbase qtdeclarative
 	mkdir -p $(BUILD_WORK)/qtpositioning/build
 	cd $(BUILD_WORK)/qtpositioning/build && cmake .. \
 		-G Ninja \

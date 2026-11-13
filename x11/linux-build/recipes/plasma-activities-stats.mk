@@ -6,7 +6,7 @@ endif
 
 SUBPROJECTS += plasma-activities-stats
 PLASMAACTIVITIESSTATS_VERSION = $(PLASMA_VERSION)
-DEB_PLASMAACTIVITIESSTATS_V ?= $(PLASMAACTIVITIESSTATS_VERSION)+ios1
+DEB_PLASMAACTIVITIESSTATS_V ?= $(PLASMAACTIVITIESSTATS_VERSION)+ios2
 
 plasma-activities-stats-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),$(call PLASMA_URL,plasma-activities-stats))
@@ -19,7 +19,7 @@ ifneq ($(wildcard $(BUILD_WORK)/plasma-activities-stats/.build_complete),)
 plasma-activities-stats:
 	@echo "Using previously built plasma-activities-stats."
 else
-plasma-activities-stats: plasma-activities-stats-setup
+plasma-activities-stats: plasma-activities-stats-setup kconfig plasma-activities
 	rm -rf $(BUILD_WORK)/plasma-activities-stats/build
 	mkdir -p $(BUILD_WORK)/plasma-activities-stats/build
 	cd $(BUILD_WORK)/plasma-activities-stats/build && cmake .. \

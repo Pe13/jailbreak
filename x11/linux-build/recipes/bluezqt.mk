@@ -6,7 +6,7 @@ endif
 
 SUBPROJECTS += bluezqt
 BLUEZQT_VERSION = $(KF6_VERSION)
-DEB_BLUEZQT_V ?= $(BLUEZQT_VERSION)+ios1
+DEB_BLUEZQT_V ?= $(BLUEZQT_VERSION)+ios2
 
 bluezqt-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),$(call KF6_URL,bluez-qt))
@@ -19,7 +19,7 @@ ifneq ($(wildcard $(BUILD_WORK)/bluezqt/.build_complete),)
 bluezqt:
 	@echo "Using previously built bluezqt."
 else
-bluezqt: bluezqt-setup
+bluezqt: bluezqt-setup qtbase qtdeclarative
 	rm -rf $(BUILD_WORK)/bluezqt/build
 	mkdir -p $(BUILD_WORK)/bluezqt/build
 	cd $(BUILD_WORK)/bluezqt/build && cmake .. \

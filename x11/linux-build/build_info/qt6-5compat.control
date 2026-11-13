@@ -5,7 +5,7 @@ Maintainer: @DEB_MAINTAINER@
 Section: Libraries
 Priority: optional
 Homepage: https://www.qt.io/
-Depends: qt6-base, qt6-declarative
+Depends: qt6-base, qt6-declarative, qt6-shadertools
 Description: Qt 6 compatibility library for Qt 5 APIs on the Xios desktop
  Qt5Compat carries APIs removed from Qt 6, most importantly QTextCodec and
  the wide codec set, plus the Qt5Compat.GraphicalEffects QML module that

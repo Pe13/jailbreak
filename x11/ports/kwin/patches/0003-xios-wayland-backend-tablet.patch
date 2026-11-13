@@ -1,0 +1,899 @@
+diff --git a/src/backends/wayland/CMakeLists.txt b/src/backends/wayland/CMakeLists.txt
+index 437abf8..be1bfb2 100644
+--- a/src/backends/wayland/CMakeLists.txt
++++ b/src/backends/wayland/CMakeLists.txt
+@@ -7,6 +7,7 @@ target_sources(kwin PRIVATE
+     wayland_logging.cpp
+     wayland_output.cpp
+     wayland_qpainter_backend.cpp
++    wayland_tablet.cpp # xios-tablet
+ )
+ 
+ target_link_libraries(kwin PRIVATE Plasma::KWaylandClient Wayland::Client gbm::gbm)
+diff --git a/src/backends/wayland/wayland_backend.cpp b/src/backends/wayland/wayland_backend.cpp
+index 856fb68..2e8deb3 100644
+--- a/src/backends/wayland/wayland_backend.cpp
++++ b/src/backends/wayland/wayland_backend.cpp
+@@ -19,6 +19,7 @@
+ #include "wayland_logging.h"
+ #include "wayland_output.h"
+ #include "wayland_qpainter_backend.h"
++#include "wayland_tablet.h" // xios-tablet
+ 
+ #include <KWayland/Client/keyboard.h>
+ #include <KWayland/Client/pointer.h>
+@@ -306,6 +307,15 @@ void WaylandInputBackend::initialize()
+ 
+     connect(seat, &WaylandSeat::deviceAdded, this, &InputBackend::deviceAdded);
+     connect(seat, &WaylandSeat::deviceRemoved, this, &InputBackend::deviceRemoved);
++
++    if (WaylandTabletSeat *tabletSeat = seat->tabletSeat()) { // xios-tablet
++        const auto tablets = tabletSeat->readyDevices();
++        for (WaylandTabletDevice *tablet : tablets) {
++            Q_EMIT deviceAdded(tablet);
++        }
++        connect(tabletSeat, &WaylandTabletSeat::deviceAdded, this, &InputBackend::deviceAdded);
++        connect(tabletSeat, &WaylandTabletSeat::deviceRemoved, this, &InputBackend::deviceRemoved);
++    }
+ }
+ 
+ WaylandSeat::WaylandSeat(KWayland::Client::Seat *nativeSeat, WaylandBackend *backend)
+@@ -345,6 +355,11 @@ WaylandSeat::WaylandSeat(KWayland::Client::Seat *nativeSeat, WaylandBackend *bac
+ 
+     updateTouchDevice();
+     connect(m_seat, &Seat::hasTouchChanged, this, updateTouchDevice);
++
++    // xios-tablet: a pen on the host compositor arrives as tablet-v2 events.
++    if (zwp_tablet_manager_v2 *tabletManager = m_backend->display()->tabletManager()) {
++        m_tabletSeat = std::make_unique<WaylandTabletSeat>(tabletManager, this);
++    }
+ }
+ 
+ WaylandSeat::~WaylandSeat()
+@@ -352,6 +367,7 @@ WaylandSeat::~WaylandSeat()
+     destroyPointerDevice();
+     destroyKeyboardDevice();
+     destroyTouchDevice();
++    m_tabletSeat.reset(); // xios-tablet
+ }
+ 
+ void WaylandSeat::createPointerDevice()
+diff --git a/src/backends/wayland/wayland_backend.h b/src/backends/wayland/wayland_backend.h
+index 288c55a..462d74c 100644
+--- a/src/backends/wayland/wayland_backend.h
++++ b/src/backends/wayland/wayland_backend.h
+@@ -60,6 +60,7 @@ class WaylandSeat;
+ class WaylandOutput;
+ class WaylandEglBackend;
+ class WaylandDisplay;
++class WaylandTabletSeat; // xios-tablet
+ 
+ class WaylandInputDevice : public InputDevice
+ {
+@@ -143,6 +144,14 @@ public:
+     {
+         return m_touchDevice.get();
+     }
++    KWayland::Client::Seat *nativeSeat() const // xios-tablet
++    {
++        return m_seat;
++    }
++    WaylandTabletSeat *tabletSeat() const // xios-tablet
++    {
++        return m_tabletSeat.get();
++    }
+ 
+     void createRelativePointer();
+     void destroyRelativePointer();
+@@ -166,6 +175,7 @@ private:
+     std::unique_ptr<WaylandInputDevice> m_relativePointerDevice;
+     std::unique_ptr<WaylandInputDevice> m_keyboardDevice;
+     std::unique_ptr<WaylandInputDevice> m_touchDevice;
++    std::unique_ptr<WaylandTabletSeat> m_tabletSeat; // xios-tablet
+ };
+ 
+ class WaylandBuffer : public QObject
+diff --git a/src/backends/wayland/wayland_display.cpp b/src/backends/wayland/wayland_display.cpp
+index e008665..64142b1 100644
+--- a/src/backends/wayland/wayland_display.cpp
++++ b/src/backends/wayland/wayland_display.cpp
+@@ -43,6 +43,7 @@
+ #include "wayland-presentation-time-client-protocol.h"
+ #include "wayland-relative-pointer-unstable-v1-client-protocol.h"
+ #include "wayland-single-pixel-buffer-v1-client-protocol.h"
++#include "wayland-tablet-v2-client-protocol.h" // xios-tablet
+ #include "wayland-tearing-control-v1-client-protocol.h"
+ #include "wayland-viewporter-client-protocol.h"
+ #include "wayland-xdg-decoration-unstable-v1-client-protocol.h"
+@@ -201,6 +202,9 @@ WaylandDisplay::~WaylandDisplay()
+     if (m_toplevelIconManager) {
+         xdg_toplevel_icon_manager_v1_destroy(m_toplevelIconManager);
+     }
++    if (m_tabletManager) { // xios-tablet
++        zwp_tablet_manager_v2_destroy(m_tabletManager);
++    }
+     if (m_keyboardShortcutsInhibitManager) {
+         zwp_keyboard_shortcuts_inhibit_manager_v1_destroy(m_keyboardShortcutsInhibitManager);
+     }
+@@ -375,6 +379,11 @@ zwp_keyboard_shortcuts_inhibit_manager_v1 *WaylandDisplay::keyboardShortcutsInhi
+     return m_keyboardShortcutsInhibitManager;
+ }
+ 
++zwp_tablet_manager_v2 *WaylandDisplay::tabletManager() const // xios-tablet
++{
++    return m_tabletManager;
++}
++
+ void WaylandDisplay::registry_global(void *data, wl_registry *registry, uint32_t name, const char *interface, uint32_t version)
+ {
+     WaylandDisplay *display = static_cast<WaylandDisplay *>(data);
+@@ -431,6 +440,8 @@ void WaylandDisplay::registry_global(void *data, wl_registry *registry, uint32_t
+         display->m_toplevelIconManager = reinterpret_cast<xdg_toplevel_icon_manager_v1 *>(wl_registry_bind(registry, name, &xdg_toplevel_icon_manager_v1_interface, 1));
+     } else if (strcmp(interface, zwp_keyboard_shortcuts_inhibit_manager_v1_interface.name) == 0) {
+         display->m_keyboardShortcutsInhibitManager = reinterpret_cast<zwp_keyboard_shortcuts_inhibit_manager_v1 *>(wl_registry_bind(registry, name, &zwp_keyboard_shortcuts_inhibit_manager_v1_interface, 1));
++    } else if (strcmp(interface, zwp_tablet_manager_v2_interface.name) == 0) { // xios-tablet
++        display->m_tabletManager = reinterpret_cast<zwp_tablet_manager_v2 *>(wl_registry_bind(registry, name, &zwp_tablet_manager_v2_interface, 1));
+     }
+ }
+ 
+diff --git a/src/backends/wayland/wayland_display.h b/src/backends/wayland/wayland_display.h
+index 2c5225e..d03edd4 100644
+--- a/src/backends/wayland/wayland_display.h
++++ b/src/backends/wayland/wayland_display.h
+@@ -21,6 +21,7 @@ struct wp_fractional_scale_manager_v1;
+ struct wp_single_pixel_buffer_manager_v1;
+ struct xdg_toplevel_icon_manager_v1;
+ struct zwp_keyboard_shortcuts_inhibit_manager_v1;
++struct zwp_tablet_manager_v2; // xios-tablet
+ 
+ namespace KWayland
+ {
+@@ -85,6 +86,7 @@ public:
+     wp_single_pixel_buffer_manager_v1 *singlePixelManager() const;
+     xdg_toplevel_icon_manager_v1 *toplevelIconManager() const;
+     zwp_keyboard_shortcuts_inhibit_manager_v1 *keyboardShortcutsInhibitManager() const;
++    zwp_tablet_manager_v2 *tabletManager() const; // xios-tablet
+ 
+ public Q_SLOTS:
+     void flush();
+@@ -103,6 +105,7 @@ private:
+     wp_single_pixel_buffer_manager_v1 *m_singlePixelManager = nullptr;
+     xdg_toplevel_icon_manager_v1 *m_toplevelIconManager = nullptr;
+     zwp_keyboard_shortcuts_inhibit_manager_v1 *m_keyboardShortcutsInhibitManager = nullptr;
++    zwp_tablet_manager_v2 *m_tabletManager = nullptr; // xios-tablet
+     std::unique_ptr<ColorManager> m_colorManager;
+     std::unique_ptr<WaylandEventThread> m_eventThread;
+     std::unique_ptr<WaylandClient::LinuxDmabufV1> m_linuxDmabuf;
+diff --git a/src/backends/wayland/wayland_tablet.cpp b/src/backends/wayland/wayland_tablet.cpp
+new file mode 100644
+index 0000000..c222672
+--- /dev/null
++++ b/src/backends/wayland/wayland_tablet.cpp
+@@ -0,0 +1,519 @@
++/*
++    KWin - the KDE window manager
++    This file is part of the KDE project.
++
++    SPDX-FileCopyrightText: 2026 Xios
++
++    SPDX-License-Identifier: GPL-2.0-or-later
++*/
++
++#include "wayland_tablet.h"
++#include "wayland_backend.h"
++#include "wayland_display.h"
++#include "wayland_logging.h"
++#include "wayland_output.h"
++
++#include <KWayland/Client/seat.h>
++#include <KWayland/Client/subsurface.h>
++#include <KWayland/Client/surface.h>
++
++#include <wayland-client.h>
++
++#include <algorithm>
++
++#include "wayland-tablet-v2-client-protocol.h"
++
++namespace KWin
++{
++namespace Wayland
++{
++
++// ---- WaylandTabletDevice ----------------------------------------------------
++
++WaylandTabletDevice::WaylandTabletDevice(zwp_tablet_v2 *tablet, QObject *parent)
++    : InputDevice(parent)
++    , m_tablet(tablet)
++{
++    static const zwp_tablet_v2_listener listener = {
++        .name = handleName,
++        .id = handleId,
++        .path = handlePath,
++        .done = handleDone,
++        .removed = handleRemoved,
++        .bustype = handleBustype,
++    };
++    zwp_tablet_v2_add_listener(m_tablet, &listener, this);
++}
++
++WaylandTabletDevice::~WaylandTabletDevice()
++{
++    zwp_tablet_v2_destroy(m_tablet);
++}
++
++void WaylandTabletDevice::handleName(void *data, zwp_tablet_v2 *, const char *name)
++{
++    static_cast<WaylandTabletDevice *>(data)->m_name = QString::fromUtf8(name);
++}
++
++void WaylandTabletDevice::handleId(void *data, zwp_tablet_v2 *, uint32_t vid, uint32_t pid)
++{
++    auto device = static_cast<WaylandTabletDevice *>(data);
++    device->m_vendor = vid;
++    device->m_product = pid;
++}
++
++void WaylandTabletDevice::handlePath(void *data, zwp_tablet_v2 *, const char *path)
++{
++    static_cast<WaylandTabletDevice *>(data)->m_path = QString::fromUtf8(path);
++}
++
++void WaylandTabletDevice::handleDone(void *data, zwp_tablet_v2 *)
++{
++    auto device = static_cast<WaylandTabletDevice *>(data);
++    if (!device->m_ready) {
++        device->m_ready = true;
++        Q_EMIT device->ready();
++    }
++}
++
++void WaylandTabletDevice::handleRemoved(void *data, zwp_tablet_v2 *)
++{
++    Q_EMIT static_cast<WaylandTabletDevice *>(data)->removed();
++}
++
++void WaylandTabletDevice::handleBustype(void *, zwp_tablet_v2 *, uint32_t)
++{
++}
++
++QString WaylandTabletDevice::name() const
++{
++    return m_name;
++}
++
++QString WaylandTabletDevice::sysPath() const
++{
++    return m_path;
++}
++
++quint32 WaylandTabletDevice::vendor() const
++{
++    return m_vendor;
++}
++
++quint32 WaylandTabletDevice::product() const
++{
++    return m_product;
++}
++
++bool WaylandTabletDevice::isEnabled() const
++{
++    return m_enabled;
++}
++
++void WaylandTabletDevice::setEnabled(bool enabled)
++{
++    m_enabled = enabled;
++}
++
++bool WaylandTabletDevice::isKeyboard() const
++{
++    return false;
++}
++
++bool WaylandTabletDevice::isPointer() const
++{
++    return false;
++}
++
++bool WaylandTabletDevice::isTouchpad() const
++{
++    return false;
++}
++
++bool WaylandTabletDevice::isTouch() const
++{
++    return false;
++}
++
++bool WaylandTabletDevice::isTabletTool() const
++{
++    return true;
++}
++
++bool WaylandTabletDevice::isTabletPad() const
++{
++    return false;
++}
++
++bool WaylandTabletDevice::isTabletModeSwitch() const
++{
++    return false;
++}
++
++bool WaylandTabletDevice::isLidSwitch() const
++{
++    return false;
++}
++
++// ---- WaylandTabletTool ------------------------------------------------------
++
++WaylandTabletTool::WaylandTabletTool(zwp_tablet_tool_v2 *tool, WaylandSeat *seat, WaylandTabletSeat *tabletSeat)
++    : InputDeviceTabletTool(tabletSeat)
++    , m_tool(tool)
++    , m_seat(seat)
++    , m_tabletSeat(tabletSeat)
++{
++    static const zwp_tablet_tool_v2_listener listener = {
++        .type = handleType,
++        .hardware_serial = handleHardwareSerial,
++        .hardware_id_wacom = handleHardwareIdWacom,
++        .capability = handleCapability,
++        .done = handleDone,
++        .removed = handleRemoved,
++        .proximity_in = handleProximityIn,
++        .proximity_out = handleProximityOut,
++        .down = handleDown,
++        .up = handleUp,
++        .motion = handleMotion,
++        .pressure = handlePressure,
++        .distance = handleDistance,
++        .tilt = handleTilt,
++        .rotation = handleRotation,
++        .slider = handleSlider,
++        .wheel = handleWheel,
++        .button = handleButton,
++        .frame = handleFrame,
++    };
++    zwp_tablet_tool_v2_add_listener(m_tool, &listener, this);
++}
++
++WaylandTabletTool::~WaylandTabletTool()
++{
++    zwp_tablet_tool_v2_destroy(m_tool);
++}
++
++quint64 WaylandTabletTool::serialId() const
++{
++    return m_serial;
++}
++
++quint64 WaylandTabletTool::uniqueId() const
++{
++    return m_hardwareId;
++}
++
++InputDeviceTabletTool::Type WaylandTabletTool::type() const
++{
++    return m_type;
++}
++
++QList<InputDeviceTabletTool::Capability> WaylandTabletTool::capabilities() const
++{
++    return m_capabilities;
++}
++
++void WaylandTabletTool::handleType(void *data, zwp_tablet_tool_v2 *, uint32_t type)
++{
++    auto tool = static_cast<WaylandTabletTool *>(data);
++    switch (type) {
++    case ZWP_TABLET_TOOL_V2_TYPE_ERASER:
++        tool->m_type = Eraser;
++        break;
++    case ZWP_TABLET_TOOL_V2_TYPE_BRUSH:
++        tool->m_type = Brush;
++        break;
++    case ZWP_TABLET_TOOL_V2_TYPE_PENCIL:
++        tool->m_type = Pencil;
++        break;
++    case ZWP_TABLET_TOOL_V2_TYPE_AIRBRUSH:
++        tool->m_type = Airbrush;
++        break;
++    case ZWP_TABLET_TOOL_V2_TYPE_FINGER:
++        tool->m_type = Finger;
++        break;
++    case ZWP_TABLET_TOOL_V2_TYPE_MOUSE:
++        tool->m_type = Mouse;
++        break;
++    case ZWP_TABLET_TOOL_V2_TYPE_LENS:
++        tool->m_type = Lens;
++        break;
++    case ZWP_TABLET_TOOL_V2_TYPE_PEN:
++    default:
++        tool->m_type = Pen;
++        break;
++    }
++}
++
++void WaylandTabletTool::handleHardwareSerial(void *data, zwp_tablet_tool_v2 *, uint32_t hi, uint32_t lo)
++{
++    static_cast<WaylandTabletTool *>(data)->m_serial = (quint64(hi) << 32) | lo;
++}
++
++void WaylandTabletTool::handleHardwareIdWacom(void *data, zwp_tablet_tool_v2 *, uint32_t hi, uint32_t lo)
++{
++    static_cast<WaylandTabletTool *>(data)->m_hardwareId = (quint64(hi) << 32) | lo;
++}
++
++void WaylandTabletTool::handleCapability(void *data, zwp_tablet_tool_v2 *, uint32_t capability)
++{
++    auto tool = static_cast<WaylandTabletTool *>(data);
++    switch (capability) {
++    case ZWP_TABLET_TOOL_V2_CAPABILITY_TILT:
++        tool->m_capabilities.append(Tilt);
++        break;
++    case ZWP_TABLET_TOOL_V2_CAPABILITY_PRESSURE:
++        tool->m_capabilities.append(Pressure);
++        break;
++    case ZWP_TABLET_TOOL_V2_CAPABILITY_DISTANCE:
++        tool->m_capabilities.append(Distance);
++        break;
++    case ZWP_TABLET_TOOL_V2_CAPABILITY_ROTATION:
++        tool->m_capabilities.append(Rotation);
++        break;
++    case ZWP_TABLET_TOOL_V2_CAPABILITY_SLIDER:
++        tool->m_capabilities.append(Slider);
++        break;
++    case ZWP_TABLET_TOOL_V2_CAPABILITY_WHEEL:
++        tool->m_capabilities.append(Wheel);
++        break;
++    default:
++        break;
++    }
++}
++
++void WaylandTabletTool::handleDone(void *, zwp_tablet_tool_v2 *)
++{
++}
++
++void WaylandTabletTool::handleRemoved(void *data, zwp_tablet_tool_v2 *)
++{
++    Q_EMIT static_cast<WaylandTabletTool *>(data)->removed();
++}
++
++void WaylandTabletTool::handleProximityIn(void *data, zwp_tablet_tool_v2 *, uint32_t, zwp_tablet_v2 *tablet, wl_surface *surface)
++{
++    auto tool = static_cast<WaylandTabletTool *>(data);
++    tool->m_device = tool->m_tabletSeat->findDevice(tablet);
++    tool->m_surface = surface;
++    tool->m_frameProximityIn = true;
++    tool->m_frameProximityOut = false;
++}
++
++void WaylandTabletTool::handleProximityOut(void *data, zwp_tablet_tool_v2 *)
++{
++    static_cast<WaylandTabletTool *>(data)->m_frameProximityOut = true;
++}
++
++void WaylandTabletTool::handleDown(void *data, zwp_tablet_tool_v2 *, uint32_t)
++{
++    auto tool = static_cast<WaylandTabletTool *>(data);
++    tool->m_tipDown = true;
++    tool->m_frameDown = true;
++}
++
++void WaylandTabletTool::handleUp(void *data, zwp_tablet_tool_v2 *)
++{
++    auto tool = static_cast<WaylandTabletTool *>(data);
++    tool->m_tipDown = false;
++    tool->m_frameUp = true;
++}
++
++void WaylandTabletTool::handleMotion(void *data, zwp_tablet_tool_v2 *, int32_t x, int32_t y)
++{
++    auto tool = static_cast<WaylandTabletTool *>(data);
++    tool->m_surfacePos = QPointF(wl_fixed_to_double(x), wl_fixed_to_double(y));
++    tool->m_frameAxes = true;
++}
++
++void WaylandTabletTool::handlePressure(void *data, zwp_tablet_tool_v2 *, uint32_t pressure)
++{
++    auto tool = static_cast<WaylandTabletTool *>(data);
++    tool->m_pressure = std::clamp(pressure / 65535.0, 0.0, 1.0); // protocol range 0..65535
++    tool->m_frameAxes = true;
++}
++
++void WaylandTabletTool::handleDistance(void *data, zwp_tablet_tool_v2 *, uint32_t distance)
++{
++    auto tool = static_cast<WaylandTabletTool *>(data);
++    tool->m_distance = std::clamp(distance / 65535.0, 0.0, 1.0);
++    tool->m_frameAxes = true;
++}
++
++void WaylandTabletTool::handleTilt(void *data, zwp_tablet_tool_v2 *, int32_t tiltX, int32_t tiltY)
++{
++    auto tool = static_cast<WaylandTabletTool *>(data);
++    tool->m_tiltX = wl_fixed_to_double(tiltX); // degrees, as KWin's libinput path
++    tool->m_tiltY = wl_fixed_to_double(tiltY);
++    tool->m_frameAxes = true;
++}
++
++void WaylandTabletTool::handleRotation(void *data, zwp_tablet_tool_v2 *, int32_t degrees)
++{
++    auto tool = static_cast<WaylandTabletTool *>(data);
++    tool->m_rotation = wl_fixed_to_double(degrees);
++    tool->m_frameAxes = true;
++}
++
++void WaylandTabletTool::handleSlider(void *data, zwp_tablet_tool_v2 *, int32_t position)
++{
++    auto tool = static_cast<WaylandTabletTool *>(data);
++    tool->m_slider = std::clamp(position / 65535.0, -1.0, 1.0);
++    tool->m_frameAxes = true;
++}
++
++void WaylandTabletTool::handleWheel(void *, zwp_tablet_tool_v2 *, int32_t, int32_t)
++{
++}
++
++void WaylandTabletTool::handleButton(void *data, zwp_tablet_tool_v2 *, uint32_t, uint32_t button, uint32_t state)
++{
++    static_cast<WaylandTabletTool *>(data)->m_frameButtons.append({button, state == ZWP_TABLET_TOOL_V2_BUTTON_STATE_PRESSED});
++}
++
++void WaylandTabletTool::handleFrame(void *data, zwp_tablet_tool_v2 *, uint32_t time)
++{
++    static_cast<WaylandTabletTool *>(data)->sendFrame(std::chrono::milliseconds(time));
++}
++
++QPointF WaylandTabletTool::globalPosition() const
++{
++    KWayland::Client::Surface *surface = m_surface ? KWayland::Client::Surface::get(m_surface) : nullptr;
++    WaylandBackend *backend = m_seat->backend();
++    WaylandOutput *output = surface ? backend->findOutput(surface) : nullptr;
++    if (!output) {
++        return m_surfacePos;
++    }
++    // Same mapping as the pointer's motion handler in wayland_backend.cpp.
++    const qreal scale = output->scale();
++    const qreal factor = scale > 0 ? output->hostSurfaceScale() / scale : 1.0; // ios-bringup-fractional-scale
++    const KWayland::Client::SubSurface *subsurface = backend->findSubSurface(surface);
++    return output->position() + m_surfacePos * factor + (subsurface ? subsurface->position() : QPoint());
++}
++
++void WaylandTabletTool::sendFrame(std::chrono::microseconds time)
++{
++    WaylandTabletDevice *device = m_device;
++    if (device && device->isEnabled()) {
++        const QPointF pos = globalPosition();
++        if (m_frameProximityIn) {
++            Q_EMIT device->tabletToolProximityEvent(pos, m_tiltX, m_tiltY, m_rotation, m_distance, true, m_slider, this, time, device);
++        }
++        if (m_frameDown) {
++            Q_EMIT device->tabletToolTipEvent(pos, m_pressure, m_tiltX, m_tiltY, m_rotation, m_distance, true, m_slider, this, time, device);
++        } else if (m_frameAxes && !m_frameUp) {
++            Q_EMIT device->tabletToolAxisEvent(pos, m_pressure, m_tiltX, m_tiltY, m_rotation, m_distance, m_tipDown, m_slider, this, time, device);
++        }
++        for (const Button &button : std::as_const(m_frameButtons)) {
++            Q_EMIT device->tabletToolButtonEvent(button.button, button.pressed, this, time, device);
++        }
++        if (m_frameUp) {
++            Q_EMIT device->tabletToolTipEvent(pos, 0, m_tiltX, m_tiltY, m_rotation, m_distance, false, m_slider, this, time, device);
++        }
++        if (m_frameProximityOut) {
++            Q_EMIT device->tabletToolProximityEvent(pos, m_tiltX, m_tiltY, m_rotation, m_distance, false, m_slider, this, time, device);
++        }
++    }
++    if (m_frameProximityOut) {
++        m_device = nullptr;
++        m_surface = nullptr;
++        m_tipDown = false;
++    }
++    m_frameProximityIn = m_frameProximityOut = m_frameDown = m_frameUp = m_frameAxes = false;
++    m_frameButtons.clear();
++}
++
++// ---- WaylandTabletSeat ------------------------------------------------------
++
++WaylandTabletSeat::WaylandTabletSeat(zwp_tablet_manager_v2 *manager, WaylandSeat *seat)
++    : m_tabletSeat(zwp_tablet_manager_v2_get_tablet_seat(manager, *seat->nativeSeat()))
++    , m_seat(seat)
++{
++    static const zwp_tablet_seat_v2_listener listener = {
++        .tablet_added = handleTabletAdded,
++        .tool_added = handleToolAdded,
++        .pad_added = handlePadAdded,
++    };
++    zwp_tablet_seat_v2_add_listener(m_tabletSeat, &listener, this);
++}
++
++WaylandTabletSeat::~WaylandTabletSeat()
++{
++    while (!m_tools.isEmpty()) {
++        removeTool(m_tools.constLast());
++    }
++    while (!m_devices.isEmpty()) {
++        removeDevice(m_devices.constLast());
++    }
++    zwp_tablet_seat_v2_destroy(m_tabletSeat);
++}
++
++WaylandTabletDevice *WaylandTabletSeat::findDevice(zwp_tablet_v2 *tablet) const
++{
++    for (WaylandTabletDevice *device : m_devices) {
++        if (device->nativeTablet() == tablet) {
++            return device;
++        }
++    }
++    return nullptr;
++}
++
++QList<WaylandTabletDevice *> WaylandTabletSeat::readyDevices() const
++{
++    QList<WaylandTabletDevice *> ready;
++    for (WaylandTabletDevice *device : m_devices) {
++        if (device->isReady()) {
++            ready.append(device);
++        }
++    }
++    return ready;
++}
++
++void WaylandTabletSeat::handleTabletAdded(void *data, zwp_tablet_seat_v2 *, zwp_tablet_v2 *tablet)
++{
++    auto seat = static_cast<WaylandTabletSeat *>(data);
++    auto device = new WaylandTabletDevice(tablet, nullptr);
++    seat->m_devices.append(device);
++    connect(device, &WaylandTabletDevice::ready, seat, [seat, device]() {
++        qCDebug(KWIN_WAYLAND_BACKEND) << "host tablet added:" << device->name();
++        Q_EMIT seat->deviceAdded(device);
++    });
++    connect(device, &WaylandTabletDevice::removed, seat, [seat, device]() {
++        seat->removeDevice(device);
++    });
++}
++
++void WaylandTabletSeat::handleToolAdded(void *data, zwp_tablet_seat_v2 *, zwp_tablet_tool_v2 *nativeTool)
++{
++    auto seat = static_cast<WaylandTabletSeat *>(data);
++    auto tool = new WaylandTabletTool(nativeTool, seat->m_seat, seat);
++    seat->m_tools.append(tool);
++    connect(tool, &WaylandTabletTool::removed, seat, [seat, tool]() {
++        seat->removeTool(tool);
++    });
++}
++
++void WaylandTabletSeat::handlePadAdded(void *, zwp_tablet_seat_v2 *, zwp_tablet_pad_v2 *pad)
++{
++    // Pads (buttons and rings on a drawing tablet) aren't forwarded.
++    zwp_tablet_pad_v2_destroy(pad);
++}
++
++void WaylandTabletSeat::removeDevice(WaylandTabletDevice *device)
++{
++    m_devices.removeOne(device);
++    if (device->isReady()) {
++        Q_EMIT deviceRemoved(device);
++    }
++    device->deleteLater();
++}
++
++void WaylandTabletSeat::removeTool(WaylandTabletTool *tool)
++{
++    m_tools.removeOne(tool);
++    tool->deleteLater();
++}
++
++}
++}
++
++#include "moc_wayland_tablet.cpp"
+diff --git a/src/backends/wayland/wayland_tablet.h b/src/backends/wayland/wayland_tablet.h
+new file mode 100644
+index 0000000..bc500e5
+--- /dev/null
++++ b/src/backends/wayland/wayland_tablet.h
+@@ -0,0 +1,202 @@
++/*
++    KWin - the KDE window manager
++    This file is part of the KDE project.
++
++    SPDX-FileCopyrightText: 2026 Xios
++
++    SPDX-License-Identifier: GPL-2.0-or-later
++*/
++
++// xios-tablet: the nested Wayland backend as a tablet-v2 client, so a pen on the
++// host compositor (the Apple Pencil through iosc) reaches KWin's own tablet input
++// with pressure and tilt, instead of only as a pointer.
++
++#pragma once
++
++#include "core/inputdevice.h"
++
++#include <QList>
++#include <QObject>
++#include <QPointF>
++
++#include <chrono>
++#include <memory>
++
++struct wl_surface;
++struct zwp_tablet_manager_v2;
++struct zwp_tablet_seat_v2;
++struct zwp_tablet_v2;
++struct zwp_tablet_tool_v2;
++struct zwp_tablet_pad_v2;
++
++namespace KWin
++{
++namespace Wayland
++{
++
++class WaylandOutput;
++class WaylandSeat;
++class WaylandTabletSeat;
++
++/** One zwp_tablet_v2 of the host, as a KWin tablet-tool input device. */
++class WaylandTabletDevice : public InputDevice
++{
++    Q_OBJECT
++
++public:
++    WaylandTabletDevice(zwp_tablet_v2 *tablet, QObject *parent);
++    ~WaylandTabletDevice() override;
++
++    zwp_tablet_v2 *nativeTablet() const
++    {
++        return m_tablet;
++    }
++    bool isReady() const
++    {
++        return m_ready;
++    }
++
++    QString name() const override;
++    QString sysPath() const override;
++    quint32 vendor() const override;
++    quint32 product() const override;
++    bool isEnabled() const override;
++    void setEnabled(bool enabled) override;
++    bool isKeyboard() const override;
++    bool isPointer() const override;
++    bool isTouchpad() const override;
++    bool isTouch() const override;
++    bool isTabletTool() const override;
++    bool isTabletPad() const override;
++    bool isTabletModeSwitch() const override;
++    bool isLidSwitch() const override;
++
++Q_SIGNALS:
++    void ready();
++    void removed();
++
++private:
++    static void handleName(void *data, zwp_tablet_v2 *tablet, const char *name);
++    static void handleId(void *data, zwp_tablet_v2 *tablet, uint32_t vid, uint32_t pid);
++    static void handlePath(void *data, zwp_tablet_v2 *tablet, const char *path);
++    static void handleDone(void *data, zwp_tablet_v2 *tablet);
++    static void handleRemoved(void *data, zwp_tablet_v2 *tablet);
++    static void handleBustype(void *data, zwp_tablet_v2 *tablet, uint32_t bustype);
++
++    zwp_tablet_v2 *m_tablet;
++    QString m_name = QStringLiteral("Wayland tablet");
++    QString m_path;
++    quint32 m_vendor = 0;
++    quint32 m_product = 0;
++    bool m_enabled = true;
++    bool m_ready = false;
++};
++
++/** One zwp_tablet_tool_v2 of the host. Collects a frame's events, then emits them
++ *  through the tablet device the tool is in proximity of. */
++class WaylandTabletTool : public InputDeviceTabletTool
++{
++    Q_OBJECT
++
++public:
++    WaylandTabletTool(zwp_tablet_tool_v2 *tool, WaylandSeat *seat, WaylandTabletSeat *tabletSeat);
++    ~WaylandTabletTool() override;
++
++    quint64 serialId() const override;
++    quint64 uniqueId() const override;
++    Type type() const override;
++    QList<Capability> capabilities() const override;
++
++Q_SIGNALS:
++    void removed();
++
++private:
++    void sendFrame(std::chrono::microseconds time);
++    QPointF globalPosition() const;
++
++    static void handleType(void *data, zwp_tablet_tool_v2 *tool, uint32_t type);
++    static void handleHardwareSerial(void *data, zwp_tablet_tool_v2 *tool, uint32_t hi, uint32_t lo);
++    static void handleHardwareIdWacom(void *data, zwp_tablet_tool_v2 *tool, uint32_t hi, uint32_t lo);
++    static void handleCapability(void *data, zwp_tablet_tool_v2 *tool, uint32_t capability);
++    static void handleDone(void *data, zwp_tablet_tool_v2 *tool);
++    static void handleRemoved(void *data, zwp_tablet_tool_v2 *tool);
++    static void handleProximityIn(void *data, zwp_tablet_tool_v2 *tool, uint32_t serial, zwp_tablet_v2 *tablet, wl_surface *surface);
++    static void handleProximityOut(void *data, zwp_tablet_tool_v2 *tool);
++    static void handleDown(void *data, zwp_tablet_tool_v2 *tool, uint32_t serial);
++    static void handleUp(void *data, zwp_tablet_tool_v2 *tool);
++    static void handleMotion(void *data, zwp_tablet_tool_v2 *tool, int32_t x, int32_t y);
++    static void handlePressure(void *data, zwp_tablet_tool_v2 *tool, uint32_t pressure);
++    static void handleDistance(void *data, zwp_tablet_tool_v2 *tool, uint32_t distance);
++    static void handleTilt(void *data, zwp_tablet_tool_v2 *tool, int32_t tiltX, int32_t tiltY);
++    static void handleRotation(void *data, zwp_tablet_tool_v2 *tool, int32_t degrees);
++    static void handleSlider(void *data, zwp_tablet_tool_v2 *tool, int32_t position);
++    static void handleWheel(void *data, zwp_tablet_tool_v2 *tool, int32_t degrees, int32_t clicks);
++    static void handleButton(void *data, zwp_tablet_tool_v2 *tool, uint32_t serial, uint32_t button, uint32_t state);
++    static void handleFrame(void *data, zwp_tablet_tool_v2 *tool, uint32_t time);
++
++    zwp_tablet_tool_v2 *m_tool;
++    WaylandSeat *m_seat;
++    WaylandTabletSeat *m_tabletSeat;
++    Type m_type = Pen;
++    QList<Capability> m_capabilities;
++    quint64 m_serial = 0;
++    quint64 m_hardwareId = 0;
++
++    // Current state.
++    WaylandTabletDevice *m_device = nullptr; // the tablet we're in proximity of
++    wl_surface *m_surface = nullptr;
++    QPointF m_surfacePos;
++    qreal m_pressure = 0;
++    qreal m_distance = 0;
++    qreal m_tiltX = 0;
++    qreal m_tiltY = 0;
++    qreal m_rotation = 0;
++    qreal m_slider = 0;
++    bool m_tipDown = false;
++
++    // What changed in the frame being collected.
++    bool m_frameProximityIn = false;
++    bool m_frameProximityOut = false;
++    bool m_frameDown = false;
++    bool m_frameUp = false;
++    bool m_frameAxes = false;
++    struct Button
++    {
++        uint32_t button;
++        bool pressed;
++    };
++    QList<Button> m_frameButtons;
++};
++
++/** The host's zwp_tablet_seat_v2 for KWin's wl_seat. Owns the tablets and tools. */
++class WaylandTabletSeat : public QObject
++{
++    Q_OBJECT
++
++public:
++    WaylandTabletSeat(zwp_tablet_manager_v2 *manager, WaylandSeat *seat);
++    ~WaylandTabletSeat() override;
++
++    WaylandTabletDevice *findDevice(zwp_tablet_v2 *tablet) const;
++    QList<WaylandTabletDevice *> readyDevices() const;
++
++Q_SIGNALS:
++    void deviceAdded(InputDevice *device);
++    void deviceRemoved(InputDevice *device);
++
++private:
++    static void handleTabletAdded(void *data, zwp_tablet_seat_v2 *seat, zwp_tablet_v2 *tablet);
++    static void handleToolAdded(void *data, zwp_tablet_seat_v2 *seat, zwp_tablet_tool_v2 *tool);
++    static void handlePadAdded(void *data, zwp_tablet_seat_v2 *seat, zwp_tablet_pad_v2 *pad);
++
++    void removeDevice(WaylandTabletDevice *device);
++    void removeTool(WaylandTabletTool *tool);
++
++    zwp_tablet_seat_v2 *m_tabletSeat;
++    WaylandSeat *m_seat;
++    QList<WaylandTabletDevice *> m_devices;
++    QList<WaylandTabletTool *> m_tools;
++};
++
++}
++}

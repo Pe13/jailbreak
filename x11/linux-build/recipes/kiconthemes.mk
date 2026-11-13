@@ -8,12 +8,13 @@ endif
 
 SUBPROJECTS += kiconthemes
 KICONTHEMES_VERSION = $(KF6_VERSION)
-DEB_KICONTHEMES_V ?= $(KICONTHEMES_VERSION)+ios1
+DEB_KICONTHEMES_V ?= $(KICONTHEMES_VERSION)+ios3
 
 kiconthemes-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),$(call KF6_URL,kiconthemes))
 	$(call EXTRACT_TAR,kiconthemes-$(KF6_VERSION).tar.xz,kiconthemes-$(KF6_VERSION),kiconthemes)
 	sed -i '/^[[:space:]]*ecm_install_po_files_as_qm(/s/^/# ios-bringup-no-linguist: /' $(BUILD_WORK)/kiconthemes/CMakeLists.txt
+	$(call DO_PATCH,kiconthemes,kiconthemes,-p1)
 	$(call QT6_WRITE_IOSEXEC_FIXUP)
 	$(call QT6_RM_SHADOW_HEADERS)
 
@@ -23,7 +24,7 @@ kiconthemes:
 else
 # Deps come pre-staged from build_base (mutter.mk precedent, no make-level
 # prereqs); build-kf6.sh runs the targets in audit wave order.
-kiconthemes: kiconthemes-setup
+kiconthemes: kiconthemes-setup breeze-icons karchive kcolorscheme kwidgetsaddons qtsvg
 	mkdir -p $(BUILD_WORK)/kiconthemes/build
 	cd $(BUILD_WORK)/kiconthemes/build && cmake .. \
 		-G Ninja \

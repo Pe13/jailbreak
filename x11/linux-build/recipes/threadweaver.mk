@@ -19,7 +19,7 @@ ifneq ($(wildcard $(BUILD_WORK)/threadweaver/.build_complete),)
 threadweaver:
 	@echo "Using previously built threadweaver."
 else
-threadweaver: threadweaver-setup
+threadweaver: threadweaver-setup qtbase
 	mkdir -p $(BUILD_WORK)/threadweaver/build
 	cd $(BUILD_WORK)/threadweaver/build && cmake .. \
 		-G Ninja \

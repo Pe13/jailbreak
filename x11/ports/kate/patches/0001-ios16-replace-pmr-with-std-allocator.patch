@@ -1,0 +1,89 @@
+--- a/apps/lib/diagnostics/diagnosticview.cpp	2026-09-07 05:50:45.000000000 +0200
++++ b/apps/lib/diagnostics/diagnosticview.cpp	2026-11-05 03:01:54.698234546 +0100
+@@ -37,7 +37,7 @@
+ #include <QTreeView>
+ #include <QVBoxLayout>
+ 
+-#include <memory_resource>
++#include <unordered_set>
+ 
+ class ProviderListModel final : public QAbstractListModel
+ {
+@@ -1026,7 +1026,7 @@
+     clearDiagnosticsForStaleDocs({}, provider);
+ }
+ 
+-void DiagnosticsView::clearDiagnosticsForStaleDocs(const std::pmr::unordered_set<QUrl, QUrlHash> &filesToKeep, DiagnosticsProvider *provider)
++void DiagnosticsView::clearDiagnosticsForStaleDocs(const std::unordered_set<QUrl, QUrlHash> &filesToKeep, DiagnosticsProvider *provider)
+ {
+     auto diagWarnShowGuard = qScopeGuard([this] {
+         const bool diagnosticsAreLimited = m_diagnosticLimit > -1;
+@@ -1638,9 +1638,7 @@
+ {
+     // remove lingering diagnostics
+     // collect active urls
+-    std::byte buffer[128 * 1000];
+-    std::pmr::monotonic_buffer_resource memory(buffer, sizeof(buffer));
+-    std::pmr::unordered_set<QUrl, QUrlHash> fpaths(&memory);
++    std::unordered_set<QUrl, QUrlHash> fpaths;
+ 
+     const auto views = m_mainWindow->views();
+     for (const auto view : views) {
+--- a/apps/lib/diagnostics/diagnosticview.h	2026-09-07 05:50:45.000000000 +0200
++++ b/apps/lib/diagnostics/diagnosticview.h	2026-11-05 03:01:54.697689462 +0100
+@@ -198,7 +198,7 @@
+     void previousItem();
+     void onDiagnosticsAdded(const FileDiagnostics &diagnostics);
+     void clearDiagnosticsFromProvider(DiagnosticsProvider *provider);
+-    void clearDiagnosticsForStaleDocs(const std::pmr::unordered_set<QUrl, QUrlHash> &filesToKeep, DiagnosticsProvider *provider);
++    void clearDiagnosticsForStaleDocs(const std::unordered_set<QUrl, QUrlHash> &filesToKeep, DiagnosticsProvider *provider);
+     void clearSuppressionsFromProvider(DiagnosticsProvider *provider);
+     void onDocumentUrlChanged();
+     void updateDiagnosticsState(struct DocumentDiagnosticItem *&topItem);
+--- a/apps/lib/katepluginmanager.cpp	2026-09-07 05:50:45.000000000 +0200
++++ b/apps/lib/katepluginmanager.cpp	2026-11-05 03:01:54.698449072 +0100
+@@ -20,7 +20,7 @@
+ #include "kate_timings_debug.h"
+ #include <QElapsedTimer>
+ #include <QFileInfo>
+-#include <memory_resource>
++#include <unordered_set>
+ #include <unordered_set>
+ 
+ QString KatePluginInfo::saveName() const
+@@ -75,9 +75,7 @@
+     // handle all install KTextEditor plugins
+     m_pluginList.clear();
+ 
+-    std::byte buffer[65 * 1000];
+-    std::pmr::monotonic_buffer_resource memory(buffer, sizeof(buffer));
+-    std::pmr::unordered_set<QString> unique(&memory);
++    std::unordered_set<QString> unique;
+ 
+     const QList<KPluginMetaData> plugins = KPluginMetaData::findPlugins(QStringLiteral("kf6/ktexteditor"));
+     m_pluginList.reserve(plugins.size());
+--- a/apps/lib/quickopen/katequickopenmodel.cpp	2026-09-07 05:50:45.000000000 +0200
++++ b/apps/lib/quickopen/katequickopenmodel.cpp	2026-11-05 03:01:54.698369075 +0100
+@@ -18,7 +18,7 @@
+ #include <QIcon>
+ #include <QMimeDatabase>
+ 
+-#include <memory_resource>
++#include <unordered_set>
+ #include <unordered_set>
+ 
+ KateQuickOpenModel::KateQuickOpenModel(QObject *parent)
+@@ -121,11 +121,8 @@
+     std::vector<QString> strings;
+     allDocuments.reserve(sortedViews.size() + projectDocs.size());
+ 
+-    std::byte tempBuffer[256 * 1000];
+-    std::pmr::monotonic_buffer_resource memory(tempBuffer, sizeof(tempBuffer));
+-
+-    std::pmr::unordered_set<QString> openedDocUrls(&memory);
+-    std::pmr::unordered_set<KTextEditor::Document *> seenDocuments(&memory);
++    std::unordered_set<QString> openedDocUrls;
++    std::unordered_set<KTextEditor::Document *> seenDocuments;
+     openedDocUrls.reserve(sortedViews.size());
+ 
+     const auto collectDoc = [&openedDocUrls, &seenDocuments, &allDocuments, &strings](KTextEditor::Document *doc) {

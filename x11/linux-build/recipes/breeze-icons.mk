@@ -14,7 +14,7 @@ endif
 
 SUBPROJECTS += breeze-icons
 BREEZEICONS_VERSION = $(KF6_VERSION)
-DEB_BREEZEICONS_V ?= $(BREEZEICONS_VERSION)+ios2
+DEB_BREEZEICONS_V ?= $(BREEZEICONS_VERSION)+ios3
 
 breeze-icons-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),$(call KF6_URL,breeze-icons))
@@ -29,11 +29,13 @@ breeze-icons:
 else
 # Deps come pre-staged from build_base (mutter.mk precedent, no make-level
 # prereqs); build-kf6.sh runs the targets in audit wave order.
-breeze-icons: breeze-icons-setup
+breeze-icons: breeze-icons-setup host-kf6 qtbase
 	mkdir -p $(BUILD_WORK)/breeze-icons/build
 	cd $(BUILD_WORK)/breeze-icons/build && cmake .. \
 		-G Ninja \
 		$(KF6_CMAKE_FLAGS) \
+		-DPython_EXECUTABLE=/usr/bin/python3 \
+		-DPython3_EXECUTABLE=/usr/bin/python3 \
 		-DBINARY_ICONS_RESOURCE=OFF
 	+ninja -C $(BUILD_WORK)/breeze-icons/build
 	+DESTDIR="$(BUILD_STAGE)/breeze-icons" ninja -C $(BUILD_WORK)/breeze-icons/build install

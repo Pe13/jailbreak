@@ -23,7 +23,7 @@ kcompletion:
 else
 # Deps come pre-staged from build_base (mutter.mk precedent, no make-level
 # prereqs); build-kf6.sh runs the targets in audit wave order.
-kcompletion: kcompletion-setup
+kcompletion: kcompletion-setup kcodecs kconfig kwidgetsaddons
 	mkdir -p $(BUILD_WORK)/kcompletion/build
 	cd $(BUILD_WORK)/kcompletion/build && cmake .. \
 		-G Ninja \

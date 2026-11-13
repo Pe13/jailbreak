@@ -1,0 +1,86 @@
+--- a/app/mainwindow.cpp	2026-09-08 05:41:56.000000000 +0200
++++ b/app/mainwindow.cpp	2026-11-05 03:01:55.632552136 +0100
+@@ -1838,7 +1838,6 @@
+             switch (kind) {
+             case MimeTypeUtils::KIND_SVG_IMAGE:
+             case MimeTypeUtils::KIND_RASTER_IMAGE:
+-            case MimeTypeUtils::KIND_VIDEO:
+                 list << item.url();
+                 break;
+             default:
+--- a/CMakeLists.txt	2026-09-08 05:41:56.000000000 +0200
++++ b/CMakeLists.txt	2026-11-05 03:01:55.631986548 +0100
+@@ -58,7 +58,7 @@
+     set(GWENVIEW_NO_WAYLAND_GESTURES ON)
+ endif()
+ 
+-find_package(Qt6 ${QT_MIN_VERSION} CONFIG REQUIRED Core Widgets Concurrent Svg PrintSupport Multimedia MultimediaWidgets)
++find_package(Qt6 ${QT_MIN_VERSION} CONFIG REQUIRED Core Widgets Concurrent Svg PrintSupport)
+ find_package(Qt6DBus ${QT_MIN_VERSION} CONFIG QUIET)
+ find_package(Qt6SvgWidgets)
+ find_package(Qt6OpenGLWidgets)
+--- a/lib/CMakeLists.txt	2026-09-08 05:41:56.000000000 +0200
++++ b/lib/CMakeLists.txt	2026-11-05 03:01:55.632065500 +0100
+@@ -79,7 +79,6 @@
+     documentview/rasterimageviewadapter.cpp
+     documentview/rasterimageitem.cpp
+     documentview/svgviewadapter.cpp
+-    documentview/videoviewadapter.cpp
+     about.cpp
+     abstractimageoperation.cpp
+     disabledactionshortcutmonitor.cpp
+@@ -283,8 +282,6 @@
+    Qt::Concurrent
+    Qt::Svg
+    Qt::PrintSupport
+-   Qt::Multimedia
+-   Qt::MultimediaWidgets
+    KF6::GuiAddons
+    KF6::ConfigGui
+    KF6::KIOCore
+--- a/lib/documentview/documentview.cpp	2026-09-08 05:41:56.000000000 +0200
++++ b/lib/documentview/documentview.cpp	2026-11-05 03:01:55.632230580 +0100
+@@ -60,7 +60,6 @@
+ #include <lib/documentview/rasterimageview.h>
+ #include <lib/documentview/rasterimageviewadapter.h>
+ #include <lib/documentview/svgviewadapter.h>
+-#include <lib/documentview/videoviewadapter.h>
+ #include <lib/graphicswidgetfloater.h>
+ #include <lib/gvdebug.h>
+ #include <lib/gwenviewconfig.h>
+@@ -536,8 +535,10 @@
+         adapter = new SvgViewAdapter;
+         break;
+     case MimeTypeUtils::KIND_VIDEO:
+-        adapter = new VideoViewAdapter;
+-        connect(adapter, SIGNAL(videoFinished()), SIGNAL(videoFinished()));
++        // ios: no qt6-multimedia in this stack, so videos stay listed but cannot play.
++        adapter = new MessageViewAdapter;
++        static_cast<MessageViewAdapter *>(adapter)->setErrorMessage(i18n("Video playback is not available in this build of Gwenview"));
++        QMetaObject::invokeMethod(adapter, &AbstractDocumentViewAdapter::completed, Qt::QueuedConnection);
+         break;
+     case MimeTypeUtils::KIND_UNKNOWN:
+         adapter = new MessageViewAdapter;
+--- a/lib/slideshow.cpp	2026-09-08 05:41:56.000000000 +0200
++++ b/lib/slideshow.cpp	2026-11-05 03:01:55.632298066 +0100
+@@ -137,16 +137,10 @@
+ 
+     void doStart()
+     {
+-        if (MimeTypeUtils::urlKind(mCurrentUrl) == MimeTypeUtils::KIND_VIDEO) {
+-            LOG("mState = WaitForEndOfUrl");
+-            // Just in case
+-            mTimer->stop();
+-            mState = WaitForEndOfUrl;
+-        } else {
+-            LOG("mState = Started");
+-            mTimer->start();
+-            mState = Started;
+-        }
++        // ios: no video playback, so nothing would ever end a WaitForEndOfUrl state.
++        LOG("mState = Started");
++        mTimer->start();
++        mState = Started;
+     }
+ };
+ 

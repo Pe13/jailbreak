@@ -29,7 +29,7 @@ kcoreaddons:
 else
 # Deps come pre-staged from build_base (mutter.mk precedent, no make-level
 # prereqs); build-kf6.sh runs the targets in audit wave order.
-kcoreaddons: kcoreaddons-setup
+kcoreaddons: kcoreaddons-setup qtbase qtdeclarative
 	mkdir -p $(BUILD_WORK)/kcoreaddons/build
 	cd $(BUILD_WORK)/kcoreaddons/build && cmake .. \
 		-G Ninja \

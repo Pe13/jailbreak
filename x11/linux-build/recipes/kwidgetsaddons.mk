@@ -23,7 +23,7 @@ kwidgetsaddons:
 else
 # Deps come pre-staged from build_base (mutter.mk precedent, no make-level
 # prereqs); build-kf6.sh runs the targets in audit wave order.
-kwidgetsaddons: kwidgetsaddons-setup
+kwidgetsaddons: kwidgetsaddons-setup qtbase
 	mkdir -p $(BUILD_WORK)/kwidgetsaddons/build
 	cd $(BUILD_WORK)/kwidgetsaddons/build && cmake .. \
 		-G Ninja \

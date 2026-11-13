@@ -8,7 +8,7 @@ endif
 
 SUBPROJECTS += milou
 MILOU_VERSION = $(PLASMA_VERSION)
-DEB_MILOU_V ?= $(MILOU_VERSION)+ios2
+DEB_MILOU_V ?= $(MILOU_VERSION)+ios3
 
 milou-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),$(call PLASMA_URL,milou))
@@ -21,7 +21,7 @@ ifneq ($(wildcard $(BUILD_WORK)/milou/.build_complete),)
 milou:
 	@echo "Using previously built milou."
 else
-milou: milou-setup
+milou: milou-setup kconfig kcoreaddons krunner
 	rm -rf $(BUILD_WORK)/milou/build
 	mkdir -p $(BUILD_WORK)/milou/build
 	cd $(BUILD_WORK)/milou/build && cmake .. \

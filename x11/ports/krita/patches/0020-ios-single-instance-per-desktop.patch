@@ -1,0 +1,120 @@
+--- a/krita/main.cc	2026-11-13 15:31:16.300963355 +0100
++++ b/krita/main.cc	2026-11-13 16:19:43.954563176 +0100
+@@ -55,6 +55,52 @@
+ #include "kis_splash_screen.h"
+ #include "config-qt-patches-present.h"
+ 
++#if defined(Q_OS_IOS)
++#include <QElapsedTimer>
++#include <QFile>
++#include <QGuiApplication>
++#include <QThread>
++#include <unistd.h>
++// xios: Krita stays single-instance, because two instances share
++// resourcecache.sqlite and the second one blocks on it. But each Xios desktop
++// is its own Wayland compositor, and a running Krita can only show windows on
++// the one it started on. So the running instance records its display, and a
++// launch from another desktop asks it to quit when it has no unsaved changes,
++// then starts here instead of handing off to a window nobody can see.
++static QString xiosKritaDisplayId()
++{
++    // wayland or wayland-egl; anything else (offscreen, a batch run) has no desktop.
++    if (!QGuiApplication::platformName().startsWith(QLatin1String("wayland"))) return QString();
++    const QByteArray display = qgetenv("WAYLAND_DISPLAY");
++    if (display.isEmpty()) return QString();
++    if (display.startsWith('/')) return QString::fromLocal8Bit(display);
++    return QString::fromLocal8Bit(qgetenv("XDG_RUNTIME_DIR") + "/" + display);
++}
++
++static QString xiosKritaDisplayFile()
++{
++    return QDir(QDir::tempPath()).absolutePath()
++        + QStringLiteral("/qtsingleapp-krita-display-")
++        + QString::number(::getuid(), 16);
++}
++
++static QString xiosKritaRunningDisplay()
++{
++    QFile f(xiosKritaDisplayFile());
++    if (!f.open(QIODevice::ReadOnly)) return QString();
++    return QString::fromLocal8Bit(f.readAll()).trimmed();
++}
++
++static void xiosKritaRecordDisplay()
++{
++    QFile f(xiosKritaDisplayFile());
++    if (f.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
++        f.write(xiosKritaDisplayId().toLocal8Bit());
++        f.write("\n");
++    }
++}
++#endif
++
+ #ifdef Q_OS_ANDROID
+ #include <QtAndroid>
+ #include <KisAndroidCrashHandler.h>
+@@ -779,6 +825,28 @@
+         // any batch processing would be done in this separate instance
+         const bool batchRun = args.exportAs() || args.exportSequence();
+ 
++#if defined(Q_OS_IOS)
++        const QString ourDisplay = xiosKritaDisplayId();
++        const QString theirDisplay = xiosKritaRunningDisplay();
++        if (!batchRun && !ourDisplay.isEmpty() && !theirDisplay.isEmpty()
++                && ourDisplay != theirDisplay) {
++            app.sendMessage(QByteArray("xios-quit-if-clean").toBase64());
++            QElapsedTimer waited;
++            waited.start();
++            bool stillRunning = true;
++            while (waited.elapsed() < 15000) {
++                QThread::msleep(250);
++                if (!app.isRunning()) { stillRunning = false; break; }
++            }
++            if (stillRunning) {
++                QMessageBox::information(nullptr, QStringLiteral("Krita"),
++                    QStringLiteral("Krita is already open on another desktop and has unsaved changes.\n\n"
++                                   "Save or close it there, then open Krita again."));
++                return 0;
++            }
++            // The other instance quit; this one is now the primary.
++        } else
++#endif
+         if (!batchRun) {
+             if (app.sendMessage(args.serialize().toBase64())) {
+                 return 0;
+@@ -793,6 +861,11 @@
+         }
+     }
+ #endif
++#if defined(Q_OS_IOS)
++    if (!app.isRunning()) {
++        xiosKritaRecordDisplay();
++    }
++#endif
+ 
+     if (!runningInKDE) {
+         // Icons in menus are ugly and distracting
+--- a/libs/ui/KisApplication.cpp	2026-11-13 15:31:16.301968987 +0100
++++ b/libs/ui/KisApplication.cpp	2026-11-13 15:31:36.893814570 +0100
+@@ -1123,6 +1123,21 @@
+     const QByteArray unpackedMessage =
+         QByteArray::fromBase64(message.toLatin1());
+ 
++#if defined(Q_OS_IOS)
++    // xios: a launch on another desktop asks us to make way (see main.cc).
++    // Never prompt here: our windows may be on a desktop nobody is looking at.
++    if (unpackedMessage == "xios-quit-if-clean") {
++        Q_FOREACH (QPointer<KisDocument> doc, KisPart::instance()->documents()) {
++            if (doc && doc->isModified()) {
++                return;
++            }
++        }
++        if (KisPart::instance()->closeSession()) {
++            QTimer::singleShot(0, qApp, &QCoreApplication::quit);
++        }
++        return;
++    }
++#endif
+     if (!mw) {
+         d->earlyRemoteArguments << unpackedMessage;
+         return;

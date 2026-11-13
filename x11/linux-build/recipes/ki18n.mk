@@ -27,7 +27,7 @@ ki18n:
 else
 # Deps come pre-staged from build_base (mutter.mk precedent, no make-level
 # prereqs); build-kf6.sh runs the targets in audit wave order.
-ki18n: ki18n-setup
+ki18n: ki18n-setup libgtkintl qtbase qtdeclarative
 	mkdir -p $(BUILD_WORK)/ki18n/build
 	cd $(BUILD_WORK)/ki18n/build && cmake .. \
 		-G Ninja \

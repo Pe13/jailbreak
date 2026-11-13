@@ -21,7 +21,7 @@ anchor = "include_directories (${Boost_INCLUDE_DIRS})\n"
 if "ios-bringup-host-boost" not in text:
     if anchor not in text:
         raise SystemExit("kactivitymanagerd: Boost include_directories anchor not found")
-    text = text.replace(anchor, anchor + "add_compile_options(-isystem /work/Procursus/build_tools/boost-host-include) # ios-bringup-host-boost\n", 1)
+    text = text.replace(anchor, anchor + "include_directories(SYSTEM ${CMAKE_FIND_ROOT_PATH}/var/jb/usr/include) # ios-bringup-boost\n", 1)
     path.write_text(text)
 PY
 

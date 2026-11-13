@@ -26,7 +26,7 @@ prison:
 else
 # Deps come pre-staged from build_base (mutter.mk precedent, no make-level
 # prereqs); build-kf6.sh runs the targets in audit wave order.
-prison: prison-setup
+prison: prison-setup libqrencode qtbase qtdeclarative
 	mkdir -p $(BUILD_WORK)/prison/build
 	cd $(BUILD_WORK)/prison/build && cmake .. \
 		-G Ninja \

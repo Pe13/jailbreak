@@ -5,7 +5,7 @@ Maintainer: @DEB_MAINTAINER@
 Section: Libraries
 Priority: optional
 Homepage: https://kde.org/
-Depends: qt6-base, plasma-activities
+Depends: qt6-base, plasma-activities, kf6-config
 Description: PlasmaActivitiesStats for the Xios desktop
  Client library for querying Plasma activity resource statistics. This is a
  hard plasma-workspace dependency on the path to plasmashell.

@@ -5,7 +5,7 @@ Maintainer: @DEB_MAINTAINER@
 Section: Libraries
 Priority: optional
 Homepage: https://kde.org/
-Depends: qt6-base
+Depends: qt6-base, kf6-config, kf6-coreaddons, qt6-declarative
 Description: PlasmaActivities for the Xios desktop
  Activities client library (libPlasmaActivities).
  .
