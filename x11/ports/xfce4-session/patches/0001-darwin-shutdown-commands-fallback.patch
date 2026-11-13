@@ -1,0 +1,22 @@
+From: Xios Project <xios@localhost>
+Subject: [PATCH] libxfsm: provide default fallback for suspend/hibernate commands
+
+On non-Linux/BSD platforms such as Darwin, neither BACKEND_TYPE_LINUX
+nor BACKEND_TYPE_*BSD is set. Provide empty fallback macros so
+xfsm-shutdown-fallback and xfsm-shutdown-helper compile.
+
+--- a/libxfsm/xfsm-shutdown-common.h
++++ b/libxfsm/xfsm-shutdown-common.h
+@@ -70,4 +70,12 @@
+ #define UP_BACKEND_HIBERNATE_COMMAND "/usr/sbin/ZZZ"
+ #endif
+ 
++#ifndef UP_BACKEND_SUSPEND_COMMAND
++#define UP_BACKEND_SUSPEND_COMMAND ""
++#endif
++
++#ifndef UP_BACKEND_HIBERNATE_COMMAND
++#define UP_BACKEND_HIBERNATE_COMMAND ""
++#endif
++
+ #endif /* __XFSM_SHUTDOWN_COMMON_H_ */

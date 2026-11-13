@@ -17,7 +17,7 @@ ifneq ($(wildcard $(BUILD_WORK)/libxfce4ui/.build_complete),)
 libxfce4ui:
 	@echo "Using previously built libxfce4ui."
 else
-libxfce4ui: libxfce4ui-setup gtk+3.0 libxfce4util xfconf startup-notification libepoxy
+libxfce4ui: libxfce4ui-setup gtk+3.0 libxfce4util xfconf startup-notification libepoxy libice libsm
 	cd $(BUILD_WORK)/libxfce4ui && ./configure -C \
 		$(DEFAULT_CONFIGURE_FLAGS) \
 		--disable-static \
@@ -29,7 +29,7 @@ libxfce4ui: libxfce4ui-setup gtk+3.0 libxfce4util xfconf startup-notification li
 		--disable-glibtop \
 		--disable-debug
 	+$(MAKE) -C $(BUILD_WORK)/libxfce4ui
-	+$(MAKE) -C $(BUILD_WORK)/libxfce4ui install DESTDIR=$(BUILD_STAGE)/libxfce4ui
+	+$(MAKE) -j1 -C $(BUILD_WORK)/libxfce4ui install DESTDIR=$(BUILD_STAGE)/libxfce4ui
 	$(call AFTER_BUILD,copy)
 endif
 

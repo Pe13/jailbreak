@@ -18,7 +18,7 @@ ifneq ($(wildcard $(BUILD_WORK)/xfdesktop/.build_complete),)
 xfdesktop:
 	@echo "Using previously built xfdesktop."
 else
-xfdesktop: xfdesktop-setup gtk+3.0 libxfce4util libxfce4ui exo garcon xfconf libwnck3
+xfdesktop: xfdesktop-setup gtk+3.0 libxfce4util libxfce4ui exo garcon xfconf libwnck3 libnotify thunar
 	cd $(BUILD_WORK)/xfdesktop && ./configure -C \
 		$(DEFAULT_CONFIGURE_FLAGS) \
 		--disable-static \

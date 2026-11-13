@@ -18,7 +18,7 @@ ifneq ($(wildcard $(BUILD_WORK)/exo/.build_complete),)
 exo:
 	@echo "Using previously built exo."
 else
-exo: exo-setup gtk+3.0 libxfce4util libxfce4ui
+exo: exo-setup gtk+3.0 libxfce4util libxfce4ui libice libsm
 	cd $(BUILD_WORK)/exo && ./configure -C \
 		$(DEFAULT_CONFIGURE_FLAGS) \
 		--disable-static \

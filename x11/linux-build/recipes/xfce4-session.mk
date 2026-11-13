@@ -14,20 +14,22 @@ DEB_XFCE4SESSION_V   ?= $(XFCE4SESSION_VERSION)+ios1
 xfce4-session-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://archive.xfce.org/src/xfce/xfce4-session/$(XFCE4SESSION_MAJOR_V)/xfce4-session-$(XFCE4SESSION_VERSION).tar.bz2)
 	$(call EXTRACT_TAR,xfce4-session-$(XFCE4SESSION_VERSION).tar.bz2,xfce4-session-$(XFCE4SESSION_VERSION),xfce4-session)
+	$(call DO_PATCH,xfce4-session,xfce4-session,-p1)
 
 ifneq ($(wildcard $(BUILD_WORK)/xfce4-session/.build_complete),)
 xfce4-session:
 	@echo "Using previously built xfce4-session."
 else
-xfce4-session: xfce4-session-setup gtk+3.0 libxfce4util libxfce4ui xfconf libsm libice
-	cd $(BUILD_WORK)/xfce4-session && ./configure -C \
+xfce4-session: xfce4-session-setup gtk+3.0 libxfce4util libxfce4ui xfconf libsm libice libwnck3 polkit
+	cd $(BUILD_WORK)/xfce4-session && ac_cv_func_malloc_0_nonnull=yes ./configure -C \
 		$(DEFAULT_CONFIGURE_FLAGS) \
+		ICEAUTH=$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/bin/iceauth \
 		--disable-static \
 		--disable-gtk-doc \
 		--disable-debug \
 		--disable-legacy-sm
 	+$(MAKE) -C $(BUILD_WORK)/xfce4-session
-	+$(MAKE) -C $(BUILD_WORK)/xfce4-session install DESTDIR=$(BUILD_STAGE)/xfce4-session
+	+$(MAKE) -j1 -C $(BUILD_WORK)/xfce4-session install DESTDIR=$(BUILD_STAGE)/xfce4-session
 	$(call AFTER_BUILD,copy)
 endif
 

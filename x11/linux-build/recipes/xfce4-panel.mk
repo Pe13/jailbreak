@@ -23,9 +23,10 @@ xfce4-panel: xfce4-panel-setup gtk+3.0 libxfce4util libxfce4ui exo garcon xfconf
 		--disable-static \
 		--disable-gtk-doc \
 		--disable-introspection \
+		--disable-visibility \
 		--disable-debug
 	+$(MAKE) -C $(BUILD_WORK)/xfce4-panel
-	+$(MAKE) -C $(BUILD_WORK)/xfce4-panel install DESTDIR=$(BUILD_STAGE)/xfce4-panel
+	+$(MAKE) -j1 -C $(BUILD_WORK)/xfce4-panel install DESTDIR=$(BUILD_STAGE)/xfce4-panel
 	$(call AFTER_BUILD,copy)
 endif
 

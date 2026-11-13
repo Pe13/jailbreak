@@ -18,7 +18,7 @@ ifneq ($(wildcard $(BUILD_WORK)/xfce4-settings/.build_complete),)
 xfce4-settings:
 	@echo "Using previously built xfce4-settings."
 else
-xfce4-settings: xfce4-settings-setup gtk+3.0 libxfce4util libxfce4ui exo xfconf garcon libx11 libxi libxrandr libxcursor
+xfce4-settings: xfce4-settings-setup gtk+3.0 libxfce4util libxfce4ui exo xfconf garcon libx11 libxi libxrandr libxcursor colord
 	cd $(BUILD_WORK)/xfce4-settings && ./configure -C \
 		$(DEFAULT_CONFIGURE_FLAGS) \
 		--disable-static \

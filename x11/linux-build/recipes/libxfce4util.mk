@@ -17,7 +17,7 @@ ifneq ($(wildcard $(BUILD_WORK)/libxfce4util/.build_complete),)
 libxfce4util:
 	@echo "Using previously built libxfce4util."
 else
-libxfce4util: libxfce4util-setup glib2.0
+libxfce4util: libxfce4util-setup glib2.0 libgtkintl
 	cd $(BUILD_WORK)/libxfce4util && ./configure -C \
 		$(DEFAULT_CONFIGURE_FLAGS) \
 		--disable-static \

@@ -5,7 +5,7 @@ Maintainer: @DEB_MAINTAINER@
 Section: Libraries
 Priority: optional
 Homepage: https://docs.xfce.org/xfce/libxfce4util/start
-Depends: libglib2.0-0
+Depends: libglib2.0-0, libgtkintl
 Description: Utility library for the Xfce desktop environment
  libxfce4util is the basic utility (non-GTK) library shared across the Xfce
  desktop. It provides string helpers, kiosk-mode helpers and miscellaneous
