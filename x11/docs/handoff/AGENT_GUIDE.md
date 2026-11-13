@@ -829,3 +829,18 @@ export XDG_RUNTIME_DIR=$R WAYLAND_DISPLAY=kwin-ios-test QT_QPA_PLATFORM=wayland 
 - So `default.metallib` (Xios app, `xios-launcher-tools`) and `angle` should be buildable on this machine, which the old rules said needed a Mac. **Not verified yet:** no recipe calls these tools, and nobody has compiled `Shaders.metal` here and compared the result with the pinned metallib. Do that on a small shader first, and check the result on the iPad before replacing any pinned binary.
 - Use a dedicated prefix as it is: never run `wine` against `~/.wine` or install other Windows software into `~/.wine-metal`. Paths given to the tools are Windows paths (`Z:\home\pi\...`).
 - `actool` (for `Assets.car`) is not part of this package.
+
+
+---
+
+## 14. SpringBoard Tweaks (Theos) on This Host
+
+- Build with `bin/build.sh tweaks/<Name>` (Theos, `THEOS=~/theos`, rootless scheme). `$THEOS/bin/nic.pl` scaffolds a project.
+- **No new arm64e ABI on Linux.** The binary comes out with `caps 0x00` (old ABI) while Dopamine's tweaks have `caps USR00`; the linker warns "incompatible arm64e ABI compiler". ElleKit's `OldABI.dylib` (`/var/jb/usr/lib/ellekit/`) must be present. Even then, **anything that touches signed ObjC metadata crashes the target** (`@"..."` literals, `NSLog`, Logos `%hook`, `%ctor`): pointer authentication failure, SpringBoard goes to safe mode. **Write the tweak in plain C**: `objc_getClass`, `sel_registerName`, `MSHookMessageEx` (from `<substrate.h>`, `CydiaSubstrate.framework`), `objc_msgSend` cast to the right function type, CF string calls, `os_log` with `%{public}s`. See `tweaks/XiosCmdQ/Tweak.c`.
+- An old-ABI arm64e executable does not run on the device (`bad CPU type`), so a test harness can only check logic in an arm64 process (`tweaks/XiosCmdQ/test/harness.c`); the arm64e slice is only exercised inside the real target.
+- **Never call SpringBoardServices client functions (`SBS*`) from SpringBoard's main thread.** They are XPC calls into SpringBoard itself and deadlock; the watchdog kills it after 60 s (`SpringBoard-*.ips`, `WATCHDOG`, bug_type 409; the stackshot's main thread names your dylib, match the image's UUID against `otool -l`). Use SpringBoard's own objects: `[[UIApplication sharedApplication] _accessibilityFrontMostApplication]`.
+- **lldb attached to SpringBoard stops it**; a `timeout`-killed lldb leaves it stopped and the same watchdog fires. Expression evaluation doesn't work there (PAC). Prefer logging from the tweak.
+- **Safe mode** (ElleKit `MobileSafety.dylib`): triggered by a SpringBoard crash (also holding volume up while it starts). Tweaks stay disabled until you exit it from the alert (tap the status bar on the home screen). Get out first by `dpkg -r <tweak>` over SSH.
+- Logging: `os_log` lines show in `icli log syslog --message-contains <text> --human`, which only captures the *next* N seconds (max 60), so start it in the background before the action (a loop of 30 s windows redirected to a file). `/var/mobile/.ekenablelogging` makes ElleKit write `/var/jb/var/mobile/log.txt` (remove it afterwards).
+- Install: `dpkg -i` on the iPad does not respring; run `sbreload` (the owner accepts resprings as safe). To check what backboardd does with a chord, capture `--process backboardd` and look for `KCMD:`.
+

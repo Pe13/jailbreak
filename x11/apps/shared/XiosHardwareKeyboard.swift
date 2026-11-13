@@ -73,10 +73,8 @@ final class XiosHardwareKeyboard {
     /// Ignored if Cmd is no longer down: a late notification must not type a bare Q.
     private func forwardCommandQ() {
         guard pressed[0xe3] != nil || pressed[0xe7] != nil else {
-            NSLog("xios-key cmd-q notification ignored, Cmd not held")
             return
         }
-        NSLog("xios-key cmd-q forwarded from SpringBoard")
         transition(hid: Self.hidQ, down: true)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
             self?.transition(hid: Self.hidQ, down: false)
@@ -134,9 +132,6 @@ final class XiosHardwareKeyboard {
             if let bit = Self.depressedModifierBit(forHID: hid) { modifiers &= ~bit }
         }
         lastPhysicalTransition = Date()
-        if modifiers & Self.superKey != 0 || hid == 0xe3 || hid == 0xe7 {
-            NSLog("xios-key gc hid=0x%x down=%d mods=0x%x", hid, down ? 1 : 0, modifiers)
-        }
         handler?(keysym, down, modifiers)
     }
 

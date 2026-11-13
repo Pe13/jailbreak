@@ -18,8 +18,8 @@
 // sel_registerName, MSHookMessageEx, CF*Create*, notify_post).
 
 #include <CoreFoundation/CoreFoundation.h>
-#include <dlfcn.h>
 #include <notify.h>
+#include <objc/message.h>
 #include <objc/runtime.h>
 #include <os/log.h>
 #include <stdbool.h>
@@ -34,27 +34,34 @@
 #endif
 #define XIOS_BUNDLE_ID "com.max.xios"
 #define XIOS_CMDQ_NOTIFICATION "com.max.xios.cmd-q"
-#define SBSERVICES_PATH "/System/Library/PrivateFrameworks/SpringBoardServices.framework/SpringBoardServices"
 
-typedef CFStringRef (*copy_frontmost_fn)(void);   // SBSCopyFrontmostApplicationDisplayIdentifier
 typedef void (*handler_fn)(id self, SEL cmd, id sender);
 
-static copy_frontmost_fn copy_frontmost;
 static handler_fn orig_handler;
 
+// Is Xios the displayed app? Runs on SpringBoard's MAIN thread, so it must use
+// SpringBoard's own objects. SBSCopyFrontmostApplicationDisplayIdentifier is an XPC
+// client call into SpringBoard's own service: made from here it deadlocks the main
+// thread (the first two builds hung SpringBoard until the 60 s watchdog killed it).
 static bool xios_is_displayed(void) {
 #ifdef XIOSCMDQ_TEST
     // Test build: a marker file stands in for "Xios is the displayed app".
     return access("/var/jb/tmp/xioscmdq-test-front", F_OK) == 0;
 #else
-    if (!copy_frontmost) return false;
-    CFStringRef front = copy_frontmost();
+    typedef id (*send0_fn)(id, SEL);
+    send0_fn send0 = (send0_fn)objc_msgSend;
+    SEL front_sel = sel_registerName("_accessibilityFrontMostApplication");
+    Class app_class = objc_getClass("UIApplication");
+    if (!app_class) return false;
+    id app = send0((id)app_class, sel_registerName("sharedApplication"));
+    if (!app || !class_respondsToSelector(object_getClass(app), front_sel)) return false;
+    id front = send0(app, front_sel);                       // SBApplication, or nil on the home screen
     if (!front) return false;
+    id bundle = send0(front, sel_registerName("bundleIdentifier"));   // NSString
+    if (!bundle) return false;
     char buf[128];
-    bool match = CFStringGetCString(front, buf, sizeof buf, kCFStringEncodingUTF8) &&
-                 strcmp(buf, XIOS_BUNDLE_ID) == 0;
-    CFRelease(front);
-    return match;
+    return CFStringGetCString((CFStringRef)bundle, buf, sizeof buf, kCFStringEncodingUTF8) &&
+           strcmp(buf, XIOS_BUNDLE_ID) == 0;
 #endif
 }
 
@@ -68,10 +75,8 @@ static void xios_handle_command_q(id self, SEL cmd, id sender) {
     if (orig_handler) orig_handler(self, cmd, sender);
 }
 
-__attribute__((constructor)) static void xios_cmdq_init(void) {
-    void *h = dlopen(SBSERVICES_PATH, RTLD_LAZY);
-    if (h) copy_frontmost = (copy_frontmost_fn)dlsym(h, "SBSCopyFrontmostApplicationDisplayIdentifier");
 
+__attribute__((constructor)) static void xios_cmdq_init(void) {
     Class cls = objc_getClass(XIOSCMDQ_CLASS);
     SEL sel = sel_registerName(XIOSCMDQ_SELECTOR);
     if (!cls || !class_getInstanceMethod(cls, sel)) {
@@ -80,7 +85,6 @@ __attribute__((constructor)) static void xios_cmdq_init(void) {
         return;
     }
     MSHookMessageEx(cls, sel, (IMP)xios_handle_command_q, (IMP *)&orig_handler);
-    os_log(OS_LOG_DEFAULT, "xios-cmdq: hooked -[%{public}s %{public}s] (original %{public}s, frontmost %{public}s)",
-           XIOSCMDQ_CLASS, XIOSCMDQ_SELECTOR, orig_handler ? "found" : "missing",
-           copy_frontmost ? "found" : "missing");
+    os_log(OS_LOG_DEFAULT, "xios-cmdq: hooked -[%{public}s %{public}s] (original %{public}s)",
+           XIOSCMDQ_CLASS, XIOSCMDQ_SELECTOR, orig_handler ? "found" : "missing");
 }

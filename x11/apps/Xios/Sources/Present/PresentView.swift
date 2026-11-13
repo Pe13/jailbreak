@@ -280,26 +280,6 @@ final class PresentView: UIView {
 
     @objc private func ignoreSystemShortcut(_ sender: UIKeyCommand) {}
 
-    // Diagnostic (Meta+Q): which Cmd presses UIKit sees, next to the GameController log.
-    private func logCmdPresses(_ presses: Set<UIPress>, _ phase: String) {
-        for press in presses {
-            guard let key = press.key, key.modifierFlags.contains(.command)
-                    || key.keyCode == .keyboardLeftGUI || key.keyCode == .keyboardRightGUI else { continue }
-            NSLog("xios-key uikit %@ code=0x%x chars=%@ mods=0x%x", phase,
-                  Int(key.keyCode.rawValue), key.charactersIgnoringModifiers, Int(key.modifierFlags.rawValue))
-        }
-    }
-
-    override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
-        logCmdPresses(presses, "down")
-        super.pressesBegan(presses, with: event)
-    }
-
-    override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
-        logCmdPresses(presses, "up")
-        super.pressesEnded(presses, with: event)
-    }
-
     override func becomeFirstResponder() -> Bool {
         let ok = super.becomeFirstResponder()
         if ok { keyboard.didBecomeFirstResponder() }
