@@ -5,10 +5,11 @@
 // SpringBoard only, so no app ever sees the Q. That keeps Meta+Q from working in
 // the Xios desktop (shortcut editors, KDE's own Meta+Q).
 //
-// While Xios is the displayed app this hook skips the system action and posts the
-// Darwin notification com.max.xios.cmd-q; the app then sends Q to the desktop while
-// Cmd is held (apps/shared/XiosHardwareKeyboard.swift, forwardCommandQ). In every
-// other app the stock behaviour runs unchanged.
+// While Xios is the displayed app this hook skips the system action and posts a
+// Darwin notification (com.max.xios.cmd-q, and com.max.xios.cmd-h for
+// `_handleGotoHomeScreenShortcut:`, Cmd+H); the app then sends that key to the
+// desktop while Cmd is held (apps/shared/XiosHardwareKeyboard.swift,
+// forwardCommandChord). In every other app the stock behaviour runs unchanged.
 //
 // PLAIN C ON PURPOSE. This host cannot build the new arm64e ABI (caps USR00) that
 // Dopamine's tweaks use; the old-ABI dylib loads, but anything that touches signed
@@ -32,12 +33,14 @@
 #ifndef XIOSCMDQ_SELECTOR
 #define XIOSCMDQ_SELECTOR "_handleCommandQ:"
 #endif
+#ifndef XIOSCMDH_SELECTOR
+#define XIOSCMDH_SELECTOR "_handleGotoHomeScreenShortcut:"
+#endif
 #define XIOS_BUNDLE_ID "com.max.xios"
 #define XIOS_CMDQ_NOTIFICATION "com.max.xios.cmd-q"
+#define XIOS_CMDH_NOTIFICATION "com.max.xios.cmd-h"
 
 typedef void (*handler_fn)(id self, SEL cmd, id sender);
-
-static handler_fn orig_handler;
 
 // Is Xios the displayed app? Runs on SpringBoard's MAIN thread, so it must use
 // SpringBoard's own objects. SBSCopyFrontmostApplicationDisplayIdentifier is an XPC
@@ -65,26 +68,42 @@ static bool xios_is_displayed(void) {
 #endif
 }
 
-static void xios_handle_command_q(id self, SEL cmd, id sender) {
+// Forward the chord to Xios while it is displayed; otherwise run the stock action.
+static void xios_forward_or_stock(const char *chord, const char *notification,
+                                  handler_fn orig, id self, SEL cmd, id sender) {
     if (xios_is_displayed()) {
-        os_log(OS_LOG_DEFAULT, "xios-cmdq: Xios is displayed, forwarding Cmd+Q to the app");
-        notify_post(XIOS_CMDQ_NOTIFICATION);
+        os_log(OS_LOG_DEFAULT, "xios-cmdq: Xios is displayed, forwarding %{public}s to the app", chord);
+        notify_post(notification);
         return;
     }
-    os_log(OS_LOG_DEFAULT, "xios-cmdq: another app is displayed, stock Cmd+Q");
-    if (orig_handler) orig_handler(self, cmd, sender);
+    os_log(OS_LOG_DEFAULT, "xios-cmdq: another app is displayed, stock %{public}s", chord);
+    if (orig) orig(self, cmd, sender);
 }
 
+static handler_fn orig_command_q;
+static handler_fn orig_command_h;
+
+static void xios_handle_command_q(id self, SEL cmd, id sender) {
+    xios_forward_or_stock("Cmd+Q", XIOS_CMDQ_NOTIFICATION, orig_command_q, self, cmd, sender);
+}
+
+static void xios_handle_command_h(id self, SEL cmd, id sender) {
+    xios_forward_or_stock("Cmd+H", XIOS_CMDH_NOTIFICATION, orig_command_h, self, cmd, sender);
+}
+
+static void xios_hook(Class cls, const char *selector, IMP replacement, IMP *orig) {
+    SEL sel = sel_registerName(selector);
+    if (!cls || !class_getInstanceMethod(cls, sel)) {
+        os_log(OS_LOG_DEFAULT, "xios-cmdq: %{public}s not found, not hooking", selector);
+        return;
+    }
+    MSHookMessageEx(cls, sel, replacement, orig);
+    os_log(OS_LOG_DEFAULT, "xios-cmdq: hooked %{public}s (original %{public}s)", selector,
+           *orig ? "found" : "missing");
+}
 
 __attribute__((constructor)) static void xios_cmdq_init(void) {
     Class cls = objc_getClass(XIOSCMDQ_CLASS);
-    SEL sel = sel_registerName(XIOSCMDQ_SELECTOR);
-    if (!cls || !class_getInstanceMethod(cls, sel)) {
-        os_log(OS_LOG_DEFAULT, "xios-cmdq: %{public}s %{public}s not found, not hooking",
-               XIOSCMDQ_CLASS, XIOSCMDQ_SELECTOR);
-        return;
-    }
-    MSHookMessageEx(cls, sel, (IMP)xios_handle_command_q, (IMP *)&orig_handler);
-    os_log(OS_LOG_DEFAULT, "xios-cmdq: hooked -[%{public}s %{public}s] (original %{public}s)",
-           XIOSCMDQ_CLASS, XIOSCMDQ_SELECTOR, orig_handler ? "found" : "missing");
+    xios_hook(cls, XIOSCMDQ_SELECTOR, (IMP)xios_handle_command_q, (IMP *)&orig_command_q);
+    xios_hook(cls, XIOSCMDH_SELECTOR, (IMP)xios_handle_command_h, (IMP *)&orig_command_h);
 }

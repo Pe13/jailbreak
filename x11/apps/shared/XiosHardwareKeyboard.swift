@@ -47,45 +47,50 @@ final class XiosHardwareKeyboard {
             forName: UIApplication.willResignActiveNotification, object: nil, queue: .main
         ) { [weak self] _ in self?.releaseAll() })
         attach()
-        observeCommandQ()
+        observeForwardedChords()
     }
 
-    // MARK: Cmd+Q from the XiosCmdQ tweak
+    // MARK: Cmd chords from the XiosCmdQ tweak
 
-    /// SpringBoard owns Cmd+Q and never delivers the Q to apps. The optional XiosCmdQ tweak
-    /// (tweaks/XiosCmdQ) posts this Darwin notification instead while Xios is displayed.
-    private static let cmdQNotification = "com.max.xios.cmd-q"
-    private static let hidQ = 0x14
+    /// SpringBoard owns Cmd+Q and Cmd+H as system key commands and never delivers the key
+    /// to apps. The optional XiosCmdQ tweak (tweaks/XiosCmdQ) posts these Darwin
+    /// notifications instead while Xios is displayed.
+    private static let forwardedChords: [(notification: String, hid: Int)] = [
+        ("com.max.xios.cmd-q", 0x14),   // Q
+        ("com.max.xios.cmd-h", 0x0b),   // H
+    ]
 
-    private func observeCommandQ() {
-        CFNotificationCenterAddObserver(
-            CFNotificationCenterGetDarwinNotifyCenter(),
-            Unmanaged.passUnretained(self).toOpaque(),
-            { _, observer, _, _, _ in
-                guard let observer else { return }
-                let keyboard = Unmanaged<XiosHardwareKeyboard>.fromOpaque(observer).takeUnretainedValue()
-                DispatchQueue.main.async { keyboard.forwardCommandQ() }
-            },
-            Self.cmdQNotification as CFString, nil, .deliverImmediately)
-    }
-
-    /// Send Q to the desktop while Cmd is held, as if iPadOS had delivered it.
-    /// Ignored if Cmd is no longer down: a late notification must not type a bare Q.
-    private func forwardCommandQ() {
-        guard pressed[0xe3] != nil || pressed[0xe7] != nil else {
-            return
+    private func observeForwardedChords() {
+        for chord in Self.forwardedChords {
+            CFNotificationCenterAddObserver(
+                CFNotificationCenterGetDarwinNotifyCenter(),
+                Unmanaged.passUnretained(self).toOpaque(),
+                { _, observer, name, _, _ in
+                    guard let observer, let name else { return }
+                    let keyboard = Unmanaged<XiosHardwareKeyboard>.fromOpaque(observer).takeUnretainedValue()
+                    let notification = name.rawValue as String
+                    guard let chord = XiosHardwareKeyboard.forwardedChords.first(where: { $0.notification == notification })
+                    else { return }
+                    DispatchQueue.main.async { keyboard.forwardCommandChord(hid: chord.hid) }
+                },
+                chord.notification as CFString, nil, .deliverImmediately)
         }
-        transition(hid: Self.hidQ, down: true)
+    }
+
+    /// Send the key to the desktop while Cmd is held, as if iPadOS had delivered it.
+    /// Ignored if Cmd is no longer down: a late notification must not type a bare key.
+    private func forwardCommandChord(hid: Int) {
+        guard pressed[0xe3] != nil || pressed[0xe7] != nil else { return }
+        transition(hid: hid, down: true)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
-            self?.transition(hid: Self.hidQ, down: false)
+            self?.transition(hid: hid, down: false)
         }
     }
 
     func stop() {
-        CFNotificationCenterRemoveObserver(
+        CFNotificationCenterRemoveEveryObserver(
             CFNotificationCenterGetDarwinNotifyCenter(),
-            Unmanaged.passUnretained(self).toOpaque(),
-            CFNotificationName(Self.cmdQNotification as CFString), nil)
+            Unmanaged.passUnretained(self).toOpaque())
         releaseAll()
         GCKeyboard.coalesced?.keyboardInput?.keyChangedHandler = nil
         for observer in observers { NotificationCenter.default.removeObserver(observer) }
