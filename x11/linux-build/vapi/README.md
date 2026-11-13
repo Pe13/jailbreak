@@ -36,6 +36,21 @@ dpkg-deb -x /tmp/$pkg.deb /tmp/$pkg
 cp /tmp/$pkg/usr/share/vala*/vapi/*.vapi /tmp/$pkg/usr/share/vala*/vapi/*.deps . 2>/dev/null || true
 ```
 
+## Source — Debian 12 (Bookworm), for Geary
+
+`build_base` has no vapi for these, and relying on the host would tie the build to whatever its packages install. Harvested the same way from Bookworm `-dev` debs. A vapi older than the library is safe; check symbols for one that is newer, because Geary links with `-undefined dynamic_lookup`:
+
+| File(s) | Debian 12 package | Library we build |
+|---|---|---|
+| `gmime-3.0.vapi` `gmime-3.0.deps` | `libgmime-3.0-dev` (3.2.13) | 3.2.7 |
+| `goa-1.0.vapi` `goa-1.0.deps` | `libgoa-1.0-dev` (3.46.0) | 3.46.0 |
+| `gsound.vapi` `gsound.deps` | `libgsound-dev` (1.0.3) | 1.0.3 |
+| `gcr-3.vapi` `gcr-3.deps` | `libgcr-3-dev` (3.41.1) | 3.41.1 |
+| `gck-1.vapi` `gck-1.deps` | `libgck-1-dev` (3.41.1) | 3.41.1 |
+| `gspell-1.vapi` `gspell-1.deps` | `libgspell-1-dev` (1.12.0) | 1.12.2 |
+| `libhandy-1.vapi` `libhandy-1.deps` | `libhandy-1-dev` (1.8.1) | 1.8.3 |
+| `libsecret-1.vapi` `libsecret-1.deps` | `libsecret-1-dev` (0.20.5) | 0.21.4 |
+
 ## How the build consumes them
 
 1. Build-host needs **`valac`** (`apt-get install -y valac`) — add to the Dockerfile, like `sassc`.

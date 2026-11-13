@@ -147,7 +147,6 @@
     "linux-build/recipes/pulseaudio.mk": 7,
     "linux-build/recipes/qtbase.mk": 2,
     "linux-build/recipes/qtwayland.mk": 1,
-    "linux-build/recipes/stage-webkitgtk-deps.sh": 2,
     "linux-build/recipes/startup-notification.mk": 1,
     "linux-build/recipes/systemsettings-ios-fixes.sh": 6,
     "linux-build/repack-icon-themes.sh": 5,

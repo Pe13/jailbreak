@@ -106,6 +106,20 @@ def apply_all(
         return s
     edit("Makefile", patch_build_fixes)
 
+    # Our iOS sources get the jailbreak root at build time, from apps/shared/root-path/xios-root-path.h.
+    # -idirafter: nothing in that directory may ever shadow a real dependency's header.
+    def patch_root_path(s):
+        if "XIOS_ROOT_CFLAGS" in s:
+            return s
+        return re.sub(
+            r"(^XIOS_X11_DIR[ \t]*\?=.*$)",
+            lambda m: m.group(1) + "\n"
+            "XIOS_ROOT_CFLAGS ?= -idirafter $(XIOS_X11_DIR)/apps/shared/root-path -DXIOS_PREFIX=$(MEMO_PREFIX)\n"
+            "export XIOS_ROOT_CFLAGS",
+            s, count=1, flags=re.MULTILINE,
+        )
+    edit("Makefile", patch_root_path)
+
     # The `setup` target copies macOS-SDK framework headers (FSEvents, Kernel,
     # IOKit, Security, sys/ttydev.h, ...). We provide a real MacOSX.sdk in the
     # image, but keep these copies non-fatal as a safety net for any header a
@@ -188,15 +202,16 @@ def apply_all(
         return s
     edit("Makefile", patch_cmake_flags)
 
-    # Substitute prefix in build_misc pkgconfig stubs (libxml-2.0, zlib, expat)
+    # Substitute prefix in build_misc pkgconfig stubs (zlib, expat)
     # so rootless targets get prefix=/var/jb/usr instead of bare prefix=/usr.
+    # libxml-2.0 is deliberately NOT installed from build_misc: we build libxml2
+    # (2.13.x) ourselves and its AFTER_BUILD,copy stages the real .pc. Copying
+    # the SDK stub (2.9.12) on every `make setup` clobbered it in build_base.
     def patch_misc_pkgconfig_setup(s):
         old_pattern = r"@for pc in libxml-2\.0 zlib; do.*?done"
         replacement = (
-            "@for pc in libxml-2.0 zlib; do \\\n"
-            "\t\tsed -e 's|^prefix=/usr|prefix=$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)|' "
-            "$(BUILD_MISC)/$$pc.pc > $(BUILD_BASE)/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/pkgconfig/$$pc.pc; \\\n"
-            "\tdone"
+            "@sed -e 's|^prefix=/usr|prefix=$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)|' "
+            "$(BUILD_MISC)/zlib.pc > $(BUILD_BASE)/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/pkgconfig/zlib.pc"
         )
         if re.search(old_pattern, s, flags=re.DOTALL):
             s = re.sub(old_pattern, replacement, s, flags=re.DOTALL)
@@ -216,6 +231,36 @@ def apply_all(
             s = s.replace(target_expat, replacement_expat)
         return s
     edit("Makefile", patch_misc_pkgconfig_setup)
+
+    # Run the heavy sysroot `setup` once, not on every make invocation.
+    # Upstream `setup` is a prerequisite of every <pkg>-setup and rewrites core
+    # build_base headers in place (`sed < SDK/x.h > build_base/x.h`, `sed -i`,
+    # re-downloads). With parallel builds, each new `make` truncated headers
+    # (stdlib.h, AvailabilityInternal.h, ...) that other lanes' clang processes
+    # had mmap'd, crashing them with SIGBUS (exit 135). Parse-time stamp guard
+    # (AGENT_GUIDE section 2): the full body reruns only when the stamp is
+    # missing or older than the Makefile (i.e. after a common edit changed it).
+    def guard_setup_once(s):
+        if "xios-setup-full" in s:
+            return s
+        stamp = "$(BUILD_BASE)/.xios_setup_complete"
+        guard = (
+            "ifeq ($(shell [ " + stamp + " -nt $(firstword $(MAKEFILE_LIST)) ] && echo 1),1)\n"
+            "setup:\n"
+            "\t@echo \"Using previously performed setup.\"\n"
+            "else\n"
+            "setup: xios-setup-full\n"
+            "endif\n"
+            "\n"
+            "xios-setup-full:\n"
+        )
+        assert s.count("\nsetup:\n") == 1, "setup target not found exactly once"
+        s = s.replace("\nsetup:\n", "\n" + guard, 1)
+        end = "endif # ($(MEMO_QUIET),1)\n\nclean::"
+        assert s.count(end) == 1, "end of setup body not found exactly once"
+        s = s.replace(end, "endif # ($(MEMO_QUIET),1)\n\t@touch " + stamp + "\n\nclean::", 1)
+        return s
+    edit("Makefile", guard_setup_once)
 
     # mesa's freedesktop archive 404s for older versions. This is a dead upstream
     # URL, not anything to do with the X server, so every build that reaches mesa
@@ -243,8 +288,14 @@ def apply_all(
     # Download, resign, repack, and stage ANGLE (GLES via Metal)
     setup_angle(memo_target=memo_target, memo_cfver=memo_cfver)
 
+    # Stage ANGLE egl.pc and glesv2.pc pkg-config metadata and lib symlinks
+    setup_angle_pkgconfig(memo_target=memo_target, memo_cfver=memo_cfver)
+
     # Patch EGL headers for Apple arm64 pointer compatibility
     patch_egl_headers(memo_target=memo_target, memo_cfver=memo_cfver)
+
+    # Stage iOS compatibility header stubs (dma-buf.h, sd-login.h, eglmesaext.h)
+    setup_mutter_stubs(memo_target=memo_target, memo_cfver=memo_cfver)
 
     # Ensure custom entitlements are present in build_misc/entitlements
     setup_entitlements()
@@ -272,6 +323,130 @@ def patch_egl_headers(memo_target: str = "iphoneos-arm64-rootless", memo_cfver: 
             if new_text != text:
                 eglplat.write_text(new_text, encoding="utf-8")
                 print(f"   patched {eglplat} (EGLNativeDisplayType -> void *)")
+
+
+def setup_angle_pkgconfig(memo_target: str = "iphoneos-arm64-rootless", memo_cfver: str = "1900"):
+    """Stage egl.pc and glesv2.pc into build_base pkgconfig and create convenience dylib symlinks."""
+    for base_dir in [
+        pathlib.Path(f"build_base/{memo_target}/{memo_cfver}/var/jb"),
+        pathlib.Path(f"build_base/{memo_target}/{memo_cfver}"),
+    ]:
+        if not (base_dir / "lib/angle").is_dir():
+            continue
+
+        pc_dir = base_dir / "usr/lib/pkgconfig"
+        pc_dir.mkdir(parents=True, exist_ok=True)
+
+        egl_pc = pc_dir / "egl.pc"
+        egl_content = (
+            "prefix=/var/jb/usr\n"
+            "includedir=/var/jb/include\n"
+            "libdir=/var/jb/lib/angle\n\n"
+            "Name: EGL\n"
+            "Description: ANGLE EGL (Metal) for iOS\n"
+            "Version: 1.5\n"
+            "Libs: -L/var/jb/lib/angle -L/var/jb/usr/lib -lEGL\n"
+            "Cflags: -I${includedir}\n"
+        )
+        if not egl_pc.is_file() or egl_pc.read_text(encoding="utf-8") != egl_content:
+            egl_pc.write_text(egl_content, encoding="utf-8")
+            print(f"   staged {egl_pc}")
+
+        gles_pc = pc_dir / "glesv2.pc"
+        gles_content = (
+            "prefix=/var/jb/usr\n"
+            "includedir=/var/jb/include\n"
+            "libdir=/var/jb/lib/angle\n\n"
+            "Name: glesv2\n"
+            "Description: ANGLE OpenGL ES 2/3 (Metal) for iOS\n"
+            "Version: 3.2\n"
+            "Libs: -L/var/jb/lib/angle -L/var/jb/usr/lib -lGLESv2\n"
+            "Cflags: -I${includedir}\n"
+        )
+        if not gles_pc.is_file() or gles_pc.read_text(encoding="utf-8") != gles_content:
+            gles_pc.write_text(gles_content, encoding="utf-8")
+            print(f"   staged {gles_pc}")
+
+        usr_lib = base_dir / "usr/lib"
+        usr_lib.mkdir(parents=True, exist_ok=True)
+        for lib in ["libEGL.dylib", "libGLESv2.dylib"]:
+            target = base_dir / "lib/angle" / lib
+            link = usr_lib / lib
+            if target.exists() and not link.exists():
+                link.symlink_to(f"../../lib/angle/{lib}")
+                print(f"   symlinked {link} -> ../../lib/angle/{lib}")
+
+
+def setup_mutter_stubs(memo_target: str = "iphoneos-arm64-rootless", memo_cfver: str = "1900"):
+    """Stage required iOS compatibility headers (<linux/dma-buf.h>, <systemd/sd-login.h>, <EGL/eglmesaext.h>)."""
+    for base_dir in [
+        pathlib.Path(f"build_base/{memo_target}/{memo_cfver}/var/jb"),
+        pathlib.Path(f"build_base/{memo_target}/{memo_cfver}"),
+    ]:
+        inc_dir = base_dir / "usr/include"
+        if not inc_dir.is_dir():
+            continue
+
+        egl_inc = base_dir / "include/EGL"
+        if egl_inc.is_dir():
+            mesaext = egl_inc / "eglmesaext.h"
+            if not mesaext.exists():
+                mesaext.write_text("/* empty stub for ANGLE on iOS */\n", encoding="utf-8")
+                print(f"   staged {mesaext}")
+
+        linux_dir = inc_dir / "linux"
+        linux_dir.mkdir(parents=True, exist_ok=True)
+
+        # linux/input-event-codes.h & linux/input.h
+        codes = linux_dir / "input-event-codes.h"
+        if not codes.exists():
+            for candidate in [
+                pathlib.Path("build_fixes/linux-input-event-codes.h"),
+                pathlib.Path("build_info/linux-input-event-codes.h"),
+                pathlib.Path("../jailbreak/x11/linux-build/recipes/build_info/linux-input-event-codes.h"),
+            ]:
+                if candidate.is_file():
+                    shutil.copy2(candidate, codes)
+                    print(f"   staged {codes}")
+                    break
+
+        inphdr = linux_dir / "input.h"
+        if not inphdr.exists():
+            for candidate in [
+                pathlib.Path("build_fixes/linux-input.h"),
+                pathlib.Path("build_info/linux-input.h"),
+                pathlib.Path("../jailbreak/x11/linux-build/recipes/build_info/linux-input.h"),
+            ]:
+                if candidate.is_file():
+                    shutil.copy2(candidate, inphdr)
+                    print(f"   staged {inphdr}")
+                    break
+
+        dmabuf = linux_dir / "dma-buf.h"
+        if not dmabuf.exists():
+            for candidate in [
+                pathlib.Path("build_fixes/linux-dma-buf.h"),
+                pathlib.Path("build_info/linux-dma-buf.h"),
+                pathlib.Path("../jailbreak/x11/linux-build/recipes/build_info/linux-dma-buf.h"),
+            ]:
+                if candidate.is_file():
+                    shutil.copy2(candidate, dmabuf)
+                    print(f"   staged {dmabuf}")
+                    break
+
+        sysd_dir = inc_dir / "systemd"
+        sysd_dir.mkdir(parents=True, exist_ok=True)
+        sdlogin = sysd_dir / "sd-login.h"
+        if not sdlogin.exists():
+            for candidate in [
+                pathlib.Path("build_fixes/systemd-sd-login.h"),
+                pathlib.Path("build_info/systemd-sd-login.h"),
+                pathlib.Path("../jailbreak/x11/linux-build/recipes/build_info/systemd-sd-login.h"),
+            ]:
+                if candidate.is_file():
+                    shutil.copy2(candidate, sdlogin)
+                    print(f"   staged {sdlogin}")
+                    break
 
 
 def setup_entitlements():
@@ -327,6 +502,15 @@ def setup_angle(memo_target: str = "iphoneos-arm64-rootless", memo_cfver: str = 
     if target_egl.is_file() and is_macho_signed(target_egl):
         print(f"   (already staged & signed) ANGLE in {base_dir}")
         return
+
+    # Vendor Vala bindings into $(BUILD_TOOLS)/vapi for portable cross-compilation
+    print("==> Staging vendored Vala .vapi bindings into build_tools/vapi...")
+    vapi_src = pathlib.Path(__file__).resolve().parent / "vapi"
+    if vapi_src.is_dir():
+        vapi_dst = pathlib.Path("build_tools/vapi")
+        vapi_dst.mkdir(parents=True, exist_ok=True)
+        shutil.copytree(vapi_src, vapi_dst, dirs_exist_ok=True)
+        print(f"    Staged vendored vapis into {vapi_dst}")
 
     print("==> Setting up, resigning, and staging ANGLE (GLES via Metal)...")
     source_dir = pathlib.Path("build_source")

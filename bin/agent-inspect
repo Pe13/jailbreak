@@ -1,0 +1,209 @@
+#!/usr/bin/env python3
+"""
+agent-inspect: CLI tool for monitoring subagent transcripts, task outputs, and build status.
+Designed as a stable repo-level entry point so that it can be whitelisted/permanently allowed in Antigravity CLI.
+"""
+
+import sys
+import os
+import json
+import argparse
+import subprocess
+
+BRAIN_DIR = os.path.expanduser("~/.gemini/antigravity-cli/brain")
+PROCURSUS_DIR = "/home/pi/repos/Procursus-roothide"
+OTOOL = "/home/pi/cctools/bin/aarch64-apple-darwin-otool"
+
+
+def resolve_transcript_path(agent_id):
+    path = os.path.join(BRAIN_DIR, agent_id, ".system_generated", "logs", "transcript.jsonl")
+    if not os.path.exists(path):
+        # Fallback if agent_id is already a full path
+        if os.path.exists(agent_id):
+            return agent_id
+        sys.exit(f"Transcript not found for agent: {agent_id} (expected {path})")
+    return path
+
+
+def cmd_transcript(args):
+    path = resolve_transcript_path(args.agent_id)
+    with open(path, "r", encoding="utf-8", errors="replace") as f:
+        lines = [json.loads(line) for line in f if line.strip()]
+
+    selected = lines[-args.last:] if args.last else lines
+    for item in selected:
+        step_idx = item.get("step_index")
+        step_type = item.get("type", "UNKNOWN")
+        tool_calls = item.get("tool_calls", [])
+        tool_names = [c.get("name", "unknown") for c in tool_calls] if tool_calls else []
+        content = item.get("content", "")
+        if content and len(content) > 120 and not args.verbose:
+            content = content[:117] + "..."
+        tools_str = f" tools={tool_names}" if tool_names else ""
+        content_str = f" | {content}" if content else ""
+        print(f"[{step_idx:03d}] {step_type:18s}{tools_str}{content_str}")
+
+
+def cmd_step(args):
+    path = resolve_transcript_path(args.agent_id)
+    with open(path, "r", encoding="utf-8", errors="replace") as f:
+        for line in f:
+            if not line.strip():
+                continue
+            item = json.loads(line)
+            if item.get("step_index") == args.step_index:
+                print(json.dumps(item, indent=2))
+                return
+    sys.exit(f"Step {args.step_index} not found in transcript.")
+
+
+def cmd_task_log(args):
+    # args.task_id can be 'task-123' or 'agent_id/task-123'
+    if "/" in args.task_id:
+        agent_id, tid = args.task_id.split("/", 1)
+        path = os.path.join(BRAIN_DIR, agent_id, ".system_generated", "tasks", f"{tid}.log")
+    else:
+        # Search all subagent folders for this task log
+        path = None
+        for root, dirs, files in os.walk(BRAIN_DIR):
+            if f"{args.task_id}.log" in files:
+                path = os.path.join(root, f"{args.task_id}.log")
+                break
+    if not path or not os.path.exists(path):
+        sys.exit(f"Task log not found for {args.task_id}")
+
+    with open(path, "r", encoding="utf-8", errors="replace") as f:
+        lines = f.readlines()
+    selected = lines[-args.last:] if args.last else lines
+    for line in selected:
+        sys.stdout.write(line)
+
+
+def cmd_verify(args):
+    target = args.path
+    if not os.path.exists(target):
+        sys.exit(f"Target binary not found: {target}")
+    cmd = [OTOOL, "-vh", target]
+    subprocess.run(cmd)
+
+
+def cmd_package(args):
+    pkg = args.pkg_name
+    stage_dir = os.path.join(PROCURSUS_DIR, "build_stage", "iphoneos-arm64-rootless", "1900", pkg)
+    dist_dir = os.path.join(PROCURSUS_DIR, "build_dist", "iphoneos-arm64-rootless", "1900", pkg)
+    work_dir = os.path.join(PROCURSUS_DIR, "build_work", "iphoneos-arm64-rootless", "1900", pkg)
+
+    print(f"=== Status for {pkg} ===")
+    print(f"Work dir:  {'EXISTS' if os.path.isdir(work_dir) else 'NOT FOUND'}")
+    complete_flag = os.path.join(work_dir, ".build_complete")
+    print(f"Complete:  {'YES' if os.path.isfile(complete_flag) else 'NO'}")
+    print(f"Stage dir: {'EXISTS' if os.path.isdir(stage_dir) else 'NOT FOUND'}")
+    if os.path.isdir(dist_dir):
+        debs = [f for f in os.listdir(dist_dir) if f.endswith(".deb")]
+        print(f"Debian:    {debs if debs else 'No debs'}")
+    else:
+        print(f"Debian:    NOT PACKAGED")
+
+
+def cmd_summary(args):
+    targets_file = os.path.join(PROCURSUS_DIR, ".xios_targets.txt")
+    if not os.path.exists(targets_file):
+        sys.exit(f"Targets file not found: {targets_file}")
+
+    with open(targets_file, "r") as f:
+        content = f.read()
+
+    raw_targets = content.split()
+    targets = []
+    for t in raw_targets:
+        if t.startswith("#"):
+            continue
+        if t.endswith("-package"):
+            pkg = t[:-len("-package")]
+        else:
+            pkg = t
+        if pkg not in targets:
+            targets.append(pkg)
+
+    # Collect all produced binary .deb package names across all subdirectories in build_dist
+    dist_root = os.path.join(PROCURSUS_DIR, "build_dist", "iphoneos-arm64-rootless", "1900")
+    produced_debs = set()
+    if os.path.isdir(dist_root):
+        for root, dirs, files in os.walk(dist_root):
+            for f in files:
+                if f.endswith(".deb"):
+                    deb_pkg = f.split("_")[0]
+                    produced_debs.add(deb_pkg)
+
+    built = []
+    unbuilt = []
+
+    for pkg in targets:
+        dist_dir = os.path.join(dist_root, pkg)
+        has_deb = False
+        if pkg in produced_debs:
+            has_deb = True
+        elif os.path.isdir(dist_dir) and any(f.endswith(".deb") for f in os.listdir(dist_dir)):
+            has_deb = True
+
+        if has_deb:
+            built.append(pkg)
+        else:
+            unbuilt.append(pkg)
+
+    print(f"=== XIOS Targets Summary ===")
+    print(f"Total targets:   {len(targets)}")
+    print(f"Built packages:  {len(built)} ({len(built)/len(targets)*100:.1f}%)")
+    print(f"Unbuilt targets: {len(unbuilt)} ({len(unbuilt)/len(targets)*100:.1f}%)")
+    if args.unbuilt or not args.quiet:
+        print("\n--- Remaining Unbuilt Targets ---")
+        for pkg in sorted(unbuilt):
+            print(f"  {pkg}")
+
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Agent transcript & build inspector")
+    subparsers = parser.add_subparsers(dest="command", required=True)
+
+    # transcript
+    p_trans = subparsers.add_parser("transcript", help="View recent transcript steps of an agent")
+    p_trans.add_argument("agent_id", help="Conversation ID of the agent")
+    p_trans.add_argument("--last", "-n", type=int, default=10, help="Number of steps to show")
+    p_trans.add_argument("--verbose", "-v", action="store_true", help="Do not truncate content")
+    p_trans.set_defaults(func=cmd_transcript)
+
+    # step
+    p_step = subparsers.add_parser("step", help="View details of a specific step")
+    p_step.add_argument("agent_id", help="Conversation ID of the agent")
+    p_step.add_argument("step_index", type=int, help="Step index to display")
+    p_step.set_defaults(func=cmd_step)
+
+    # task-log
+    p_task = subparsers.add_parser("task-log", help="View background task log")
+    p_task.add_argument("task_id", help="Task ID (e.g. agent_id/task-123 or task-123)")
+    p_task.add_argument("--last", "-n", type=int, default=30, help="Number of lines to show")
+    p_task.set_defaults(func=cmd_task_log)
+
+    # verify
+    p_ver = subparsers.add_parser("verify", help="Verify Mach-O header via otool")
+    p_ver.add_argument("path", help="Path to Mach-O binary or dylib")
+    p_ver.set_defaults(func=cmd_verify)
+
+    # package
+    p_pkg = subparsers.add_parser("package", help="Check build/stage/deb status of a package")
+    p_pkg.add_argument("pkg_name", help="Procursus package name")
+    p_pkg.set_defaults(func=cmd_package)
+
+    # summary
+    p_sum = subparsers.add_parser("summary", help="Show build summary and remaining unbuilt targets")
+    p_sum.add_argument("--unbuilt", "-u", action="store_true", help="List unbuilt packages")
+    p_sum.add_argument("--quiet", "-q", action="store_true", help="Only show statistics")
+    p_sum.set_defaults(func=cmd_summary)
+
+    args = parser.parse_args()
+    args.func(args)
+
+
+if __name__ == "__main__":
+    main()

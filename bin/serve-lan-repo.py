@@ -32,9 +32,11 @@ Examples:
 from __future__ import annotations
 
 import argparse
+import concurrent.futures
 import email.utils
 import gzip
 import hashlib
+import json
 import http.server
 import os
 import pathlib
@@ -49,6 +51,31 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Dict, List, Optional, Set, Tuple
+
+
+# hashlib drops the GIL while hashing, so threads run these on separate cores.
+HASH_ALGORITHMS = ("md5", "sha1", "sha256")
+HASH_CHUNK_SIZE = 1024 * 1024
+# Below this, starting threads costs more than they save.
+THREADED_HASH_MIN_SIZE = 8 * 1024 * 1024
+INDEX_WORKERS = os.cpu_count() or 4
+# Builds run at this niceness here. Any lower priority and hashing a large deb takes minutes.
+SERVER_NICENESS = -4
+
+
+def raise_priority() -> None:
+    """Undo the niceness a background start adds: zsh's BG_NICE puts `&` jobs at +5.
+
+    Threads inherit this on Linux, so it has to run before any are started.
+    """
+    for niceness in (SERVER_NICENESS, 0):
+        if os.getpriority(os.PRIO_PROCESS, 0) <= niceness:
+            return
+        try:
+            os.setpriority(os.PRIO_PROCESS, 0, niceness)
+            return
+        except OSError:
+            pass
 
 
 def get_lan_ip(target_ip: str = "192.168.1.8") -> str:
@@ -74,21 +101,40 @@ def get_lan_ip(target_ip: str = "192.168.1.8") -> str:
         return "127.0.0.1"
 
 
+def write_atomic(path: Path, data: bytes) -> None:
+    """Replace a file in one step, so a client never reads a half-written index."""
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_bytes(data)
+    os.replace(tmp, path)
+
+
+def hash_fd(fd: int, algorithm: str) -> Tuple[int, str]:
+    """Return (bytes read, hex digest) of an open file, without moving its shared offset."""
+    digest = hashlib.new(algorithm)
+    offset = 0
+    while chunk := os.pread(fd, HASH_CHUNK_SIZE, offset):
+        digest.update(chunk)
+        offset += len(chunk)
+    return offset, digest.hexdigest()
+
+
 def file_checksums(path: Path) -> Tuple[int, str, str, str]:
     """Return (size, md5, sha1, sha256) of a file."""
-    md5 = hashlib.md5()
-    sha1 = hashlib.sha1()
-    sha256 = hashlib.sha256()
-    size = 0
+    fd = os.open(path, os.O_RDONLY)
+    try:
+        if os.fstat(fd).st_size < THREADED_HASH_MIN_SIZE:
+            results = [hash_fd(fd, a) for a in HASH_ALGORITHMS]
+        else:
+            with concurrent.futures.ThreadPoolExecutor(len(HASH_ALGORITHMS)) as pool:
+                results = list(pool.map(lambda a: hash_fd(fd, a), HASH_ALGORITHMS))
+    finally:
+        os.close(fd)
 
-    with open(path, "rb") as f:
-        while chunk := f.read(65536):
-            size += len(chunk)
-            md5.update(chunk)
-            sha1.update(chunk)
-            sha256.update(chunk)
-
-    return size, md5.hexdigest(), sha1.hexdigest(), sha256.hexdigest()
+    # The hashes read the file separately, so a concurrent write can leave them disagreeing.
+    sizes = {size for size, _ in results}
+    if len(sizes) != 1:
+        raise OSError(f"{path} changed while being hashed")
+    return sizes.pop(), results[0][1], results[1][1], results[2][1]
 
 
 def get_deb_control_fields(deb_path: Path) -> Optional[Tuple[str, Dict[str, str]]]:
@@ -145,6 +191,70 @@ class LanRepoBuilder:
         self.release_file = self.repo_dir / "Release"
         self.icon_file = self.repo_dir / "CydiaIcon.png"
         self._lock = threading.Lock()
+        # Hashing every deb on each change means gigabytes of reads while clients are downloading.
+        # An entry stays valid while the file's size and mtime are unchanged.
+        self.cache_file = self.repo_dir / ".index-cache.json"
+        self._cache: Dict[str, dict] = {}
+        try:
+            self._cache = json.loads(self.cache_file.read_text())
+        except (OSError, ValueError):
+            pass
+
+    def cached_entry(self, deb_path: Path, st: os.stat_result) -> Optional[dict]:
+        """Return the cached entry of a deb if the file has not changed since."""
+        entry = self._cache.get(str(deb_path))
+        if entry and entry["size"] == st.st_size and entry["mtime_ns"] == st.st_mtime_ns:
+            return entry
+        return None
+
+    def load_entries(self, debs: List[Path], settle: float) -> Dict[Path, Optional[dict]]:
+        """Return the entries of the debs, reading the changed ones in parallel.
+
+        A changed deb written less than `settle` seconds ago may be incomplete, so it is left out.
+        The value is None for a deb that could not be read.
+        """
+        entries: Dict[Path, Optional[dict]] = {}
+        changed: List[Path] = []
+        now = time.time()
+        for deb_path in debs:
+            try:
+                st = deb_path.stat()
+            except OSError:
+                continue
+            entry = self.cached_entry(deb_path, st)
+            if entry:
+                entries[deb_path] = entry
+            elif not 0 <= now - st.st_mtime < settle:
+                changed.append(deb_path)
+
+        def load(deb_path: Path) -> Tuple[Path, Optional[dict]]:
+            try:
+                return deb_path, self.deb_entry(deb_path)
+            except OSError:
+                # A build replaced this deb while the index was being generated.
+                return deb_path, None
+
+        if changed:
+            with concurrent.futures.ThreadPoolExecutor(INDEX_WORKERS) as pool:
+                entries.update(pool.map(load, changed))
+        return entries
+
+    def deb_entry(self, deb_path: Path) -> Optional[dict]:
+        """Return the control text, fields and checksums of a deb, reusing the cached ones."""
+        st = deb_path.stat()
+        key = str(deb_path)
+        entry = self.cached_entry(deb_path, st)
+        if entry:
+            return entry
+        parsed = get_deb_control_fields(deb_path)
+        if not parsed:
+            return None
+        raw_ctrl, fields = parsed
+        size, md5, sha1, sha256 = file_checksums(deb_path)
+        entry = {"size": st.st_size, "mtime_ns": st.st_mtime_ns, "raw": raw_ctrl, "fields": fields,
+                 "file_size": size, "md5": md5, "sha1": sha1, "sha256": sha256}
+        self._cache[key] = entry
+        return entry
 
     def is_deb_allowed(self, path: Path, source_dir: Path) -> bool:
         """Check if a deb file matches the target scheme (e.g. rootless)."""
@@ -223,8 +333,9 @@ class LanRepoBuilder:
                                 pass
         return fp
 
-    def build(self) -> int:
+    def build(self, settle: float = 0.0) -> int:
         """Regenerate repository files (Packages, Packages.gz, Release, debs symlinks).
+        Changed debs written less than `settle` seconds ago are left out.
         Returns the number of indexed packages.
         """
         with self._lock:
@@ -232,16 +343,7 @@ class LanRepoBuilder:
             self.debs_dir.mkdir(parents=True, exist_ok=True)
 
             discovered_debs = self.scan_debs()
-
-            # Clean up stale symlinks in debs/
-            current_deb_names = {p.name for p in discovered_debs}
-            for existing in self.debs_dir.iterdir():
-                if existing.is_symlink() or existing.is_file():
-                    if existing.name not in current_deb_names:
-                        try:
-                            existing.unlink()
-                        except OSError:
-                            pass
+            entries = self.load_entries(discovered_debs, settle)
 
             package_stanzas: List[str] = []
             if self.scheme == "rootless":
@@ -252,13 +354,15 @@ class LanRepoBuilder:
                 architectures: Set[str] = {"iphoneos-arm64", "iphoneos-arm", "all"}
 
             for deb_path in discovered_debs:
-                parsed = get_deb_control_fields(deb_path)
-                if not parsed:
+                if deb_path not in entries:
+                    continue
+                entry = entries[deb_path]
+                if not entry:
                     if self.verbose:
                         print(f"Warning: Failed to parse control from {deb_path}", file=sys.stderr)
                     continue
 
-                raw_ctrl, fields = parsed
+                raw_ctrl, fields = entry["raw"], entry["fields"]
                 arch = fields.get("Architecture", "iphoneos-arm64")
 
                 # If rootless scheme, double-check architecture
@@ -275,20 +379,21 @@ class LanRepoBuilder:
                 architectures.add(arch)
 
                 # Symlink deb into debs_dir
+                # A link is only replaced when it changes, and in one step: a download that arrives
+                # during a rebuild must never find the file missing.
                 symlink_target = self.debs_dir / deb_path.name
-                if symlink_target.is_symlink() or symlink_target.is_file():
+                if not (symlink_target.is_symlink() and os.readlink(symlink_target) == str(deb_path)):
+                    tmp_link = self.debs_dir / (deb_path.name + ".tmp")
                     try:
-                        symlink_target.unlink()
+                        if tmp_link.is_symlink() or tmp_link.exists():
+                            tmp_link.unlink()
+                        tmp_link.symlink_to(deb_path)
+                        os.replace(tmp_link, symlink_target)
                     except OSError:
-                        pass
-                try:
-                    symlink_target.symlink_to(deb_path)
-                except OSError:
-                    # Fallback to copy if filesystem does not support symlinks
-                    shutil.copy2(deb_path, symlink_target)
+                        # Fallback to copy if filesystem does not support symlinks
+                        shutil.copy2(deb_path, symlink_target)
 
-                # Calculate checksums
-                size, md5, sha1, sha256 = file_checksums(deb_path)
+                size, md5, sha1, sha256 = entry["file_size"], entry["md5"], entry["sha1"], entry["sha256"]
 
                 # Stanza in flat repository points to debs/<filename>
                 stanza_lines = [raw_ctrl]
@@ -302,11 +407,11 @@ class LanRepoBuilder:
 
             # 1. Write Packages
             packages_content = ("\n\n".join(package_stanzas) + "\n").encode("utf-8")
-            self.packages_file.write_bytes(packages_content)
+            write_atomic(self.packages_file, packages_content)
 
             # 2. Write Packages.gz
             packages_gz_content = gzip.compress(packages_content, mtime=0)
-            self.packages_gz_file.write_bytes(packages_gz_content)
+            write_atomic(self.packages_gz_file, packages_gz_content)
 
             # 3. Write Release
             pkg_size = len(packages_content)
@@ -342,7 +447,25 @@ class LanRepoBuilder:
                 f" {pkg_sha256} {pkg_size} Packages",
                 f" {gz_sha256} {gz_size} Packages.gz",
             ]
-            self.release_file.write_bytes(("\n".join(release_lines) + "\n").encode("utf-8"))
+            write_atomic(self.release_file, ("\n".join(release_lines) + "\n").encode("utf-8"))
+
+            # Clean up stale symlinks in debs/. This has to follow the index that stops listing
+            # them, or a client still reading the old index gets a 404.
+            current_deb_names = {p.name for p in discovered_debs}
+            for existing in self.debs_dir.iterdir():
+                if existing.is_symlink() or existing.is_file():
+                    if existing.name not in current_deb_names:
+                        try:
+                            existing.unlink()
+                        except OSError:
+                            pass
+
+            live = {str(d) for d in discovered_debs}
+            self._cache = {k: v for k, v in self._cache.items() if k in live}
+            try:
+                write_atomic(self.cache_file, json.dumps(self._cache).encode("utf-8"))
+            except OSError:
+                pass
 
             # 4. Link or provide icon
             if not self.icon_file.exists():
@@ -373,9 +496,17 @@ class LanRepoHandler(http.server.SimpleHTTPRequestHandler):
         print(f"[{datetime.now().strftime('%H:%M:%S')}] {client_ip} - {msg}")
 
     def end_headers(self):
+        self.send_header("Accept-Ranges", "bytes")
         self.send_header("Access-Control-Allow-Origin", "*")
         self.send_header("Cache-Control", "no-cache, no-store, must-revalidate")
         super().end_headers()
+
+    def handle_one_request(self):
+        # A client dropping a download is routine, not a server error.
+        try:
+            super().handle_one_request()
+        except (BrokenPipeError, ConnectionResetError):
+            self.close_connection = True
 
     def do_GET(self):
         range_header = self.headers.get("Range")
@@ -423,6 +554,12 @@ class LanRepoHandler(http.server.SimpleHTTPRequestHandler):
                 remaining -= len(chunk)
 
 
+class LanRepoServer(http.server.ThreadingHTTPServer):
+    # The default backlog of 5 drops connections when a package manager opens many at once.
+    request_queue_size = 128
+    daemon_threads = True
+
+
 class LanRepoWatcher(threading.Thread):
     """Background watcher that detects new or modified .deb files and rebuilds the repo index."""
 
@@ -433,17 +570,35 @@ class LanRepoWatcher(threading.Thread):
         self.last_fp = builder.get_fingerprint()
         self.running = True
 
+    def settled_fingerprint(self) -> Dict[str, Tuple[int, float]]:
+        """Return the fingerprint with the debs still being written held at their last state.
+
+        This is per deb so that a batch build, which is always writing some deb, cannot keep
+        postponing the index of the ones it has finished.
+        """
+        settled: Dict[str, Tuple[int, float]] = {}
+        now = time.time()
+        for path, state in self.builder.get_fingerprint().items():
+            if not 0 <= now - state[1] < self.interval:
+                settled[path] = state
+            elif path in self.last_fp:
+                settled[path] = self.last_fp[path]
+        return settled
+
     def run(self):
         while self.running:
             time.sleep(self.interval)
             try:
-                current_fp = self.builder.get_fingerprint()
+                current_fp = self.settled_fingerprint()
                 if current_fp != self.last_fp:
                     added = len(set(current_fp.keys()) - set(self.last_fp.keys()))
                     removed = len(set(self.last_fp.keys()) - set(current_fp.keys()))
                     modified = len([k for k in current_fp if k in self.last_fp and current_fp[k] != self.last_fp[k]])
+                    written = [state[1] for k, state in current_fp.items() if self.last_fp.get(k) != state]
 
-                    count = self.builder.build()
+                    started = time.monotonic()
+                    count = self.builder.build(settle=self.interval)
+                    elapsed = time.monotonic() - started
                     self.last_fp = current_fp
 
                     details = []
@@ -451,14 +606,36 @@ class LanRepoWatcher(threading.Thread):
                     if modified: details.append(f"{modified} updated")
                     if removed: details.append(f"-{removed} removed")
                     changes_str = ", ".join(details) if details else "files changed"
+                    timing = f"in {elapsed:.2f}s"
+                    if written:
+                        timing += f", {time.time() - max(written):.1f}s after the newest deb was written"
 
-                    print(f"\n==> [Watcher] Detected {changes_str}: regenerated index ({count} packages available)")
+                    print(
+                        f"\n==> [{datetime.now().strftime('%H:%M:%S')}] [Watcher] Detected {changes_str}: "
+                        f"regenerated index ({count} packages available) {timing}",
+                        flush=True,
+                    )
             except Exception as e:
                 print(f"[Watcher Error] {e}", file=sys.stderr)
 
 
-def configure_device_source(device_ip: str, repo_url: str) -> bool:
-    """Configure /var/jb/etc/apt/sources.list.d/lan-repo.sources on the jailbroken iPad."""
+DEVICE_PIN_PATH = "/var/jb/etc/apt/preferences.d/lan-repo"
+
+
+def device_pin_content(origin: str) -> str:
+    """APT pin that prefers this repo over Procursus, which pins itself at 1001.
+
+    Above 1000 apt also downgrades to this repo, so a package it has always wins.
+    """
+    return (
+        "Package: *\n"
+        f"Pin: release o={origin}\n"
+        "Pin-Priority: 1005\n"
+    )
+
+
+def configure_device_source(device_ip: str, repo_url: str, origin: str) -> bool:
+    """Install the LAN repo's source and APT pin on the jailbroken iPad."""
     source_content = (
         "Types: deb\n"
         f"URIs: {repo_url}\n"
@@ -469,10 +646,13 @@ def configure_device_source(device_ip: str, repo_url: str) -> bool:
 
     print(f"==> Pairing with device at {device_ip}...")
     try:
-        # Write .sources file
+        # Write .sources file and the pin together, so the repo is never active unpinned
         cmd_write = (
             f"cat > /var/jb/etc/apt/sources.list.d/lan-repo.sources <<'EOF'\n"
             f"{source_content}"
+            "EOF\n"
+            f"cat > {DEVICE_PIN_PATH} <<'EOF'\n"
+            f"{device_pin_content(origin)}"
             "EOF\n"
         )
         subprocess.run(
@@ -483,6 +663,7 @@ def configure_device_source(device_ip: str, repo_url: str) -> bool:
             text=True,
         )
         print("    Installed /var/jb/etc/apt/sources.list.d/lan-repo.sources")
+        print(f"    Installed {DEVICE_PIN_PATH}")
 
         # Update APT cache for this repo
         print("    Running apt-get update on device...")
@@ -505,17 +686,18 @@ def configure_device_source(device_ip: str, repo_url: str) -> bool:
 
 
 def remove_device_source(device_ip: str) -> bool:
-    """Remove /var/jb/etc/apt/sources.list.d/lan-repo.sources from the iPad."""
+    """Remove the LAN repo's source and APT pin from the iPad."""
     print(f"==> Removing LAN repository from device at {device_ip}...")
     try:
         subprocess.run(
-            ["ssh", "-o", "BatchMode=yes", f"root@{device_ip}", "rm -f /var/jb/etc/apt/sources.list.d/lan-repo.sources"],
+            ["ssh", "-o", "BatchMode=yes", f"root@{device_ip}", f"rm -f /var/jb/etc/apt/sources.list.d/lan-repo.sources {DEVICE_PIN_PATH}"],
             check=True,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
         )
         print("    Removed /var/jb/etc/apt/sources.list.d/lan-repo.sources")
+        print(f"    Removed {DEVICE_PIN_PATH}")
         return True
     except subprocess.CalledProcessError as e:
         print(f"Error removing source on device: {e}", file=sys.stderr)
@@ -604,6 +786,8 @@ def main() -> int:
 
     args = parser.parse_args()
 
+    raise_priority()
+
     # Handle device source removal
     if args.remove_device:
         remove_device_source(args.remove_device)
@@ -672,8 +856,9 @@ def main() -> int:
 
     # Build the repository files
     print(f"==> Indexing packages from {len(source_dirs)} source directory/directories...")
+    started = time.monotonic()
     package_count = builder.build()
-    print(f"    Indexed {package_count} package(s) into {builder.repo_dir}")
+    print(f"    Indexed {package_count} package(s) into {builder.repo_dir} in {time.monotonic() - started:.2f}s")
 
     if args.build_only:
         return 0
@@ -687,7 +872,7 @@ def main() -> int:
     for p in range(server_port, server_port + 10):
         try:
             handler_factory = lambda *h_args, **h_kwargs: LanRepoHandler(*h_args, directory=str(builder.repo_dir), **h_kwargs)
-            server = http.server.ThreadingHTTPServer((args.bind, p), handler_factory)
+            server = LanRepoServer((args.bind, p), handler_factory)
             server_port = p
             break
         except OSError as e:
@@ -708,7 +893,7 @@ def main() -> int:
 
     # Configure device if requested
     if args.device:
-        configure_device_source(args.device, repo_url)
+        configure_device_source(args.device, repo_url, builder.origin)
 
     # Print summary instructions
     print("\n" + "=" * 65)

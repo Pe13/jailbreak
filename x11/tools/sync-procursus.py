@@ -101,6 +101,7 @@ class ProcursusSyncBridge:
         cfver: Optional[str] = None,
         no_pgp: bool = True,
         verbose: bool = False,
+        only: Optional[List[str]] = None,
     ):
         self.jb_root = jb_root.resolve()
         self.proc_root = proc_root.resolve()
@@ -108,6 +109,7 @@ class ProcursusSyncBridge:
         self.manifest_path = self.proc_root / self.MANIFEST_NAME
         self.target_name = target
         self.no_pgp = no_pgp
+        self.only = only
 
         self.memo_target, self.memo_cfver = self._resolve_target(target, cfver_override=cfver)
 
@@ -182,6 +184,20 @@ class ProcursusSyncBridge:
                         continue
                     mappings[f"build_fixes/{rel.as_posix()}"] = p
 
+        # 1c. Sources of the libEGL shim, which live with the compositor (recipes/xios-egl-shim.mk)
+        for rel in (
+            "x11/wayland/iosc_egl_shim.c",
+            "x11/wayland/iosc-iosurface.xml",
+            "x11/wayland/xios_metal_sync.m",
+            "x11/wayland/xios_metal_sync.h",
+            "x11/apps/shared/XiosMetalEventBroker.m",
+            "x11/apps/shared/XiosMetalEventBroker.h",
+            "x11/apps/shared/XiosProtocol.h",
+        ):
+            p = self.jb_root / rel
+            if p.is_file():
+                mappings[f"build_fixes/xios-egl-shim/{p.name}"] = p
+
         # 2. Build Info: x11/linux-build/build_info/*
         build_info_dir = self.jb_root / "x11/linux-build/build_info"
         if build_info_dir.is_dir():
@@ -235,7 +251,40 @@ class ProcursusSyncBridge:
                             if patch_file.is_file() and patch_file.name != "series":
                                 mappings[f"build_patch/{pkg_dir.name}/{patch_file.name}"] = patch_file
 
+        # 4. Host build tools: x11/linux-build/tools/macho-weaken.py -> build_tools/macho-weaken.py
+        macho_weaken = self.jb_root / "x11/linux-build/tools/macho-weaken.py"
+        if macho_weaken.is_file():
+            mappings["build_tools/macho-weaken.py"] = macho_weaken
+
+        # 5. Vendored Vala bindings: x11/linux-build/vapi/* -> build_tools/vapi/*
+        vapi_dir = self.jb_root / "x11/linux-build/vapi"
+        if vapi_dir.is_dir():
+            for p in sorted(vapi_dir.glob("*")):
+                if p.is_file() and p.name != "README.md":
+                    mappings[f"build_tools/vapi/{p.name}"] = p
+
+        if self.only:
+            mappings = {k: v for k, v in mappings.items() if self.matches_only(k, self.only)}
+
         return mappings
+
+    @staticmethod
+    def matches_only(rel_path: str, patterns: List[str]) -> bool:
+        for pat in patterns:
+            pat = pat.strip()
+            if not pat:
+                continue
+            if pat == rel_path or pat in rel_path:
+                return True
+            if rel_path == f"makefiles/{pat}.mk" or rel_path.startswith(f"makefiles/{pat}."):
+                return True
+            if rel_path.startswith(f"build_info/{pat}"):
+                return True
+            if rel_path.startswith(f"build_patch/{pat}/") or rel_path == f"build_patch/{pat}":
+                return True
+            if rel_path.startswith(f"build_fixes/{pat}"):
+                return True
+        return False
 
     def run_common_edits(self) -> bool:
         """Run procursus-common-edits.py on Procursus tree."""
@@ -382,7 +431,7 @@ class ProcursusSyncBridge:
             print("==> [DRY RUN] Would run common toolchain edits and copy all mapped files.")
             return 0
 
-        if not skip_edits:
+        if not skip_edits and not self.only:
             self.run_common_edits()
 
         print("==> Copying recipes, build_info, and patches into Procursus...")
@@ -482,6 +531,33 @@ class ProcursusSyncBridge:
                         if (rel_k, sf) not in to_delete_proc:
                             to_delete_proc.append((rel_k, sf))
 
+            # Clean up stale/unlisted patches in build_patch/<pkg> when port defines series
+            for pkg_dir in sorted(proc_build_patch.iterdir()):
+                if not pkg_dir.is_dir():
+                    continue
+                if self.only and not self.matches_only(f"build_patch/{pkg_dir.name}", self.only):
+                    continue
+                jb_series = self.jb_root / f"x11/ports/{pkg_dir.name}/patches/series"
+                if jb_series.is_file():
+                    active_patches = set()
+                    try:
+                        with open(jb_series, "r", encoding="utf-8") as f:
+                            for line in f:
+                                line = line.split("#", 1)[0].strip()
+                                if line:
+                                    active_patches.add(line.split()[0])
+                    except Exception:
+                        pass
+                    for p in sorted(pkg_dir.glob("*")):
+                        if p.is_file() and p.name not in active_patches and p.name != "series":
+                            rel_k = str(p.relative_to(self.proc_root))
+                            if not dry_run and not status_only:
+                                p.unlink()
+                                print(f"    Cleaned stale patch: {rel_k}")
+                            elif status_only or dry_run:
+                                if (rel_k, p) not in to_delete_proc:
+                                    to_delete_proc.append((rel_k, p))
+
         # 1. Inspect all files currently in manifest or discovered in repo
         all_proc_keys = {k for k in (set(manifest_files.keys()) | set(mappings.keys())) if not k.endswith("/series")}
 
@@ -508,6 +584,8 @@ class ProcursusSyncBridge:
                         pass
 
         for proc_rel in sorted(all_proc_keys):
+            if self.only and not self.matches_only(proc_rel, self.only):
+                continue
             proc_path = self.proc_root / proc_rel
 
             # Resolve jailbreak path
@@ -694,7 +772,7 @@ class ProcursusSyncBridge:
             return 0
 
         if not to_pull and not to_push and not to_delete_proc and not to_delete_jb:
-            if not skip_edits:
+            if not skip_edits and not self.only:
                 self.run_common_edits()
             # Just update HEAD commit / target if changed
             if current_jb_commit and current_jb_commit != last_jb_commit:
@@ -740,7 +818,7 @@ class ProcursusSyncBridge:
             if self.verbose:
                 print(f"    Deleted in jailbreak: {jb_path.relative_to(self.jb_root)}")
 
-        if not skip_edits:
+        if not skip_edits and not self.only:
             self.run_common_edits()
 
         self.save_manifest(manifest_files, current_jb_commit, target=self.memo_target, cfver=self.memo_cfver)
@@ -812,6 +890,12 @@ def main() -> int:
     )
 
     parser.add_argument(
+        "--only",
+        type=str,
+        default=None,
+        help="Only synchronize files matching specified package name(s) or pattern(s) (comma-separated)",
+    )
+    parser.add_argument(
         "--repo-root",
         type=Path,
         default=None,
@@ -829,6 +913,8 @@ def main() -> int:
         if not (repo_root / "x11").is_dir() or not (repo_root / "AGENTS.md").is_file():
             repo_root = Path.cwd().resolve()
 
+    only_patterns = [p.strip() for p in args.only.split(",")] if args.only else None
+
     try:
         bridge = ProcursusSyncBridge(
             jb_root=repo_root,
@@ -837,6 +923,7 @@ def main() -> int:
             cfver=args.cfver,
             no_pgp=args.no_pgp,
             verbose=args.verbose,
+            only=only_patterns,
         )
         return bridge.sync(
             dry_run=args.dry_run,

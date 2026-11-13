@@ -37,6 +37,7 @@ stage_port_patch_stack() {
 }
 
 stage_port_patch_stack tigervnc
+stage_port_patch_stack tigervnc-xserver
 stage_port_patch_stack mesa
 
 # Toolchain fixes every target needs (libc++, _DARWIN_C_SOURCE, SDK headers,
@@ -57,8 +58,8 @@ def edit(path, fn):
 #    xserver patch, gated to the rootless /var/jb prefix.
 def tigervnc(s):
     anchor = "patch -p1 < $(BUILD_WORK)/tigervnc/unix/xserver$(XORG_VERSION).patch && \\\n"
-    inject = ('\t{ [ "$(MEMO_PREFIX)" != "/var/jb" ] || patch -p1 < '
-              '$(BUILD_ROOT)/build_patch/tigervnc/0001-xserver-popen-shell-rootless.patch; } && \\\n')
+    inject = ('\t{ [ "$(MEMO_PREFIX)" != "/var/jb" ] || sed -e \'s|@MEMO_PREFIX@|$(MEMO_PREFIX)|g\' '
+              '$(BUILD_ROOT)/build_patch/tigervnc-xserver/0001-xserver-popen-shell-rootless.patch | patch -p1; } && \\\n')
     if "0001-xserver-popen-shell-rootless.patch" in s:
         return s
     return s.replace(anchor, anchor + inject, 1)
