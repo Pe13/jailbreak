@@ -92,8 +92,11 @@ diff -ruN xwayland-24.1.13/meson.build xwayland-24.1.13.patched/meson.build
          default_options: [
              'buildtype=debugoptimized',
              'c_std=gnu99',
-@@ -206,6 +206,10 @@
-     gbm_dep = dependency('gbm', version: gbm_req, required: false)
+@@ -206,6 +206,12 @@
+-    gbm_dep = dependency('gbm', version: gbm_req, required: false)
++    if host_machine.system() != 'darwin'
++        gbm_dep = dependency('gbm', version: gbm_req, required: false)
++    endif
      epoxy_dep = dependency('epoxy', required: false)
  endif
 +

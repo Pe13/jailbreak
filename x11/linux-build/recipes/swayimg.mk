@@ -31,6 +31,7 @@ swayimg-setup: setup
 	[binaries]\n \
 	c = '$(CC)'\n \
 	cpp = '$(CXX)'\n \
+	pkg-config = '$(BUILD_TOOLS)/cross-pkg-config'\n \
 	pkgconfig = '$(BUILD_TOOLS)/cross-pkg-config'\n" > $(BUILD_WORK)/swayimg/build/cross.txt
 
 ifneq ($(wildcard $(BUILD_WORK)/swayimg/.build_complete),)
@@ -39,7 +40,7 @@ swayimg:
 else
 swayimg: swayimg-setup wayland wayland-protocols libxkbcommon fontconfig freetype luajit libfmt libpng16 libjpeg-turbo
 	cd $(BUILD_WORK)/swayimg/build && \
-		printf "[binaries]\npkgconfig = 'pkg-config'\n[built-in options]\npkg_config_path = ['$(WAYLAND_NATIVE_ROOT)/lib/pkgconfig']\n" > native.txt && \
+		printf "[binaries]\npkg-config = 'pkg-config'\npkgconfig = 'pkg-config'\n[built-in options]\npkg_config_path = ['$(WAYLAND_NATIVE_ROOT)/lib/pkgconfig']\n" > native.txt && \
 		PATH="$(WAYLAND_NATIVE_ROOT)/bin:$$PATH" meson \
 		--cross-file cross.txt \
 		--native-file native.txt \

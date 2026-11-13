@@ -1,1 +1,4 @@
-0001-xserver-popen-shell-rootless.patch
+0001-Update-CMakeLists.txt.patch
+0002-Update-vncsession.c.patch
+0003-fix-makefile.am.patch
+0004-cmake4-policy-minimum.patch

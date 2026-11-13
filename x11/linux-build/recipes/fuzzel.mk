@@ -24,7 +24,6 @@ fuzzel-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://codeberg.org/dnkl/fuzzel/releases/download/$(FUZZEL_VERSION)/fuzzel-$(FUZZEL_VERSION).tar.gz)
 	$(call EXTRACT_TAR,fuzzel-$(FUZZEL_VERSION).tar.gz,fuzzel-$(FUZZEL_VERSION),fuzzel)
 	$(call DO_PATCH,fuzzel,fuzzel,-p1)
-	cp $(BUILD_INFO)/fuzzel-compat.h $(BUILD_WORK)/fuzzel/fuzzel-compat.h
 	rm -rf $(BUILD_WORK)/fuzzel/build && mkdir -p $(BUILD_WORK)/fuzzel/build
 	echo -e "[host_machine]\n \
 	system = 'darwin'\n \

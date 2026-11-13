@@ -16,7 +16,7 @@ ifneq ($(wildcard $(BUILD_WORK)/mesa-demos/.build_complete),)
 mesa-demos:
 	@echo "Using previously built mesa-demos."
 else
-mesa-demos: mesa-demos-setup mesa libglu glew libx11 libxext freetype wayland
+mesa-demos: mesa-demos-setup mesa libglu glew libx11 libxext freetype wayland xios-egl-shim
 	cd $(BUILD_WORK)/mesa-demos && ./configure -C \
 		$(DEFAULT_CONFIGURE_FLAGS) \
 		--enable-x11 \
@@ -24,7 +24,9 @@ mesa-demos: mesa-demos-setup mesa libglu glew libx11 libxext freetype wayland
 		--enable-gles2 \
 		--enable-wayland \
 		--disable-osmesa \
-		--disable-glut
+		--disable-glut \
+		--disable-gbm \
+		--disable-libdrm
 	+$(MAKE) -C $(BUILD_WORK)/mesa-demos
 	+$(MAKE) -C $(BUILD_WORK)/mesa-demos install \
 		DESTDIR=$(BUILD_STAGE)/mesa-demos

@@ -45,7 +45,7 @@ ifneq ($(wildcard $(BUILD_WORK)/waybar/.build_complete),)
 waybar:
 	@echo "Using previously built waybar."
 else
-waybar: waybar-setup wayland wayland-protocols libxkbcommon gtk+3.0 gtkmm3 gtk-layer-shell
+waybar: waybar-setup wayland wayland-protocols libxkbcommon gtk+3.0 gtkmm3 gtk-layer-shell libfmt
 	cd $(BUILD_WORK)/waybar/build && meson \
 		--cross-file cross.txt \
 		--buildtype=release \

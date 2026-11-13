@@ -30,7 +30,7 @@ libx11: libx11-setup xorgproto libxcb xtrans
 		--enable-unix-transport \
 		--enable-tcp-transport \
 		--enable-ipv6 \
-		--enable-local-transport \
+		--disable-local-transport \
 		--enable-xlocaledir \
 		--enable-xthreads \
 		--enable-specs=no \
@@ -53,7 +53,7 @@ libx11-package: libx11-stage
 	mkdir -p $(BUILD_DIST)/libx11-6/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib \
 		$(BUILD_DIST)/libx11-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/{include/X11,lib/pkgconfig} \
 		$(BUILD_DIST)/libx11-{doc,data}/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share \
-		$(BUILD_DIST)/libx11-xcb1/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/pkg \
+		$(BUILD_DIST)/libx11-xcb1/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib \
 		$(BUILD_DIST)/libx11-xcb-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/{include/X11,lib/pkgconfig}
 
 	# libx11.mk Prep libx11-6

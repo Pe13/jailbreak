@@ -39,7 +39,7 @@ ifneq ($(wildcard $(BUILD_WORK)/mpv/.build_complete),)
 mpv:
 	@echo "Using previously built mpv."
 else
-mpv: mpv-setup ffmpeg libass freetype fontconfig harfbuzz libfribidi wayland wayland-protocols libxkbcommon mesa libjpeg-turbo
+mpv: mpv-setup ffmpeg libass freetype fontconfig harfbuzz libfribidi wayland wayland-protocols libxkbcommon mesa libjpeg-turbo pulseaudio
 	# native wayland-scanner on PATH + a native pkg-config at its .pc (same trick as foot/imv).
 	cd $(BUILD_WORK)/mpv/build && \
 		printf "[binaries]\npkgconfig = 'pkg-config'\n[built-in options]\npkg_config_path = ['$(WAYLAND_NATIVE_ROOT)/lib/pkgconfig']\n" > native.txt && \

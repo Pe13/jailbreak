@@ -1,0 +1,18 @@
+Subject: [PATCH] basu: provide fallback for uchar.h on Darwin
+
+Darwin does not provide C11 <uchar.h>. Define char32_t and char16_t on Darwin.
+
+--- a/src/basic/utf8.h
++++ b/src/basic/utf8.h
+@@ -4,5 +4,11 @@
+ #include <stdbool.h>
+ #include <stddef.h>
++#if defined(__APPLE__)
++#include <stdint.h>
++typedef uint_least32_t char32_t;
++typedef uint_least16_t char16_t;
++#else
+ #include <uchar.h>
++#endif
+ 
+ #include "macro.h"

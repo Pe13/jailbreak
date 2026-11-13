@@ -39,6 +39,7 @@ else
 fcft: fcft-setup tllist freetype fontconfig libpixman harfbuzz libutf8proc
 	cd $(BUILD_WORK)/fcft/build && meson \
 		--cross-file cross.txt \
+		-Dwerror=false \
 		-Ddocs=disabled \
 		-Dexamples=false \
 		-Dtest-text-shaping=false \

@@ -1,1 +1,2 @@
 0001-ios-wayland-eglut.patch
+0002-darwin-x11-egl-native-types.patch

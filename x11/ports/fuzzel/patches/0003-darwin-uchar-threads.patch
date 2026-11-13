@@ -1,0 +1,155 @@
+diff -ruN a/fuzzel-compat.h b/fuzzel-compat.h
+--- a/fuzzel-compat.h	1970-01-01 01:00:00.000000000 +0100
++++ b/fuzzel-compat.h	2026-11-01 16:00:00.000000000 +0100
+@@ -0,0 +1,48 @@
++/* fuzzel-compat.h — Darwin/iOS portability shim, force-included (-include) into every fuzzel TU.
++ * fuzzel targets Linux/FreeBSD; the iOS 16 libc/SDK is missing a handful of glibc/Linux
++ * extensions it uses. Everything here is either a trivial wrapper over the flagless POSIX
++ * variant, or a type/decl the SDK simply doesn't provide at -miphoneos-version-min=16.0. */
++#pragma once
++
++#include <time.h>
++#include <fcntl.h>
++#include <unistd.h>
++#include <stdlib.h>
++#include <errno.h>
++
++/* reallocarray: absent from the iOS 16 SDK libSystem headers; provide the implementation
++ * (realloc with the standard multiplication-overflow guard). static inline => no external
++ * symbol. Used by xmalloc.c's xreallocarray(). */
++static inline void *reallocarray(void *ptr, size_t nmemb, size_t size) {
++    if (size != 0 && nmemb > (size_t)-1 / size) { errno = ENOMEM; return NULL; }
++    return realloc(ptr, nmemb * size);
++}
++
++/* iOS has no POSIX interval timers, so <time.h> lacks struct itimerspec; epoll-shim's
++ * <sys/timerfd.h> only uses it through pointers, but fuzzel (clipboard.c/wayland.c/match.c)
++ * builds itimerspec values by hand, so provide the type. */
++#ifndef __itimerspec_defined
++#define __itimerspec_defined 1
++struct itimerspec { struct timespec it_interval; struct timespec it_value; };
++#endif
++
++/* pipe2: glibc atomic-flag variant. Emulate with pipe() + fcntl (fuzzel only ever passes
++ * O_CLOEXEC / O_CLOEXEC|O_NONBLOCK). */
++static inline int _fuzzel_pipe2(int fds[2], int flags) {
++    if (pipe(fds) != 0) return -1;
++    if (flags & O_CLOEXEC)  { fcntl(fds[0], F_SETFD, FD_CLOEXEC); fcntl(fds[1], F_SETFD, FD_CLOEXEC); }
++    if (flags & O_NONBLOCK) { fcntl(fds[0], F_SETFL, fcntl(fds[0], F_GETFL, 0) | O_NONBLOCK);
++                              fcntl(fds[1], F_SETFL, fcntl(fds[1], F_GETFL, 0) | O_NONBLOCK); }
++    return 0;
++}
++#define pipe2(fds, flags) _fuzzel_pipe2((fds), (flags))
++
++/* mkostemp: glibc extension used by shm.c's non-memfd fallback (the Darwin path). Wrap
++ * mkstemp + O_CLOEXEC. */
++static inline int _fuzzel_mkostemp(char *tmpl, int flags) {
++    int fd = mkstemp(tmpl);
++    if (fd < 0) return -1;
++    if (flags & O_CLOEXEC) fcntl(fd, F_SETFD, FD_CLOEXEC);
++    return fd;
++}
++#define mkostemp(tmpl, flags) _fuzzel_mkostemp((tmpl), (flags))
+diff -ruN a/threads.h b/threads.h
+--- a/threads.h	1970-01-01 01:00:00.000000000 +0100
++++ b/threads.h	2026-11-01 16:00:00.000000000 +0100
+@@ -0,0 +1,66 @@
++/* threads.h — C11 threads compatibility header wrapping POSIX threads for Darwin */
++#ifndef _THREADS_H
++#define _THREADS_H
++
++#include <pthread.h>
++#include <time.h>
++#include <stdint.h>
++#include <stdlib.h>
++
++enum {
++    thrd_success  = 0,
++    thrd_busy     = 1,
++    thrd_error    = 2,
++    thrd_nomem    = 3,
++    thrd_timedout = 4
++};
++
++enum {
++    mtx_plain     = 0,
++    mtx_recursive = 1,
++    mtx_timed     = 2
++};
++
++typedef pthread_t thrd_t;
++typedef pthread_mutex_t mtx_t;
++typedef pthread_cond_t cnd_t;
++typedef int (*thrd_start_t)(void *);
++
++static inline int thrd_create(thrd_t *thr, thrd_start_t func, void *arg) {
++    return pthread_create(thr, NULL, (void *(*)(void *))func, arg) == 0 ? thrd_success : thrd_error;
++}
++static inline int thrd_join(thrd_t thr, int *res) {
++    void *ret;
++    int rc = pthread_join(thr, &ret);
++    if (res) *res = (int)(intptr_t)ret;
++    return rc == 0 ? thrd_success : thrd_error;
++}
++static inline thrd_t thrd_current(void) {
++    return pthread_self();
++}
++static inline int thrd_equal(thrd_t lhs, thrd_t rhs) {
++    return pthread_equal(lhs, rhs);
++}
++
++static inline int mtx_init(mtx_t *m, int type) {
++    if (type & mtx_recursive) {
++        pthread_mutexattr_t a;
++        pthread_mutexattr_init(&a);
++        pthread_mutexattr_settype(&a, PTHREAD_MUTEX_RECURSIVE);
++        int r = pthread_mutex_init(m, &a);
++        pthread_mutexattr_destroy(&a);
++        return r == 0 ? thrd_success : thrd_error;
++    }
++    return pthread_mutex_init(m, NULL) == 0 ? thrd_success : thrd_error;
++}
++static inline void mtx_destroy(mtx_t *m) { pthread_mutex_destroy(m); }
++static inline int mtx_lock(mtx_t *m) { return pthread_mutex_lock(m) == 0 ? thrd_success : thrd_error; }
++static inline int mtx_trylock(mtx_t *m) { return pthread_mutex_trylock(m) == 0 ? thrd_success : thrd_busy; }
++static inline int mtx_unlock(mtx_t *m) { return pthread_mutex_unlock(m) == 0 ? thrd_success : thrd_error; }
++static inline int cnd_init(cnd_t *c) { return pthread_cond_init(c, NULL) == 0 ? thrd_success : thrd_error; }
++static inline void cnd_destroy(cnd_t *c) { pthread_cond_destroy(c); }
++static inline int cnd_signal(cnd_t *c) { return pthread_cond_signal(c) == 0 ? thrd_success : thrd_error; }
++static inline int cnd_broadcast(cnd_t *c) { return pthread_cond_broadcast(c) == 0 ? thrd_success : thrd_error; }
++static inline int cnd_wait(cnd_t *c, mtx_t *m) { return pthread_cond_wait(c, m) == 0 ? thrd_success : thrd_error; }
++
++#endif /* _THREADS_H */
+diff -ruN a/uchar.h b/uchar.h
+--- a/uchar.h	1970-01-01 01:00:00.000000000 +0100
++++ b/uchar.h	2026-11-01 16:00:00.000000000 +0100
+@@ -0,0 +1,29 @@
++/* uchar.h — C11 Unicode character types compatibility header for Darwin */
++#ifndef _UCHAR_H
++#define _UCHAR_H
++
++#include <stdint.h>
++#include <stddef.h>
++#include <wchar.h>
++
++#ifndef __cplusplus
++typedef uint_least16_t char16_t;
++typedef uint_least32_t char32_t;
++#endif
++
++#ifndef __STDC_UTF_16__
++#define __STDC_UTF_16__ 1
++#endif
++#ifndef __STDC_UTF_32__
++#define __STDC_UTF_32__ 1
++#endif
++
++static inline size_t mbrtoc32(char32_t *pc32, const char *s, size_t n, mbstate_t *ps) {
++    return mbrtowc((wchar_t *)pc32, s, n, ps);
++}
++
++static inline size_t c32rtomb(char *s, char32_t c32, mbstate_t *ps) {
++    return wcrtomb(s, (wchar_t)c32, ps);
++}
++
++#endif /* _UCHAR_H */

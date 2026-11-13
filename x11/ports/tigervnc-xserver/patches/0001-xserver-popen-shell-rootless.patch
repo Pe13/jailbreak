@@ -5,7 +5,7 @@
          if (setuid(getuid()) == -1)
              _exit(127);
 -        execl("/bin/sh", "sh", "-c", command, (char *) NULL);
-+        execl("/var/jb/bin/sh", "sh", "-c", command, (char *) NULL);
++        execl("@MEMO_PREFIX@/bin/sh", "sh", "-c", command, (char *) NULL);
          _exit(127);
      default:                   /* parent */
          do {
@@ -14,7 +14,7 @@
              close(pdes[1]);
          }
 -        execl("/bin/sh", "sh", "-c", command, (char *) NULL);
-+        execl("/var/jb/bin/sh", "sh", "-c", command, (char *) NULL);
++        execl("@MEMO_PREFIX@/bin/sh", "sh", "-c", command, (char *) NULL);
          _exit(127);
      }
  

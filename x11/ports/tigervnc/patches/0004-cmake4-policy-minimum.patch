@@ -1,0 +1,18 @@
+CMake 4 removed support for cmake_minimum_required() < 3.5 and for setting
+CMP0022 to OLD. Raise the minimum and use the NEW behaviour, matching what
+upstream TigerVNC did in 1.12.
+
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -2,10 +2,7 @@
+ # Setup
+ #
+ 
+-cmake_minimum_required(VERSION 2.8.11)
+-if(POLICY CMP0022)
+-  cmake_policy(SET CMP0022 OLD)
+-endif()
++cmake_minimum_required(VERSION 3.10)
+ if(${CMAKE_VERSION} VERSION_LESS "3.4.0")
+   message(WARNING "CMake 3.4.0 or newer is required to get correct default installation paths")
+ endif()

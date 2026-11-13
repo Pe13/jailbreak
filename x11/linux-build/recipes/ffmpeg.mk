@@ -39,7 +39,7 @@ ifneq ($(wildcard $(BUILD_WORK)/ffmpeg/.build_complete),)
 ffmpeg:
 	@echo "Using previously built ffmpeg."
 else
-ffmpeg: ffmpeg-setup
+ffmpeg: ffmpeg-setup xz zlib
 	cd $(BUILD_WORK)/ffmpeg && ./configure \
 		--cross-prefix="$(GNU_HOST_TRIPLE)-" \
 		--prefix=$(MEMO_PREFIX)$(MEMO_SUB_PREFIX) \
