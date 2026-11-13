@@ -7,7 +7,7 @@ endif
 
 SUBPROJECTS       += xios-glue
 XIOS_GLUE_VERSION := 1.0.0
-DEB_XIOS_GLUE_V   ?= $(XIOS_GLUE_VERSION)+ios1
+DEB_XIOS_GLUE_V   ?= $(XIOS_GLUE_VERSION)+ios3
 
 xios-glue-setup: setup
 	rm -rf $(BUILD_WORK)/xios-glue
@@ -32,15 +32,15 @@ ifneq ($(wildcard $(BUILD_WORK)/xios-glue/.build_complete),)
 xios-glue:
 	@echo "Using previously built xios-glue."
 else
-xios-glue: xios-glue-setup
+xios-glue: xios-glue-setup mesa
 	mkdir -p $(BUILD_WORK)/xios-glue/obj
 	for f in $(BUILD_WORK)/xios-glue/src/*.c $(BUILD_WORK)/xios-glue/src/*.m; do \
 		$(CC) $(CFLAGS) \
 			-I$(BUILD_WORK)/xios-glue/include \
 			-I$(BUILD_BASE)$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/include \
 			-I$(BUILD_BASE)$(MEMO_PREFIX)/include \
-			-O2 -Wall -Wextra -Wno-unused-parameter \
-			-c "$$f" -o "$(BUILD_WORK)/xios-glue/obj/$$(basename $$f).o"; \
+			$(XIOS_ROOT_CFLAGS) -O2 -Wall -Wextra -Wno-unused-parameter \
+			-c "$$f" -o "$(BUILD_WORK)/xios-glue/obj/$$(basename $$f).o" || exit 1; \
 	done
 	$(AR) rcs $(BUILD_WORK)/xios-glue/libxios_glue.a $(BUILD_WORK)/xios-glue/obj/*.o
 	$(CC) $(CFLAGS) $(LDFLAGS) -dynamiclib \

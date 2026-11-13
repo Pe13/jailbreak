@@ -1,0 +1,44 @@
+Package: iosc
+Name: iosc (Wayland compositor)
+Version: @DEB_IOSC_V@
+Architecture: @DEB_ARCH@
+Maintainer: Max Leiter <maxwell.leiter@gmail.com>
+Author: Max Leiter <maxwell.leiter@gmail.com>
+Depends: angle (>= 2.1.0+git20260630.a32d31d+es3-16), libwayland0, libxkbcommon0, libxcb1
+Recommends: gnome-console
+Section: X11
+Priority: optional
+Description: GPU-accelerated Wayland compositor for the Xios desktop
+ iosc is a small clean-room Wayland compositor (libwayland-server) for the Xios
+ desktop on rootless iOS. It composites Wayland clients on the Apple GPU through
+ ANGLE and Metal and hands the finished frame to the Xios app to display, with no
+ per-frame copying. GPU completion crosses both process boundaries as Metal shared-event
+ fences, so the release path does not serialize every frame through a CPU wait.
+ .
+ It advertises the protocols modern toolkits expect (xdg-shell windows and popups,
+ subsurfaces, viewporter, fractional-scale, and clipboard via wl_data_device),
+ stacks multiple windows with focus-on-tap, and routes touch and keyboard from the
+ Xios app into the focused window so you can tap and type into a live terminal.
+ Since 0.9 it also provides the shell-side protocols (wlr layer-shell,
+ foreign-toplevel management and screencopy) that the iosc-shell desktop
+ package builds on.
+ .
+ With IOSC_XWAYLAND=1 it also starts rootless Xwayland as its own X window
+ manager, so each X11 window is an ordinary iosc window. xios-session turns this
+ on when Xwayland is installed (the xios-x11 flavor) and hands X11 apps the
+ matching DISPLAY; without it the X11 support stays idle.
+ .
+ The package also ships iosc-input-test for direct input-path diagnostics and
+ ios-inputd, the input-method bridge for compositors that consume standard
+ input-method protocols instead of the in-process Xios input backend. Under KDE,
+ where kwin_wayland runs nested and owns the text-input state, KWin launches
+ ios-inputd as its zwp_input_method_v1 and it proxies both directions: tapping a
+ text field in a Plasma app raises the iOS keyboard, and what you type (including
+ emoji and dictation) is committed into the focused field rather than replayed as
+ ASCII keystrokes.
+ .
+ Needs the Xios app installed (the on-screen display front end) and at least one
+ Wayland client to be useful. Install the gnome-console package and run run-kgx.sh
+ for a GNOME terminal, or run run-iosc.sh for a dependency-free paint self-test.
+ The compositor is signed with the GPU entitlement set (a copy is kept under
+ @MEMO_PREFIX@/usr/local/share/iosc). Built for iPadOS/iOS rootless (palera1n/Dopamine).

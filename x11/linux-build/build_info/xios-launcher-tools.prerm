@@ -1,0 +1,6 @@
+#!/bin/sh
+set -e
+if command -v launchctl >/dev/null 2>&1; then
+  launchctl bootout system /var/jb/Library/LaunchDaemons/com.max.ioscd.plist 2>/dev/null || true
+fi
+exit 0

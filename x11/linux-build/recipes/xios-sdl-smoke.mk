@@ -19,7 +19,7 @@ ifneq ($(wildcard $(BUILD_WORK)/xios-sdl-smoke/.build_complete),)
 xios-sdl-smoke:
 	@echo "Using previously built Xios SDL smoke clients."
 else
-xios-sdl-smoke: xios-sdl-smoke-setup sdl2 sdl3
+xios-sdl-smoke: xios-sdl-smoke-setup sdl2 sdl3 mesa
 	$(CC) $(CFLAGS) \
 		-I$(BUILD_BASE)/var/jb/usr/include \
 		-L$(BUILD_BASE)/var/jb/usr/lib \

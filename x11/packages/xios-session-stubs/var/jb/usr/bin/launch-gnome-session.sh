@@ -33,7 +33,7 @@ export PATH="$PREFIX/local/bin:$PREFIX/bin:$PREFIX/sbin${XS_JB:+:$XS_JB/bin:$XS_
 slot_suffix="${XIOS_SESSION_SLOT:+-$XIOS_SESSION_SLOT}"
 export XDG_RUNTIME_DIR="${XIOS_GNOME_RUNTIME_DIR:-$XS_TMP/xios-run$slot_suffix}"
 export WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-wayland-0}"
-export HOME="${HOME:-$XS_VAR/root}"
+export HOME="$XS_VAR/mobile"
 unset DISPLAY
 
 if [ -n "${XIOS_SESSION_SLOT:-}" ]; then
@@ -123,10 +123,22 @@ SETSID="$LIBEXEC/xios-setsid"
 XIOS_TZ="$(readlink /var/db/timezone/localtime 2>/dev/null | sed 's#.*/zoneinfo/##')"
 [ -n "$XIOS_TZ" ] && echo "==> timezone: $XIOS_TZ"
 
+# The compositor and everything it spawns run as mobile; apps inherit that. mobile
+# can't replace root's leftovers in tmp, which is sticky, so clear them first.
+AS_USER=""
+if [ "$(id -u)" = 0 ]; then
+  AS_USER="${XS_JB:-}/libexec/xios-session/xios-user-shell"
+  [ -x "$AS_USER" ] || { echo "!! $AS_USER missing — reinstall xios-session"; exit 1; }
+  chown -R mobile:mobile "$XDG_RUNTIME_DIR"
+  rm -f "$XS_TMP/xios-sysintd$slot_suffix.log" "${XIOS_SYSINT_SOCK:-$XS_TMP/xios-sysint.sock}"
+  # Start audio as root here: the session can use the daemon, but not start it.
+  [ -r "${XS_JB:-}/etc/profile.d/xios-pulse.sh" ] && . "${XS_JB:-}/etc/profile.d/xios-pulse.sh" && xios_pulse_start
+fi
+
 echo "==> start GNOME session -> $GNOME_SHELL_LOG"
-"$SETSID" env \
+"$SETSID" $AS_USER env \
   ${XIOS_TZ:+TZ="$XIOS_TZ"} \
-  TZDIR="$PREFIX/share/zoneinfo" \
+  TZDIR="/usr/share/zoneinfo" \
   PATH="$PATH" HOME="$HOME" \
   XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR" \
   XDG_CONFIG_HOME="$CFG/config-home" \

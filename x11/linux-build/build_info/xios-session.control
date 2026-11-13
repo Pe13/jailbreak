@@ -1,0 +1,42 @@
+Package: xios-session
+Name: Xios session launcher
+Version: @DEB_XIOS_SESSION_V@
+Architecture: @DEB_ARCH@
+Maintainer: Max Leiter <maxwell.leiter@gmail.com>
+Author: Max Leiter <maxwell.leiter@gmail.com>
+Depends: dbus (>= 1.14.10+ios2), iosc (>= 0.9.54-5), uikittools, xios-session-stubs (>= 0.2.14+ios2)
+Recommends: iosc-shell, com.max.xios
+Breaks: xios-a11y-tools (<< 0.2.17)
+Suggests: libmutter-14-0, gnome-shell, gnome-session, kwin, plasma-workspace, plasma-desktop, plasma-nano, plasma-mobile
+Replaces: iosc-shell (<= 0.9.9)
+Section: X11
+Priority: optional
+Description: pick-a-desktop session launcher for the Xios stack
+ xios-session brings up (and cleanly tears down) the different Xios desktop
+ flavors on the iPad from the device itself, instead of SSHing a shell script.
+ .
+ It provides one on-device command, xios-session, with named presets:
+ iosc (the lightweight iosc compositor + wallpaper + panel), mutter (raw Mutter
+ --wayland), gnome (full GNOME session + Shell), kde (KWin + desktop
+ plasmashell nested on iosc, experimental), kde-nano (KWin + Plasma Nano shell),
+ kde-mobile (KWin + Plasma Mobile shell), app <name> (launch a Wayland client
+ such as gnome-console against the running compositor) and stop (tear everything
+ down). Each preset reuses the established owner bring-up logic behind a clean
+ name, with GNOME delegated to xios-session-stubs' packaged session launcher
+ and one bulletproof teardown so switching sessions never leaves a stale
+ compositor or socket behind.
+ .
+ Desktops can run at the same time: "xios-session --slot NAME <preset>" starts
+ a preset as its own slot, with its own sockets, session bus and helper daemons
+ (sysint_socket and a11y_socket are advertised in the slot's registry json).
+ Starting or stopping one desktop never touches another: a slot stop reaps
+ only the process groups it recorded, and a non-slot start leaves every slot
+ alone. "xios-session stop all" stops everything.
+ .
+ In-app session picks use the ioscd control socket; this package does not ship
+ a request-file watcher or legacy fallback path.
+ .
+ The kde presets also start the iOS keyboard bridge: KWin launches ios-inputd
+ (from the iosc package) as its input method, so tapping a text field in a
+ Plasma app raises the iPad keyboard and what you type is committed into the
+ field with full Unicode. Set KDE_AUTO_KEYBOARD=0 to leave it off.

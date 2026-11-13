@@ -1,0 +1,14 @@
+--- a/pbcopy/pbcopy.m	2026-11-13 16:02:35.412521158 +0100
++++ b/pbcopy/pbcopy.m	2026-11-13 16:02:35.436032103 +0100
+@@ -31,6 +31,10 @@
+         NSString *dataString = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
+         UIPasteboard *pasteboard = [UIPasteboard generalPasteboard];
+         pasteboard.string = dataString;
++        // xios: the write is asynchronous and the process exits right after it,
++        // so on iOS 16 pasted never got the item and pbpaste read (null).
++        // A synchronous read waits for pasted to take the write.
++        (void)pasteboard.changeCount;
+         NSLog(@"Data copied to clipboard.");
+     }
+ }
+\ No newline at end of file

@@ -8,7 +8,9 @@
 [org.gnome.desktop.interface]
 icon-theme='Adwaita'
 cursor-theme='Adwaita'
-cursor-size=48
+# 24, the size KWin and iosc draw: GTK 4.14 draws its own cursor at this size,
+# so 48 gave every GTK app a double-size cursor under KDE.
+cursor-size=24
 
 [org.gnome.desktop.background]
 picture-uri='file:///var/jb/usr/share/backgrounds/xios/xios-default.jpg'

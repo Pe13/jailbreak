@@ -1,0 +1,8 @@
+#!/bin/sh
+set -e
+PREFIX=@MEMO_PREFIX@
+plist=$PREFIX/Library/LaunchDaemons/com.max.xios.metal-event-broker.plist
+if command -v launchctl >/dev/null 2>&1; then
+  launchctl bootout system "$plist" 2>/dev/null || true
+fi
+exit 0

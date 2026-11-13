@@ -1,0 +1,14 @@
+Name the GPU of the iPad Air 5 (iPad13,16 and iPad13,17). The table has no entry
+for it, so gpu="$_" picks up an unrelated word and neofetch prints "GPU: prin".
+
+--- a/neofetch
++++ b/neofetch
+@@ -3413,7 +3413,7 @@
+                 "iPad6,"[3-8]):     "PowerVR 7XT" ;;
+                 "iPad8,"[1-8]):     "Apple Designed GPU (A12X)" ;;
+                 "iPad8,9" | "iPad8,1"[0-2]):        "Apple Designed GPU (A12Z)" ;;
+-                "iPad13,"[4-9] | "iPad13,1"[0-1]):  "Apple Designed GPU (M1)" ;;
++                "iPad13,"[4-9] | "iPad13,1"[0-1] | "iPad13,1"[6-7]):  "Apple Designed GPU (M1)" ;;
+                 "iPad14,"[1-2]):    "Apple Designed GPU (A15)" ;;
+                 "iPad14,"[3-6]):    "Apple Designed GPU (M2)" ;;
+ 

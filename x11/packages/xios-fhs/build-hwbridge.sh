@@ -14,13 +14,15 @@
 set -euo pipefail
 umask 022
 
-PROC=/work/Procursus
-if [ -d /work/x11/packages/xios-fhs ]; then
+PROC="${XIOS_FHS_PROCURSUS:-/work/Procursus}"
+if [ -n "${XIOS_FHS_SRC:-}" ]; then
+  SRC="$XIOS_FHS_SRC"
+elif [ -d /work/x11/packages/xios-fhs ]; then
   SRC=/work/x11/packages/xios-fhs
 else
   SRC=/work/xios-fhs
 fi
-OUT=/out
+OUT="${XIOS_FHS_OUT:-/out}"
 mkdir -p "$OUT"
 
 MEMO_TARGET="${XIOS_MEMO_TARGET:-${MEMO_TARGET:-iphoneos-arm64-rootless}}"

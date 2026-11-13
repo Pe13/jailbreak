@@ -1,0 +1,7 @@
+Package: xios-media-server
+Version: @DEB_XIOS_MEDIA_SERVER_V@
+Architecture: @DEB_ARCH@
+Maintainer: Xios <root@localhost>
+Section: utils
+Priority: optional
+Description: Camera and microphone bridge daemon for Xios desktop sessions

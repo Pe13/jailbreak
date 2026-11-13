@@ -1,0 +1,191 @@
+Remap the whole __TEXT of a small trampoline dylib, as libffi PR #621 and Apple do.
+iOS drops execute permission from a single remapped code page.
+
+--- a/src/closures.c
++++ b/src/closures.c
+@@ -170,7 +170,47 @@
+ #include <stdio.h>
+ #include <stdlib.h>
+ 
+-extern void *ffi_closure_trampoline_table_page;
++#include <dlfcn.h>
++#include <mach-o/loader.h>
++#include <string.h>
++
++/* iOS won't make a remapped code page executable unless it is part of a whole
++   signed __TEXT segment (libffi PR #621 and Apple's own libffi do the same). So the
++   trampolines live in a small dylib whose __TEXT is one header page followed by one
++   trampoline page, and that whole segment is remapped. The layout is:
++     config page | dylib header page | trampoline page | rest of __TEXT */
++#define FFI_TRAMPOLINE_DYLIB "@MEMO_PREFIX@@MEMO_SUB_PREFIX@/lib/libffi-trampolines.dylib"
++#define FFI_TRAMPOLINE_ALLOC_SIZE (PAGE_MAX_SIZE + ffi_trampoline_segment_size)
++
++static vm_address_t ffi_trampoline_segment_template;
++static vm_size_t ffi_trampoline_segment_size;
++
++static void
++ffi_trampoline_load (void)
++{
++  Dl_info info;
++  void *handle = dlopen (FFI_TRAMPOLINE_DYLIB, RTLD_NOW | RTLD_LOCAL);
++  void *page = handle ? dlsym (handle, "ffi_closure_trampoline_table_page") : NULL;
++
++  if (page && dladdr (page, &info) && info.dli_fbase
++      && (char *) page - (char *) info.dli_fbase == PAGE_MAX_SIZE)
++    {
++      const struct mach_header_64 *header = info.dli_fbase;
++      const struct load_command *command = (const void *) (header + 1);
++      uint32_t i;
++
++      for (i = 0; i < header->ncmds; i++)
++        {
++          const struct segment_command_64 *segment = (const void *) command;
++          if (command->cmd == LC_SEGMENT_64 && !strcmp (segment->segname, "__TEXT"))
++            {
++              ffi_trampoline_segment_size = segment->vmsize;
++              ffi_trampoline_segment_template = (vm_address_t) header;
++            }
++          command = (const void *) ((const char *) command + command->cmdsize);
++        }
++    }
++}
+ 
+ typedef struct ffi_trampoline_table ffi_trampoline_table;
+ typedef struct ffi_trampoline_table_entry ffi_trampoline_table_entry;
+@@ -207,52 +247,37 @@
+   ffi_trampoline_table *table;
+   vm_address_t config_page;
+   vm_address_t trampoline_page;
+-  vm_address_t trampoline_page_template;
++  vm_address_t trampoline_segment;
+   vm_prot_t cur_prot;
+   vm_prot_t max_prot;
+   kern_return_t kt;
+   uint16_t i;
+ 
+-  /* Allocate two pages -- a config page and a placeholder page */
++  static pthread_once_t load_once = PTHREAD_ONCE_INIT;
++  pthread_once (&load_once, ffi_trampoline_load);
++  if (!ffi_trampoline_segment_template)
++    return NULL;
++
++  /* Allocate the config page and a placeholder for the segment */
+   config_page = 0x0;
+-  kt = vm_allocate (mach_task_self (), &config_page, PAGE_MAX_SIZE * 2,
++  kt = vm_allocate (mach_task_self (), &config_page, FFI_TRAMPOLINE_ALLOC_SIZE,
+ 		    VM_FLAGS_ANYWHERE);
+   if (kt != KERN_SUCCESS)
+     return NULL;
+ 
+-  /* Remap the trampoline table on top of the placeholder page */
+-  trampoline_page = config_page + PAGE_MAX_SIZE;
+-
+-#ifdef HAVE_ARM64E_PTRAUTH
+-  trampoline_page_template = (vm_address_t)(uintptr_t)ptrauth_auth_data((void *)&ffi_closure_trampoline_table_page, ptrauth_key_function_pointer, 0);
+-#else
+-  trampoline_page_template = (vm_address_t)&ffi_closure_trampoline_table_page;
+-#endif
+-
+-#ifdef __arm__
+-  /* ffi_closure_trampoline_table_page can be thumb-biased on some ARM archs */
+-  trampoline_page_template &= ~1UL;
+-#endif
+-  kt = vm_remap (mach_task_self (), &trampoline_page, PAGE_MAX_SIZE, 0x0,
+-		 VM_FLAGS_OVERWRITE, mach_task_self (), trampoline_page_template,
++  /* Remap the dylib's whole __TEXT on top of the placeholder */
++  trampoline_segment = config_page + PAGE_MAX_SIZE;
++  kt = vm_remap (mach_task_self (), &trampoline_segment,
++		 ffi_trampoline_segment_size, 0x0,
++		 VM_FLAGS_FIXED | VM_FLAGS_OVERWRITE, mach_task_self (),
++		 ffi_trampoline_segment_template,
+ 		 FALSE, &cur_prot, &max_prot, VM_INHERIT_SHARE);
+-  if (kt != KERN_SUCCESS)
++  if (kt != KERN_SUCCESS || !(cur_prot & VM_PROT_EXECUTE))
+     {
+-      vm_deallocate (mach_task_self (), config_page, PAGE_MAX_SIZE * 2);
++      vm_deallocate (mach_task_self (), config_page, FFI_TRAMPOLINE_ALLOC_SIZE);
+       return NULL;
+     }
+-
+-  if (!(cur_prot & VM_PROT_EXECUTE))
+-    {
+-      /* If VM_PROT_EXECUTE isn't set on the remapped trampoline page, set it */
+-      kt = vm_protect (mach_task_self (), trampoline_page, PAGE_MAX_SIZE,
+-         FALSE, cur_prot | VM_PROT_EXECUTE);
+-      if (kt != KERN_SUCCESS)
+-        {
+-          vm_deallocate (mach_task_self (), config_page, PAGE_MAX_SIZE * 2);
+-          return NULL;
+-        }
+-    }
++  trampoline_page = trampoline_segment + PAGE_MAX_SIZE;
+ 
+   /* We have valid trampoline and config pages */
+   table = calloc (1, sizeof (ffi_trampoline_table));
+@@ -292,7 +317,7 @@
+     table->next->prev = table->prev;
+ 
+   /* Deallocate pages */
+-  vm_deallocate (mach_task_self (), table->config_page, PAGE_MAX_SIZE * 2);
++  vm_deallocate (mach_task_self (), table->config_page, FFI_TRAMPOLINE_ALLOC_SIZE);
+ 
+   /* Deallocate free list */
+   free (table->free_list_pool);
+--- a/src/aarch64/ffi.c
++++ b/src/aarch64/ffi.c
+@@ -940,7 +940,7 @@
+ #  ifdef HAVE_ARM64E_PTRAUTH
+   codeloc = ptrauth_auth_data(codeloc, ptrauth_key_function_pointer, 0);
+ #  endif
+-  void **config = (void **)((uint8_t *)codeloc - PAGE_MAX_SIZE);
++  void **config = (void **)((uint8_t *)codeloc - 2 * PAGE_MAX_SIZE);
+   config[0] = closure;
+   config[1] = start;
+ # endif
+--- a/src/aarch64/sysv.S
++++ b/src/aarch64/sysv.S
+@@ -604,28 +604,6 @@
+ 	.align	AARCH64_TRAMP_MAP_SHIFT
+ #endif /* FFI_EXEC_STATIC_TRAMP */
+ 
+-#if FFI_EXEC_TRAMPOLINE_TABLE
+-
+-#ifdef __MACH__
+-#include <mach/machine/vm_param.h>
+-    .align PAGE_MAX_SHIFT
+-CNAME(ffi_closure_trampoline_table_page):
+-    .rept PAGE_MAX_SIZE / FFI_TRAMPOLINE_SIZE
+-    adr x16, -PAGE_MAX_SIZE
+-    ldp x17, x16, [x16]
+-    br x16
+-	nop		/* each entry in the trampoline config page is 2*sizeof(void*) so the trampoline itself cannot be smaller than 16 bytes */
+-    .endr
+-
+-    .globl CNAME(ffi_closure_trampoline_table_page)
+-    FFI_HIDDEN(CNAME(ffi_closure_trampoline_table_page))
+-    #ifdef __ELF__
+-    	.type	CNAME(ffi_closure_trampoline_table_page), #function
+-    	.size	CNAME(ffi_closure_trampoline_table_page), . - CNAME(ffi_closure_trampoline_table_page)
+-    #endif
+-#endif
+-
+-#endif /* FFI_EXEC_TRAMPOLINE_TABLE */
+ 
+ #ifdef FFI_GO_CLOSURES
+ 	.align 4
+--- a/src/aarch64/trampolines.S
++++ b/src/aarch64/trampolines.S
+@@ -0,0 +1,13 @@
++/* The only code in libffi-trampolines.dylib. See src/closures.c. */
++#include <mach/machine/vm_param.h>
++
++    .text
++    .p2align PAGE_MAX_SHIFT
++    .globl _ffi_closure_trampoline_table_page
++_ffi_closure_trampoline_table_page:
++    .rept PAGE_MAX_SIZE / 16
++    adr x16, -(2 * PAGE_MAX_SIZE)
++    ldp x17, x16, [x16]
++    br x16
++    nop
++    .endr

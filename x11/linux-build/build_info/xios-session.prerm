@@ -1,0 +1,9 @@
+#!/bin/sh
+set -e
+case "$1" in
+  remove|purge)
+    [ -x @MEMO_PREFIX@/usr/local/bin/xios-ios-apps ] \
+      && @MEMO_PREFIX@/usr/local/bin/xios-ios-apps clean >/dev/null 2>&1 || true
+    ;;
+esac
+exit 0

@@ -1,0 +1,33 @@
+Stop the Konsole font lookup from looping forever on Darwin. There, ps -o comm=
+prints a full path, so it never equals "konsole", and ps -o ppid= pads its
+output, so the check for pid 1 never matches either. The walk passes pid 1, and
+an empty pid makes get_ppid restart from $PPID.
+
+--- a/neofetch
++++ b/neofetch
+@@ -4617,12 +4617,14 @@
+             child="$(get_ppid "$$")"
+ 
+             # Loop while the process name is not "konsole"
+-            while [[ "$(ps -p "$(get_ppid "$child")" -o comm=)" != "konsole" ]]; do
++            # comm can be a full path, so compare its basename
++            while comm="$(ps -p "$(get_ppid "$child")" -o comm=)"; [[ "${comm##*/}" != "konsole" ]]; do
+                 # Get the parent process ID
+                 child="$(get_ppid "$child")"
+ 
+-                # Exit the loop if the parent process ID is 1 (i.e., init)
+-                if [[ "$child" == "1" ]]; then
++                # Exit the loop at init, or if the walk ran out of parents: an
++                # empty pid would make get_ppid restart from $PPID, forever
++                if [[ -z "$child" || "$child" == "0" || "$child" == "1" ]]; then
+                     break
+                 fi
+             done
+@@ -6231,6 +6233,7 @@
+ 
+         *)
+             ppid="$(ps -p "${1:-$PPID}" -o ppid=)"
++            ppid="$(trim "$ppid")"
+         ;;
+     esac
+ 

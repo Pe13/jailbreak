@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>platform-application</key>
+	<true/>
+	<key>com.apple.private.security.no-container</key>
+	<true/>
+	<key>com.apple.private.skip-library-validation</key>
+	<true/>
+	<!-- iOS 15+: without it pasted refuses the write ("pasteboard name ... is not valid").
+	     From TheRealKeto's fork, quiprr/pasteboard-utils PR #2. -->
+	<key>com.apple.Pasteboard.background-access</key>
+	<true/>
+	<!-- Read without iOS's paste prompt. A command-line tool has no app name, so the
+	     prompt names pids, and pbpaste read (null) even after Allow. -->
+	<key>com.apple.Pasteboard.paste-unchecked</key>
+	<true/>
+</dict>
+</plist>

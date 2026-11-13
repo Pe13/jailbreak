@@ -1,0 +1,7 @@
+Package: xios-audio-server
+Version: @DEB_XIOS_AUDIO_SERVER_V@
+Architecture: @DEB_ARCH@
+Maintainer: Xios <root@localhost>
+Section: sound
+Priority: optional
+Description: CoreAudio bridge daemon for Xios desktop audio

@@ -1,0 +1,21 @@
+#!/bin/sh
+set -e
+PREFIX=/var/jb
+PATH=$PREFIX/usr/bin:$PREFIX/usr/sbin:$PREFIX/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin
+
+chmod 0755 $PREFIX/usr/local/bin/ioscd \
+           $PREFIX/usr/local/bin/xios-icon-render \
+           $PREFIX/usr/local/bin/xios-launcher-sync 2>/dev/null || true
+chmod 0755 $PREFIX/usr/libexec/xios-launchers/IOSCLaunch \
+           $PREFIX/usr/libexec/xios-launchers/IOSCHost 2>/dev/null || true
+chmod 0644 $PREFIX/usr/libexec/xios-launchers/default.metallib \
+           $PREFIX/usr/libexec/xios-launchers/*entitlements.plist \
+           $PREFIX/Library/LaunchDaemons/com.max.ioscd.plist 2>/dev/null || true
+chown root:wheel $PREFIX/Library/LaunchDaemons/com.max.ioscd.plist 2>/dev/null || true
+
+if command -v launchctl >/dev/null 2>&1; then
+  launchctl bootout system $PREFIX/Library/LaunchDaemons/com.max.ioscd.plist 2>/dev/null || true
+  launchctl bootstrap system $PREFIX/Library/LaunchDaemons/com.max.ioscd.plist 2>/dev/null || true
+fi
+
+exit 0
