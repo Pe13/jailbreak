@@ -14,7 +14,15 @@ Emits, per entry:
 Regenerating OVERWRITES the emitted files. During the phase-2 build the .mk
 files will accumulate hand-written gotcha fixes; at that point either fold the
 fixes back into this table (preferred, keeps the table canonical) or stop
-regenerating. Run from x11/linux-build: python3 tools/gen-kf6-recipes.py
+regenerating.
+
+Safe by default: a bare run (or --help) only reports what it would do and
+writes nothing. Run from x11/linux-build:
+  python3 tools/gen-kf6-recipes.py                 # dry run: new/same/differs
+  python3 tools/gen-kf6-recipes.py --write         # write new files only
+  python3 tools/gen-kf6-recipes.py --write --force # also overwrite files that differ
+A file that differs from what the table would generate is assumed to hold a
+hand fix, so it is never overwritten without --force.
 
 The audit's dependency DAG doubles as the build order: the script topo-sorts
 TABLE and prints the wave list. build-kf6.sh's TARGETS default follows that order
@@ -23,6 +31,7 @@ krunner, kded, kstatusnotifieritem, kunitconversion, kparts, knewstuff, kwallet,
 knotifyconfig, qqc2-desktop-style).
 """
 
+import argparse
 import os
 import sys
 
@@ -610,6 +619,26 @@ def version_ref(e):
             "pwp": "$(PWP_VERSION)", "ecm": "$(KF6_VERSION)"}[e["kind"]]
 
 
+WRITE = False
+FORCE = False
+STATS = {"new": [], "same": [], "differs": []}
+
+
+def write_out(path, content):
+    """Write a generated file, honouring dry-run and never clobbering hand fixes."""
+    name = os.path.relpath(path, HERE)
+    if not os.path.exists(path):
+        state = "new"
+    else:
+        with open(path) as f:
+            state = "same" if f.read() == content else "differs"
+    STATS[state].append(name)
+    if state == "same" or not WRITE or (state == "differs" and not FORCE):
+        return
+    with open(path, "w") as f:
+        f.write(content)
+
+
 def emit_recipe(e):
     t, deb, uv = e["t"], e["deb"], upvar(e["t"])
     url, tar, xdir = dl_and_extract(e)
@@ -701,8 +730,7 @@ def emit_recipe(e):
         pkg.append("\trm -rf $(BUILD_DIST)/%s $(BUILD_DIST)/%s-dev" % (deb, deb))
     pkg += ["", ".PHONY: %s %s-package" % (t, t), ""]
 
-    with open(os.path.join(RECIPES, "%s.mk" % t), "w") as f:
-        f.write("\n".join(hdr + setup + build + pkg))
+    write_out(os.path.join(RECIPES, "%s.mk" % t), "\n".join(hdr + setup + build + pkg))
 
 
 def emit_controls(e):
@@ -727,8 +755,7 @@ def emit_controls(e):
     lines.append("Description: %s" % ("%s for the Xios desktop" % pretty_name(e)))
     lines.append(" " + e["desc"])
     lines.append(tail)
-    with open(os.path.join(BUILD_INFO, "%s.control" % deb), "w") as f:
-        f.write("\n".join(lines) + "\n")
+    write_out(os.path.join(BUILD_INFO, "%s.control" % deb), "\n".join(lines) + "\n")
 
     if data_only:
         return
@@ -746,8 +773,7 @@ def emit_controls(e):
     lines.append("Description: Development files for %s" % pretty_name(e))
     lines.append(" Headers and CMake package files for %s. Needed to cross-build the" % pretty_name(e))
     lines.append(" KDE components that depend on it.")
-    with open(os.path.join(BUILD_INFO, "%s-dev.control" % deb), "w") as f:
-        f.write("\n".join(lines) + "\n")
+    write_out(os.path.join(BUILD_INFO, "%s-dev.control" % deb), "\n".join(lines) + "\n")
 
 
 def pretty_name(e):
@@ -790,11 +816,29 @@ def pretty_name(e):
 
 
 def main():
+    global WRITE, FORCE
+    ap = argparse.ArgumentParser(
+        description="Generate KF6 recipes and controls. Dry run unless --write.")
+    ap.add_argument("--write", action="store_true",
+                    help="write files that do not exist yet")
+    ap.add_argument("--force", action="store_true",
+                    help="with --write, also overwrite files that differ (loses hand fixes)")
+    args = ap.parse_args()
+    if args.force and not args.write:
+        ap.error("--force needs --write")
+    WRITE, FORCE = args.write, args.force
     for e in TABLE:
         emit_recipe(e)
         emit_controls(e)
     waves = topo_waves()
-    print("emitted %d recipes into %s" % (len(TABLE), RECIPES))
+    print("%s: %d new, %d identical, %d differ%s" % (
+        "WROTE" if WRITE else "DRY RUN (nothing written)", len(STATS["new"]),
+        len(STATS["same"]), len(STATS["differs"]),
+        "" if FORCE or not STATS["differs"] else " and were left alone (use --force)"))
+    for k in ("new", "differs"):
+        for n in STATS[k][:20]:
+            print("  %-8s %s" % (k, n))
+    print("%d recipes in the table, directory %s" % (len(TABLE), RECIPES))
     print("\nbuild waves (build-kf6.sh TARGETS default = these minus the "
           "build-plasma-desktop.sh units):")
     for i, w in enumerate(waves):

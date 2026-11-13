@@ -93,10 +93,8 @@ Left unanswered by the owner. Native recipes per the guide; each meta's control 
 ### R15. `preferenceloader` and the apt pin
 Deferred. `apt upgrade` would downgrade `preferenceloader` because the LAN repo pins everything at 1005 (`device_pin_content` in `bin/serve-lan-repo.py`). Matters once `com.max.xiosprefs` needs it.
 
-### R16. Guard `gen-kf6-recipes.py`
-`x11/linux-build/tools/gen-kf6-recipes.py` has no argument parsing, so `--help` runs the generator and overwrites recipes and controls that now hold hand fixes (it happened once). Add argument handling, make dry-run the default with an explicit write flag, and refuse to overwrite a file that differs from what the table would generate unless forced. Follow `x11/tools/sync-packages-to-repo.py`. **Done when:** `--help` and a bare run change nothing (`git status`).
-
 ### R17. Small cleanups
+- `gen-kf6-recipes.py` is guarded (dry run by default, never overwrites a differing file without `--force`; done).
 - Undeclared libraries (`scan-deb-links.py`, 2026-11-05): `libstartup-notification0` needs `libxcb-util1` (control updated in the XFCE commit, verify); `wesnoth` needs `libreadline8`; `tigervnc-common` needs `libice6`, `libsm6`, `libxext6` (not a priority).
 - The header comment in `recipes/konsole.mk` is wrong.
 - `libtiff` stays at 4.2.0 to match `libtiff5`; revisit only if something needs newer.
