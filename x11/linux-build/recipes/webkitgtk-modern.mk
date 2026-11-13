@@ -2,15 +2,12 @@ ifneq ($(PROCURSUS),1)
 $(error Use the main Makefile)
 endif
 
-# WebKitGTK 2.54 (GTK3 API 4.1) for the Epiphany 43 / Geary 46 lane, built with the OPT-IN
-# clang-19 + libc++-19-headers toolchain (tools/xios-clang19-env.sh, "mode B"). This recipe is a
+# WebKitGTK 2.54 (GTK3 API 4.1) for the Epiphany 43 / Geary 46 lane, built with libc++ 23 headers
+# over the system libc++ dylib ("mode B", setup-webkit-libcxx.sh). This recipe is a
 # sibling of webkitgtk.mk (2.44.4, clang 14): separate SUBPROJECT, build_work/build_stage dirs,
 # patch dir (ports/webkitgtk-modern) and variable names, so neither can disturb the other. It
 # produces the SAME four package names at a higher version (2.54.0+ios1); only one producer is
 # published. Plan and evidence: docs/webkitgtk-toolchain-plan.md.
-#
-# Driver: build-webkit-modern.sh (sources the toolchain env, stages this patch stack, then runs
-# build-gnome.sh for the targets). XIOS_CC19/XIOS_CXX19/XIOS_AR19/XIOS_RANLIB19 come from the env.
 #
 # 2.54 renders with Skia only (no Cairo path); JIT stays off with the C-loop interpreter exactly as
 # in the 2.44 recipe (JIT/hardware-GL work lives in a separate dormant lane, patches 0015-0018).
@@ -23,20 +20,32 @@ WEBKITGTK_MODERN_COMMIT  := 5220e80b97a253c60ed899361654142ab5021998
 DEB_WEBKITGTK_MODERN_V   ?= $(WEBKITGTK_MODERN_VERSION)+ios3
 WEBKIT_NINJA_JOBS        ?= 6
 
+# libc++ headers, kept private to this recipe. Pinned to the host clang's release line, because
+# libc++ only supports recent compilers. The tarball is the LLVM source release, unpacked for
+# libcxx/ only.
+WEBKIT_LIBCXX_VERSION := 23.1.4
+WEBKIT_LIBCXX_SHA256  := 819ecf7351f1a66f76b2d701d8942faaf5faeb324cb90c9d5b090de142434bb2
+WEBKIT_LIBCXX_DIR     := $(BUILD_TOOLS)/webkit-libcxx-$(WEBKIT_LIBCXX_VERSION)
+
+$(WEBKIT_LIBCXX_DIR)/.complete:
+	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://github.com/llvm/llvm-project/releases/download/llvmorg-$(WEBKIT_LIBCXX_VERSION)/llvm-project-$(WEBKIT_LIBCXX_VERSION).src.tar.xz)
+	bash $(BUILD_FIXES)/setup-webkit-libcxx.sh \
+		$(BUILD_SOURCE)/llvm-project-$(WEBKIT_LIBCXX_VERSION).src.tar.xz \
+		$(WEBKIT_LIBCXX_SHA256) $(WEBKIT_LIBCXX_DIR) $(CXX)
+
 # Hydration must happen BEFORE the patch stack: patches 0006 etc. edit files the tarball prunes
 # (the "silent-skip trap": DO_PATCH only reports the last patch's exit status).
 webkitgtk-modern-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://webkitgtk.org/releases/webkitgtk-$(WEBKITGTK_MODERN_VERSION).tar.xz)
 	$(call EXTRACT_TAR,webkitgtk-$(WEBKITGTK_MODERN_VERSION).tar.xz,webkitgtk-$(WEBKITGTK_MODERN_VERSION),webkitgtk-modern)
-	bash /work/recipes/hydrate-webkit-apple-sources-modern.sh $(BUILD_WORK)/webkitgtk-modern $(WEBKITGTK_MODERN_COMMIT)
+	bash $(BUILD_FIXES)/hydrate-webkit-apple-sources-modern.sh $(BUILD_WORK)/webkitgtk-modern $(WEBKITGTK_MODERN_COMMIT)
 	$(call DO_PATCH,webkitgtk-modern,webkitgtk-modern,-p1)
 	@# Fail loudly if any patch did not apply (.rej files).
 	@if find $(BUILD_WORK)/webkitgtk-modern -name '*.rej' | grep -q .; then \
 		echo "ERROR: webkitgtk-modern patch stack left rejects"; \
 		find $(BUILD_WORK)/webkitgtk-modern -name '*.rej'; exit 1; fi
 
-webkitgtk-modern-configure: webkitgtk-modern-setup
-	bash /work/recipes/stage-webkitgtk-deps.sh $(BUILD_BASE)
+webkitgtk-modern-configure: webkitgtk-modern-setup $(WEBKIT_LIBCXX_DIR)/.complete
 	# Keep CMake/Ninja's build tree so a failed 1,600-step engine build can resume
 	# after a narrow source patch. Version changes are handled by EXTRACT_TAR.
 	# WebKit's FindWayland selects the target scanner from BUILD_BASE when
@@ -47,10 +56,7 @@ webkitgtk-modern-configure: webkitgtk-modern-setup
 	# is not required for initial context/rendering proof.
 	cd $(BUILD_WORK)/webkitgtk-modern && cmake -S . -B build -GNinja \
 		$(DEFAULT_CMAKE_FLAGS) \
-		-DCMAKE_C_COMPILER=$(XIOS_CC19) \
-		-DCMAKE_CXX_COMPILER=$(XIOS_CXX19) \
-		-DCMAKE_AR=$(XIOS_AR19) \
-		-DCMAKE_RANLIB=$(XIOS_RANLIB19) \
+		-DCMAKE_CXX_COMPILER=$(WEBKIT_LIBCXX_DIR)/bin/cxx \
 		-DPORT=GTK \
 		-DCMAKE_BUILD_TYPE=Release \
 		-DPKG_CONFIG_EXECUTABLE=$(BUILD_TOOLS)/cross-pkg-config \
@@ -110,7 +116,7 @@ ifneq ($(wildcard $(BUILD_WORK)/webkitgtk-modern/.build_complete),)
 webkitgtk-modern:
 	@echo "Using previously built WebKitGTK."
 else
-webkitgtk-modern: webkitgtk-modern-configure
+webkitgtk-modern: webkitgtk-modern-configure at-spi2-core cairo gdk-pixbuf gtk+3.0 libgcrypt libsecret libsoup3 libtasn1 libwebp libxslt
 	cd $(BUILD_WORK)/webkitgtk-modern && ninja -C build -j$(WEBKIT_NINJA_JOBS) WebKit
 	+DESTDIR="$(BUILD_STAGE)/webkitgtk-modern" ninja -C $(BUILD_WORK)/webkitgtk-modern/build install
 	$(call AFTER_BUILD,copy)

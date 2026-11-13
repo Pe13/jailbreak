@@ -9,7 +9,7 @@ endif
 
 SUBPROJECTS     += openssl
 OPENSSL_VERSION := 3.6.3
-DEB_OPENSSL_V   ?= $(OPENSSL_VERSION)+ios1
+DEB_OPENSSL_V   ?= $(OPENSSL_VERSION)+ios2
 
 openssl-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://github.com/openssl/openssl/releases/download/openssl-$(OPENSSL_VERSION)/openssl-$(OPENSSL_VERSION).tar.gz)

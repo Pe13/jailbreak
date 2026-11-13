@@ -345,3 +345,15 @@ B3 and the whole wasm chain), `ENABLE_C_LOOP` OFF. Risks: first non-C-loop build
 `dynamic-codesigning` (Bun runs bare-fakesigned as a CLI), and Bun's lesson that DFG + concurrent
 JIT races only show on real workloads. Suggested as a separate `+ios4` after `+ios3` passes on
 device, in its own work dir so the C-loop tree stays resumable.
+
+## 15. Container-less toolchain: libc++ 23 headers (2026-11-04)
+
+The container-less host has clang 23.1.4 and no clang-19, and `tools/xios-clang19-env.sh` is Docker-only. Mode B is unchanged, but it now uses libc++ 23.1.4 headers, matched to the compiler because libc++ only supports recent clangs. `recipes/setup-webkit-libcxx.sh` unpacks them from the pinned LLVM source release into `build_tools/webkit-libcxx-<version>/` with our own Darwin `__config_site`, and writes the C++ compiler wrapper. Don't install the host's `libc++` package: clang searches `/usr/include/c++/v1` on every cross-compile.
+
+Probe at deployment target 16.0, before the full build:
+- A test program using `<expected>`, ranges, threads and `to_chars` for integers compiles and links to the system `libc++.1.dylib`.
+- 13 of 15 sampled WTF files and Skia's `GrGLCaps.cpp` compile. The other 2 need bmalloc headers the stopped build hadn't generated.
+- All 22 libc++ symbols those WTF objects and the test program need exist in the 16.5 SDK's `libc++.tbd`.
+- `std::format` does not compile, because it needs floating-point `to_chars` (iOS 16.3). The only WebKit header found using it, `WTF/wtf/FormattedLogging.h`, has no includers.
+
+LLVM 19 headers remain the fallback: they are the only version with a completed 2.54 build (section 13).

@@ -15,7 +15,7 @@ DEB_MIMALLOC_V     ?= $(MIMALLOC_VERSION)+ios2
 mimalloc-setup: setup
 	$(call GITHUB_ARCHIVE,microsoft,mimalloc,$(MIMALLOC_VERSION),v$(MIMALLOC_VERSION))
 	$(call EXTRACT_TAR,mimalloc-$(MIMALLOC_VERSION).tar.gz,mimalloc-$(MIMALLOC_VERSION),mimalloc)
-	sed -i '/if(WIN32)/a \  # on apple, libSystem provides rt and atomic\nelseif(APPLE)' $(BUILD_WORK)/mimalloc/CMakeLists.txt
+	sed -i 's/if(WIN32)/if(APPLE)\n  # on apple, libSystem provides rt and atomic\nelseif(WIN32)/' $(BUILD_WORK)/mimalloc/CMakeLists.txt
 
 ifneq ($(wildcard $(BUILD_WORK)/mimalloc/.build_complete),)
 mimalloc:

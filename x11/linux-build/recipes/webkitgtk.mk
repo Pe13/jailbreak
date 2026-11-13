@@ -27,7 +27,6 @@ webkitgtk-setup: setup
 	$(call DO_PATCH,webkitgtk,webkitgtk,-p1)
 
 webkitgtk-configure: webkitgtk-setup
-	bash $(BUILD_FIXES)/stage-webkitgtk-deps.sh $(BUILD_BASE)
 	bash $(BUILD_FIXES)/hydrate-webkit-apple-sources.sh $(BUILD_WORK)/webkitgtk $(WEBKITGTK_COMMIT)
 	# Keep CMake/Ninja's build tree so a failed 1,600-step engine build can resume
 	# after a narrow source patch. Version changes are handled by EXTRACT_TAR.

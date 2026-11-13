@@ -7,7 +7,7 @@ endif
 
 SUBPROJECTS      += freetype
 FREETYPE_VERSION := 2.14.3
-DEB_FREETYPE_V   ?= $(FREETYPE_VERSION)+ios1
+DEB_FREETYPE_V   ?= $(FREETYPE_VERSION)+ios2
 
 freetype-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://download.savannah.gnu.org/releases/freetype/freetype-$(FREETYPE_VERSION).tar.xz)

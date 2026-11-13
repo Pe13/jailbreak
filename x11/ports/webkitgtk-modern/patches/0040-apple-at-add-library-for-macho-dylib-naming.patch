@@ -1,0 +1,24 @@
+From: Xios Project <xios@localhost>
+Subject: [PATCH] Set APPLE around add_library so CMake 4 names the shared dylibs Mach-O style
+
+CMake 4 fixes a target naming style when add_library runs. Restoring APPLE at the end of the
+directory (patch 0036) is only early enough for older CMake, where it was read at generate time.
+
+--- a/Source/cmake/WebKitMacros.cmake
++++ b/Source/cmake/WebKitMacros.cmake
+@@ -321,7 +321,14 @@
+ macro(WEBKIT_FRAMEWORK_DECLARE _target)
+     # add_library() without any source files triggers CMake warning
+     # Addition of dummy "source" file does not result in any changes in generated build.ninja file
+-    add_library(${_target} ${${_target}_LIBRARY_TYPE} "${CMAKE_BINARY_DIR}/cmakeconfig.h")
++    # Xios: WebKitCommon.cmake shadows APPLE for the GTK port.
++    if (CMAKE_SYSTEM_NAME STREQUAL "Darwin" AND ${_target}_LIBRARY_TYPE STREQUAL "SHARED")
++        set(APPLE ON)
++        add_library(${_target} ${${_target}_LIBRARY_TYPE} "${CMAKE_BINARY_DIR}/cmakeconfig.h")
++        set(APPLE OFF)
++    else ()
++        add_library(${_target} ${${_target}_LIBRARY_TYPE} "${CMAKE_BINARY_DIR}/cmakeconfig.h")
++    endif ()
+ endmacro()
+ 
+ macro(WEBKIT_LIBRARY_DECLARE _target)

@@ -54,7 +54,7 @@ else
 # off so the family keeps the same six runtime dylibs as 10.2.0.
 # utilities=enabled keeps hb-subset/hb-shape in the same family as the libs they link;
 # the old 2.8.1 hb-subset imported _hb_subset, deleted upstream at 3.0.
-harfbuzz: harfbuzz-setup freetype
+harfbuzz: harfbuzz-setup freetype glib2.0 graphite2 icu4c
 	cd $(BUILD_WORK)/harfbuzz/build && meson \
 		--cross-file cross.txt \
 		--default-library shared \

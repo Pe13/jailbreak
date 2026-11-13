@@ -7,7 +7,7 @@ LIBPNG16_VERSION := 1.6.59
 # libpng-apng publishes its patch a release behind libpng; 1.6.58's applies cleanly to 1.6.59
 # (checked with patch --dry-run). Bump this to match LIBPNG16_VERSION once upstream catches up.
 LIBPNG16_APNG_V  := 1.6.58
-DEB_LIBPNG16_V   ?= $(LIBPNG16_VERSION)+ios1
+DEB_LIBPNG16_V   ?= $(LIBPNG16_VERSION)+ios2
 
 libpng16-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://downloads.sourceforge.net/libpng/libpng-$(LIBPNG16_VERSION).tar.xz)
