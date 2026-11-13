@@ -3,7 +3,8 @@ $(error Use the main Makefile)
 endif
 
 # XiosCmdQ: the SpringBoard tweak that lets Cmd+Q and Cmd+H reach the Xios desktop
-# (tweaks/XiosCmdQ). com.max.xios depends on it, and com.max.xios-package builds it first.
+# (tweaks/XiosCmdQ). com.max.xios depends on it as a package, and com.max.xios-package builds it first
+# (the build rule only: the tweak's own -package rule makes its .deb).
 #
 # Plain C, built with the Theos toolchain like com.max.xios. That toolchain only makes the OLD arm64e
 # ABI (caps 0x00, Dopamine's tweaks are USR00), so on a non-macOS host the package also depends on

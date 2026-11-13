@@ -54,8 +54,9 @@ com.max.xios:
 	touch $(COM_MAX_XIOS_WORK)/.build_complete
 endif
 
-# The SpringBoard tweak that gives the desktop Cmd+Q and Cmd+H: built with the app, and a dependency of it.
-com.max.xios-package: com.max.xios com.max.xioscmdq-package
+# The SpringBoard tweak that gives the desktop Cmd+Q and Cmd+H is built with the app. Only its build rule is a
+# prerequisite, not its -package rule (the .deb is made by its own target, which .xios_targets.txt lists).
+com.max.xios-package: com.max.xios com.max.xioscmdq
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://repo.maxleiter.com/debs/$(COM_MAX_XIOS_DEB))
 	echo "$(COM_MAX_XIOS_SHA256)  $(BUILD_SOURCE)/$(COM_MAX_XIOS_DEB)" | sha256sum -c -
 	mkdir -p $(BUILD_DIST)/../com.max.xios
