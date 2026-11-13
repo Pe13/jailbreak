@@ -23,16 +23,26 @@ final class XiosHardwareKeyboard {
     private var modifiers: UInt32 = 0
     private var lastPhysicalTransition = Date.distantPast
 
+    var isConnected: Bool { GCKeyboard.coalesced != nil }
+    /// A physical keyboard came or went, for UI that depends on one being there.
+    var onConnectionChanged: (() -> Void)?
+
     func start(_ handler: @escaping Handler) {
         guard self.handler == nil else { return }
         self.handler = handler
         let center = NotificationCenter.default
         observers.append(center.addObserver(
             forName: .GCKeyboardDidConnect, object: nil, queue: .main
-        ) { [weak self] _ in self?.attach() })
+        ) { [weak self] _ in
+            self?.attach()
+            self?.onConnectionChanged?()
+        })
         observers.append(center.addObserver(
             forName: .GCKeyboardDidDisconnect, object: nil, queue: .main
-        ) { [weak self] _ in self?.releaseAll() })
+        ) { [weak self] _ in
+            self?.releaseAll()
+            self?.onConnectionChanged?()
+        })
         observers.append(center.addObserver(
             forName: UIApplication.willResignActiveNotification, object: nil, queue: .main
         ) { [weak self] _ in self?.releaseAll() })

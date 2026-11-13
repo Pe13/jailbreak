@@ -76,6 +76,9 @@ final class PresentView: UIView {
             hardwareKeyboard.start { [weak self] keysym, down, modifiers in
                 self?.inputLink?.key(keysym, down: down, mods: modifiers)
             }
+            hardwareKeyboard.onConnectionChanged = { [weak self] in
+                self?.keyboard.hardwareKeyboardChanged()
+            }
             clock.onTick = { [weak self] link in self?.tick(link) }
             clock.start()
             // The view is built at launch, under the launcher: no ticks until a
@@ -248,6 +251,35 @@ final class PresentView: UIView {
 
     override var canBecomeFirstResponder: Bool { true }
 
+    /// Every Cmd chord belongs to the desktop (Cmd is Super, D2), but iPadOS acts on some
+    /// of them: Cmd+W closed the scene, and Cmd+Q never reached the desktop at all.
+    /// Claiming them all here stops that; GameController still delivers the keys to the
+    /// desktop (invariant 73). Chords iPadOS reserves outright (Cmd+Tab, Cmd+Space)
+    /// can't be claimed and stay with iPadOS.
+    override var keyCommands: [UIKeyCommand]? { Self.desktopChords }
+
+    private static let desktopChords: [UIKeyCommand] = {
+        let keys = "abcdefghijklmnopqrstuvwxyz0123456789`-=[]\\;',./".map(String.init)
+            + [UIKeyCommand.inputEscape, UIKeyCommand.inputUpArrow, UIKeyCommand.inputDownArrow,
+               UIKeyCommand.inputLeftArrow, UIKeyCommand.inputRightArrow, "\r", "\u{8}"]
+        let modifiers: [UIKeyModifierFlags] = [
+            .command, [.command, .shift], [.command, .alternate], [.command, .control],
+            [.command, .shift, .alternate], [.command, .shift, .control],
+        ]
+        var chords: [UIKeyCommand] = []
+        for flags in modifiers {
+            for key in keys {
+                let chord = UIKeyCommand(input: key, modifierFlags: flags,
+                                         action: #selector(ignoreSystemShortcut(_:)))
+                chord.wantsPriorityOverSystemBehavior = true
+                chords.append(chord)
+            }
+        }
+        return chords
+    }()
+
+    @objc private func ignoreSystemShortcut(_ sender: UIKeyCommand) {}
+
     override func becomeFirstResponder() -> Bool {
         let ok = super.becomeFirstResponder()
         if ok { keyboard.didBecomeFirstResponder() }
@@ -260,7 +292,10 @@ final class PresentView: UIView {
         return ok
     }
 
-    override var inputAccessoryView: UIView? { keyboard.accessoryView }
+    /// The key row stands in for keys a physical keyboard already has (invariant 72).
+    override var inputAccessoryView: UIView? {
+        hardwareKeyboard.isConnected ? nil : keyboard.accessoryView
+    }
 
     // MARK: key pad + accessibility entry points
 

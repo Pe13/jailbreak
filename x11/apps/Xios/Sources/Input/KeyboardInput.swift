@@ -60,6 +60,13 @@ final class KeyboardController {
         applyTraits(hint: 0, purpose: 0, enabled: 0)
     }
 
+    /// Show or hide the key row now. A modifier armed on it would stay armed with no
+    /// way to see or clear it, so disarm those too.
+    func hardwareKeyboardChanged() {
+        clearStickyMods()
+        if view.isFirstResponder { view.reloadInputViews() }
+    }
+
     // MARK: TRAITS -> keyboard policy
 
     /// TRAITS enable raises the keyboard, disable lowers it, but a keyboard the user

@@ -336,8 +336,16 @@ final class GestureController: NSObject, UIGestureRecognizerDelegate {
 
     @objc private func handleSwitcherTap() { host.openSwitcher() }
 
+    /// Only a live hover carries a position. iPadOS reports (0,0) when one ends, which
+    /// on a desktop that fills the screen is a real point: the top-left corner
+    /// (invariant 71).
     @objc private func handleHover(_ g: UIHoverGestureRecognizer) {
-        router.hoverMoved(to: g.location(in: view))
+        switch g.state {
+        case .began, .changed:
+            router.hoverMoved(to: g.location(in: view))
+        default:
+            break
+        }
     }
 
     // MARK: edge gestures

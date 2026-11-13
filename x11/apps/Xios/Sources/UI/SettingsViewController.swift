@@ -50,6 +50,8 @@ final class SettingsViewController: FormViewController, PHPickerViewControllerDe
             note("The GPU is not available yet.")
         }
 
+        buildDesktopScale()
+
         section("Apps")
         _ = row(title: "Home Screen Apps", detail: "Choose which desktop apps get an iOS icon",
                 symbol: "square.grid.3x3") { [weak self] in
@@ -115,6 +117,60 @@ final class SettingsViewController: FormViewController, PHPickerViewControllerDe
                 }
             }
         }
+    }
+
+    /// KDE's scale: Auto from the screen, a preset, or a typed value. Saved for
+    /// run-kde-plasma.sh, so it applies when a KDE desktop starts or restarts.
+    private func buildDesktopScale() {
+        section("KDE Desktop Scale")
+        let saved = DesktopScale.load()
+        let auto = DesktopScale.auto()
+        var chips = [pill("Auto", selected: saved == nil) { [weak self] in self?.chooseScale(nil) }]
+        chips += DesktopScale.presets.map { v in
+            pill(DesktopScale.format(v), selected: saved == v) { [weak self] in self?.chooseScale(v) }
+        }
+        buttonRow(chips)
+
+        let field = textField("Custom, \(DesktopScale.format(DesktopScale.range.lowerBound)) to \(DesktopScale.format(DesktopScale.range.upperBound))",
+                              keyboard: .decimalPad)
+        if let saved, !DesktopScale.presets.contains(saved) { field.text = DesktopScale.format(saved) }
+        let use = pill("Use Custom") { [weak self, weak field] in
+            let text = (field?.text ?? "").replacingOccurrences(of: ",", with: ".")
+            guard let v = Double(text), DesktopScale.range.contains(v) else {
+                self.map { Toast.show("Type a scale from 1 to 4, like 2.25.", in: $0.view) }
+                return
+            }
+            self?.chooseScale(v)
+        }
+        let customRow = UIStackView(arrangedSubviews: [field, use])
+        customRow.axis = .horizontal
+        customRow.spacing = 8
+        customRow.distribution = .fillEqually
+        stack.addArrangedSubview(customRow)
+
+        let current = saved ?? auto
+        let size = DesktopScale.desktopSize(scale: current)
+        let autoSize = DesktopScale.desktopSize(scale: auto)
+        note("Now \(DesktopScale.format(current))\(saved == nil ? " (Auto)" : ""): a \(size.width)\u{00d7}\(size.height) desktop. "
+             + "Auto picks \(DesktopScale.format(auto)) on this screen (\(autoSize.width)\u{00d7}\(autoSize.height)). "
+             + "Higher means bigger text and controls. Applies when a KDE desktop starts.")
+
+        if let live = manager.liveSession(preset: "kde"), manager.canRestart(live) {
+            _ = row(title: "Restart KDE to Apply", detail: "Open windows are lost",
+                    symbol: "arrow.clockwise") { [weak self] in
+                // resize is what stops a running slot and starts it again; restart
+                // is only for a desktop that already stopped.
+                let size = live.info.requestedProfile ?? .landscape
+                self?.dismissToLauncherThen { SessionManager.shared.resize(live, to: size) }
+            }
+        }
+    }
+
+    private func chooseScale(_ value: Double?) {
+        if let error = DesktopScale.save(value) {
+            Toast.show(error, in: view)
+        }
+        build()
     }
 
     private func dismissToLauncherThen(_ work: @escaping () -> Void) {

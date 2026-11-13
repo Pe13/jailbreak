@@ -3,8 +3,9 @@ import UIKit
 /// The present-side cursor. When iosc runs with IOSC_APP_CURSOR it stops
 /// compositing the pointer and streams position and shape over the typed socket;
 /// we draw it as a CALayer above the Metal content, so a pointer move is a Core
-/// Animation reposition with no Metal re-present. With a mouse attached the
-/// system pointer is dressed in the desktop's shape instead and this layer hides.
+/// Animation reposition with no Metal re-present. The desktop's own cursor bitmap
+/// always wins: while we hold one this layer draws it and the system pointer hides.
+/// Without one, a mouse dresses the system pointer in the desktop's shape instead.
 /// Its state belongs to one connection: `reset()` runs on every present and loss.
 final class CursorPlane {
     private weak var parent: CALayer?
@@ -72,8 +73,10 @@ final class CursorPlane {
         noteShape(vis == 0 ? 0 : shape)
 
         // With a mouse or trackpad attached iPadOS already draws a pointer in the
-        // desktop's shape; a second cursor of ours would only trail it.
-        if hardwarePointerActive, systemPointerInteraction != nil {
+        // desktop's shape; a second cursor of ours would only trail it. A client
+        // bitmap is the exception: the compositor stopped painting that cursor, and
+        // systemPointerStyle() hides the iPadOS pointer in its favour.
+        if hardwarePointerActive, systemPointerInteraction != nil, !hasClientImage {
             layer?.isHidden = true
             return
         }
@@ -114,6 +117,11 @@ final class CursorPlane {
         let pixels = xsurface_cursor_image(conn, &w, &h, &hx, &hy, &seq)
         guard seq != cursorImageSeq else { return }   // no image change this tick
         cursorImageSeq = seq
+        // A new image needs drawing even if the pointer is still, and gaining or
+        // losing one changes who draws the cursor.
+        lastCursorSeq = 0
+        let hadImage = hasClientImage
+        defer { if hasClientImage != hadImage { systemPointerInteraction?.invalidate() } }
         guard let pixels, w > 0, h > 0 else {
             // Withdrawn: the compositor paints the cursor again, so stop drawing ours.
             hasClientImage = false
@@ -244,6 +252,7 @@ final class CursorPlane {
 
     /// The style iPadOS should draw for the current desktop cursor. Shape 0 = hidden.
     func systemPointerStyle() -> UIPointerStyle? {
+        if hasClientImage { return .hidden() }          // this layer is the cursor
         switch Self.category(desktopShape) {
         case .hidden:  return .hidden()
         case .system:  return nil                       // nil = iPadOS's standard pointer

@@ -19,8 +19,10 @@ enum XiosHardwareKeymap {
         case 0x2e: return 0x3d
         case 0x2f: return 0x5b
         case 0x30: return 0x5d
-        case 0x31, 0x64: return 0x5c
-        case 0x32: return 0x23
+        // iosc maps these by key position through a US table, so each names a key,
+        // not a character. 0x32 sits where 0x31 does on ISO keyboards; # would be Shift+3.
+        case 0x31, 0x32: return 0x5c
+        case 0x64: return 0x1000ff64             // ISO key beside Left Shift (IOSC_KEYSYM_ISO_102ND)
         case 0x33: return 0x3b
         case 0x34: return 0x27
         case 0x35: return 0x60

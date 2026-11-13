@@ -255,10 +255,19 @@ struct DisplayProfile: Equatable {
 
     var detail: String { "\(width)\u{00d7}\(height)" }
 
-    static let landscape = DisplayProfile(name: "Landscape", width: 1440, height: 1080, dpi: 176)
-    static let portrait = DisplayProfile(name: "Portrait", width: 1080, height: 1440, dpi: 176)
+    /// The screen in points, set at launch. No UIKit in this file (see the top); the
+    /// starting values only matter to host tests.
+    static var screenLongEdge = 1440
+    static var screenShortEdge = 1080
+
+    static var landscape: DisplayProfile {
+        DisplayProfile(name: "Landscape", width: screenLongEdge, height: screenShortEdge, dpi: 176)
+    }
+    static var portrait: DisplayProfile {
+        DisplayProfile(name: "Portrait", width: screenShortEdge, height: screenLongEdge, dpi: 176)
+    }
     static let compact = DisplayProfile(name: "Compact", width: 810, height: 1080, dpi: 132)
-    static let standard: [DisplayProfile] = [.landscape, .portrait, .compact]
+    static var standard: [DisplayProfile] { [.landscape, .portrait, .compact] }
 }
 
 // MARK: ioscd app catalog

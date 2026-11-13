@@ -9,6 +9,13 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         // Name this process in the shared status table before anything publishes.
         StatusWriter.shared.start()
+        // nativeBounds ignores rotation, so these edges hold however the iPad is held.
+        let screen = UIScreen.main.nativeBounds.size, screenScale = UIScreen.main.nativeScale
+        DisplayProfile.screenLongEdge = Int(max(screen.width, screen.height) / screenScale)
+        DisplayProfile.screenShortEdge = Int(min(screen.width, screen.height) / screenScale)
+        DesktopScale.screenLongPixels = Int(max(screen.width, screen.height))
+        DesktopScale.screenShortPixels = Int(min(screen.width, screen.height))
+        DesktopScale.screenPixelsPerPoint = Double(screenScale)
         XiosCameraBroker.shared.startIfDiagnosticEnabled()
         SessionManager.shared.start()
 

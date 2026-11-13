@@ -13,6 +13,17 @@ final class ClipboardLink {
                                              qos: .userInitiated)
     private static let kText: UInt32 = 1, kURI: UInt32 = 2, kPNG: UInt32 = 3, kHTML: UInt32 = 4
 
+    /// iOS -> desktop is off: on iPadOS 16 this app can't read another app's copy.
+    /// UIKit stages the data in the app's container tmp, the sandbox refuses that
+    /// write (`deny file-write-create .../tmp/CoordinatedZipFile*`, no entitlement
+    /// exception lifts it), and the read returns nil, after an "Allow Paste" prompt
+    /// for every copy. The read now happens in `xios-clipboard-bridge --ios`, which
+    /// runs outside the sandbox. Desktop -> iOS writes work and stay here.
+    private static let readsPasteboard = false
+    /// Marks pasteboard items this app wrote from the desktop, so the bridge's
+    /// iOS reader doesn't send them straight back as a new copy.
+    static let fromDesktopType = "com.max.xios.from-desktop"
+
     /// Echo guards: what we last wrote to or read from the desktop. Touched only
     /// on `queue`, where every push is decided, so each push sees every earlier
     /// push and receive in order even though its PNG encode runs there.
@@ -65,6 +76,7 @@ final class ClipboardLink {
             gotAny = true
         }
         if gotAny { commitReceived() }
+        guard Self.readsPasteboard else { return }
         if deferredPushTicks > 0 {
             deferredPushTicks -= 1
             if deferredPushTicks == 0 { push(onConnect: true) }
@@ -146,6 +158,7 @@ final class ClipboardLink {
         if let h = rxItems[Self.kHTML], let s = String(data: h, encoding: .utf8) {
             item["public.html"] = s
         }
+        if !item.isEmpty { item[Self.fromDesktopType] = Data("1".utf8) }
         pb.items = item.isEmpty ? [] : [item]
         pasteboardChangeCount = pb.changeCount   // our own write, not an iOS copy
     }
