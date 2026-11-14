@@ -1,0 +1,12 @@
+Package: com.max.xiosprefs
+Name: Xios (Settings)
+Version: @DEB_COM_MAX_XIOSPREFS_V@
+Architecture: @DEB_ARCH@
+Maintainer: Max Leiter <maxwell.leiter@gmail.com>
+Author: Max Leiter <maxwell.leiter@gmail.com>
+Section: Tweaks
+Priority: optional
+Depends: preferenceloader, xios-launcher-tools (>= 0.1.15)@XIOSPREFS_EXTRA_DEPENDS@
+Description: Xios pane in the iPadOS Settings app
+ Adds an Xios page to Settings, where you choose which installed desktop apps
+ appear on the Home Screen as their own iPadOS apps. It talks to ioscd.
