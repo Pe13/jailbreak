@@ -1,0 +1,7 @@
+[D-BUS Service]
+Name=org.gnome.Shell.Screencast
+# Screen recording is not supported here: no GStreamer, no PipeWire, and libmutter has no
+# PipeWire support (ROADMAP F1). $PREFIX/share/xios comes first in the GNOME session
+# XDG_DATA_DIRS, so this hides the real service file and makes activation fail at once
+# instead of a gjs script that dies on the missing Gst typelib at every shell start.
+Exec=/var/jb/usr/bin/false
