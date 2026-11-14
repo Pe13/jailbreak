@@ -281,7 +281,6 @@ do {
                                         ("usr/libexec/xios-setsid", true)]),
         ("gnome without its script", [("usr/local/bin/iosc", true), ("usr/bin/gnome-shell", true),
                                       ("usr/bin/gnome-session", true), ("usr/libexec/xios-setsid", true)]),
-        ("mutter", [("usr/local/bin/iosc", true), ("usr/bin/run-mutter.sh", false), ("usr/bin/mutter", true)]),
     ]
     var compared = 0
     for fixture in fixtures {

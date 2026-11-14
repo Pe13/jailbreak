@@ -17,7 +17,7 @@ Everything that starts or stops a desktop goes through one sourced shell library
 | `xios-session-lib.sh` | `/var/jb/libexec/xios-session/` | preflight, teardown, preset bring-up |
 | `xios-session` | `/var/jb/usr/local/bin/` | CLI for a shell or SSH; `-d` sends the request through ioscd instead |
 | ioscd `SESSION` verb | `/var/jb/tmp/ioscd.sock` | what the Xios app's picker sends; ioscd runs the same CLI |
-| `run-shell.sh`, `run-mutter.sh`, `run-kde-plasma.sh` | `/var/jb/libexec/xios-session/` | bring-up scripts for iosc, raw Mutter, KDE |
+| `run-shell.sh`, `run-kde-plasma.sh` | `/var/jb/libexec/xios-session/` | bring-up scripts for iosc and KDE (the raw `mutter` preset was removed 2026-11-14) |
 | `launch-gnome-session.sh` | `/var/jb/usr/bin/` | GNOME launcher, shipped by `xios-session-stubs` |
 
 `xios-session` depends on `xios-session-stubs` (since 1.0.82) because the library

@@ -35,7 +35,7 @@ exe() {  # exe <path>: an installed executable stand-in
     chmod 0755 "$1"
 }
 
-# ---- a scratch rootless install: base runtime + KDE, no GNOME, no mutter --------
+# ---- a scratch rootless install: base runtime + KDE, no GNOME ------------------
 export XS_JB="$TEST_TMP/jb"
 export XS_TMP="$TEST_TMP/runtime"
 export XS_VAR="$TEST_TMP/runtime/var"
@@ -52,7 +52,6 @@ mkdir -p "$XS_TMP" "$XS_VAR/root" "$LIBX"
 
 # xios-session's own libexec copies of the bring-up scripts (always shipped)
 exe "$LIBX/run-shell.sh"
-exe "$LIBX/run-mutter.sh"
 exe "$LIBX/run-kde-plasma.sh"
 # xios-session-stubs (base runtime): the GNOME launcher and xios-setsid
 exe "$PFX/bin/launch-gnome-session.sh"
@@ -111,15 +110,13 @@ kde_untouched "xios-session gnome"
 grep -q 'gnome cannot start: GNOME is not installed' "$XS_LOG" || fail "refusal not logged"
 echo "ok: gnome over a live KDE desktop is refused before teardown"
 
-# ---- a second refusal replaces the first, never duplicates it -------------------
-rc=0; "${CLI[@]}" mutter >/dev/null 2>&1 || rc=$?
-[ "$rc" = 69 ] || fail "xios-session mutter exited $rc, want 69"
-kde_untouched "xios-session mutter"
-[ "$(jget "$STATUS" message)" = "Mutter is not installed: mutter is missing" ] \
-    || fail "unclear mutter message: $(cat "$STATUS")"
+# ---- a repeated refusal replaces the first, never duplicates it -----------------
+rc=0; "${CLI[@]}" gnome >/dev/null 2>&1 || rc=$?
+[ "$rc" = 69 ] || fail "second xios-session gnome exited $rc, want 69"
+kde_untouched "second xios-session gnome"
 [ "$(grep -o '"request":' "$STATUS" | wc -l | tr -d ' ')" = 1 ] || fail "request fields duplicated: $(cat "$STATUS")"
-[ "$(jget "$STATUS" request)" = mutter ] || fail "second refusal did not replace the first"
-echo "ok: a second refusal replaces the first"
+[ "$(jget "$STATUS" request)" = gnome ] || fail "repeated refusal changed the request"
+echo "ok: a repeated refusal replaces the first"
 
 # ---- a slot with nothing running: plain error status, no registry entry --------
 cp "$STATUS" "$TEST_TMP/global-status"
@@ -136,7 +133,7 @@ echo "ok: a refused slot writes its own error status and no registry entry"
 
 # ---- presets lists exactly what can start --------------------------------------
 got="$("${CLI[@]}" presets | tr '\n' ' ')"
-[ "$got" = "iosc kde kde-desktop kde-nano kde-mobile " ] || fail "presets (no GNOME/mutter): '$got'"
+[ "$got" = "iosc kde kde-desktop kde-nano kde-mobile " ] || fail "presets (no GNOME): '$got'"
 exe "$PFX/bin/gnome-shell"
 got="$("${CLI[@]}" presets | tr '\n' ' ')"
 case "$got" in *gnome*) fail "gnome listed without gnome-session: '$got'" ;; esac

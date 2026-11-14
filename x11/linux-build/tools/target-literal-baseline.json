@@ -245,7 +245,6 @@
     "wayland/run-iosc.sh": 4,
     "wayland/run-kde-plasma.sh": 4,
     "wayland/run-kgx.sh": 4,
-    "wayland/run-mutter.sh": 2,
     "wayland/run-xwayland.sh": 15,
     "wayland/xios-a11yd.c": 1,
     "wayland/xios-accounts-stub.c": 1,

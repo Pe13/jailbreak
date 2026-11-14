@@ -29,7 +29,6 @@ session_manifest() {
     "$_SF_HERE/xios-session-lib.sh"         libexec/xios-session/xios-session-lib.sh          0644 \
     "$_SF_HERE/xios-capability-profiles.sh" libexec/xios-session/xios-capability-profiles.sh 0755 \
     "$_SF_SHELLDIR/run-shell.sh"            libexec/xios-session/run-shell.sh                 0755 \
-    "$_SF_WAYLAND/run-mutter.sh"            libexec/xios-session/run-mutter.sh                0755 \
     "$_SF_WAYLAND/run-kde-plasma.sh"        libexec/xios-session/run-kde-plasma.sh            0755
 }
 

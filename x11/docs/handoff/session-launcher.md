@@ -3,7 +3,7 @@
 Owns how a desktop gets picked, started, switched and stopped on the iPad: the
 `xios-session` CLI and its shell library, ioscd's `SESSION` request path, and the backend
 of the picker in the Xios app. It reuses the real bring-up scripts (`run-shell.sh`,
-`run-mutter.sh`, `run-kde-plasma.sh`) and the packaged GNOME launcher instead of
+`run-kde-plasma.sh`) and the packaged GNOME launcher instead of
 reinventing them. The design overview is `docs/session-launcher.md`; the multi-desktop
 design is `docs/xios-v2-design.md`.
 
@@ -29,8 +29,8 @@ design is `docs/xios-v2-design.md`.
   proof and the XWM itself are in `iosc-compositor.md`.
 - The app asks ioscd's `PRESETS` verb (0.1.14, below) and falls back to its own file check; it
   does not yet send appearance changes to every slot's sysintd (M1 work, see
-  `docs/xios-v2-design.md`). No meta ships a standalone `mutter`, so the `mutter` preset
-  only works on a dev install.
+  `docs/xios-v2-design.md`). The `mutter` preset (raw mutter, flat stage) was removed
+  2026-11-14: nothing shipped its binary and GNOME has its own mutter.
 
 ## Key files (under `x11/apps/iosc-desktop/` unless noted)
 
@@ -38,7 +38,7 @@ design is `docs/xios-v2-design.md`.
   `xs_preset_check` knows what each flavor needs; teardown is ownership-based (recorded
   process groups first, then exact slot needles, never a blind pattern over another
   slot). Normal switches keep the Xios app alive; `stop` with no slot alive also ends it.
-- `xios-session`: the CLI. `xios-session iosc|mutter|gnome|kde|kde-desktop|kde-mobile|kde-nano|app <name>|resize|stop [all]|status|presets`,
+- `xios-session`: the CLI. `xios-session iosc|gnome|kde|kde-desktop|kde-mobile|kde-nano|app <name>|resize|stop [all]|status|presets`,
   plus `--slot <name>` and `-d/--via-daemon`. Installed at `/var/jb/usr/local/bin/xios-session`,
   which is not on the default SSH `PATH`, so use the full path over SSH. Without `-d` it
   runs the library directly and needs no daemon; `-d` sends the same request the picker
@@ -50,7 +50,7 @@ design is `docs/xios-v2-design.md`.
   only an app id: ioscd resolves a trusted, root-owned desktop entry and starts the client
   and its session bus as `mobile`. Each `SESSION` request is logged with the peer
   pid/uid/path in `/var/jb/tmp/ioscd.log`, so you can tell who asked for a switch.
-- `x11/wayland/run-iosc.sh`, `x11/apps/iosc-shell/run-shell.sh`, `x11/wayland/run-mutter.sh`,
+- `x11/wayland/run-iosc.sh`, `x11/apps/iosc-shell/run-shell.sh`,
   `x11/wayland/run-kde-plasma.sh`: bring-up scripts. They refuse to start over a live
   compositor of the same name instead of killing it.
 - Runtime files in `/var/jb/tmp`: `xios-session-status.json` (non-slot lifecycle; the
@@ -110,8 +110,7 @@ no live process, once per operation and under the lock.
   within 2 minutes hits the existing cooldown.
 - `xios-session presets` prints the presets that can start, one per line (no lock, also
   answered locally with `-d`), for the app to hide uninstalled flavors later.
-- `run-mutter.sh` says "Mutter is not installed: ..." instead of the scp hint.
-  `run-kde-plasma.sh` starts iosc and the KWin session through `$LIBEXEC/xios-setsid`
+- `run-kde-plasma.sh` starts iosc and the KWin session through `$LIBEXEC/xios-setsid`
   (falling back to `setsid`); the python3 shim it used to write is gone.
 - Test: `apps/iosc-desktop/test-session-preflight.sh` (scratch prefix, fake live KDE,
   `xios-session gnome` must exit 69 and leave KDE, its status and pgids alone).

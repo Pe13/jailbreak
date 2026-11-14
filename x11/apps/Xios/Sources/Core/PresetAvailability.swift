@@ -30,7 +30,7 @@ struct PresetAvailability: Equatable {
 
 enum PresetProbe {
     /// Every preset xs_preset_check knows (XS_PRESETS).
-    static let allPresets = ["iosc", "mutter", "gnome", "kde", "kde-desktop", "kde-nano", "kde-mobile"]
+    static let allPresets = ["iosc", "gnome", "kde", "kde-desktop", "kde-nano", "kde-mobile"]
 
     /// What to tell the user about a preset that is not installed. Same package
     /// names as xs_preset_check's refusal text.
@@ -39,7 +39,6 @@ enum PresetProbe {
         case "iosc": return "Install xios-core"
         case "gnome": return "Install xios-gnome"
         case "kde", "kde-desktop", "kde-nano", "kde-mobile": return "Install xios-kde"
-        case "mutter": return "Not installed: the mutter binary is missing"
         default: return "Not installed"
         }
     }
@@ -117,9 +116,6 @@ enum PresetProbe {
         case "iosc":
             script = "run-shell.sh"
             bins = [prefix + "/local/bin/iosc"]
-        case "mutter":
-            script = "run-mutter.sh"
-            bins = [prefix + "/bin/mutter"]
         case "gnome":
             script = "launch-gnome-session.sh"
             bins = [prefix + "/bin/gnome-shell",

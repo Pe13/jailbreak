@@ -84,7 +84,7 @@ Session switches use the teardown semantics documented in
 flavor is not installed is refused (exit 69) before the running desktop is torn
 down. `xios-device session` does not pass `presets` through, so list what can
 start with `bin/xios-device exec '/var/jb/usr/local/bin/xios-session presets'`. The `mutter` preset
-needs a standalone `mutter` binary that no meta package ships.
+was removed (2026-11-14): GNOME uses the mutter inside gnome-shell.
 
 ### `app`
 

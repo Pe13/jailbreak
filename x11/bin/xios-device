@@ -32,7 +32,7 @@ Commands:
       Print current Xios/iosc/Mutter/GNOME/KDE status and important tmp files.
 
   session [--via-daemon] [--slot NAME] [--width W --height H --dpi DPI] PRESET
-      Run xios-session on the device. PRESET is one of iosc, mutter, gnome,
+      Run xios-session on the device. PRESET is one of iosc, gnome,
       kde, kde-nano, kde-mobile, stop, or status. Width/height/dpi are passed
       through to session presets that honor them.
 
@@ -271,7 +271,7 @@ cmd_session() {
     local preset="${1:-}"
     [ -n "$preset" ] || die "session preset required"
     case "$preset" in
-        iosc|mutter|gnome|kde|plasma|kde-desktop|plasma-desktop|kde-nano|plasma-nano|nano|kde-mobile|plasma-mobile|mobile|stop|status) ;;
+        iosc|gnome|kde|plasma|kde-desktop|plasma-desktop|kde-nano|plasma-nano|nano|kde-mobile|plasma-mobile|mobile|stop|status) ;;
         *) die "unknown session preset: $preset" ;;
     esac
 

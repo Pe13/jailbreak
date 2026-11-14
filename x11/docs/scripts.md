@@ -101,7 +101,7 @@ end-to-end):
   (Their in-container `ldid` is also DER-less; the real sign is the host re-sign,
   which IS converted.)
 - **On-device / sh-only helpers** (`gir-ondevice.sh`, `gi-package.sh`,
-  `wayland/run-mutter.sh`, packaged GNOME launcher, `run-*` deploy blocks):
+  packaged GNOME launcher, `run-*` deploy blocks):
   the `ldid` runs on the device over ssh, or the script is `#!/bin/sh` (xlib.sh
   needs bash `BASH_SOURCE`).
 - **`build-opencode.sh`**: after `build-opentui-ios.sh` and `build-fff-ios.sh`

@@ -43,7 +43,7 @@ Options:
 
 Examples:
   bin/xios-profile-session kde
-  bin/xios-profile-session --duration 30 mutter
+  bin/xios-profile-session --duration 30 gnome
   bin/xios-profile-session --no-session --out /tmp/xios-profile-current current
 EOF
 }
@@ -140,9 +140,6 @@ case "$preset" in
     kde|plasma|kde-desktop|plasma-desktop|kde-nano|plasma-nano|nano|kde-mobile|plasma-mobile|mobile)
         logs="/var/jb/tmp/iosc.log /var/jb/tmp/kde-plasma.log"
         ;;
-    mutter)
-        logs="/var/jb/tmp/mutter.log"
-        ;;
     gnome)
         logs="/var/jb/tmp/mutter.log /var/jb/tmp/gnome-shell.log"
         ;;
@@ -230,9 +227,6 @@ awk '
 case "$PRESET" in
     kde|plasma|kde-desktop|plasma-desktop|kde-nano|plasma-nano|nano|kde-mobile|plasma-mobile|mobile)
         LOG_SET="$OUT/iosc.log $OUT/kde-plasma.log"
-        ;;
-    mutter)
-        LOG_SET="$OUT/mutter.log"
         ;;
     gnome)
         LOG_SET="$OUT/mutter.log $OUT/gnome-shell.log"

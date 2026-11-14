@@ -213,9 +213,6 @@ enum DesktopCatalog {
 
     /// Reachable only from Settings > Developer.
     static let developer: [DesktopPreset] = [
-        DesktopPreset(preset: "mutter", title: "Mutter",
-                      detail: "Raw compositor, no shell",
-                      symbol: "display", memory: nil),
         DesktopPreset(preset: "kde-nano", title: "Plasma Nano",
                       detail: "KWin and the nano shell",
                       symbol: "rectangle.grid.1x2", memory: nil),

@@ -9,7 +9,6 @@
 #
 # Presets (see xios_session_run):
 #   iosc         iosc compositor + wallpaper + panel   (the lightweight desktop; works today)
-#   mutter       raw Mutter 46 --wayland               (up: flat stage, no shell yet)
 #   gnome        full GNOME session + Shell            (verified first-light path)
 #   kde          KWin + desktop plasmashell on iosc    (EXPERIMENTAL)
 #   kde-mobile   KWin + Plasma Mobile shell package    (EXPERIMENTAL)
@@ -22,7 +21,7 @@
 # down (xs_preset_preflight, called first by xs_prepare_display_session).
 #
 # It REUSES the existing bring-up scripts rather than reinventing them: the iosc
-# and mutter presets call run-shell.sh / run-mutter.sh. GNOME uses the packaged
+# preset calls run-shell.sh. GNOME uses the packaged
 # launch-gnome-session.sh from xios-session-stubs so gnome-session owns the
 # Shell component.
 # The one thing this library guarantees on top of them is a *bulletproof* teardown
@@ -33,7 +32,6 @@
 #   IOSC_LOGICAL        logical desktop size for iosc/ioscd (default 1440x1080)
 #   IOSC_PANEL_OPACITY  iosc panel translucency 0-100 (iosc-shell >= 0.9.3; only
 #                       forwarded when set, so the panel's 85% default otherwise stands)
-#   MUTTER              path to the mutter binary (run-mutter.sh default)
 #   XIOS_SESSION_BRINGUP_DIR   override dir to find the run-*.sh scripts
 #   XIOS_SESSION_SETTLE   seconds to wait after teardown before starting the next
 #                       compositor (default 2) — see the jetsam note below
@@ -246,7 +244,7 @@ xs_lock_dir_with_timeout() {  # xs_lock_dir_with_timeout <dir> <wait-seconds>
 
 xs_switch_request_preset() {
     case "${1:-}" in
-        iosc|mutter|gnome|kde|plasma|kde-desktop|plasma-desktop|kde-nano|plasma-nano|nano|kde-mobile|plasma-mobile|mobile|resize|display|stop|off)
+        iosc|gnome|kde|plasma|kde-desktop|plasma-desktop|kde-nano|plasma-nano|nano|kde-mobile|plasma-mobile|mobile|resize|display|stop|off)
             return 0 ;;
         *)
             return 1 ;;
@@ -1254,7 +1252,7 @@ xs_ensure_xios() {  # xs_ensure_xios <preset>
 # the same paths and with the same env overrides the bring-up scripts use. It has
 # no side effects. On failure it sets XS_PREFLIGHT_MESSAGE (user-facing) and
 # XS_PREFLIGHT_MISSING (the first missing script or path) and returns 1.
-XS_PRESETS="iosc mutter gnome kde kde-desktop kde-nano kde-mobile"
+XS_PRESETS="iosc gnome kde kde-desktop kde-nano kde-mobile"
 XS_PREFLIGHT_RC=69   # EX_UNAVAILABLE: the flavor is not installed
 XS_PREFLIGHT_MESSAGE=""
 XS_PREFLIGHT_MISSING=""
@@ -1268,10 +1266,6 @@ xs_preset_check() {  # xs_preset_check <preset>
         iosc)
             label="The iosc desktop" install=xios-core script=run-shell.sh
             bins=("$XS_PREFIX/local/bin/iosc") ;;
-        mutter)
-            # No meta package ships the standalone mutter binary; say what is missing.
-            label="Mutter" install="" script=run-mutter.sh
-            bins=("${MUTTER:-$XS_PREFIX/bin/mutter}") ;;
         gnome)
             # launch-gnome-session.sh execs gnome-session by PATH and refuses to run
             # without the packaged xios-setsid.
@@ -1423,40 +1417,6 @@ xios_session_iosc() {
     xs_ensure_xios iosc
     xs_log "iosc up. Awake the Xios app to see the desktop."
     xs_write_status iosc up "iosc + shell running"
-}
-
-# mutter: teardown, then run-mutter.sh. That script does its own (now redundant)
-# teardown, starts mutter --wayland, chowns the ddx socket and relaunches Xios.
-xios_session_mutter() {
-    xs_prepare_display_session mutter || return $?
-    xs_write_status mutter starting "starting mutter --wayland (compositor + display)"
-    local script; script="$(xs_find_bringup run-mutter.sh)" || {
-        xs_log "ERROR: run-mutter.sh not found"; xs_write_status mutter error "run-mutter.sh missing"; return 1; }
-    local mutter_log="$XS_TMP/mutter${XS_SLOT:+-$XS_SLOT}.log"
-    xs_log "mutter: $script"
-    # run-mutter.sh's own (now no-op) teardown finds nothing to kill after ours +
-    # the settle, so it just starts mutter, waits for xios.json, and relaunches Xios.
-    WAYLAND_DISPLAY="$XS_WAYLAND_NAME" \
-    XIOS_JSON_PATH="$XS_CONFIG_JSON" \
-    XIOS_DDX_SOCKET="$XS_MUTTER_DDX_SOCK" \
-    XIOS_INPUT_SOCKET="$XS_MUTTER_INPUT_SOCK" \
-    XIOS_CLIPBOARD_SOCKET="$XS_MUTTER_CLIPBOARD_SOCK" \
-    XIOS_SYSINT_SOCK="$XS_SYSINT_SOCK" \
-    XIOS_A11Y_SOCK="$XS_A11Y_SOCK" \
-    XIOS_SESSION_SLOT="$XS_SLOT" \
-    MUTTER_LOG="$mutter_log" \
-    bash "$script" || true
-    # mutter's argv names the slot (--wayland-display wayland-<slot>), so its
-    # process group is found by needle; record it for the slot-scoped stop.
-    xs_record_slot_process_pgroups mutter
-    xs_ensure_xios mutter   # relaunch the display if it got jetsammed during bring-up
-    if [ -f "$XS_CONFIG_JSON" ]; then
-        xs_log "mutter up (flat clutter stage; no shell yet)."
-        xs_write_status mutter up "mutter --wayland running"
-    else
-        xs_log "ERROR: mutter did not write $XS_CONFIG_JSON (see $mutter_log)"
-        xs_write_status mutter error "mutter failed; see ${mutter_log##*/}"; return 1
-    fi
 }
 
 # gnome: teardown, then launch-gnome-session.sh from xios-session-stubs. The
@@ -1960,7 +1920,6 @@ xios_session_run_unlocked() {
     local preset="$1"; shift 2>/dev/null || true
     case "$preset" in
         iosc)        xios_session_iosc ;;
-        mutter)      xios_session_mutter ;;
         gnome)       xios_session_gnome ;;
         kde|plasma)                            xios_session_kde xios ;;
         kde-desktop|plasma-desktop)            xios_session_kde desktop ;;
@@ -1974,7 +1933,6 @@ xios_session_run_unlocked() {
             cat >&2 <<EOF
 xios-session presets:
   iosc            iosc compositor + wallpaper + panel (works today)
-  mutter          raw Mutter 46 --wayland (flat stage, no shell yet)
   gnome           GNOME session + Shell
   kde             KWin + desktop plasmashell nested on iosc (EXPERIMENTAL)
   kde-nano        KWin + Plasma Nano shell package (EXPERIMENTAL)
