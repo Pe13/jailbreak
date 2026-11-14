@@ -10,7 +10,7 @@ endif
 
 SUBPROJECTS                += xios-launcher-tools
 XIOS_LAUNCHER_TOOLS_VERSION := 0.1.15
-DEB_XIOS_LAUNCHER_TOOLS_V   ?= $(XIOS_LAUNCHER_TOOLS_VERSION)-6
+DEB_XIOS_LAUNCHER_TOOLS_V   ?= $(XIOS_LAUNCHER_TOOLS_VERSION)-8
 XIOS_LAUNCHER_TOOLS_DEB     := xios-launcher-tools_0.1.15_iphoneos-arm64.deb
 XIOS_LAUNCHER_TOOLS_SHA256  := 3a49539d5e4828aa60d64ceb7e8b8dfadf360222c590e5f22af45b95d8ddc754
 XIOS_LAUNCHER_TOOLS_SRC     := $(XIOS_X11_DIR)/apps/iosc-desktop
@@ -35,7 +35,7 @@ xios-launcher-tools: gdk-pixbuf glib2.0 libpng16 libgtkintl
 		-L$(XIOS_LAUNCHER_TOOLS_SRC)/sdk -weak-liosexec -Wl,-rpath,$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib \
 		-o $(BUILD_STAGE)/xios-launcher-tools/$(XIOS_LAUNCHER_TOOLS_BIN)/ioscd
 	$(XIOS_LAUNCHER_TOOLS_CC) -fobjc-arc $(XIOS_LAUNCHER_TOOLS_SRC)/src/xios-launcher-sync.c $(XIOS_LAUNCHER_TOOLS_SRC)/src/xios-desktop-entry.c \
-		-Wl,-rpath,$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib -o $(BUILD_STAGE)/xios-launcher-tools/$(XIOS_LAUNCHER_TOOLS_BIN)/xios-launcher-sync
+		-L$(XIOS_LAUNCHER_TOOLS_SRC)/sdk -weak-liosexec -Wl,-rpath,$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib -o $(BUILD_STAGE)/xios-launcher-tools/$(XIOS_LAUNCHER_TOOLS_BIN)/xios-launcher-sync
 	$(XIOS_LAUNCHER_TOOLS_CC) -fobjc-arc $(XIOS_LAUNCHER_TOOLS_SRC)/src/xios-icon-render.c \
 		$$($(BUILD_TOOLS)/cross-pkg-config --cflags gdk-pixbuf-2.0) \
 		$$($(BUILD_TOOLS)/cross-pkg-config --libs gdk-pixbuf-2.0 | sed 's/-lintl/-lgtkintl/') -L$(BUILD_BASE)$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib -liosexec \

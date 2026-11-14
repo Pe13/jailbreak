@@ -33,6 +33,7 @@
 #include "xios-root-path.h"
 
 #include "xios-desktop-entry.h"
+#include "xios-iosexec.h"
 
 extern char **environ;
 
@@ -41,6 +42,7 @@ extern char **environ;
 #define RENDER_BIN    ROOT_PATH("/usr/local/bin/xios-icon-render")
 #define RENDER_BIN2   ROOT_PATH("/usr/bin/xios-icon-render")
 #define LDID_BIN      ROOT_PATH("/usr/bin/ldid")
+#define IOS_APPS_BIN  ROOT_PATH("/usr/local/bin/xios-ios-apps")
 #define UICACHE_BIN   ROOT_PATH("/usr/bin/uicache")
 #define PREFS_PATH    ROOT_PATH("/var/mobile/Library/Preferences/com.max.xios-launchers.conf")
 
@@ -256,11 +258,18 @@ static int remove_tree(const char *path)
     return rc;
 }
 
+/* Run argv[0] and wait. The exec goes through libiosexec so that a script target
+ * ("#!/usr/bin/env python3", "#!/bin/sh") resolves its interpreter under the
+ * jailbreak prefix: rootless has no /bin/sh and a plain exec dies with ENOENT. */
 static int runv(char *const argv[])
 {
-    pid_t pid;
-    int rc = posix_spawn(&pid, argv[0], NULL, NULL, argv, environ);
-    if (rc != 0) return -1;
+    fflush(NULL);
+    pid_t pid = fork();
+    if (pid < 0) return -1;
+    if (pid == 0) {
+        xios_execv(argv[0], argv);
+        _exit(127);
+    }
     int st = 0;
     if (waitpid(pid, &st, 0) < 0) return -1;
     return WIFEXITED(st) ? WEXITSTATUS(st) : -1;
@@ -443,6 +452,13 @@ static void sync_cb(const struct app *a)
 {
     if (opt_only_app_id && strcmp(opt_only_app_id, a->app_id) != 0)
         return;
+    /* Entries made by xios-ios-apps stand for iOS apps that already have a Home
+     * Screen icon. They get no bundle; their state only decides whether
+     * xios-ios-apps lists them in the desktop menu (it runs after the sync). */
+    if (strncmp(a->app_id, "xios-iosapp-", 12) == 0) {
+        printf("ios-entry\t%s\t%s\n", a->app_id, app_disabled(a->app_id) ? "disabled" : "enabled");
+        return;
+    }
     if (app_disabled(a->app_id)) {
         /* A disabled app must lose the icon an earlier sync gave it: skipping it
          * would leave the old bundle on the Home Screen. */
@@ -500,9 +516,21 @@ int main(int argc, char **argv)
         return 0;
     }
     if (do_list == do_sync) { usage(argv[0]); return 2; }
-    if (do_list) scan_apps(list_cb);
+    if (do_list) {
+        scan_apps(list_cb);
+        /* iOS apps the user hid have no desktop entry to scan, so xios-ios-apps lists
+         * them (same columns), or the Settings pane could never switch them back on. */
+        if (path_exists(IOS_APPS_BIN)) {
+            char *argv4[] = { IOS_APPS_BIN, "hidden", NULL };
+            (void)runv(argv4);
+        }
+    }
     if (do_sync) {
         scan_apps(sync_cb);
+        if (!opt_dry_run && path_exists(IOS_APPS_BIN)) {
+            char *argv3[] = { IOS_APPS_BIN, "refresh", "--quiet", NULL };
+            (void)runv(argv3);
+        }
         if (!opt_dry_run && opt_do_uicache && path_exists(UICACHE_BIN)) {
             char *argv2[] = { UICACHE_BIN, "-a", NULL };
             (void)runv(argv2);

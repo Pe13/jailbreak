@@ -13,6 +13,7 @@ Wayland client, plus event injection back); see docs/iosc-desktop-env.md.
 
   xios-ios-apps refresh [--force] [--dry-run] [--out DIR] [--quiet]
   xios-ios-apps list
+  xios-ios-apps hidden
   xios-ios-apps clean [--out DIR]
 
 Runs ON DEVICE. Only ever touches files it generated itself (every generated
@@ -54,6 +55,28 @@ ICON_DIR = os.environ.get("XIOS_IOS_ICON_DIR") or os.path.join(PREFIX, "share", 
 OPENER = os.environ.get("XIOS_IOS_OPENER") or os.path.join(JB, "libexec", "xios-session", "xios-open-ios-app")
 
 ENTRY_PREFIX = "xios-iosapp-"
+
+# The Settings pane (xios-launcher-sync --enable/--disable) records each entry's
+# state here, keyed by the entry's file name without ".desktop". A disabled iOS
+# app is not offered in the desktop menu.
+PREFS_PATH = os.environ.get("XIOS_LAUNCHERS_CONF") or os.path.join(
+    JB, "var", "mobile", "Library", "Preferences", "com.max.xios-launchers.conf"
+)
+
+
+def disabled_entries():
+    state = {}
+    try:
+        with open(PREFS_PATH) as fh:
+            for line in fh:
+                line = line.strip()
+                if not line or line.startswith("#") or "\t" not in line:
+                    continue
+                key, value = line.split("\t", 1)
+                state[key] = value.strip().lower() in ("0", "disabled", "off")  # the last line wins
+    except OSError:
+        pass
+    return {key for key, off in state.items() if off}
 
 BUNDLE_GLOBS = (
     "/Applications/*.app",
@@ -343,8 +366,11 @@ def cmd_refresh(args):
     written = skipped = 0
     icons_ok = icons_missing = icons_failed = 0
     keep = set()
+    disabled = disabled_entries()
 
     for app in apps:
+        if app.entry_name[: -len(".desktop")] in disabled:
+            continue  # not kept, so the stale-entry pass below removes any existing file
         entry_path = os.path.join(out_dir, app.entry_name)
         icon_path = os.path.join(icon_dir, app.bundle_id + ".png") if app.icon_src else None
         keep.add(app.entry_name)
@@ -427,6 +453,16 @@ def cmd_list(args):
     return 0
 
 
+def cmd_hidden(args):
+    """Print the iOS apps the user disabled, in xios-launcher-sync --list's columns."""
+    disabled = disabled_entries()
+    for app in scan():
+        key = app.entry_name[: -len(".desktop")]
+        if key in disabled:
+            print("\t".join((key, app.name, "-", "-", "-", "disabled")))
+    return 0
+
+
 def cmd_clean(args):
     out_dir = args.out or APPLICATIONS_DIR
     removed = 0
@@ -456,6 +492,9 @@ def main(argv):
     p = sub.add_parser("list", help="list the entries we generated")
     p.add_argument("--out")
     p.set_defaults(func=cmd_list)
+
+    p = sub.add_parser("hidden", help="list the iOS apps the user disabled (xios-launcher-sync --list columns)")
+    p.set_defaults(func=cmd_hidden)
 
     p = sub.add_parser("clean", help="remove every entry and icon we generated")
     p.add_argument("--out")
