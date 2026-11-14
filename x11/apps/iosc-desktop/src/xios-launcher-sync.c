@@ -392,6 +392,15 @@ static int sync_one(const struct app *a)
     printf("%s\t%s\t%s\n", opt_dry_run ? "would-sync" : "sync", a->app_id, a->bundle_path);
     if (opt_dry_run) return 0;
 
+    /* `uicache -a` alone keeps the registration (entitlements, container policy) a
+     * bundle id got the first time. Switching an app between classic and native, or
+     * changing the signing entitlements, then leaves SpringBoard unable to start it
+     * ("Launch failed", POSIX 111). Unregister first so the final `uicache -a` registers
+     * the rewritten bundle from scratch. */
+    if (opt_do_uicache && path_exists(UICACHE_BIN) && path_exists(a->bundle_path)) {
+        char *argv_u[] = { UICACHE_BIN, "-u", (char *)a->bundle_path, NULL };
+        (void)runv(argv_u);
+    }
     if (remove_tree(a->bundle_path) != 0) return -1;
     if (mkdir_p(a->bundle_path, 0755) != 0) return -1;
 
