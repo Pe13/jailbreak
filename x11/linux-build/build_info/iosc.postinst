@@ -10,4 +10,10 @@ if command -v launchctl >/dev/null 2>&1; then
   launchctl bootout system "$plist" 2>/dev/null || true
   launchctl bootstrap system "$plist"
 fi
+# A running native compositor keeps the old binary after an upgrade. Stop it so the
+# next Home Screen launch starts the new one (its clients exit with it). The classic
+# desktop is left alone: it is restarted from the Xios app.
+for pid in $(ps ax -o pid=,command= 2>/dev/null | sed -n 's/^ *\([0-9][0-9]*\) iosc -native.*/\1/p'); do
+  kill "$pid" 2>/dev/null || true
+done
 exit 0

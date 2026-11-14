@@ -1080,6 +1080,10 @@ xs_kill_pattern='/bin/iosc( |$)|/bin/iosc-|^iosc -classic( |$)|/bin/Xwayland .*-
 # Shared desktop services (one per device, used by every desktop). Only an
 # everything-is-stopping teardown may touch these; switching or stopping one
 # desktop must leave another desktop's audio alone.
+# The native compositor (per-window iPad mode, started by ioscd with a bare argv[0], like
+# the classic one) serves every Home Screen app, so only an everything-is-stopping teardown
+# ends it. Its clients lose their display and exit with it.
+xs_native_kill_pattern='^iosc -native( |$)'
 xs_shared_kill_pattern='xios-audiod|xios-mediad|pactl (info|set-sink-volume xios)|paplay .*xios|mpv --player-operation-mode=pseudo-gui'
 xs_xios_app_kill_pattern='/Xios\.app/Xios'
 
@@ -1102,7 +1106,7 @@ xios_session_teardown() {
     local why="${1:-switching sessions}"
     local kill_display_app="${2:-0}" kill_shared="${3:-0}" kill_pattern="$xs_kill_pattern"
     if [ "$kill_shared" = 1 ]; then
-        kill_pattern="$kill_pattern|$xs_shared_kill_pattern"
+        kill_pattern="$kill_pattern|$xs_shared_kill_pattern|$xs_native_kill_pattern"
     fi
     if [ "$kill_display_app" = 1 ]; then
         kill_pattern="$kill_pattern|$xs_xios_app_kill_pattern"
@@ -1135,6 +1139,12 @@ xios_session_teardown() {
           "$t"/*-wayland-0.pid 2>/dev/null || true
     rm -rf "$t/xios-kde-runtime" 2>/dev/null || true
     rm -f "$t/xios-status.d/iosc.status" 2>/dev/null || true
+    if [ "$kill_shared" = 1 ]; then
+        # The native compositor was killed above; drop what it left behind.
+        rm -f "$t/wayland-native-0" "$t/wayland-native-0.lock" "$t/iosc-native-ddx.sock" \
+              "$t/iosc-native-input.sock" "$t/iosc-native.sock" "$t/xios-native.json" \
+              "$t/xios-status.d/iosc-native.status" 2>/dev/null || true
+    fi
     xs_relink_default_sysint
     xs_stop_bus_dir "$t/xios-session-bus"
     xs_stop_bus_dir "$t/iosc-shell-bus-wayland-0"
