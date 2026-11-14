@@ -728,7 +728,7 @@ cd /home/pi/repos/Procursus-roothide && make rebuild-<pkg>-package
 - SSH by key, no password: `root@<ip>` and `mobile@<ip>`. Use `-o BatchMode=yes -o ConnectTimeout=8`.
 - **The IP changes with the network.** At home it's 192.168.1.8. If you get `No route to host`, ask the owner for the current address, and update `THEOS_DEVICE_IP` in the gitignored `device.env`, which `x11/bin/xios-device` reads.
 - The device has no `pkill`, `pgrep`, `ping` or `gapplication`. Use `ps ax | grep` and `kill`. It does have `grim`, `otool`, `ldid`, `dpkg` and `apt`.
-- The owner may be using the iPad. `xios-session stop all` also closes the Xios app and any session they're in, so check `ps` first. Several desktops can run side by side as slots, which affects both behaviour and performance results.
+- **Restarting things on the iPad is always safe while working on this repo** (owner, 2026-11-14): stopping or restarting sessions, the Xios app, `iosc`, Krita and other apps, and installing packages that restart daemons need no permission. Still look at `ps` first so you know what you are ending, and say what you restarted. Several desktops can run side by side as slots, which affects both behaviour and performance results.
 
 ### Tools
 - `x11/bin/xios-device`: `doctor`, `status`, `session`, `app`, `input`, `shot`, `collect`, `foreground`. See `x11/docs/device-testing.md`.

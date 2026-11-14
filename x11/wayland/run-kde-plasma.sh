@@ -1120,7 +1120,7 @@ nohup "$SETSID" ${KDE_AS_USER:+"$KDE_AS_USER"} env \
 	    # NOTE: this whole block lives inside a single-quoted bash -lc string,
 	    # so no apostrophes here.
 	    kwin_im_args=""
-	    kwin_im_cmd="$IOS_INPUTD_BIN --proxy -s $IOSC_INPUT_SOCK"
+	    kwin_im_cmd="$IOS_INPUTD_BIN --proxy"
 	    if [ -x "$IOS_INPUTD_BIN" ] && [ "${KDE_AUTO_KEYBOARD:-1}" = 1 ]; then
 	      kwin_im_args="--inputmethod"
 	      # KWin watches kwinrc [Wayland] InputMethod and calls setInputMethodCommand
@@ -1129,13 +1129,21 @@ nohup "$SETSID" ${KDE_AS_USER:+"$KDE_AS_USER"} env \
 	      # which races the child we just launched and silently disables the auto
 	      # keyboard. Publishing the identical command in kwinrc makes that callback
 	      # a no-op (setInputMethodCommand returns early on an unchanged command).
-	      im_desktop="$XDG_RUNTIME_DIR/ios-inputd.desktop"
+	      # kwinrc is shared by every slot, so the entry must be the same in all of
+	      # them: a fixed path and a command with no socket in it (ios-inputd reads
+	      # IOSC_INPUT_SOCK from the environment KWin gives it). A per-slot value
+	      # made a second KDE start restart the first slot keyboard bridge.
+	      im_desktop="$HOME/.local/share/xios/ios-inputd.desktop"
+	      mkdir -p "$HOME/.local/share/xios" 2>/dev/null || true
+	      im_tmp="$im_desktop.$$"
 	      # Double quotes, not single: this block is inside a single-quoted bash -lc
 	      # string, so a nested single quote closes it and the \n stops being an
 	      # escape. bash -n does not catch that; the file just comes out on one line.
 	      printf "%s\n" "[Desktop Entry]" "Type=Application" "Name=Xios iOS keyboard bridge" \
 	        "Exec=$kwin_im_cmd" "NoDisplay=true" "X-KDE-Wayland-VirtualKeyboard=true" \
-	        > "$im_desktop" 2>/dev/null || true
+	        > "$im_tmp" 2>/dev/null || true
+	      # Replace the file only when it differs, so a second slot touches nothing.
+	      if cmp -s "$im_tmp" "$im_desktop" 2>/dev/null; then rm -f "$im_tmp"; else mv -f "$im_tmp" "$im_desktop" 2>/dev/null || true; fi
 	      kwriteconfig6 --file kwinrc --group Wayland --key InputMethod "$im_desktop" 2>/dev/null || true
 	      kwriteconfig6 --file kwinrc --group Wayland --key VirtualKeyboardEnabled true 2>/dev/null || true
 	      echo "launch kwin: input method $kwin_im_cmd"

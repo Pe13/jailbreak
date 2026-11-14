@@ -696,6 +696,13 @@ static int init_wayland(struct app_state *s)
 int main(int argc, char **argv)
 {
     const char *socket_path = ROOT_PATH("/tmp/iosc-input.sock");
+    /* Without -s, take the socket from the environment. KWin starts us with its
+     * own environment, which names this session's iosc, so the kwinrc entry that
+     * launches us can be identical in every slot (kwinrc is shared by all of
+     * them, and a per-slot value made one slot restart another slot's bridge). */
+    const char *env_sock = getenv("IOSC_INPUT_SOCK");
+    if (env_sock && *env_sock)
+        socket_path = env_sock;
     /* A compositor that launches us as its input method passes the connection in
      * WAYLAND_SOCKET. That is also exactly the case where -s names a socket the
      * ROOT-mode path must not touch, because it belongs to the compositor iosc

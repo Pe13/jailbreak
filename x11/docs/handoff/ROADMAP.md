@@ -44,8 +44,8 @@ Trimmed 2026-11-13: finished work was removed and lives in the git history. The 
 ### R1. Everything as `mobile`: what's left
 - Not tested: tapping a Home Screen icon (only injected `LAUNCH`), `systemsettings` from a dock pin, `run-mutter.sh` (no package ships the standalone `mutter`), VoiceOver with the session as `mobile`.
 - Still root: `iosc`, Xwayland (spawned by `iosc`), PulseAudio, `xios-audiod`, `xios-mediad`.
-- `kwinrc [Wayland] InputMethod` holds a per-slot runtime path and every KDE start rewrites it, so a second KDE slot can disturb the first one's keyboard bridge. Seen once; not fixed.
-- `org.gnome.Nautilus` is `DBusActivatable` and probably needs the same `WAYLAND_DISPLAY` activation fix as Console; the GNOME session's bus wasn't checked.
+- `kwinrc [Wayland] InputMethod`: fixed 2026-11-14 (`iosc 0.9.54-20`, `xios-session 1.0.86-28`). The entry used to hold a per-slot path and socket; it is now one fixed file (`~/.local/share/xios/ios-inputd.desktop`, command `ios-inputd --proxy`) and `ios-inputd` reads `IOSC_INPUT_SOCK` from KWin's environment. Device-tested with two KDE slots started over SSH: each bridge registered once on its own socket and the first survived the second's start. The keyboard itself was not typed into.
+- `org.gnome.Nautilus` activation: by reading the code, GNOME has no nested compositor, so the bus already has the right `WAYLAND_DISPLAY` and the KDE problem should not exist. Not run on a GNOME session.
 - Console on iosc opens partly off screen because of the saved `last-window-size` (see R12).
 - GNOME's screencast service logs a missing `Gst` typelib; GStreamer isn't packaged.
 - R10 (Krita file dialog under iosc) was not rechecked after R1: `/var/jb` is a symlink into a long preboot path, which can confuse file dialogs.
