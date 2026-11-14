@@ -3111,8 +3111,24 @@ static void surface_map(struct iosc_surface *s)
         int n = 0;                     /* cascade by toplevel count, not band */
         for (int i = 0; i < g_nmapped; i++)
             if (g_mapped[i]->role == IOSC_ROLE_TOPLEVEL) n++;
-        s->dx = wx + 40 + n * 70;      /* cascade so windows visibly overlap */
-        s->dy = wy + 40 + n * 70;
+        /* Place by the window GEOMETRY (not the buffer, which may carry a CSD
+         * shadow margin) and keep all of it inside the work area. The cascade
+         * only advances while the window still fits; after that it wraps to the
+         * first slot, so a window never maps past the right or bottom edge
+         * because of the offset. A window bigger than the work area sits at its
+         * top left corner. */
+        int gx = 0, gy = 0, gw = 0, gh = 0;
+        surface_geometry(s, &gx, &gy, &gw, &gh);
+        if (gw <= 0 || gh <= 0) { gx = gy = 0; surface_display_size(s, &gw, &gh); }
+        int maxx = ww - gw, maxy = wh - gh;
+        if (maxx < 0) maxx = 0;
+        if (maxy < 0) maxy = 0;
+        int room = maxx < maxy ? maxx : maxy;
+        const int first = 40, step = 70;
+        int slots = room >= first ? (room - first) / step + 1 : 1;
+        int off = first + (n % slots) * step;
+        s->dx = wx + (off < maxx ? off : maxx) - gx;
+        s->dy = wy + (off < maxy ? off : maxy) - gy;
     }
     /* Insert at the end of this surface's z-band (first index with a higher band). */
     int band = surface_band(s);

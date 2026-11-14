@@ -76,6 +76,32 @@ while [ "$#" -gt 0 ]; do
     esac
 done
 set -- "${PRESCAN[@]:-}"
+# `app <name>` with no --slot, no default desktop and exactly one slot desktop
+# running: use that slot. The Xios app starts every desktop as a named slot
+# (wayland-iosc-47d7), so without this a bare `xios-session app krita` said
+# "no compositor running" while a desktop was on screen. A socket file proves
+# nothing (a stopped desktop leaves it behind), so a socket counts only if
+# something accepts a connection on it.
+_xs_sock_live() {
+    [ -S "$1" ] || return 1
+    command -v python3 >/dev/null 2>&1 || return 0
+    python3 -c 'import socket,sys; s=socket.socket(socket.AF_UNIX); s.settimeout(1); s.connect(sys.argv[1])' "$1" 2>/dev/null
+}
+if [ -z "${XIOS_SESSION_SLOT:-}" ] && [ "${PRESCAN[0]:-}" = app ] \
+    && ! _xs_sock_live "$XS_TMP/wayland-0" && ! _xs_sock_live "$XS_TMP/xios-run/wayland-0" \
+    && ! _xs_sock_live "$XS_TMP/xios-kde-runtime/kwin-ios-test"; then
+    _slot_socks=()
+    for _s in "$XS_TMP"/wayland-*; do
+        case "${_s##*/}" in wayland-native-*|*.lock) continue ;; esac
+        _xs_sock_live "$_s" && _slot_socks+=("$_s")
+    done
+    if [ "${#_slot_socks[@]}" = 1 ]; then
+        _slot_name="${_slot_socks[0]##*/wayland-}"
+        echo "xios-session: no default desktop; using the only running slot '$_slot_name'" >&2
+        export XIOS_SESSION_SLOT="$_slot_name"
+    fi
+    unset _slot_socks _s _slot_name
+fi
 # shellcheck source=/dev/null
 . "$LIB"
 

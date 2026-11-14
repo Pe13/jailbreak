@@ -45,7 +45,13 @@ static void ftl_state_array(struct iosc_surface *s, struct wl_array *a)
         e = wl_array_add(a, sizeof(uint32_t));
         if (e) *e = ZWLR_FOREIGN_TOPLEVEL_HANDLE_V1_STATE_MINIMIZED;
     }
-    if (s == g_kbd_focus) {
+    /* A window is active while it, or a dialog/popup below it, has keyboard
+     * focus (transients are not listed themselves, see ftl_listed). */
+    int active = 0;
+    const struct iosc_surface *f = g_kbd_focus;
+    for (int depth = 0; f && depth < 8; depth++, f = f->parent)
+        if (f == s) { active = 1; break; }
+    if (active) {
         e = wl_array_add(a, sizeof(uint32_t));
         if (e) *e = ZWLR_FOREIGN_TOPLEVEL_HANDLE_V1_STATE_ACTIVATED;
     }
@@ -90,9 +96,17 @@ static struct wl_resource *ftl_new_handle(struct wl_resource *m, struct iosc_sur
     return h;
 }
 
+/* A window is listed to taskbar clients only if it is a real toplevel. A
+ * transient (a dialog with an xdg parent) belongs to its parent's entry: listing
+ * it gave Krita's Open dialog a second dock icon of its own. */
+static int ftl_listed(const struct iosc_surface *s)
+{
+    return s->role == IOSC_ROLE_TOPLEVEL && !s->parent;
+}
+
 void ftl_toplevel_mapped(struct iosc_surface *s)
 {
-    if (s->role != IOSC_ROLE_TOPLEVEL) return;
+    if (!ftl_listed(s)) return;
     for (int i = 0; i < g_nftl_managers; i++)
         ftl_new_handle(g_ftl_managers[i], s);
 }
@@ -106,12 +120,15 @@ void ftl_toplevel_closed(struct iosc_surface *s)
     s->ftl_nhandles = 0;
 }
 
+/* Also updates the ancestors: a focus change inside a dialog changes whether
+ * its (listed) parent window counts as active. */
 void ftl_broadcast_state(struct iosc_surface *s)
 {
-    if (!s) return;
-    for (int i = 0; i < s->ftl_nhandles; i++) {
-        ftl_handle_send_state(s->ftl_handles[i], s);
-        zwlr_foreign_toplevel_handle_v1_send_done(s->ftl_handles[i]);
+    for (int depth = 0; s && depth < 8; depth++, s = s->parent) {
+        for (int i = 0; i < s->ftl_nhandles; i++) {
+            ftl_handle_send_state(s->ftl_handles[i], s);
+            zwlr_foreign_toplevel_handle_v1_send_done(s->ftl_handles[i]);
+        }
     }
 }
 
@@ -205,7 +222,7 @@ void ftl_manager_bind(struct wl_client *client, void *data,
         g_ftl_managers[g_nftl_managers++] = m;
     int n = 0;
     for (int i = 0; i < g_nmapped; i++)      /* replay current window list */
-        if (g_mapped[i]->role == IOSC_ROLE_TOPLEVEL) { ftl_new_handle(m, g_mapped[i]); n++; }
+        if (ftl_listed(g_mapped[i])) { ftl_new_handle(m, g_mapped[i]); n++; }
     fprintf(stderr, "iosc: client bound zwlr_foreign_toplevel_manager_v1 v%u (%d open toplevel(s))\n",
             version, n);
 }

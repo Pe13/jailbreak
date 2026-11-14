@@ -7,7 +7,7 @@ endif
 
 SUBPROJECTS        += iosc-shell
 IOSC_SHELL_VERSION := 0.9.14
-DEB_IOSC_SHELL_V   ?= $(IOSC_SHELL_VERSION)-8
+DEB_IOSC_SHELL_V   ?= $(IOSC_SHELL_VERSION)-9
 IOSC_SHELL_SRC     := $(XIOS_X11_DIR)/apps/iosc-shell
 IOSC_SHELL_WORK    := $(BUILD_WORK)/iosc-shell
 IOSC_SHELL_BIN     := $(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/local/bin

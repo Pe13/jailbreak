@@ -28,6 +28,8 @@ static const char *PI_HICOLOR_SIZES[] = {
     "512x512", "256x256", "192x192", "128x128", "96x96", "64x64", "48x48",
 };
 
+static const char *PI_BREEZE_SIZES[] = { "64", "48", "32", "22", "16" };
+
 static int pi_is_file(const char *p) { return access(p, R_OK) == 0; }
 
 static int pi_try(char *out, size_t outsz, const char *fmt,
@@ -100,6 +102,15 @@ static int pi_resolve(const char *name, int scale, char *out, size_t outsz)
             if (pi_try(out, outsz, "%s/icons/hicolor/%s/apps/%s.png",
                        share_roots[r], PI_HICOLOR_SIZES[s], base)) return 1;
         }
+        /* Breeze keeps its app icons at icons/breeze/apps/<size>/<name>.svg (no
+         * scalable directory), and utilities-terminal, accessories-calculator
+         * and preferences-system exist only there. */
+        for (size_t s = 0; s < sizeof(PI_BREEZE_SIZES)/sizeof(PI_BREEZE_SIZES[0]); s++) {
+            char dir[32];
+            snprintf(dir, sizeof dir, "%s", PI_BREEZE_SIZES[s]);
+            if (pi_try(out, outsz, "%s/icons/breeze/apps/%s/%s.svg",
+                       share_roots[r], dir, base)) return 1;
+        }
         if (pi_try(out, outsz, "%s/pixmaps/%s.%s", share_roots[r], base, "png")) return 1;
         if (pi_try(out, outsz, "%s/pixmaps/%s.%s", share_roots[r], base, "svg")) return 1;
     }
@@ -111,6 +122,40 @@ static cairo_surface_t *pi_load_surface(const char *name, int scale)
     char path[512];
     if (!pi_resolve(name, scale, path, sizeof path)) return NULL;
     return pr_icon_load(path);
+}
+
+/* Icon for a window's Wayland app id. The id is a desktop file id, not an icon
+ * name (org.kde.krita -> Icon=krita), so read the desktop file's Icon=, and
+ * failing that try the last dot-separated part of the id ("org.kde.krita" ->
+ * "krita"). */
+static cairo_surface_t *pi_load_app_id_surface(const char *app_id, int scale)
+{
+    if (!app_id || !*app_id) return NULL;
+    cairo_surface_t *icon = pi_load_surface(app_id, scale);
+    if (icon) return icon;
+
+    const char *roots[2] = { "/usr/share", "/usr/local/share" };
+    for (int r = 0; r < 2 && !icon; r++) {
+        char root[256], path[512], line[512];
+        sd_join_path(root, sizeof root, sd_jbroot(), roots[r]);
+        snprintf(path, sizeof path, "%s/applications/%s.desktop", root, app_id);
+        FILE *f = fopen(path, "r");
+        if (!f) continue;
+        int in_entry = 0;
+        while (fgets(line, sizeof line, f)) {
+            if (line[0] == '[') { in_entry = !strncmp(line, "[Desktop Entry]", 15); continue; }
+            if (!in_entry || strncmp(line, "Icon=", 5)) continue;
+            line[strcspn(line, "\r\n")] = 0;
+            icon = pi_load_surface(line + 5, scale);
+            break;
+        }
+        fclose(f);
+    }
+    if (icon) return icon;
+
+    const char *dot = strrchr(app_id, '.');
+    if (dot && dot[1]) icon = pi_load_surface(dot + 1, scale);
+    return icon;
 }
 
 #endif /* PANEL_ICONS_H */

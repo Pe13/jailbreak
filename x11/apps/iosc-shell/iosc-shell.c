@@ -745,7 +745,7 @@ static void ft_app_id(void *d, struct zwlr_foreign_toplevel_handle_v1 *h, const 
 {
     (void)d; struct task_item *ti = task_for(h); if (!ti || !a) return;
     snprintf(ti->app_id, sizeof ti->app_id, "%s", a);
-    if (!ti->icon_tried) { ti->icon_tried = 1; ti->icon = pi_load_surface(a, P.scale); }
+    if (!ti->icon_tried) { ti->icon_tried = 1; ti->icon = pi_load_app_id_surface(a, P.scale); }
 }
 static void ft_out_enter(void *d, struct zwlr_foreign_toplevel_handle_v1 *h, struct wl_output *o){ (void)d;(void)h;(void)o; }
 static void ft_out_leave(void *d, struct zwlr_foreign_toplevel_handle_v1 *h, struct wl_output *o){ (void)d;(void)h;(void)o; }
