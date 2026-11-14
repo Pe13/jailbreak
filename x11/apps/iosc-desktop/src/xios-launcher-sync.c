@@ -444,7 +444,15 @@ static void sync_cb(const struct app *a)
     if (opt_only_app_id && strcmp(opt_only_app_id, a->app_id) != 0)
         return;
     if (app_disabled(a->app_id)) {
-        printf("skip-disabled\t%s\t%s\n", a->app_id, a->bundle_path);
+        /* A disabled app must lose the icon an earlier sync gave it: skipping it
+         * would leave the old bundle on the Home Screen. */
+        if (path_exists(a->bundle_path)) {
+            printf("%s\t%s\t%s\n", opt_dry_run ? "would-remove" : "remove", a->app_id, a->bundle_path);
+            if (!opt_dry_run && remove_tree(a->bundle_path) != 0)
+                fprintf(stderr, "xios-launcher-sync: remove %s failed: %s\n", a->bundle_path, strerror(errno));
+        } else {
+            printf("skip-disabled\t%s\t%s\n", a->app_id, a->bundle_path);
+        }
         return;
     }
     (void)sync_one(a);
