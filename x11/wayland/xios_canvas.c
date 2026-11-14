@@ -252,12 +252,33 @@ static struct canvas_entry *window_alloc(uint32_t id)
         if (s_windows[i].window_id == 0) { s_windows[i].window_id = id; return &s_windows[i]; }
     return NULL;
 }
+/* True if `full` is `<something>.<tail>`: a reverse-DNS id whose last component is `tail`. */
+static int app_id_has_tail(const char *full, const char *tail)
+{
+    size_t fl = strlen(full), tl = strlen(tail);
+    return tl > 0 && fl > tl + 1 && full[fl - tl - 1] == '.' && strcmp(full + fl - tl, tail) == 0;
+}
+
+/* The host that owns windows of this app_id. A host binds with the id its bundle was
+ * made with (the desktop entry's StartupWMClass, else its file name: "krita"), but Qt
+ * and GTK apps report their desktop file id as the Wayland app_id ("org.kde.krita"),
+ * so an exact match alone leaves their windows without a host (a black iPad window).
+ * When no host matches exactly, a host whose id is the last dot-separated component of
+ * the window's id (or the reverse) is taken, only if exactly one host qualifies: an
+ * ambiguous id gets no host rather than the wrong one. */
 static struct canvas_client *client_for_app(const char *app_id)
 {
     if (!app_id || !*app_id) return NULL;
     for (int i = 0; i < s_nclients; i++)
         if (strcmp(s_clients[i].app_id, app_id) == 0) return &s_clients[i];
-    return NULL;
+    struct canvas_client *found = NULL;
+    for (int i = 0; i < s_nclients; i++) {
+        const char *h = s_clients[i].app_id;
+        if (!app_id_has_tail(app_id, h) && !app_id_has_tail(h, app_id)) continue;
+        if (found) return NULL;
+        found = &s_clients[i];
+    }
+    return found;
 }
 
 static int deliver_canvas_port(pid_t pid, mach_port_name_t reply_port, IOSurfaceRef canvas);
@@ -345,7 +366,7 @@ static void replay_windows_for_client_locked(struct canvas_client *c)
     for (int i = 0; i < XIOS_CANVAS_MAX_WINDOWS; i++) {
         struct canvas_entry *e = &s_windows[i];
         if (!e->window_id || !e->surface) continue;
-        if (strcmp(e->app_id, c->app_id) != 0) continue;
+        if (client_for_app(e->app_id) != c) continue;
         e->deliver_pending = CANVAS_DELIVER_NEW;
     }
 }

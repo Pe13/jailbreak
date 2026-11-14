@@ -353,7 +353,10 @@ static int resolve_icon(const char *name, char *out, size_t outsz)
         for (size_t t = 0; t < sizeof(themes)/sizeof(themes[0]); t++) {
             for (size_t s = 0; s < sizeof(sizes)/sizeof(sizes[0]); s++) {
                 for (size_t e = 0; e < sizeof(exts)/sizeof(exts[0]); e++) {
+                    /* hicolor/Adwaita layout (<size>/apps/) first, then Breeze's (apps/<size>/). */
                     snprintf(out, outsz, "%s/%s/%s/apps/%s.%s", roots[r], themes[t], sizes[s], base, exts[e]);
+                    if (path_exists(out)) return 1;
+                    snprintf(out, outsz, "%s/%s/apps/%s/%s.%s", roots[r], themes[t], sizes[s], base, exts[e]);
                     if (path_exists(out)) return 1;
                 }
             }
