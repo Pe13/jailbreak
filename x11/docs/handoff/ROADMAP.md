@@ -9,7 +9,7 @@ Trimmed 2026-11-13: finished work was removed and lives in the git history. The 
 ## State of Things
 
 - The work is committed on branch `xios-work` (10 topic commits, `a6fcfff` to `5b28ba9`, plus the docs). Nothing is pushed.
-- Every package the repo defines or modifies is built and served from the LAN repo, except the four in R14. The KDE session, Krita and the KDE apps are installed on the iPad.
+- Every package the repo defines or modifies is built and served from the LAN repo, and everything is installed on the iPad. The KDE session, Krita and the KDE apps are installed on the iPad.
 - Before installing anything: confirm the iPad's and host's addresses (they change with the network), start the LAN server, and rerun `--device` if the host's IP changed (guide, section 10). A KDE or iosc session may be running: check `ps` before stopping anything, the owner may be using it.
 - The Metal shader compiler now runs under wine (guide, section 13), so `default.metallib` and `angle` are candidates for local builds (see L3).
 
@@ -17,26 +17,27 @@ Trimmed 2026-11-13: finished work was removed and lives in the git history. The 
 
 - **Decided:** D1 build the Xios app on Linux; D2 Cmd stays Super and Ctrl stays Ctrl (Linux-style); D3 Italian as the default layout; KDE scale is a setting with Auto; commit in topic groups (done).
 - **D6. The apt pin on the iPad** (R15): deferred by the owner.
-- **R14's four packages:** the owner doesn't remember what they are. Left unanswered on purpose; don't build them until asked.
+- **R14 (decided 2026-11-14):** build all three: the metas `xios-x11` and `xios-native`, and `com.max.xiosprefs` (the Settings page, which also hosts the layout/scale page for non-KDE desktops).
+- **Decided 2026-11-14 (owner's review):** L1 Gwenview video skipped for now; Discover stays unpackaged; L2 performance deferred (it looks good); L3 waits until there is new MSL code to build; R12 is not a priority (the owner mostly uses KDE); R15/D6 stays deferred. Do R17 cleanups and the R1 gaps so debt doesn't accumulate.
 
 ---
 
-## P0: Open items from the owner's latest test (2026-11-13)
+## P0: Owner's test of 2026-11-13 (all confirmed 2026-11-14)
 
 ### R19. Meta+Q, and paste in micro
-- **Meta+Q: fixed 2026-11-13, owner-confirmed (`com.max.xioscmdq` tweak + `com.max.xios` app; Cmd+H was added in tweak `0.2.0` and app `0.2.2+ios14`, awaiting the owner's test; now a Procursus package built with the app and a dependency of it, see guide section 14).** SpringBoard owns Cmd+Q (`-[SpringBoard _handleCommandQ:]`, registered with backboardd as a system key command), so apps never got the Q. `tweaks/XiosCmdQ` hooks that method (and `_handleGotoHomeScreenShortcut:` for Cmd+H) in SpringBoard: while `com.max.xios` is the displayed app it posts the Darwin notification `com.max.xios.cmd-q` (or `com.max.xios.cmd-h`) and skips the system action; other apps keep the stock behaviour. The app (`XiosHardwareKeyboard.forwardCommandQ`) sends Q (or H) to the desktop while Cmd is held.
+- **Meta+Q: fixed 2026-11-13, owner-confirmed (`com.max.xioscmdq` tweak + `com.max.xios` app; Cmd+H was added in tweak `0.2.0` and app `0.2.2+ios14`, owner-confirmed 2026-11-14; now a Procursus package built with the app and a dependency of it, see guide section 14).** SpringBoard owns Cmd+Q (`-[SpringBoard _handleCommandQ:]`, registered with backboardd as a system key command), so apps never got the Q. `tweaks/XiosCmdQ` hooks that method (and `_handleGotoHomeScreenShortcut:` for Cmd+H) in SpringBoard: while `com.max.xios` is the displayed app it posts the Darwin notification `com.max.xios.cmd-q` (or `com.max.xios.cmd-h`) and skips the system action; other apps keep the stock behaviour. The app (`XiosHardwareKeyboard.forwardCommandQ`) sends Q (or H) to the desktop while Cmd is held.
   - **Rules for SpringBoard tweaks on this host (see guide section 14):** the build host makes old-ABI arm64e, so write them in plain C (no Logos, `@""`, NSLog), and never call `SBS*` client APIs from SpringBoard's main thread (deadlock until the 60 s watchdog; the first working-looking build did exactly that). The `OldABI.dylib` support in ElleKit is installed and must stay: the tweak is an old-ABI binary.
   - SpringBoard's key commands, for reference: Cmd+H, screenshot, Cmd+Ctrl+Q (lock), Cmd+Q, Cmd+Option+D (floating dock). Cmd+Tab is not one of them.
-- **Paste in micro adds a newline: fixed in `pasteboard-utils 1.0.0+ios3`, installed.** Upstream `pbpaste` printed `\n` after the text. Now `hello` pastes as 5 bytes. Not yet seen inside micro by the owner.
+- **Paste in micro adds a newline: fixed in `pasteboard-utils 1.0.0+ios3`, installed.** Upstream `pbpaste` printed `\n` after the text. Now `hello` pastes as 5 bytes. Owner-confirmed inside micro 2026-11-14.
 
 ## P1: Awaiting the owner's confirmation or a real-hardware test
 
 - **R2:** neofetch no longer hangs on Konsole (`neofetch 7.3.11+ios2`); Home Screen launches give a zsh login shell and `/var/jb/var/mobile`. The `Terminal Font` line is missing in neofetch because `qdbus` and `qtpaths` aren't on the device.
 - **R6:** Cmd alone and Cmd+E work. Konsole prints `s` before Cmd+letter (upstream behaviour, left as is).
-- **R7, hardware keyboard:** the Italian `<` and `\` keys (Apple ISO swap, `iso_keys=apple|standard` in `.config/xios/keyboard`) and AltGr haven't been confirmed with a real keyboard; shifted keys and the real on-screen keyboard were not tested. Settings page for other desktops (step 4) is open, see R14.
-- **R9:** Krita quits with the X button (Qt dialog fix), tested by injection only. The autosave recovery dialog is window-modal without a parent, so clicking the main window hides it and Krita looks frozen. A recovered document closed with No leaves its autosave file behind. Other `Q_OS_MAC` guards in Qt's widgets (17 in `dialogs`, 13 in `kernel`, 29 in `widgets`) were not reviewed.
+- **R7, hardware keyboard:** owner-confirmed working 2026-11-14 (Italian `<` and `\` keys, AltGr; `iso_keys=apple|standard` in `.config/xios/keyboard`). The real on-screen keyboard was not tested. Settings page for other desktops (step 4) is open, see R14.
+- **R9:** Krita quits with the X button (Qt dialog fix); owner says it looks good 2026-11-14 (earlier tested by injection only). The autosave recovery dialog is window-modal without a parent, so clicking the main window hides it and Krita looks frozen. A recovered document closed with No leaves its autosave file behind. Other `Q_OS_MAC` guards in Qt's widgets (17 in `dialogs`, 13 in `kernel`, 29 in `widgets`) were not reviewed.
 - **R3 / Krita:** one instance per desktop now works by handoff (`krita +ios6`). Open: why the native host (`iosc -native`) never presented and held Krita's lock for 4 days, and native apps outliving their host.
-- **GNOME clock:** `xios-session-stubs 0.2.14+ios3` fixes `TZDIR`; retest in a new GNOME session.
+- **GNOME clock:** `xios-session-stubs 0.2.14+ios3` fixes `TZDIR`; retest in a new GNOME session. Owner skipped this on 2026-11-14.
 
 ## P1: Known gaps
 
@@ -66,7 +67,7 @@ An injected pencil stroke (`iosc-input-test -p`) leaves one dab under iosc altho
 - Kickoff's Leave buttons were not clicked, and Log Out from the menu is untested (the dialog was opened over D-Bus).
 
 ### R12. Krita's window is larger than the desktop
-Under KDE it fits. Under iosc it opens past the right and bottom edge, and the New Image dialog's Create button is off screen; the dock also covers the lower canvas. *Unknown* origin: probably Krita's saved geometry or the dockers' minimum size.
+Not a priority (owner, 2026-11-14: mostly uses KDE). Under KDE it fits. Under iosc it opens past the right and bottom edge, and the New Image dialog's Create button is off screen; the dock also covers the lower canvas. *Unknown* origin: probably Krita's saved geometry or the dockers' minimum size.
 
 ### Deploy hazard and black screen (*Confirmed*, not fixed)
 - Installing `iosc` restarts `xios-metal-event-broker`; a desktop started before that can't be shown again (the app attaches and drops about twice a second, black screen; guide 8.70). Start a new desktop after an `iosc` upgrade.
@@ -76,24 +77,16 @@ Under KDE it fits. Under iosc it opens past the right and bottom edge, and the N
 
 ## P2: Packaging and tooling
 
-### R14. Package what's missing
-Left unanswered by the owner. Native recipes per the guide; each meta's control is in `x11/packages/meta/<pkg>/DEBIAN/`.
-
-| Package | Notes |
-|---|---|
-| `xios-x11` | Meta. Needs `iosc (>= 0.9.52)`, `xwayland (>= 24.1.14+ios1)`, `xauth`. Check the local `xwayland` version and R11's Mesa question. |
-| `xios-native` | Meta. Needs `xios-runtime`, `xios-launcher-tools`, `com.max.xiosprefs`. |
-| `com.max.xiosprefs` | Real code in `tweaks/XiosPrefs` (Theos PreferenceBundle, `arm64 arm64e`), needs `preferenceloader`. This is also where a layout/scale page for non-KDE desktops (R7 step 4) would live. |
-
-`xios-gnome` is done (0.1.14, installed). **Done when:** each installs from the LAN repo with no unmet dependencies and its sessions start.
+### R14. Package what's missing: done 2026-11-14
+`xios-x11 0.1.14`, `xios-native 0.1.10` and `com.max.xiosprefs 0.1.1` have native recipes (`recipes/xios-x11.mk`, `xios-native.mk`, `com.max.xiosprefs.mk`; controls in `build_info/`) and are installed from the LAN repo with no unmet dependencies. The Settings pane loads in Settings (Xios entry in the tweak group), talks to `ioscd` (111 launcher candidates) and caused no crash, even with the old-ABI arm64e build. Not tested: toggling an app, the Dry Run/Apply buttons, and `xios-x11` with a live X11 session. R11's Mesa question for `xwayland` is still open. A layout/scale page for non-KDE desktops (R7 step 4) would go in this bundle; it is not written.
 
 ### R15. `preferenceloader` and the apt pin
 Deferred. `apt upgrade` would downgrade `preferenceloader` because the LAN repo pins everything at 1005 (`device_pin_content` in `bin/serve-lan-repo.py`). Matters once `com.max.xiosprefs` needs it.
 
 ### R17. Small cleanups
 - `gen-kf6-recipes.py` is guarded (dry run by default, never overwrites a differing file without `--force`; done).
-- Undeclared libraries (`scan-deb-links.py`, 2026-11-05): `libstartup-notification0` needs `libxcb-util1` (control updated in the XFCE commit, verify); `wesnoth` needs `libreadline8`; `tigervnc-common` needs `libice6`, `libsm6`, `libxext6` (not a priority).
-- The header comment in `recipes/konsole.mk` is wrong.
+- Undeclared libraries (`scan-deb-links.py`, 2026-11-05): fixed 2026-11-14 in `libstartup-notification0 0.12+ios3` (`libxcb-util1`, which the iPad was missing; installed there), `wesnoth 1.18.5+ios2` (`libreadline8`, for `libhistory.8`) and `tigervnc 1.11.0+rootless4` (`libice6`, `libsm6`, `libxext6`). Repacked only, not run on the device. The earlier note that the XFCE commit had updated the startup-notification control was wrong. `wesnoth`'s control lists `libiosexec1` twice (Procursus adds it too): harmless.
+- The header comment in `recipes/konsole.mk` was wrong (it said no source used Multimedia); fixed 2026-11-14.
 - `libtiff` stays at 4.2.0 to match `libtiff5`; revisit only if something needs newer.
 - Duplicate control sources (`packages/*/DEBIAN`, `package-*.sh`) can drift from `build_info/`.
 - `dash` crashed once with a bad free in `popstackmark` (`dash-2026-11-05-092303.ips`); stock Procursus. Look only if it recurs.
@@ -106,9 +99,9 @@ Done for `x11/wayland`, `apps/iosc-desktop/src` and `apps/iosc-shell` with the b
 
 ## P3: Low priority
 
-- **L1. Gwenview video (was D4).** Skipped for now: `x11/ports/gwenview/patches/0001` cuts video because Qt Multimedia isn't built (`ffmpeg` and `phonon` are). It would need a Qt Multimedia recipe. `dolphin` also lists an unused `phonon4qt6`; decide that together.
-- **L2. Performance check (was R8).** Animations look smooth to the owner now, but the earlier lag was never measured and its cause is unknown, so there is no before and after. Do it when there's time: one session only, device awake with the app attached; `bin/xios-profile-session kde` and `KWIN_LOG_PERFORMANCE_DATA=1` (it did not reach `kwin_wayland` when exported before `xios-session kde`; the launcher must pass it through); split frame time across plasmashell/QML, KWin, iosc and the app's present; check GPU sync (`xios_metal_sync`) and per-process CPU during a window move, Kickoff and an overview. Hypotheses on record, none proven: CPU-bound QML (old A10 numbers, `docs/handoff/kde-kf6.md:608`), the old 2.75 fractional scale (Auto now gives 2.0), blur and translucency, ANGLE costs, a second desktop running, and the cursor plane (it made animations laggy twice and is off by default in `iosc`, `IOSC_CURSOR_PLANE=1` enables it; worth re-measuring now the third-party cursor tweak is out). `FrameClock.holding` runs at 10-20 fps (`apps/Xios/Sources/Present/FrameClock.swift:12`), so check whether a transition starts in that range. Resolution and the display clock are ruled out (`fb=2360x1640`, vblank 60 fps).
-- **L3. Build the Metal pieces locally.** Try the wine Metal compiler (guide, section 13) on `Shaders.metal`, then `default.metallib` for `com.max.xios` and `xios-launcher-tools`, and `angle`. Compare against the pinned binaries and test on the iPad before replacing anything. `Assets.car` still needs a Mac's `actool`.
+- **L1. Gwenview video (was D4).** Owner confirmed skip, 2026-11-14: `x11/ports/gwenview/patches/0001` cuts video because Qt Multimedia isn't built (`ffmpeg` and `phonon` are). It would need a Qt Multimedia recipe. `dolphin` also lists an unused `phonon4qt6`; decide that together.
+- **L2. Performance check (was R8).** Deferred by the owner 2026-11-14 (performance looks good). Animations look smooth to the owner now, but the earlier lag was never measured and its cause is unknown, so there is no before and after. Do it when there's time: one session only, device awake with the app attached; `bin/xios-profile-session kde` and `KWIN_LOG_PERFORMANCE_DATA=1` (it did not reach `kwin_wayland` when exported before `xios-session kde`; the launcher must pass it through); split frame time across plasmashell/QML, KWin, iosc and the app's present; check GPU sync (`xios_metal_sync`) and per-process CPU during a window move, Kickoff and an overview. Hypotheses on record, none proven: CPU-bound QML (old A10 numbers, `docs/handoff/kde-kf6.md:608`), the old 2.75 fractional scale (Auto now gives 2.0), blur and translucency, ANGLE costs, a second desktop running, and the cursor plane (it made animations laggy twice and is off by default in `iosc`, `IOSC_CURSOR_PLANE=1` enables it; worth re-measuring now the third-party cursor tweak is out). `FrameClock.holding` runs at 10-20 fps (`apps/Xios/Sources/Present/FrameClock.swift:12`), so check whether a transition starts in that range. Resolution and the display clock are ruled out (`fb=2360x1640`, vblank 60 fps).
+- **L3. Build the Metal pieces locally.** Owner: do this when there is new MSL code to build, not before. Try the wine Metal compiler (guide, section 13) on `Shaders.metal`, then `default.metallib` for `com.max.xios` and `xios-launcher-tools`, and `angle`. Compare against the pinned binaries and test on the iPad before replacing anything. `Assets.car` still needs a Mac's `actool`.
 
 ## Testing traps worth keeping
 
