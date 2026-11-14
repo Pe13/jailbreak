@@ -8,13 +8,13 @@ endif
 # See kpty.mk for the evidence that openpty()/forkpty() are real on iPhoneOS.
 #
 # iOS cuts in this first package, all forced by what the Qt/KF6 stack here ships:
-#   - Qt::Multimedia is dropped. konsole 26.08.1 lists it in the top-level
-#     find_package(Qt6 ...) COMPONENTS and in konsole_LIBS, but no konsole source in
-#     this release includes a Multimedia header: the bell is KNotification +
-#     QApplication::beep in terminalDisplay/TerminalBell.{h,cpp}, and Session.cpp,
-#     SessionController.cpp, TerminalDisplay.cpp, Application.cpp and
-#     EditProfileDialog.cpp have no Multimedia include either. The link entry is
-#     vestigial; qt6-multimedia is not built for this stack, so it has to go.
+#   - Qt::Multimedia is dropped. The top-level find_package(Qt6 ...) and konsole_LIBS
+#     still list it, and the build removes both entries because qt6-multimedia is not
+#     built for this stack. One feature really used it: Vt102Emulation implements
+#     konsole's inline-media escape sequence (audio/video through the terminal) with
+#     QMediaPlayer and QAudioOutput. konsole-ios-fixes.sh compiles that feature out
+#     (KONSOLE_HAVE_MULTIMEDIA 0). Inline images, the terminal bell (KNotification +
+#     QApplication::beep) and everything else are untouched.
 #   - widgets/KonsolePrintManager.cpp is replaced by a stub. It is the only konsole
 #     file that uses QPrintDialog, and qtbase.mk builds with -DFEATURE_printdialog=OFF
 #     / -DFEATURE_printpreviewdialog=OFF (printsupport itself is ON, but the dialogs

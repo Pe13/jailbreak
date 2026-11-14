@@ -1,6 +1,6 @@
 Package: tigervnc-common
 Version: @DEB_TIGERVNC_V@
-Depends: libgnutls30, libjpeg62-turbo, libpixman-1-0, libx11-6, libz1
+Depends: libgnutls30, libice6, libjpeg62-turbo, libpixman-1-0, libsm6, libx11-6, libxext6, libz1
 Architecture: @DEB_ARCH@
 Maintainer: @DEB_MAINTAINER@
 Section: X11

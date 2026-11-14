@@ -6,7 +6,7 @@ SUBPROJECTS         += tigervnc
 TIGERVNC_VERSION    := 1.11.0
 XORG_VERSION        := 120
 # +rootlessN marker: published debs are already at +rootless2; bump on every rebuild.
-DEB_TIGERVNC_V      ?= $(TIGERVNC_VERSION)+rootless3
+DEB_TIGERVNC_V      ?= $(TIGERVNC_VERSION)+rootless4
 
 ifeq (,$(findstring darwin,$(MEMO_TARGET)))
 TIGERVNC_CONFIGURE_FLAGS := --disable-mitshm

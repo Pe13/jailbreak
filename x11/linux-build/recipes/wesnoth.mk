@@ -4,7 +4,7 @@ endif
 
 SUBPROJECTS     += wesnoth
 WESNOTH_VERSION := 1.18.5
-DEB_WESNOTH_V   ?= $(WESNOTH_VERSION)+ios1
+DEB_WESNOTH_V   ?= $(WESNOTH_VERSION)+ios2
 # Bump when the patch series changes, so an existing source tree is
 # re-extracted and re-patched without needing a deb-version bump. Same
 # mechanism as OPENTTD_PATCH_REV.
