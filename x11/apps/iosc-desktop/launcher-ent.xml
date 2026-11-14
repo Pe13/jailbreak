@@ -12,10 +12,11 @@
     <key>get-task-allow</key>
     <true/>
 
-    <!-- The app sandbox would otherwise block connect() to the ioscd socket.
-         Path exceptions cover rootless /var/jb/tmp and rootful /var/tmp. -->
-    <key>com.apple.private.security.no-container</key>
-    <true/>
+    <!-- The app sandbox would otherwise block connect() to the ioscd socket, so
+         the path exceptions below cover /var/jb/tmp. Do NOT add
+         com.apple.private.security.no-container: RunningBoard then refuses to
+         start the launcher ("Launch failed", POSIX 111), as seen on iPadOS 16.6
+         with Dopamine; IOSCHost runs fine without it. -->
     <key>com.apple.security.exception.files.absolute-path.read-write</key>
     <array>
         <string>/var/jb/tmp/</string>

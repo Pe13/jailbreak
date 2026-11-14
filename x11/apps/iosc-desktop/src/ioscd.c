@@ -2362,6 +2362,28 @@ static void handle_launch_request(int fd, const char *verb, char *payload,
 
     int ensure_rc = ensure_iosc(native);
     if (ensure_rc != 0) {
+        if (ensure_rc == -2 && !native && classic_compositor_socket_live()) {
+            /* A desktop (KDE, GNOME, ...) is the active session, so the app opens
+             * inside it, as `xios-session app` does, and the Xios app is brought
+             * to the front to show it. A second tap starts another instance:
+             * the desktop's own app, not ioscd, decides whether that is a new
+             * window or a raise. */
+            char cmd[XIOS_DESKTOP_ARG_STORAGE * 4];
+            if (!xios_desktop_argv_shell_text(app_argv, cmd, sizeof(cmd))) {
+                reply(fd, "ERR command line too long\n");
+                return;
+            }
+            pid_t spid = launch_session_request("app", cmd, "", "", "", "");
+            if (spid <= 0) {
+                reply(fd, "ERR session start failed\n");
+                return;
+            }
+            foreground_xios();
+            fprintf(stderr, "ioscd: launch mode=classic app_id=%s into the active desktop session (pid %d)\n",
+                    app_id, (int)spid);
+            reply(fd, "LAUNCHED\n");
+            return;
+        }
         if (ensure_rc == -2) {
             reply(fd, "ERR active session is not iosc\n");
             return;
