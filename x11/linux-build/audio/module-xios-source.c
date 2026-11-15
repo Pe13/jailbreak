@@ -337,7 +337,7 @@ int pa__init(pa_module *m) {
         goto fail;
     }
 
-    u->source = pa_source_new(m->core, &data, PA_SOURCE_LATENCY);
+    u->source = pa_source_new(m->core, &data, PA_SOURCE_HARDWARE | PA_SOURCE_LATENCY);
     pa_source_new_data_done(&data);
 
     if (!u->source) {

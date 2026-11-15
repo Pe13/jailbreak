@@ -24,6 +24,7 @@
 #endif
 
 #include <errno.h>
+#include <poll.h>
 #include <fcntl.h>
 #include <stdint.h>
 #include <string.h>
@@ -131,10 +132,26 @@ static int write_sysint_record(int fd, const void *buf, size_t len) {
     return 0;
 }
 
+/* The sysintd calls come from the PA main thread (sink_set_volume_cb), so they
+ * must never wait on the peer for long: xios-sysintd runs `pactl` itself, and
+ * a pactl waiting on this thread while this thread waits on sysintd is a
+ * deadlock. Bound every read; a missed volume forward is harmless (the next
+ * change sends it again). */
+#define SYSINT_REPLY_TIMEOUT_MS 150
+
 static int read_sysint_record(int fd, void *buf, size_t len) {
     uint8_t *p = buf;
     size_t done = 0;
     while (done < len) {
+        struct pollfd pfd = { .fd = fd, .events = POLLIN };
+        int pr = poll(&pfd, 1, SYSINT_REPLY_TIMEOUT_MS);
+        if (pr < 0 && errno == EINTR)
+            continue;
+        if (pr <= 0) {
+            if (pr == 0)
+                errno = ETIMEDOUT;
+            return -1;
+        }
         ssize_t n = pa_read(fd, p + done, len - done, NULL);
         if (n > 0) { done += (size_t)n; continue; }
         if (n < 0 && errno == EINTR) continue;
@@ -551,7 +568,7 @@ int pa__init(pa_module *m) {
         goto fail;
     }
 
-    u->sink = pa_sink_new(m->core, &data, PA_SINK_LATENCY);
+    u->sink = pa_sink_new(m->core, &data, PA_SINK_HARDWARE | PA_SINK_LATENCY);
     pa_sink_new_data_done(&data);
 
     if (!u->sink) {
