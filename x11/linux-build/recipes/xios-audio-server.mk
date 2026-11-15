@@ -5,7 +5,7 @@ endif
 # CoreAudio bridge daemon for Xios desktop audio. The module-xios-* half is in pulseaudio.mk.
 
 SUBPROJECTS  += xios-audio-server
-XIOS_AUDIO_SERVER_VERSION := 0.1.3
+XIOS_AUDIO_SERVER_VERSION := 0.1.6
 DEB_XIOS_AUDIO_SERVER_V   ?= $(XIOS_AUDIO_SERVER_VERSION)-1
 XIOS_AUDIO_SERVER_SRC     := $(XIOS_X11_DIR)/linux-build/audio
 

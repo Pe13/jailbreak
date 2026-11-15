@@ -66,7 +66,7 @@ PA_MODULE_USAGE(
 
 #define DEFAULT_SINK_NAME "xios"
 #define DEFAULT_SYSINT_SOCKET "/var/jb/tmp/xios-sysint.sock"
-#define BLOCK_USEC (25 * PA_USEC_PER_MSEC)
+#define BLOCK_USEC (5 * PA_USEC_PER_MSEC) /* was 25 ms: the sink renders one block ahead of real time */
 #define RECONNECT_USEC (2 * PA_USEC_PER_SEC)
 /* Enlarge the send socket buffer so a whole timer burst of audio fits without
  * bumping the kernel's per-socket limit and returning EAGAIN. xios-audiod

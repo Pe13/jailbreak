@@ -34,7 +34,20 @@
  * short UI sound plays from its first sample. But a slow or retried start must
  * not turn into a burst or a long-lived delay, so at start each client ring is
  * trimmed (drop-oldest, like the ring itself) to at most this much backlog. */
-#define START_BACKLOG_FRAMES (XIOS_AUDIO_DEFAULT_RATE / 4) /* 250 ms */
+#define START_BACKLOG_DEFAULT_MS 12u /* 7 ms underruns under CPU load, 10 ms does not */
+/* XIOS_AUDIO_START_BACKLOG_MS overrides it (tuning/testing); read once at start. */
+static size_t g_start_backlog_frames = XIOS_AUDIO_DEFAULT_RATE * START_BACKLOG_DEFAULT_MS / 1000;
+#define START_BACKLOG_FRAMES g_start_backlog_frames
+/* Both sides run in real time, so whatever depth the ring has at start never
+ * drains by itself, and the two clocks (the PulseAudio sink's timer and the
+ * hardware) drift apart slowly. Keep the ring shallow:
+ *  - above SOFT_MAX the renderer drops one frame in every 256 it plays (about
+ *    0.4 % faster, inaudible) until the ring is back under it;
+ *  - above HARD_MAX (a burst after a stall) the backlog is cut to START_BACKLOG.
+ * The floor is one sink block plus one render buffer (about 10 ms with the 5 ms
+ * block and 5 ms IO buffer), so SOFT_MAX leaves room for jitter. */
+#define RING_SOFT_MAX_FRAMES (g_start_backlog_frames + XIOS_AUDIO_DEFAULT_RATE / 50) /* start backlog + 20 ms */
+#define RING_HARD_MAX_FRAMES (XIOS_AUDIO_DEFAULT_RATE / 10) /* 100 ms */
 /* Backoff between start attempts while audio keeps arriving and starts fail. */
 #define START_RETRY_MIN_MS 1000u
 #define START_RETRY_MAX_MS 30000u
@@ -76,6 +89,7 @@ static uint64_t g_last_data_ns; /* now_ns() of the last non-empty DATA */
  * pulling audio from us, independent of whether anyone is listening. */
 static uint64_t g_render_calls;
 static uint64_t g_render_frames;
+static uint64_t g_underrun_frames, g_underrun_events; /* frames rendered as silence while a client was sending */
 
 /* Uptime clock (mach_absolute_time); only ever compared with itself. */
 static uint64_t now_ns(void) {
@@ -97,6 +111,7 @@ static void dump_stats(void) {
     uint64_t calls = g_render_calls;
     uint64_t frames = g_render_frames;
     int running = g_unit_running;
+    uint64_t uf = g_underrun_frames, ue = g_underrun_events;
     int clients = 0;
     size_t depth[8] = {0};
     for (client *c = g_clients; c; c = c->next) {
@@ -109,10 +124,11 @@ static void dump_stats(void) {
                 1000.0 * (double)depth[i] / (double)XIOS_AUDIO_DEFAULT_RATE);
     }
     fprintf(stderr,
-            "xios-audiod: stats render_calls=%llu render_frames=%llu (~%.2fs) clients=%d unit=%s\n",
+            "xios-audiod: stats render_calls=%llu render_frames=%llu (~%.2fs) clients=%d unit=%s underruns=%llu (%llu frames) start_backlog=%.1fms\n",
             (unsigned long long)calls, (unsigned long long)frames,
             (double)frames / (double)XIOS_AUDIO_DEFAULT_RATE, clients,
-            running ? "running" : "stopped");
+            running ? "running" : "stopped", (unsigned long long)ue, (unsigned long long)uf,
+            1000.0 * (double)g_start_backlog_frames / (double)XIOS_AUDIO_DEFAULT_RATE);
 }
 
 static int read_all(int fd, void *buf, size_t len) {
@@ -264,6 +280,7 @@ static int ingest_payload(client *c, const void *payload, size_t size) {
     } else {
         ingest_f32(c, (const float *)payload, frames);
     }
+    if (c->frames > RING_HARD_MAX_FRAMES) rings_trim_locked(START_BACKLOG_FRAMES);
     pthread_mutex_unlock(&g_lock);
     if (wake) pthread_cond_signal(&g_unit_cond);
     return 0;
@@ -356,6 +373,8 @@ static OSStatus render_cb(void *refcon, AudioUnitRenderActionFlags *flags,
     if (!out) return noErr;
 
     pthread_mutex_lock(&g_lock);
+    int sending = (now_ns() - g_last_data_ns) < 100000000ull; /* a client sent audio in the last 100 ms */
+    int missed = 0;
     for (UInt32 f = 0; f < frames; f++) {
         float l = 0.0f;
         float r = 0.0f;
@@ -365,11 +384,18 @@ static OSStatus render_cb(void *refcon, AudioUnitRenderActionFlags *flags,
             if (ring_pop_stereo(c, &cl, &cr)) {
                 l += cl;
                 r += cr;
+            } else if (sending) {
+                missed++;
+            }
+            if ((f & 255u) == 255u && c->frames > RING_SOFT_MAX_FRAMES) {
+                float dl, dr;
+                ring_pop_stereo(c, &dl, &dr); /* gently shed latency */
             }
         }
         out[f * 2] = (int16_t)lrintf(clamp1(l) * 32767.0f);
         out[f * 2 + 1] = (int16_t)lrintf(clamp1(r) * 32767.0f);
     }
+    if (missed) { g_underrun_frames += (uint64_t)missed; g_underrun_events++; }
     g_render_calls++;
     g_render_frames += frames;
     pthread_mutex_unlock(&g_lock);
@@ -594,6 +620,9 @@ static int make_listener(const char *path) {
 int main(int argc, char **argv) {
     const char *sock = getenv("XIOS_AUDIO_SERVER");
     int foreground = 0;
+    const char *bl = getenv("XIOS_AUDIO_START_BACKLOG_MS");
+    if (bl && atoi(bl) > 0 && atoi(bl) <= 250)
+        g_start_backlog_frames = (size_t)XIOS_AUDIO_DEFAULT_RATE * (size_t)atoi(bl) / 1000;
     if (!sock || !sock[0]) sock = XIOS_AUDIO_DEFAULT_SOCKET;
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--socket") && i + 1 < argc) {

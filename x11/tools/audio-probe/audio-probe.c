@@ -6,6 +6,7 @@
  *        click loopback on two streams (see rt_cb): a click is written to the "xios" sink and
  *        searched for in <in-dev> (xios.monitor = digital, xios_mic = over the air).
  *        Prints one line per click (time, round trip in ms) and a summary.
+ *   audio-probe detect <in-dev> <seconds> <frames> <suggested-ms>      print onset times (pair with rio.m)
  *   audio-probe rec   <in-dev>  <seconds> <frames> <suggested-ms>      input only: frames delivered per wall second
  *   audio-probe ios [seconds]                                          play the tone through the iOS RemoteIO host
  *
@@ -37,7 +38,7 @@ typedef struct {
   /* rt */
   int inch; double spacing; unsigned long warm; float thr; float noise_peak;
   int nclicks, cur; unsigned long click_pos[4096]; double rt_ms[4096]; double rt_at[4096];
-  unsigned long click_len; unsigned long lcg; unsigned long noin, small, big; double t0;
+  unsigned long click_len; unsigned long lcg; unsigned long noin, small, big; double t0, last_t_det;
 } S;
 
 static void gap(S *s, PaStreamCallbackFlags f){
@@ -54,7 +55,7 @@ static int play_cb(const void*in,void*out,unsigned long n,const PaStreamCallback
  * different devices at twice real time), timed on one monotonic clock. The output callback
  * writes a click when its time comes; the input callback detects it; the delay is
  * detection time minus write time. Includes the input's own delivery delay (about one buffer). */
-typedef struct { double spacing, next, t_in0, tw[4096], rt[4096]; int nc, nd, armed; float noise, thr; unsigned long lcg, left; int inch; unsigned long in_frames; } R;
+typedef struct { double spacing, next, t_in0, last_det, tw[4096], rt[4096]; int nc, nd, armed; float noise, thr; unsigned long lcg, left; int inch; unsigned long in_frames; } R;
 static R rr;
 
 static int rt_out_cb(const void*in,void*out,unsigned long n,const PaStreamCallbackTimeInfo*t,PaStreamCallbackFlags f,void*u){
@@ -76,9 +77,12 @@ static int rt_in_cb(const void*in,void*out,unsigned long n,const PaStreamCallbac
     if(!rr.armed){
       if(tn-rr.t_in0>0.3 && a>rr.noise) rr.noise=a;
       continue; }
-    if(rr.nd<rr.nc && a>rr.thr){
-      double td=tn-(double)(n-k)/48000.0;
-      if(td>rr.tw[rr.nd]){ rr.rt[rr.nd]=(td-rr.tw[rr.nd])*1000; rr.nd++; }
+    double td=tn-(double)(n-k)/48000.0;
+    if(a>rr.thr && td>rr.last_det+0.3 && rr.nc>rr.nd && td>rr.tw[rr.nd]){
+      /* assign to the latest click sent before this onset; earlier unmatched ones were not heard */
+      int j=rr.nc-1; while(j>rr.nd && rr.tw[j]>td) j--;
+      for(int m=rr.nd;m<j;m++) rr.rt[m]=-1;
+      rr.rt[j]=(td-rr.tw[j])*1000; rr.nd=j+1; rr.last_det=td;
     }
   }
   if(!rr.armed && tn-rr.t_in0>1.3){ rr.thr=fmaxf(0.02f,4*rr.noise); rr.armed=1; rr.next=tn+0.5; }
@@ -88,6 +92,17 @@ static int rec_cb(const void*in,void*out,unsigned long n,const PaStreamCallbackT
   S*s=u; const float*ip=in; gap(s,f); if(!s->t0) s->t0=now();
   double e=0; if(ip) for(unsigned long k=0;k<n;k++) e+=ip[k*s->inch]*ip[k*s->inch];
   s->phase+=e; s->pos+=n; return paContinue; }
+
+/* detect: input only; prints the monotonic time of each click-like onset (same clock as rio). */
+static int det_cb(const void*in,void*out,unsigned long n,const PaStreamCallbackTimeInfo*t,PaStreamCallbackFlags f,void*u){
+  S*s=u; const float*ip=in; gap(s,f); double tn=now(); if(!s->t0) s->t0=tn;
+  for(unsigned long k=0;k<n;k++){
+    float a=ip?fabsf(ip[k*s->inch]):0;
+    if(tn-s->t0<1.3){ if(tn-s->t0>0.3 && a>s->noise_peak) s->noise_peak=a; continue; }
+    if(!s->thr) s->thr=fmaxf(0.02f,4*s->noise_peak);
+    if(a>s->thr && tn-(double)(n-k)/48000.0 > s->last_t_det+0.3){ s->last_t_det=tn-(double)(n-k)/48000.0; printf("heard %.6f\n",s->last_t_det); }
+  }
+  s->pos+=n; return paContinue; }
 
 static int cmp(const void*a,const void*b){ double x=*(double*)a,y=*(double*)b; return (x>y)-(x<y); }
 
@@ -115,6 +130,11 @@ int main(int argc,char**argv){
     int od=find_dev(pul,argv[2],1); if(od<0){ printf("no output device %s\n",argv[2]); return 2; }
     op.device=od; op.channelCount=2; op.sampleFormat=paFloat32; op.suggestedLatency=sug;
     er=Pa_OpenStream(&st,NULL,&op,48000,frames,paNoFlag,play_cb,s);
+  } else if(!strcmp(cmd,"detect")){
+    int id=find_dev(pul,argv[2],0); if(id<0){ printf("no input device %s\n",argv[2]); return 2; }
+    s->inch=Pa_GetDeviceInfo(id)->maxInputChannels>1?2:1;
+    ipm.device=id; ipm.channelCount=s->inch; ipm.sampleFormat=paFloat32; ipm.suggestedLatency=sug;
+    er=Pa_OpenStream(&st,&ipm,NULL,48000,frames,paNoFlag,det_cb,s);
   } else if(!strcmp(cmd,"rec")){
     int id=find_dev(pul,argv[2],0); if(id<0){ printf("no input device %s\n",argv[2]); return 2; }
     s->inch=Pa_GetDeviceInfo(id)->maxInputChannels>1?2:1;
@@ -141,9 +161,10 @@ int main(int argc,char**argv){
   if(!strcmp(cmd,"rt")){
     printf("input: frames=%lu callbacks=%lu max-gap=%.1fms  noise-peak=%.4f threshold=%.4f  clicks sent=%d detected=%d\n",sIn->pos,sIn->cbs,sIn->max_gap*1000,rr.noise,rr.thr,rr.nc,rr.nd);
     double v[4096]; int n=0;
-    for(int i=0;i<rr.nd;i++){ printf("click %3d at %7.2fs  rt=%.1f ms\n",i,rr.tw[i]-rr.t_in0,rr.rt[i]); v[n++]=rr.rt[i]; }
+    int miss=rr.nc-rr.nd;
+    for(int i=0;i<rr.nd;i++){ if(rr.rt[i]<0){ printf("click %3d at %7.2fs  NOT HEARD\n",i,rr.tw[i]-rr.t_in0); miss++; } else { printf("click %3d at %7.2fs  rt=%.1f ms\n",i,rr.tw[i]-rr.t_in0,rr.rt[i]); v[n++]=rr.rt[i]; } }
     if(n){ double sum=0; for(int i=0;i<n;i++) sum+=v[i]; double mean=sum/n, var=0; for(int i=0;i<n;i++) var+=(v[i]-mean)*(v[i]-mean);
-      qsort(v,n,sizeof(double),cmp); printf("SUMMARY rt n=%d missed=%d min=%.1f median=%.1f mean=%.1f max=%.1f std=%.2f ms\n",n,rr.nc-rr.nd,v[0],v[n/2],mean,v[n-1],sqrt(var/n)); }
+      qsort(v,n,sizeof(double),cmp); printf("SUMMARY rt n=%d missed=%d min=%.1f median=%.1f mean=%.1f max=%.1f std=%.2f ms\n",n,miss,v[0],v[n/2],mean,v[n-1],sqrt(var/n)); }
     else printf("SUMMARY rt: no clicks detected\n");
   }
   Pa_StopStream(st); Pa_CloseStream(st); if(stIn){ Pa_StopStream(stIn); Pa_CloseStream(stIn);} Pa_Terminate(); return 0; }

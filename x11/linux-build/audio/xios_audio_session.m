@@ -23,6 +23,9 @@ int xios_audio_session_activate(char *route, size_t route_len) {
                     err ? err.localizedDescription.UTF8String : "unknown");
             return -1;
         }
+        /* Small IO buffer: the default is 1024 frames (21 ms). This is a request;
+         * the actual value is logged below. */
+        [session setPreferredIOBufferDuration:0.005 error:nil];
         if (![session setActive:YES error:&err]) {
             fprintf(stderr, "xios-audiod: AVAudioSession setActive failed: %s\n",
                     err ? err.localizedDescription.UTF8String : "unknown");
@@ -32,6 +35,7 @@ int xios_audio_session_activate(char *route, size_t route_len) {
             const char *port = session.currentRoute.outputs.firstObject.portType.UTF8String;
             snprintf(route, route_len, "%s", port ? port : "unknown");
         }
+        fprintf(stderr, "xios-audiod: IO buffer %.1f ms (requested 5.0)\n", session.IOBufferDuration * 1000.0);
     }
     return 0;
 }
