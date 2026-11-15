@@ -6,12 +6,13 @@ endif
 
 SUBPROJECTS += pulseaudio-qt
 PULSEAUDIOQT_VERSION = 1.8.1
-DEB_PULSEAUDIOQT_V ?= $(PULSEAUDIOQT_VERSION)+ios1
+DEB_PULSEAUDIOQT_V ?= $(PULSEAUDIOQT_VERSION)+ios2
 
 pulseaudio-qt-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://download.kde.org/stable/pulseaudio-qt/pulseaudio-qt-$(PULSEAUDIOQT_VERSION).tar.xz)
 	$(call EXTRACT_TAR,pulseaudio-qt-$(PULSEAUDIOQT_VERSION).tar.xz,pulseaudio-qt-$(PULSEAUDIOQT_VERSION),pulseaudio-qt)
 	sed -i '/ecm_install_po_files_as_qm/s/^/# ios: skip translations for first-light build /' $(BUILD_WORK)/pulseaudio-qt/CMakeLists.txt
+	$(call DO_PATCH,pulseaudio-qt,pulseaudio-qt,-p1)
 	$(call QT6_WRITE_IOSEXEC_FIXUP)
 	$(call QT6_RM_SHADOW_HEADERS)
 
