@@ -84,6 +84,12 @@ cd /home/pi/repos/Procursus-roothide && make rebuild-<pkg>-package
 - **Clean Global Environment**:
   - Never pollute the host global environment installing files to `~/.local` or similar, everything should be crated inside this repository and synced to the Procursus one with the `bin/sync-procursus.py -> ../x11/tools/sync-procursus.py` script (or by the `x11/linux-build/procursus-common-edits.py` script that the previous script automatically invokes).
 
+- **Hand Iteration on a Very Large Package (not the clean workflow)**:
+  - The clean workflow is the one above: edit the `.mk`, edit patches under `x11/ports/<pkg>/patches/`, and call `make [rebuild-]<pkg>-package`. That should stay the default, and whatever you find by hand must end up reproducible that way.
+  - For a small change to a package that takes hours to rebuild (Mixxx compiles about 700 files), running its own build by hand is acceptable: `ninja -C $(BUILD_WORK)/<pkg>/build <target>`, then `DESTDIR=$(BUILD_STAGE)/<pkg> ninja -C $(BUILD_WORK)/<pkg>/build install`, then `make <pkg>-package`.
+  - **The package comes from the stage.** `-package` repackages `$(BUILD_STAGE)/<pkg>` only, and the recipe's install step is skipped once `.build_complete` exists. Without the manual `install` step you ship the old binary under a new version (`mixxx` `+ios2` and `+ios3` did). Check the deb's binary size or a string you just added before installing it on the iPad.
+  - **A CMake reconfigure outside `make` has no `make` environment.** Ninja re-runs CMake when a `CMakeLists.txt` changes, and anything that came from `LDFLAGS`/`CFLAGS` in `make`'s environment is lost (the `/var/jb/usr/lib` rpath was; the app then died with `dyld: Library not loaded: @rpath/libiosexec.1.dylib`). Put such settings in the recipe's cmake flags (`-DCMAKE_BUILD_WITH_INSTALL_RPATH=ON -DCMAKE_INSTALL_RPATH=...`).
+  - Edits in `build_work` are lost on `rebuild-`. Keep the source of truth somewhere that survives (Mixxx: its own branch in the owner's checkout, which the recipe clones; `x11/tools/mixxx-dev-loop.sh` is the loop).
 
 ---
 
@@ -719,6 +725,24 @@ cd /home/pi/repos/Procursus-roothide && make rebuild-<pkg>-package
 - **Strategy**:
   Never write an apostrophe between `bash -lc '` and the closing `' >"$KDE_LOG"`. Count the single quotes in that range after an edit: it should be exactly the opening and the closing one. Pass new variables through the `env` list, as `IOS_INPUTD_BIN` and `CLIPBOARD_BRIDGE_BIN` are.
 
+### 8.72 A Qt OpenGL App Says "EGL not available" and Falls Back to No GL
+- **Symptoms**: A Qt program that draws with OpenGL (`QOpenGLWidget`, Qt Quick) prints `qt.qpa.wayland: EGL not available`, then runs without GL. Mixxx logged `Initializing without OpenGL` and showed a "Direct rendering is not enabled" box. Plasma's own Qt programs on the same desktop are fine.
+- **Root Cause**: Three things must hold for the process that creates the GL display, and a hand-started or newly packaged app misses some of them. (1) It is signed with the GPU client entitlements, not `general.xml`: without `iosc-gpu-client-ent.xml` ANGLE answers `EGL_NO_DISPLAY` (`docs/qtwayland-angle-iosurface.md`), and this was the step that fixed Mixxx. (2) ANGLE's `libEGL` (the iosc shim) is found before Mesa's, which cannot make a Wayland display (8.45). The session exports `DYLD_LIBRARY_PATH=/var/jb/usr/lib:/var/jb/lib/angle`; Mixxx had it set during the fix but was not tested without it. (3) Qt is told to use the Wayland EGL path and the OpenGL backend (8.49). ANGLE also allows only one Metal display per process.
+- **Strategy**:
+  Sign with `$(call SIGN,<pkg>,iosc-gpu-client-ent.xml,,,nogeneral)` and ship a wrapper that exports `QT_QPA_PLATFORM=wayland-egl`, `QT_WAYLAND_CLIENT_BUFFER_INTEGRATION=wayland-egl`, `QSG_RHI_BACKEND=opengl`, `DYLD_LIBRARY_PATH` with `/var/jb/lib/angle`, and `ulimit -n 10240` (8.47). The real binary keeps its place next to `../share/<app>` as `<app>.real`: `krita.mk` and `mixxx.mk` are the pattern. To check a run, use `QT_LOGGING_RULES=qt.qpa.wayland=true`: a working start logs `iosc_egl: bound iosc_iosurface on wl_display=...` and `iosc_egl: window surface ... IOSurface buffers`.
+
+### 8.73 A Desktop Qt App Takes the UIKit or macOS Paths: `Q_OS_IOS`, `__APPLE__` and `QStandardPaths`
+- **Symptoms**: A Linux-style Qt application behaves like an iOS or macOS one: it references AVAudioSession or idle-timer functions at link time, uses the native menu bar and the macOS sandbox code, and its default user folders (Music, Documents) and file dialogs open in `/var/mobile/...`, outside the `/var/jb` prefix the session lives in. A Qt file dialog whose start directory does not exist falls back to `/var/mobile/Documents`, which looks like the app ignoring its own default.
+- **Root Cause**: The toolchain is a Darwin triple. The compiler always defines `__APPLE__`, Qt defines `Q_OS_IOS` for any iOS target whatever the platform plugin is, and CMake sets `APPLE`. So every platform check in an app takes its iOS or macOS branch even though the session is Wayland on PulseAudio. Separately, Qt's UIKit `QStandardPaths` (`qstandardpaths_mac.mm`, the file 8.66 patches) takes the user directories from the OS, not from `$HOME` (seen for Documents; the other locations were not each checked).
+- **Strategy**:
+  Per application (what Mixxx's `ios-desktop` branch does): a build option that hides `APPLE` and `IOS` from the app's CMake so its Linux branches apply, plus app-level macros that replace `Q_OS_IOS` and `__APPLE__` for behaviour (menu bar, sandbox, vsync, key handling, default API). Keep the real `__APPLE__` where it describes the platform (`.dylib` library names, the Darwin hidapi API). Map the standard locations to `$HOME` with one helper, and create the default folders (`~/Music`) before showing a chooser. A fix for every Qt app would extend the `qtbase` port patch from 8.66; that needs a `qtbase` rebuild, which is pending in the roadmap (R20).
+
+### 8.74 A Stock Launcher Wraps the App in `pasuspender`
+- **Symptoms**: Expected, not observed: audio from other programs, or from the app itself, stops while the app runs, because the `xios` sink is suspended. The app's upstream `.desktop` file (Mixxx) has `Exec=sh -c "pasuspender -- mixxx || mixxx"`.
+- **Root Cause**: `pasuspender` suspends every PulseAudio sink and source for as long as the command runs, so that a program can use ALSA directly. Here PulseAudio is the only route to the iPad's speakers and microphone.
+- **Strategy**:
+  Replace the line in the package step: `sed -i 's|^Exec=.*|Exec=<app> %F|' $(BUILD_DIST)/<pkg>/.../share/applications/<id>.desktop`. Check the `Exec` lines of any audio application's desktop file before packaging it.
+
 ---
 
 ## 9. The Device and How to Test on It
@@ -784,6 +808,7 @@ parec -d xios.monitor --format=s16le --rate=48000 --channels=2 --raw > mon.raw  
 ### Host shell notes
 - The agent shell is zsh: an unmatched glob is an error, and `===` needs quoting. Write longer scripts to a file and run them with `bash file`. Pipe device scripts in with `ssh ... sh < file`.
 - `pkill -f <string>` can kill the shell running it, because its own command line matches.
+- A wait loop such as `until ! pgrep -f "make foo"; do sleep 10; done` never ends, because the loop's own shell command line contains the pattern. Wait on something else: a marker the job writes (`until grep -q '^DONE' job.log`), or `ps ax | grep "[m]ake foo"` run from a different command line than the one you are matching.
 - The harness's safety check refuses `rm` commands it can't resolve (a shell variable in the path) and heredocs containing make's `$(...)`. Use literal paths and edit recipes with the file edit tool. If a removal is refused, don't work around it: tell the owner what you wanted to delete.
 
 ---
