@@ -1,0 +1,143 @@
+diff -ruN a/CMakeLists.txt b/CMakeLists.txt
+--- a/CMakeLists.txt	2026-11-13 01:34:10.000000000 +0100
++++ b/CMakeLists.txt	2026-11-15 15:06:56.542434955 +0100
+@@ -316,33 +316,67 @@
+ 
+   if(APPLE)
+     set(CMAKE_MACOSX_RPATH 1)
+-    target_sources(portaudio PRIVATE
+-      src/hostapi/coreaudio/pa_mac_core.c
+-      src/hostapi/coreaudio/pa_mac_core_blocking.c
+-      src/hostapi/coreaudio/pa_mac_core_blocking.h
+-      src/hostapi/coreaudio/pa_mac_core_internal.h
+-      src/hostapi/coreaudio/pa_mac_core_utilities.c
+-      src/hostapi/coreaudio/pa_mac_core_utilities.h
+-    )
+-    target_include_directories(portaudio PRIVATE src/hostapi/coreaudio)
+-    set(PORTAUDIO_PUBLIC_HEADERS "${PORTAUDIO_PUBLIC_HEADERS}" include/pa_mac_core.h)
+-
+-    target_link_libraries(portaudio
+-      PRIVATE
+-        -Wl,-framework,CoreAudio
+-        -Wl,-framework,AudioToolbox
+-        -Wl,-framework,AudioUnit
+-        -Wl,-framework,CoreFoundation
+-        -Wl,-framework,CoreServices
+-    )
+-    target_compile_definitions(portaudio PUBLIC PA_USE_COREAUDIO=1)
+-    set(PKGCONFIG_CFLAGS "${PKGCONFIG_CFLAGS} -DPA_USE_COREAUDIO=1")
++    if(IOS)
++      # iOS has no CoreAudio HAL: use the RemoteIO based host API
++      target_sources(portaudio PRIVATE
++        src/hostapi/coreaudio_ios/pa_ios_core.c
++        src/hostapi/coreaudio_ios/pa_ios_core_blocking.c
++        src/hostapi/coreaudio_ios/pa_ios_core_blocking.h
++        src/hostapi/coreaudio_ios/pa_ios_core_internal.h
++        src/hostapi/coreaudio_ios/pa_ios_core_utilities.c
++        src/hostapi/coreaudio_ios/pa_ios_core_utilities.h
++      )
++      target_include_directories(portaudio PRIVATE src/hostapi/coreaudio_ios)
++      set(PORTAUDIO_PUBLIC_HEADERS "${PORTAUDIO_PUBLIC_HEADERS}" include/pa_ios_core.h)
++    else()
++      target_sources(portaudio PRIVATE
++        src/hostapi/coreaudio/pa_mac_core.c
++        src/hostapi/coreaudio/pa_mac_core_blocking.c
++        src/hostapi/coreaudio/pa_mac_core_blocking.h
++        src/hostapi/coreaudio/pa_mac_core_internal.h
++        src/hostapi/coreaudio/pa_mac_core_utilities.c
++        src/hostapi/coreaudio/pa_mac_core_utilities.h
++      )
++      target_include_directories(portaudio PRIVATE src/hostapi/coreaudio)
++      set(PORTAUDIO_PUBLIC_HEADERS "${PORTAUDIO_PUBLIC_HEADERS}" include/pa_mac_core.h)
++    endif()
++
++    if(IOS)
++      # AudioUnit is part of AudioToolbox on iOS, and CoreServices does not exist there
++      target_link_libraries(portaudio
++        PRIVATE
++          -Wl,-framework,CoreAudio
++          -Wl,-framework,AudioToolbox
++          -Wl,-framework,CoreFoundation
++      )
++    else()
++      target_link_libraries(portaudio
++        PRIVATE
++          -Wl,-framework,CoreAudio
++          -Wl,-framework,AudioToolbox
++          -Wl,-framework,AudioUnit
++          -Wl,-framework,CoreFoundation
++          -Wl,-framework,CoreServices
++      )
++    endif()
++    if(IOS)
++      target_compile_definitions(portaudio PUBLIC PA_USE_COREAUDIO_IOS=1)
++      set(PKGCONFIG_CFLAGS "${PKGCONFIG_CFLAGS} -DPA_USE_COREAUDIO_IOS=1")
++    else()
++      target_compile_definitions(portaudio PUBLIC PA_USE_COREAUDIO=1)
++      set(PKGCONFIG_CFLAGS "${PKGCONFIG_CFLAGS} -DPA_USE_COREAUDIO=1")
++    endif()
+ 
+     # Use C11 so that we can make use of atomic library and avoid deprecation errors.
+     set_property(TARGET portaudio PROPERTY C_STANDARD 11)
+ 
+-    set(PKGCONFIG_LDFLAGS_PRIVATE
+-      "${PKGCONFIG_LDFLAGS_PRIVATE} -framework CoreAudio -framework AudioToolbox -framework AudioUnit -framework CoreFoundation -framework CoreServices")
++    if(IOS)
++      set(PKGCONFIG_LDFLAGS_PRIVATE
++        "${PKGCONFIG_LDFLAGS_PRIVATE} -framework CoreAudio -framework AudioToolbox -framework CoreFoundation")
++    else()
++      set(PKGCONFIG_LDFLAGS_PRIVATE
++        "${PKGCONFIG_LDFLAGS_PRIVATE} -framework CoreAudio -framework AudioToolbox -framework AudioUnit -framework CoreFoundation -framework CoreServices")
++    endif()
+   else()
+     # Some BSDs have a reimplementation of alsalib, so do not explicitly check for Linux.
+     find_package(ALSA)
+@@ -386,23 +420,6 @@
+       set(PKGCONFIG_CFLAGS "${PKGCONFIG_CFLAGS} -DPA_USE_AUDIOIO=1")
+     endif()
+ 
+-    find_package(PulseAudio)
+-    cmake_dependent_option(PA_USE_PULSEAUDIO "Enable support for PulseAudio general purpose sound server" ON PulseAudio_FOUND OFF)
+-    if(PA_USE_PULSEAUDIO)
+-      target_link_libraries(portaudio PRIVATE PulseAudio::PulseAudio)
+-      target_sources(portaudio PRIVATE
+-        src/hostapi/pulseaudio/pa_linux_pulseaudio_block.c
+-        src/hostapi/pulseaudio/pa_linux_pulseaudio.c
+-        src/hostapi/pulseaudio/pa_linux_pulseaudio_cb.c)
+-
+-      target_compile_definitions(portaudio PUBLIC PA_USE_PULSEAUDIO=1)
+-      set(PKGCONFIG_CFLAGS "${PKGCONFIG_CFLAGS} -DPA_USE_PULSEAUDIO=1")
+-      set(PKGCONFIG_REQUIRES_PRIVATE "${PKGCONFIG_REQUIRES_PRIVATE} libpulse")
+-
+-      # needed for PortAudioConfig.cmake so `find_package(PortAudio)` works in downstream projects
+-      install(FILES cmake/modules/FindPulseAudio.cmake DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/portaudio/modules")
+-    endif()
+-
+     pkg_check_modules(SNDIO sndio)
+     cmake_dependent_option(PA_USE_SNDIO "Enable support for sndio" ON SNDIO_FOUND OFF)
+     if(PA_USE_SNDIO)
+@@ -413,6 +430,24 @@
+       set(PKGCONFIG_REQUIRES_PRIVATE "${PKGCONFIG_REQUIRES_PRIVATE} sndio")
+     endif()
+   endif()
++
++  # PulseAudio is not Linux specific: it is also the audio route on iOS desktop sessions
++  find_package(PulseAudio)
++  cmake_dependent_option(PA_USE_PULSEAUDIO "Enable support for PulseAudio general purpose sound server" ON PulseAudio_FOUND OFF)
++  if(PA_USE_PULSEAUDIO)
++    target_link_libraries(portaudio PRIVATE PulseAudio::PulseAudio)
++    target_sources(portaudio PRIVATE
++      src/hostapi/pulseaudio/pa_linux_pulseaudio_block.c
++      src/hostapi/pulseaudio/pa_linux_pulseaudio.c
++      src/hostapi/pulseaudio/pa_linux_pulseaudio_cb.c)
++
++    target_compile_definitions(portaudio PUBLIC PA_USE_PULSEAUDIO=1)
++    set(PKGCONFIG_CFLAGS "${PKGCONFIG_CFLAGS} -DPA_USE_PULSEAUDIO=1")
++    set(PKGCONFIG_REQUIRES_PRIVATE "${PKGCONFIG_REQUIRES_PRIVATE} libpulse")
++
++    # needed for PortAudioConfig.cmake so `find_package(PortAudio)` works in downstream projects
++    install(FILES cmake/modules/FindPulseAudio.cmake DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/portaudio/modules")
++  endif()
+ endif()
+ 
+ # Make sure PA_USE_ALSA is available as it is used for PortAudioConfig.cmake configuration

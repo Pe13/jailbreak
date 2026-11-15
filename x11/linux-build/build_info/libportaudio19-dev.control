@@ -1,0 +1,13 @@
+Package: libportaudio19-dev
+Version: @DEB_PORTAUDIO_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Depends: libportaudio2 (= @DEB_PORTAUDIO_V@), libpulse-dev
+Section: Development
+Priority: optional
+Homepage: http://www.portaudio.com/
+Description: Portable audio I/O - development files
+ Headers, the static library (libportaudio.a), pkg-config and CMake files for
+ building against PortAudio.
+ .
+ This package contains the development files.
