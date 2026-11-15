@@ -499,6 +499,17 @@ def setup_angle(memo_target: str = "iphoneos-arm64-rootless", memo_cfver: str = 
     base_dir = pathlib.Path(f"build_base/{memo_target}/{memo_cfver}/var/jb")
     target_egl = base_dir / "lib/angle/libEGL.dylib"
 
+    # Vendored target runtime libs (libclang_rt.ios.a for openmp) -> $(BUILD_TOOLS)/lib.
+    # Done before the ANGLE early return below so it runs on every sync.
+    rt_src = pathlib.Path(__file__).resolve().parent / "lib"
+    if rt_src.is_dir():
+        rt_dst = pathlib.Path("build_tools/lib")
+        rt_dst.mkdir(parents=True, exist_ok=True)
+        for f in sorted(rt_src.iterdir()):
+            if f.is_file() and f.name != "README.md":
+                shutil.copy2(f, rt_dst / f.name)
+        print(f"    Staged vendored runtime libs into {rt_dst}")
+
     if target_egl.is_file() and is_macho_signed(target_egl):
         print(f"   (already staged & signed) ANGLE in {base_dir}")
         return
