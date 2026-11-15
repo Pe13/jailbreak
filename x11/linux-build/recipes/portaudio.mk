@@ -4,13 +4,13 @@ endif
 
 # PortAudio from upstream master (the Be-ing fork used by Mixxx is 243 commits behind and
 # has no PulseAudio host API). Patches (x11/ports/portaudio): the RemoteIO based iOS host
-# API (from the owner's vcpkg-derived work) and CMake changes so the iOS host and the
+# API (from the owner's vcpkg-derived work, off by default: it is silent outside an iOS app) and CMake changes so the iOS host and the
 # PulseAudio host both build on Apple. The C++ bindings (libportaudiocpp) are autotools
 # only and are not built.
 SUBPROJECTS          += portaudio
 PORTAUDIO_VERSION    := 19.8.0
 PORTAUDIO_COMMIT     := 8b6333ff8744b22afaa694bc4b8b22f6f0dba6dd
-DEB_PORTAUDIO_V      ?= $(PORTAUDIO_VERSION)~git20261113+ios1
+DEB_PORTAUDIO_V      ?= $(PORTAUDIO_VERSION)~git20261113+ios2
 
 portaudio-setup: setup
 	$(call GITHUB_ARCHIVE,PortAudio,portaudio,$(PORTAUDIO_COMMIT),$(PORTAUDIO_COMMIT))

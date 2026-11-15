@@ -11,8 +11,8 @@ Description: Portable audio I/O - shared library
  support of audio. It uses a callback mechanism to request audio
  processing.
  .
- This build has two host APIs: PulseAudio, for desktop sessions (audio goes
- through the Xios PulseAudio server), and a RemoteIO based iOS host API for
- code running inside an iOS app's audio session.
+ This build has one host API: PulseAudio, for desktop sessions (audio goes
+ through the Xios PulseAudio server). The RemoteIO based iOS host API is
+ built only with -DPA_USE_COREAUDIO_IOS=ON; it is silent outside an app.
  .
  This package contains the shared library.

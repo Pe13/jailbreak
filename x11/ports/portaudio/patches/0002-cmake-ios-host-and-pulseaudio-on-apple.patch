@@ -1,7 +1,7 @@
 diff -ruN a/CMakeLists.txt b/CMakeLists.txt
 --- a/CMakeLists.txt	2026-11-13 01:34:10.000000000 +0100
-+++ b/CMakeLists.txt	2026-11-15 15:06:56.542434955 +0100
-@@ -316,33 +316,67 @@
++++ b/CMakeLists.txt	2026-11-15 15:52:21.194263124 +0100
+@@ -316,33 +316,73 @@
  
    if(APPLE)
      set(CMAKE_MACOSX_RPATH 1)
@@ -26,8 +26,11 @@ diff -ruN a/CMakeLists.txt b/CMakeLists.txt
 -    )
 -    target_compile_definitions(portaudio PUBLIC PA_USE_COREAUDIO=1)
 -    set(PKGCONFIG_CFLAGS "${PKGCONFIG_CFLAGS} -DPA_USE_COREAUDIO=1")
-+    if(IOS)
-+      # iOS has no CoreAudio HAL: use the RemoteIO based host API
++    # The RemoteIO based host API only produces sound inside an app's audio session; in a
++    # plain process it opens and runs callbacks but is silent, so it is off by default.
++    option(PA_USE_COREAUDIO_IOS "Enable the iOS RemoteIO host API (only useful inside an iOS app)" OFF)
++    if(IOS AND PA_USE_COREAUDIO_IOS)
++      # RemoteIO based host API
 +      target_sources(portaudio PRIVATE
 +        src/hostapi/coreaudio_ios/pa_ios_core.c
 +        src/hostapi/coreaudio_ios/pa_ios_core_blocking.c
@@ -38,7 +41,8 @@ diff -ruN a/CMakeLists.txt b/CMakeLists.txt
 +      )
 +      target_include_directories(portaudio PRIVATE src/hostapi/coreaudio_ios)
 +      set(PORTAUDIO_PUBLIC_HEADERS "${PORTAUDIO_PUBLIC_HEADERS}" include/pa_ios_core.h)
-+    else()
++    elseif(NOT IOS)
++      # (iOS has no CoreAudio HAL, so the macOS host is never built there)
 +      target_sources(portaudio PRIVATE
 +        src/hostapi/coreaudio/pa_mac_core.c
 +        src/hostapi/coreaudio/pa_mac_core_blocking.c
@@ -70,8 +74,10 @@ diff -ruN a/CMakeLists.txt b/CMakeLists.txt
 +      )
 +    endif()
 +    if(IOS)
-+      target_compile_definitions(portaudio PUBLIC PA_USE_COREAUDIO_IOS=1)
-+      set(PKGCONFIG_CFLAGS "${PKGCONFIG_CFLAGS} -DPA_USE_COREAUDIO_IOS=1")
++      if(PA_USE_COREAUDIO_IOS)
++        target_compile_definitions(portaudio PUBLIC PA_USE_COREAUDIO_IOS=1)
++        set(PKGCONFIG_CFLAGS "${PKGCONFIG_CFLAGS} -DPA_USE_COREAUDIO_IOS=1")
++      endif()
 +    else()
 +      target_compile_definitions(portaudio PUBLIC PA_USE_COREAUDIO=1)
 +      set(PKGCONFIG_CFLAGS "${PKGCONFIG_CFLAGS} -DPA_USE_COREAUDIO=1")
@@ -92,7 +98,7 @@ diff -ruN a/CMakeLists.txt b/CMakeLists.txt
    else()
      # Some BSDs have a reimplementation of alsalib, so do not explicitly check for Linux.
      find_package(ALSA)
-@@ -386,23 +420,6 @@
+@@ -386,23 +426,6 @@
        set(PKGCONFIG_CFLAGS "${PKGCONFIG_CFLAGS} -DPA_USE_AUDIOIO=1")
      endif()
  
@@ -116,7 +122,7 @@ diff -ruN a/CMakeLists.txt b/CMakeLists.txt
      pkg_check_modules(SNDIO sndio)
      cmake_dependent_option(PA_USE_SNDIO "Enable support for sndio" ON SNDIO_FOUND OFF)
      if(PA_USE_SNDIO)
-@@ -413,6 +430,24 @@
+@@ -413,6 +436,24 @@
        set(PKGCONFIG_REQUIRES_PRIVATE "${PKGCONFIG_REQUIRES_PRIVATE} sndio")
      endif()
    endif()

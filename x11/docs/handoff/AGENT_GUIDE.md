@@ -752,6 +752,22 @@ export XDG_RUNTIME_DIR=$R WAYLAND_DISPLAY=kwin-ios-test QT_QPA_PLATFORM=wayland 
 ### Injected input
 `xios-device input` and `iosc-input-test` use **physical framebuffer pixels**, not logical points (the screen is 2360x1640, so take coordinates from a screenshot). A press grabs whatever is under it, so start a drag on the control you're testing.
 
+### Testing audio without listening (owner's method, 2026-11-15)
+Play on the `xios` sink and record it back, then analyse the recording on the host. The owner can hear the iPad, but an autonomous, quantitative test beats asking them to listen. Tools are in `x11/tools/audio-probe/`: `build.sh` (cross-builds and signs `audio-probe` against the staged `portaudio`), `audio-probe.c` (commands in its header comment) and `analyze-tone.py`.
+```bash
+x11/tools/audio-probe/build.sh <scratch>; scp <scratch>/audio-probe root@<ip>:/var/jb/tmp/
+# on the iPad, as mobile (what a desktop app is), with PULSE_SERVER=unix:/var/jb/tmp/pulse/native
+./audio-probe play xios 10 256 10          # tone: seconds, frames/buffer, suggested latency ms
+parec -d xios.monitor --format=s16le --rate=48000 --channels=2 --raw > mon.raw   # then: analyze-tone.py mon.raw 2
+./audio-probe rt xios_mic 20 256 10 1.0    # click round trip, over the air; rt xios.monitor for the digital path
+```
+- **Two taps.** `xios.monitor` records the sink digitally, so it proves the app, PortAudio and PulseAudio path (a clean tone has 84 dB tone-to-other and no phase jumps) but not `xios-audiod`, RemoteIO or the hardware. `xios_mic` records over the air through the speaker and covers the whole chain, with about 35 dB tone-to-other.
+- **The mic needs about 2.2 s to deliver its first sample** after the first reader opens it. Keep `parec -d xios_mic ... > /dev/null` running and wait 4 s before measuring, or the start of a recording is silent and looks like dropouts.
+- **`rt` uses two streams on purpose.** One PortAudio duplex stream across two PulseAudio devices (a sink and a source) makes the host call back at twice real time (96,000 frames/s), which silently distorts any timing taken from frame counters. Check `frames/s` against 48000 in any new probe.
+- **Ring depth decides the latency, and it changes on every start.** `xios-audiod` stops its RemoteIO unit 5 s after the last audio and, on the next audio, keeps up to 250 ms of start-up backlog that never drains. Read it with `kill -USR1 <xios-audiod pid>` then `tail /var/jb/tmp/xios-audiod.log` (`client 0 ring depth ...`), and quote it with any latency figure. After installing `xios-audio-server`, kill the old `xios-audiod` and run `. /var/jb/etc/profile.d/xios-audio.sh; xios_audio_start`.
+- **The iOS RemoteIO host in PortAudio opens, runs callbacks and is silent** in a plain process (the mic heard nothing); `portaudio` builds without it.
+- Reference numbers, 256-frame buffers: sink to `xios.monitor` 30 ms; over the air 95-100 ms with a small ring (16-32 ms) and 135-140 ms with a 60-70 ms ring; unchanged under 8 CPU burners or with a second stream playing; 0 missed clicks in 230.
+
 ### Logs and crash reports (`/var/jb/tmp/` unless noted)
 - `kde-plasma.log`, `iosc.log`, `iosc-<slot>.log`, `ioscd.log`, `ioscd-client.log`, `xios-session.log`, `xios-session-client.log`.
 - `xios-status.d/iosc.status` reports pacing, e.g. `vblank fps=60 range=30-60`. `event-loop (no display clock from the app)` means that compositor isn't on screen.

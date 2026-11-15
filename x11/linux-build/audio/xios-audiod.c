@@ -98,8 +98,16 @@ static void dump_stats(void) {
     uint64_t frames = g_render_frames;
     int running = g_unit_running;
     int clients = 0;
-    for (client *c = g_clients; c; c = c->next) clients++;
+    size_t depth[8] = {0};
+    for (client *c = g_clients; c; c = c->next) {
+        if (clients < 8) depth[clients] = c->frames;
+        clients++;
+    }
     pthread_mutex_unlock(&g_lock);
+    for (int i = 0; i < clients && i < 8; i++) {
+        fprintf(stderr, "xios-audiod: client %d ring depth %zu frames (%.1f ms)\n", i, depth[i],
+                1000.0 * (double)depth[i] / (double)XIOS_AUDIO_DEFAULT_RATE);
+    }
     fprintf(stderr,
             "xios-audiod: stats render_calls=%llu render_frames=%llu (~%.2fs) clients=%d unit=%s\n",
             (unsigned long long)calls, (unsigned long long)frames,
