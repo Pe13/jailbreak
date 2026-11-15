@@ -1,0 +1,13 @@
+Package: libtag-dev
+Version: @DEB_TAGLIB_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Depends: libtag2 (= @DEB_TAGLIB_V@)
+Section: Development
+Priority: optional
+Multi-Arch: foreign
+Homepage: https://taglib.org
+Description: Development files for Audio metadata (tag) reading and writing library
+ TagLib reads and edits the metadata of many audio formats: ID3v1/v2, Ogg Vorbis comments, FLAC, MP4, APE, WavPack and more. Includes the C bindings (libtag_c).
+ .
+ This package contains the library header files and the static library.

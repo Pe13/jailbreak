@@ -1,0 +1,13 @@
+Package: libmodplug-dev
+Version: @DEB_LIBMODPLUG_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Depends: libmodplug1 (= @DEB_LIBMODPLUG_V@)
+Section: Development
+Priority: optional
+Multi-Arch: foreign
+Homepage: https://modplug-xmms.sourceforge.net
+Description: Development files for MOD/tracker music playback library
+ libmodplug plays module (tracker) music formats: MOD, S3M, XM, IT and many others.
+ .
+ This package contains the library header files and the static library.

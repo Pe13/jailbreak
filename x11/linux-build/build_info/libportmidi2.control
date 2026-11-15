@@ -1,0 +1,10 @@
+Package: libportmidi2
+Version: @DEB_PORTMIDI_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Section: Libraries
+Priority: optional
+Multi-Arch: foreign
+Homepage: https://github.com/PortMidi/portmidi
+Description: Portable MIDI input/output library
+ PortMidi gives applications one API for MIDI input and output. On iOS it uses CoreMIDI.

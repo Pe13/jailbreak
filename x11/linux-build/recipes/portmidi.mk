@@ -18,8 +18,16 @@ portmidi:
 	@echo "Using previously built portmidi."
 else
 portmidi: portmidi-setup
+	# static library first, so the shared build's cmake and pkg-config files are the ones left installed
+	cmake -S $(BUILD_WORK)/portmidi -B $(BUILD_WORK)/portmidi/build-static \
+		$(DEFAULT_CMAKE_FLAGS) \
+		-DBUILD_SHARED_LIBS=OFF
+	+$(MAKE) -C $(BUILD_WORK)/portmidi/build-static
+	+$(MAKE) -C $(BUILD_WORK)/portmidi/build-static install \
+		DESTDIR="$(BUILD_STAGE)/portmidi"
 	cd $(BUILD_WORK)/portmidi/build && cmake . \
 		$(DEFAULT_CMAKE_FLAGS) \
+		-DBUILD_SHARED_LIBS=ON \
 		..
 	+$(MAKE) -C $(BUILD_WORK)/portmidi/build
 	+$(MAKE) -C $(BUILD_WORK)/portmidi/build install \
@@ -29,18 +37,26 @@ endif
 
 portmidi-package: portmidi-stage
 	# portmidi.mk Package Structure
-	rm -rf $(BUILD_DIST)/portmidi
+	rm -rf $(BUILD_DIST)/libportmidi2 $(BUILD_DIST)/libportmidi-dev
+	mkdir -p $(BUILD_DIST)/libportmidi2 $(BUILD_DIST)/libportmidi-dev
 
-	# portmidi.mk Prep portmidi
-	cp -a $(BUILD_STAGE)/portmidi $(BUILD_DIST)
+	# portmidi.mk Prep libportmidi-dev
+	cp -a $(BUILD_STAGE)/portmidi/. $(BUILD_DIST)/libportmidi-dev
+
+	# portmidi.mk Prep libportmidi2
+	mkdir -p $(BUILD_DIST)/libportmidi2/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib
+	mv $(BUILD_DIST)/libportmidi-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/libportmidi.[0-9]*.dylib $(BUILD_DIST)/libportmidi2/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/
+	rm -f $(BUILD_DIST)/libportmidi-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/*.la
+	rm -rf $(BUILD_DIST)/libportmidi-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/python3*
 
 	# portmidi.mk Sign
-	$(call SIGN,portmidi,general.xml)
+	$(call SIGN,libportmidi2,general.xml)
 
 	# portmidi.mk Make .debs
-	$(call PACK,portmidi,DEB_PORTMIDI_V)
+	$(call PACK,libportmidi2,DEB_PORTMIDI_V)
+	$(call PACK,libportmidi-dev,DEB_PORTMIDI_V)
 
 	# portmidi.mk Build cleanup
-	rm -rf $(BUILD_DIST)/portmidi
+	rm -rf $(BUILD_DIST)/libportmidi2 $(BUILD_DIST)/libportmidi-dev
 
 .PHONY: portmidi portmidi-package

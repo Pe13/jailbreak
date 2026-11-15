@@ -1,0 +1,11 @@
+Package: libkeyfinder2
+Version: @DEB_LIBKEYFINDER_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Depends: libfftw3-3
+Section: Libraries
+Priority: optional
+Multi-Arch: foreign
+Homepage: https://github.com/mixxxdj/libkeyfinder
+Description: Musical key detection library
+ libkeyfinder estimates the musical key of audio samples.

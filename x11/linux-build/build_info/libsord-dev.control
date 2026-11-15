@@ -1,0 +1,13 @@
+Package: libsord-dev
+Version: @DEB_SORD_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Depends: libsord-0-0 (= @DEB_SORD_V@), libzix-dev, libserd-dev, libpcre2-8-0
+Section: Development
+Priority: optional
+Multi-Arch: foreign
+Homepage: https://drobilla.net/software/sord.html
+Description: Development files for Lightweight RDF model library
+ Sord is a small library for storing RDF data in memory. The -dev package also ships the sordi and sord_validate commands.
+ .
+ This package contains the library header files and the static library.

@@ -1,0 +1,11 @@
+Package: libsord-0-0
+Version: @DEB_SORD_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Depends: libzix-0-0, libserd-0-0
+Section: Libraries
+Priority: optional
+Multi-Arch: foreign
+Homepage: https://drobilla.net/software/sord.html
+Description: Lightweight RDF model library
+ Sord is a small library for storing RDF data in memory.

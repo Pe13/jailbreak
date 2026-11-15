@@ -1,0 +1,13 @@
+Package: libmad-dev
+Version: @DEB_LIBMAD_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Depends: libmad0 (= @DEB_LIBMAD_V@)
+Section: Development
+Priority: optional
+Multi-Arch: foreign
+Homepage: https://codeberg.org/tenacityteam/libmad
+Description: Development files for MPEG audio decoder library
+ MAD is a high-quality fixed-point MPEG audio decoder supporting layers I, II and III.
+ .
+ This package contains the library header files and the static library.

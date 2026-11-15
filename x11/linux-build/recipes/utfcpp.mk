@@ -27,18 +27,20 @@ endif
 
 utfcpp-package: utfcpp-stage
 	# utfcpp.mk Package Structure
-	rm -rf $(BUILD_DIST)/utfcpp
+	rm -rf $(BUILD_DIST)/libutfcpp-dev
+	mkdir -p $(BUILD_DIST)/libutfcpp-dev
 
-	# utfcpp.mk Prep utfcpp
-	cp -a $(BUILD_STAGE)/utfcpp $(BUILD_DIST)
+	# utfcpp.mk Prep libutfcpp-dev
+	cp -a $(BUILD_STAGE)/utfcpp/. $(BUILD_DIST)/libutfcpp-dev
+	rm -f $(BUILD_DIST)/libutfcpp-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/*.la
+	rm -rf $(BUILD_DIST)/libutfcpp-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/python3*
 
 	# utfcpp.mk Sign
-	$(call SIGN,utfcpp,general.xml)
 
 	# utfcpp.mk Make .debs
-	$(call PACK,utfcpp,DEB_UTFCPP_V)
+	$(call PACK,libutfcpp-dev,DEB_UTFCPP_V)
 
 	# utfcpp.mk Build cleanup
-	rm -rf $(BUILD_DIST)/utfcpp
+	rm -rf $(BUILD_DIST)/libutfcpp-dev
 
 .PHONY: utfcpp utfcpp-package

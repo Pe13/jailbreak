@@ -28,18 +28,20 @@ endif
 
 abseil-package: abseil-stage
 	# abseil.mk Package Structure
-	rm -rf $(BUILD_DIST)/abseil
+	rm -rf $(BUILD_DIST)/libabsl-dev
+	mkdir -p $(BUILD_DIST)/libabsl-dev
 
-	# abseil.mk Prep abseil
-	cp -a $(BUILD_STAGE)/abseil $(BUILD_DIST)
+	# abseil.mk Prep libabsl-dev
+	cp -a $(BUILD_STAGE)/abseil/. $(BUILD_DIST)/libabsl-dev
+	rm -f $(BUILD_DIST)/libabsl-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/*.la
+	rm -rf $(BUILD_DIST)/libabsl-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/python3*
 
 	# abseil.mk Sign
-	$(call SIGN,abseil,general.xml)
 
 	# abseil.mk Make .debs
-	$(call PACK,abseil,DEB_ABSEIL_V)
+	$(call PACK,libabsl-dev,DEB_ABSEIL_V)
 
 	# abseil.mk Build cleanup
-	rm -rf $(BUILD_DIST)/abseil
+	rm -rf $(BUILD_DIST)/libabsl-dev
 
 .PHONY: abseil abseil-package

@@ -21,7 +21,7 @@ zix-setup: setup
 	prefix ='$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)'\n \
 	sysconfdir='$(MEMO_PREFIX)/etc'\n \
 	localstatedir='$(MEMO_PREFIX)/var'\n \
-	default_library='static'\n \
+	default_library='both'\n \
 	[binaries]\n \
 	c = '$(CC)'\n \
 	cpp = '$(CXX)'\n \
@@ -46,18 +46,26 @@ endif
 
 zix-package: zix-stage
 	# zix.mk Package Structure
-	rm -rf $(BUILD_DIST)/zix
+	rm -rf $(BUILD_DIST)/libzix-0-0 $(BUILD_DIST)/libzix-dev
+	mkdir -p $(BUILD_DIST)/libzix-0-0 $(BUILD_DIST)/libzix-dev
 
-	# zix.mk Prep zix
-	cp -a $(BUILD_STAGE)/zix $(BUILD_DIST)
+	# zix.mk Prep libzix-dev
+	cp -a $(BUILD_STAGE)/zix/. $(BUILD_DIST)/libzix-dev
+
+	# zix.mk Prep libzix-0-0
+	mkdir -p $(BUILD_DIST)/libzix-0-0/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib
+	mv $(BUILD_DIST)/libzix-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/libzix-0.[0-9]*.dylib $(BUILD_DIST)/libzix-0-0/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/
+	rm -f $(BUILD_DIST)/libzix-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/*.la
+	rm -rf $(BUILD_DIST)/libzix-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/python3*
 
 	# zix.mk Sign
-	$(call SIGN,zix,general.xml)
+	$(call SIGN,libzix-0-0,general.xml)
 
 	# zix.mk Make .debs
-	$(call PACK,zix,DEB_ZIX_V)
+	$(call PACK,libzix-0-0,DEB_ZIX_V)
+	$(call PACK,libzix-dev,DEB_ZIX_V)
 
 	# zix.mk Build cleanup
-	rm -rf $(BUILD_DIST)/zix
+	rm -rf $(BUILD_DIST)/libzix-0-0 $(BUILD_DIST)/libzix-dev
 
 .PHONY: zix zix-package

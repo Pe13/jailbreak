@@ -1,0 +1,13 @@
+Package: libsratom-dev
+Version: @DEB_SRATOM_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Depends: libsratom-0-0 (= @DEB_SRATOM_V@), libserd-dev, libsord-dev, lv2-dev
+Section: Development
+Priority: optional
+Multi-Arch: foreign
+Homepage: https://drobilla.net/software/sratom.html
+Description: Development files for Library for serialising LV2 atoms to and from RDF
+ Sratom converts LV2 atoms to and from RDF (Turtle) text.
+ .
+ This package contains the library header files and the static library.

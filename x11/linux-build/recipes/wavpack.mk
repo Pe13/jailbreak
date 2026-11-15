@@ -25,18 +25,33 @@ endif
 
 wavpack-package: wavpack-stage
 	# wavpack.mk Package Structure
-	rm -rf $(BUILD_DIST)/wavpack
+	rm -rf $(BUILD_DIST)/libwavpack1 $(BUILD_DIST)/libwavpack-dev $(BUILD_DIST)/wavpack
+	mkdir -p $(BUILD_DIST)/libwavpack1 $(BUILD_DIST)/libwavpack-dev $(BUILD_DIST)/wavpack
+
+	# wavpack.mk Prep libwavpack-dev
+	cp -a $(BUILD_STAGE)/wavpack/. $(BUILD_DIST)/libwavpack-dev
+
+	# wavpack.mk Prep libwavpack1
+	mkdir -p $(BUILD_DIST)/libwavpack1/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib
+	mv $(BUILD_DIST)/libwavpack-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/libwavpack.[0-9]*.dylib $(BUILD_DIST)/libwavpack1/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/
 
 	# wavpack.mk Prep wavpack
-	cp -a $(BUILD_STAGE)/wavpack $(BUILD_DIST)
+	mkdir -p $(BUILD_DIST)/wavpack/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share
+	mv $(BUILD_DIST)/libwavpack-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/bin $(BUILD_DIST)/wavpack/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/
+	-mv $(BUILD_DIST)/libwavpack-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share/man $(BUILD_DIST)/wavpack/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share/
+	rm -f $(BUILD_DIST)/libwavpack-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/*.la
+	rm -rf $(BUILD_DIST)/libwavpack-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/python3*
 
 	# wavpack.mk Sign
+	$(call SIGN,libwavpack1,general.xml)
 	$(call SIGN,wavpack,general.xml)
 
 	# wavpack.mk Make .debs
+	$(call PACK,libwavpack1,DEB_WAVPACK_V)
+	$(call PACK,libwavpack-dev,DEB_WAVPACK_V)
 	$(call PACK,wavpack,DEB_WAVPACK_V)
 
 	# wavpack.mk Build cleanup
-	rm -rf $(BUILD_DIST)/wavpack
+	rm -rf $(BUILD_DIST)/libwavpack1 $(BUILD_DIST)/libwavpack-dev $(BUILD_DIST)/wavpack
 
 .PHONY: wavpack wavpack-package

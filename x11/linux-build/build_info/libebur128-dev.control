@@ -1,0 +1,13 @@
+Package: libebur128-dev
+Version: @DEB_LIBEBUR128_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Depends: libebur128-1 (= @DEB_LIBEBUR128_V@)
+Section: Development
+Priority: optional
+Multi-Arch: foreign
+Homepage: https://github.com/jiixyj/libebur128
+Description: Development files for EBU R128 loudness measurement library
+ libebur128 implements the EBU R128 loudness standard (momentary, short-term and integrated loudness, loudness range, true peak).
+ .
+ This package contains the library header files and the static library.

@@ -1,0 +1,10 @@
+Package: libmodplug1
+Version: @DEB_LIBMODPLUG_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Section: Libraries
+Priority: optional
+Multi-Arch: foreign
+Homepage: https://modplug-xmms.sourceforge.net
+Description: MOD/tracker music playback library
+ libmodplug plays module (tracker) music formats: MOD, S3M, XM, IT and many others.

@@ -21,7 +21,7 @@ sratom-setup: setup
 	prefix ='$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)'\n \
 	sysconfdir='$(MEMO_PREFIX)/etc'\n \
 	localstatedir='$(MEMO_PREFIX)/var'\n \
-	default_library='static'\n \
+	default_library='both'\n \
 	[binaries]\n \
 	c = '$(CC)'\n \
 	cpp = '$(CXX)'\n \
@@ -44,18 +44,26 @@ endif
 
 sratom-package: sratom-stage
 	# sratom.mk Package Structure
-	rm -rf $(BUILD_DIST)/sratom
+	rm -rf $(BUILD_DIST)/libsratom-0-0 $(BUILD_DIST)/libsratom-dev
+	mkdir -p $(BUILD_DIST)/libsratom-0-0 $(BUILD_DIST)/libsratom-dev
 
-	# sratom.mk Prep sratom
-	cp -a $(BUILD_STAGE)/sratom $(BUILD_DIST)
+	# sratom.mk Prep libsratom-dev
+	cp -a $(BUILD_STAGE)/sratom/. $(BUILD_DIST)/libsratom-dev
+
+	# sratom.mk Prep libsratom-0-0
+	mkdir -p $(BUILD_DIST)/libsratom-0-0/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib
+	mv $(BUILD_DIST)/libsratom-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/libsratom-0.[0-9]*.dylib $(BUILD_DIST)/libsratom-0-0/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/
+	rm -f $(BUILD_DIST)/libsratom-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/*.la
+	rm -rf $(BUILD_DIST)/libsratom-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/python3*
 
 	# sratom.mk Sign
-	$(call SIGN,sratom,general.xml)
+	$(call SIGN,libsratom-0-0,general.xml)
 
 	# sratom.mk Make .debs
-	$(call PACK,sratom,DEB_SRATOM_V)
+	$(call PACK,libsratom-0-0,DEB_SRATOM_V)
+	$(call PACK,libsratom-dev,DEB_SRATOM_V)
 
 	# sratom.mk Build cleanup
-	rm -rf $(BUILD_DIST)/sratom
+	rm -rf $(BUILD_DIST)/libsratom-0-0 $(BUILD_DIST)/libsratom-dev
 
 .PHONY: sratom sratom-package

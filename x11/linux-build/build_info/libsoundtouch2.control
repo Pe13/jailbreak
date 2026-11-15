@@ -1,0 +1,10 @@
+Package: libsoundtouch2
+Version: @DEB_SOUNDTOUCH_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Section: Libraries
+Priority: optional
+Multi-Arch: foreign
+Homepage: https://www.surina.net/soundtouch/
+Description: Audio tempo, pitch and rate changing library
+ SoundTouch changes the tempo, pitch and playback rate of audio independently of each other.

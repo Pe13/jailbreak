@@ -1,0 +1,13 @@
+Package: libserd-dev
+Version: @DEB_SERD_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Depends: libserd-0-0 (= @DEB_SERD_V@)
+Section: Development
+Priority: optional
+Multi-Arch: foreign
+Homepage: https://drobilla.net/software/serd.html
+Description: Development files for RDF syntax library (Turtle, NTriples, NQuads, TriG)
+ Serd is a lightweight library for reading and writing RDF syntaxes. The -dev package also ships the serdi command.
+ .
+ This package contains the library header files and the static library.

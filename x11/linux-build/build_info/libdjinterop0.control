@@ -1,0 +1,11 @@
+Package: libdjinterop0
+Version: @DEB_LIBDJINTEROP_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Depends: libz1, libsqlite3-1
+Section: Libraries
+Priority: optional
+Multi-Arch: foreign
+Homepage: https://github.com/xsco/libdjinterop
+Description: DJ library database interoperability library
+ libdjinterop reads and writes the library databases of DJ software and hardware (Engine Prime / Denon DJ).

@@ -26,18 +26,27 @@ endif
 
 opusfile-package: opusfile-stage
 	# opusfile.mk Package Structure
-	rm -rf $(BUILD_DIST)/opusfile
+	rm -rf $(BUILD_DIST)/libopusfile0 $(BUILD_DIST)/libopusfile-dev
+	mkdir -p $(BUILD_DIST)/libopusfile0 $(BUILD_DIST)/libopusfile-dev
 
-	# opusfile.mk Prep opusfile
-	cp -a $(BUILD_STAGE)/opusfile $(BUILD_DIST)
+	# opusfile.mk Prep libopusfile-dev
+	cp -a $(BUILD_STAGE)/opusfile/. $(BUILD_DIST)/libopusfile-dev
+
+	# opusfile.mk Prep libopusfile0
+	mkdir -p $(BUILD_DIST)/libopusfile0/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib
+	mv $(BUILD_DIST)/libopusfile-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/libopusfile.[0-9]*.dylib $(BUILD_DIST)/libopusfile0/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/
+	mv $(BUILD_DIST)/libopusfile-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/libopusurl.[0-9]*.dylib $(BUILD_DIST)/libopusfile0/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/
+	rm -f $(BUILD_DIST)/libopusfile-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/*.la
+	rm -rf $(BUILD_DIST)/libopusfile-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/python3*
 
 	# opusfile.mk Sign
-	$(call SIGN,opusfile,general.xml)
+	$(call SIGN,libopusfile0,general.xml)
 
 	# opusfile.mk Make .debs
-	$(call PACK,opusfile,DEB_OPUSFILE_V)
+	$(call PACK,libopusfile0,DEB_OPUSFILE_V)
+	$(call PACK,libopusfile-dev,DEB_OPUSFILE_V)
 
 	# opusfile.mk Build cleanup
-	rm -rf $(BUILD_DIST)/opusfile
+	rm -rf $(BUILD_DIST)/libopusfile0 $(BUILD_DIST)/libopusfile-dev
 
 .PHONY: opusfile opusfile-package

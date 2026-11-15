@@ -21,7 +21,7 @@ serd-setup: setup
 	prefix ='$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)'\n \
 	sysconfdir='$(MEMO_PREFIX)/etc'\n \
 	localstatedir='$(MEMO_PREFIX)/var'\n \
-	default_library='static'\n \
+	default_library='both'\n \
 	[binaries]\n \
 	c = '$(CC)'\n \
 	cpp = '$(CXX)'\n \
@@ -44,18 +44,27 @@ endif
 
 serd-package: serd-stage
 	# serd.mk Package Structure
-	rm -rf $(BUILD_DIST)/serd
+	rm -rf $(BUILD_DIST)/libserd-0-0 $(BUILD_DIST)/libserd-dev
+	mkdir -p $(BUILD_DIST)/libserd-0-0 $(BUILD_DIST)/libserd-dev
 
-	# serd.mk Prep serd
-	cp -a $(BUILD_STAGE)/serd $(BUILD_DIST)
+	# serd.mk Prep libserd-dev
+	cp -a $(BUILD_STAGE)/serd/. $(BUILD_DIST)/libserd-dev
+
+	# serd.mk Prep libserd-0-0
+	mkdir -p $(BUILD_DIST)/libserd-0-0/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib
+	mv $(BUILD_DIST)/libserd-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/libserd-0.[0-9]*.dylib $(BUILD_DIST)/libserd-0-0/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/
+	rm -f $(BUILD_DIST)/libserd-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/*.la
+	rm -rf $(BUILD_DIST)/libserd-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/python3*
 
 	# serd.mk Sign
-	$(call SIGN,serd,general.xml)
+	$(call SIGN,libserd-0-0,general.xml)
+	$(call SIGN,libserd-dev,general.xml)
 
 	# serd.mk Make .debs
-	$(call PACK,serd,DEB_SERD_V)
+	$(call PACK,libserd-0-0,DEB_SERD_V)
+	$(call PACK,libserd-dev,DEB_SERD_V)
 
 	# serd.mk Build cleanup
-	rm -rf $(BUILD_DIST)/serd
+	rm -rf $(BUILD_DIST)/libserd-0-0 $(BUILD_DIST)/libserd-dev
 
 .PHONY: serd serd-package

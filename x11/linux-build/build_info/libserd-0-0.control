@@ -1,0 +1,10 @@
+Package: libserd-0-0
+Version: @DEB_SERD_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Section: Libraries
+Priority: optional
+Multi-Arch: foreign
+Homepage: https://drobilla.net/software/serd.html
+Description: RDF syntax library (Turtle, NTriples, NQuads, TriG)
+ Serd is a lightweight library for reading and writing RDF syntaxes.

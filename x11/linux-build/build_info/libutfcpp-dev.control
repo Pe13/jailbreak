@@ -1,0 +1,10 @@
+Package: libutfcpp-dev
+Version: @DEB_UTFCPP_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Section: Development
+Priority: optional
+Multi-Arch: foreign
+Homepage: https://github.com/nemtrif/utfcpp
+Description: Development files for Header-only UTF-8 string handling for C++
+ UTF8-CPP is a portable, header-only C++ library for working with UTF-8 encoded strings.

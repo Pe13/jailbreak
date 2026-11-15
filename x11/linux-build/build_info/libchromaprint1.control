@@ -1,0 +1,10 @@
+Package: libchromaprint1
+Version: @DEB_CHROMAPRINT_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Section: Libraries
+Priority: optional
+Multi-Arch: foreign
+Homepage: https://acoustid.org/chromaprint
+Description: Audio fingerprinting library
+ Chromaprint extracts fingerprints from audio, for identifying recordings with the AcoustID service.

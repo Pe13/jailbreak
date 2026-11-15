@@ -22,11 +22,11 @@ lilv-setup: setup
 	prefix ='$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)'\n \
 	sysconfdir='$(MEMO_PREFIX)/etc'\n \
 	localstatedir='$(MEMO_PREFIX)/var'\n \
-	default_library='static'\n \
+	default_library='both'\n \
 	[binaries]\n \
 	c = '$(CC)'\n \
 	cpp = '$(CXX)'\n \
-	pkg-config = '$(BUILD_TOOLS)/static-cross-pkg-config'\n \
+	pkgconfig = '$(BUILD_TOOLS)/cross-pkg-config'\n \
 	cmake = '/opt/procursus/bin/cmake'\n" > $(BUILD_WORK)/lilv/build/cross.txt
 
 ifneq ($(wildcard $(BUILD_WORK)/lilv/.build_complete),)
@@ -46,18 +46,27 @@ endif
 
 lilv-package: lilv-stage
 	# lilv.mk Package Structure
-	rm -rf $(BUILD_DIST)/lilv
+	rm -rf $(BUILD_DIST)/liblilv-0-0 $(BUILD_DIST)/liblilv-dev
+	mkdir -p $(BUILD_DIST)/liblilv-0-0 $(BUILD_DIST)/liblilv-dev
 
-	# lilv.mk Prep lilv
-	cp -a $(BUILD_STAGE)/lilv $(BUILD_DIST)
+	# lilv.mk Prep liblilv-dev
+	cp -a $(BUILD_STAGE)/lilv/. $(BUILD_DIST)/liblilv-dev
+
+	# lilv.mk Prep liblilv-0-0
+	mkdir -p $(BUILD_DIST)/liblilv-0-0/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib
+	mv $(BUILD_DIST)/liblilv-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/liblilv-0.[0-9]*.dylib $(BUILD_DIST)/liblilv-0-0/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/
+	rm -f $(BUILD_DIST)/liblilv-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/*.la
+	rm -rf $(BUILD_DIST)/liblilv-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/python3*
 
 	# lilv.mk Sign
-	$(call SIGN,lilv,general.xml)
+	$(call SIGN,liblilv-0-0,general.xml)
+	$(call SIGN,liblilv-dev,general.xml)
 
 	# lilv.mk Make .debs
-	$(call PACK,lilv,DEB_LILV_V)
+	$(call PACK,liblilv-0-0,DEB_LILV_V)
+	$(call PACK,liblilv-dev,DEB_LILV_V)
 
 	# lilv.mk Build cleanup
-	rm -rf $(BUILD_DIST)/lilv
+	rm -rf $(BUILD_DIST)/liblilv-0-0 $(BUILD_DIST)/liblilv-dev
 
 .PHONY: lilv lilv-package

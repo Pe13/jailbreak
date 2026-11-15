@@ -1,0 +1,13 @@
+Package: libwavpack-dev
+Version: @DEB_WAVPACK_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Depends: libwavpack1 (= @DEB_WAVPACK_V@)
+Section: Development
+Priority: optional
+Multi-Arch: foreign
+Homepage: https://www.wavpack.com
+Description: Development files for WavPack lossless audio codec library
+ WavPack is a lossless, lossy and hybrid audio compression format.
+ .
+ This package contains the library header files and the static library.

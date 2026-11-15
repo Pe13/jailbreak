@@ -1,0 +1,10 @@
+Package: libabsl-dev
+Version: @DEB_ABSEIL_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Section: Development
+Priority: optional
+Multi-Arch: foreign
+Homepage: https://abseil.io
+Description: Development files for Abseil C++ common libraries (static)
+ Abseil is a collection of C++ library code from Google. Only static libraries are shipped.

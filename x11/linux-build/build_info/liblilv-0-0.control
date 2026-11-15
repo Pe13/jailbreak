@@ -1,0 +1,11 @@
+Package: liblilv-0-0
+Version: @DEB_LILV_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Depends: libzix-0-0, libserd-0-0, libsord-0-0, libsratom-0-0
+Section: Libraries
+Priority: optional
+Multi-Arch: foreign
+Homepage: https://drobilla.net/software/lilv.html
+Description: Library for hosting LV2 plugins
+ Lilv makes it easy to use LV2 plugins: discovery, instantiation and port access.

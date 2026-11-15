@@ -1,0 +1,11 @@
+Package: libopusfile0
+Version: @DEB_OPUSFILE_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Depends: libogg0, libopus0, libssl3
+Section: Libraries
+Priority: optional
+Multi-Arch: foreign
+Homepage: https://opus-codec.org
+Description: High-level Opus file decoding library
+ opusfile decodes Ogg Opus files and streams (including over HTTP, in libopusurl).

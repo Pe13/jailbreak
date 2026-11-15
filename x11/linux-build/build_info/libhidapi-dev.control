@@ -1,0 +1,14 @@
+Package: libhidapi-dev
+Version: @DEB_HIDAPI_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Depends: libhidapi0 (= @DEB_HIDAPI_V@)
+Section: Development
+Priority: optional
+Multi-Arch: foreign
+Homepage: https://github.com/libusb/hidapi
+Description: Development files for the HIDAPI library
+ Headers, the static library (libhidapi.a), pkg-config and CMake files for
+ building against HIDAPI.
+ .
+ This package contains the library header files and static library.

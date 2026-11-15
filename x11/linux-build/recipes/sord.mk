@@ -21,7 +21,7 @@ sord-setup: setup
 	prefix ='$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)'\n \
 	sysconfdir='$(MEMO_PREFIX)/etc'\n \
 	localstatedir='$(MEMO_PREFIX)/var'\n \
-	default_library='static'\n \
+	default_library='both'\n \
 	[binaries]\n \
 	c = '$(CC)'\n \
 	cpp = '$(CXX)'\n \
@@ -43,18 +43,27 @@ endif
 
 sord-package: sord-stage
 	# sord.mk Package Structure
-	rm -rf $(BUILD_DIST)/sord
+	rm -rf $(BUILD_DIST)/libsord-0-0 $(BUILD_DIST)/libsord-dev
+	mkdir -p $(BUILD_DIST)/libsord-0-0 $(BUILD_DIST)/libsord-dev
 
-	# sord.mk Prep sord
-	cp -a $(BUILD_STAGE)/sord $(BUILD_DIST)
+	# sord.mk Prep libsord-dev
+	cp -a $(BUILD_STAGE)/sord/. $(BUILD_DIST)/libsord-dev
+
+	# sord.mk Prep libsord-0-0
+	mkdir -p $(BUILD_DIST)/libsord-0-0/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib
+	mv $(BUILD_DIST)/libsord-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/libsord-0.[0-9]*.dylib $(BUILD_DIST)/libsord-0-0/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/
+	rm -f $(BUILD_DIST)/libsord-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/*.la
+	rm -rf $(BUILD_DIST)/libsord-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/python3*
 
 	# sord.mk Sign
-	$(call SIGN,sord,general.xml)
+	$(call SIGN,libsord-0-0,general.xml)
+	$(call SIGN,libsord-dev,general.xml)
 
 	# sord.mk Make .debs
-	$(call PACK,sord,DEB_SORD_V)
+	$(call PACK,libsord-0-0,DEB_SORD_V)
+	$(call PACK,libsord-dev,DEB_SORD_V)
 
 	# sord.mk Build cleanup
-	rm -rf $(BUILD_DIST)/sord
+	rm -rf $(BUILD_DIST)/libsord-0-0 $(BUILD_DIST)/libsord-dev
 
 .PHONY: sord sord-package

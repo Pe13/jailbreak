@@ -1,0 +1,13 @@
+Package: libchromaprint-dev
+Version: @DEB_CHROMAPRINT_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Depends: libchromaprint1 (= @DEB_CHROMAPRINT_V@)
+Section: Development
+Priority: optional
+Multi-Arch: foreign
+Homepage: https://acoustid.org/chromaprint
+Description: Development files for Audio fingerprinting library
+ Chromaprint extracts fingerprints from audio, for identifying recordings with the AcoustID service.
+ .
+ This package contains the library header files and the static library.

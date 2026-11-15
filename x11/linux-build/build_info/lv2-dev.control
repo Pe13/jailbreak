@@ -1,0 +1,10 @@
+Package: lv2-dev
+Version: @DEB_LV2_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Section: Development
+Priority: optional
+Multi-Arch: foreign
+Homepage: https://lv2plug.in
+Description: Development files for LV2 audio plugin specification: headers and data
+ LV2 is an extensible open standard for audio plugins. This package contains the C headers, the specification bundles and the lv2_validate tool.

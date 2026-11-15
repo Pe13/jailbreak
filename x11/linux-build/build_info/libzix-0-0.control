@@ -1,0 +1,10 @@
+Package: libzix-0-0
+Version: @DEB_ZIX_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Section: Libraries
+Priority: optional
+Multi-Arch: foreign
+Homepage: https://gitlab.com/drobilla/zix
+Description: Lightweight C99 data structures library
+ Zix is a small library of portable C99 data structures and utilities used by the LV2 libraries.

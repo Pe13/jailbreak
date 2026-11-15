@@ -1,0 +1,13 @@
+Package: libid3tag-dev
+Version: @DEB_LIBID3TAG_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Depends: libid3tag0 (= @DEB_LIBID3TAG_V@)
+Section: Development
+Priority: optional
+Multi-Arch: foreign
+Homepage: https://codeberg.org/tenacityteam/libid3tag
+Description: Development files for ID3 tag reading and writing library
+ libid3tag reads and writes ID3v1 and ID3v2 tags in MP3 files.
+ .
+ This package contains the library header files and the static library.

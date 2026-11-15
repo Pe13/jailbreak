@@ -29,18 +29,20 @@ endif
 
 microsoft-gsl-package: microsoft-gsl-stage
 	# microsoft-gsl.mk Package Structure
-	rm -rf $(BUILD_DIST)/microsoft-gsl
+	rm -rf $(BUILD_DIST)/libmicrosoft-gsl-dev
+	mkdir -p $(BUILD_DIST)/libmicrosoft-gsl-dev
 
-	# microsoft-gsl.mk Prep microsoft-gsl
-	cp -a $(BUILD_STAGE)/microsoft-gsl $(BUILD_DIST)
+	# microsoft-gsl.mk Prep libmicrosoft-gsl-dev
+	cp -a $(BUILD_STAGE)/microsoft-gsl/. $(BUILD_DIST)/libmicrosoft-gsl-dev
+	rm -f $(BUILD_DIST)/libmicrosoft-gsl-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/*.la
+	rm -rf $(BUILD_DIST)/libmicrosoft-gsl-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/python3*
 
 	# microsoft-gsl.mk Sign
-	$(call SIGN,microsoft-gsl,general.xml)
 
 	# microsoft-gsl.mk Make .debs
-	$(call PACK,microsoft-gsl,DEB_MICROSOFT_GSL_V)
+	$(call PACK,libmicrosoft-gsl-dev,DEB_MICROSOFT_GSL_V)
 
 	# microsoft-gsl.mk Build cleanup
-	rm -rf $(BUILD_DIST)/microsoft-gsl
+	rm -rf $(BUILD_DIST)/libmicrosoft-gsl-dev
 
 .PHONY: microsoft-gsl microsoft-gsl-package

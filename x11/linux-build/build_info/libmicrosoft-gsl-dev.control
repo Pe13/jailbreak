@@ -1,0 +1,10 @@
+Package: libmicrosoft-gsl-dev
+Version: @DEB_MICROSOFT_GSL_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Section: Development
+Priority: optional
+Multi-Arch: foreign
+Homepage: https://github.com/microsoft/GSL
+Description: Development files for Microsoft Guidelines Support Library (header-only)
+ GSL implements the types and functions of the C++ Core Guidelines (span, not_null, gsl::narrow, ...).
