@@ -159,6 +159,8 @@ enum {
 };
 
 #define XIOS_VOLUME_STATE_TO_DEVICE 1u
+/* App -> sysintd: the iPad's system "full mute" (keyboard mute key) is on. */
+#define XIOS_VOLUME_STATE_MUTED     2u
 #define XIOS_BRIGHTNESS_STATE_TO_DEVICE 1u
 #define XIOS_GESTURE_SWIPE  1u
 #define XIOS_GESTURE_PINCH  2u

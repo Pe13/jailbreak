@@ -32,10 +32,10 @@ final class SysIntLink {
         }
     }
 
-    func sendVolume(_ v16: UInt32) {
+    func sendVolume(_ v16: UInt32, muted: Bool = false) {
         Self.queue.async { [self] in
             guard !closed else { return }
-            sysint_send_volume(handle, v16)
+            sysint_send_volume(handle, v16, muted ? 1 : 0)
         }
     }
 

@@ -29,6 +29,14 @@ final class SystemIntegration {
     private var volumeRetryScheduled = false
     private var volumeRetries = 0
     private static let maxVolumeRetries = 100   // 10 s at 0.1 s
+    /// The iPad's system "full mute" (keyboard mute key, Control Centre). iOS gives
+    /// no query for it, only the UserFullMuteDidChange notification, so this is
+    /// the last state heard (false until the first change after launch).
+    private var fullMuted = false
+    /// When the app last became active, and how long after that desktop volume
+    /// requests are treated as stale (see handle(_:)).
+    private var activeSince = Date.distantPast
+    private static let staleVolumeWindow: TimeInterval = 1.5
     private var lastTransform: Int32 = -1
     private var lastDark: Int32 = -1
 
@@ -74,7 +82,26 @@ final class SystemIntegration {
             // reference is main-owned, so hop to main (invariant 51); the link
             // itself then serializes the send on its own queue.
             let v16 = UInt32((session.outputVolume * 65535).rounded())
-            DispatchQueue.main.async { self?.link?.sendVolume(v16) }
+            NSLog("XIOS KVO outputVolume=%f", session.outputVolume)
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.link?.sendVolume(v16, muted: self.fullMuted)
+            }
+        }
+
+        // Mute: the keyboard mute key is a media-page key that only iPadOS sees, and
+        // it changes neither outputVolume nor the KVO above. It posts
+        // UserFullMuteDidChange (userInfo FullMuted 0/1), twice per change.
+        NotificationCenter.default.addObserver(
+            forName: Notification.Name("UserFullMuteDidChange"), object: nil, queue: .main
+        ) { [weak self] note in
+            guard let self else { return }
+            let muted = ((note.userInfo?["FullMuted"] as? NSNumber)?.boolValue) ?? false
+            NSLog("XIOS mute notification muted=%d was=%d link=%d", muted ? 1 : 0, self.fullMuted ? 1 : 0, self.link != nil ? 1 : 0)
+            if muted == self.fullMuted { return }
+            self.fullMuted = muted
+            let v16 = UInt32((AVAudioSession.sharedInstance().outputVolume * 65535).rounded())
+            self.link?.sendVolume(v16, muted: muted)
         }
 
         // Rotation: UIKit rotates the scene, we mirror the new interface
@@ -103,7 +130,8 @@ final class SystemIntegration {
         self.link = link
         lastDark = -1
         sendAppearance()
-        link.sendVolume(UInt32((AVAudioSession.sharedInstance().outputVolume * 65535).rounded()))
+        link.sendVolume(UInt32((AVAudioSession.sharedInstance().outputVolume * 65535).rounded()),
+                        muted: fullMuted)
         syncOutputNow()
     }
 
@@ -130,7 +158,18 @@ final class SystemIntegration {
     func handle(_ event: SysIntLink.Event) {
         switch event {
         case .haptic(let style): fire(style: style)
-        case .volume(let v16): setDeviceVolume(v16)
+        case .volume(let v16):
+            // A desktop volume request read right after the app resumes is stale:
+            // it is the echo of our own last report, queued on the socket while we
+            // were suspended, and applying it set the iPad volume back to the old
+            // level after the user had changed it in another app. The current
+            // level is sent to the desktop when the app becomes active instead.
+            if UIApplication.shared.applicationState != .active ||
+                Date().timeIntervalSince(activeSince) < Self.staleVolumeWindow {
+                NSLog("XIOS dropped stale desktop volume %u", v16)
+                break
+            }
+            setDeviceVolume(v16)
         case .brightness(let v16): setDeviceBrightness(v16)
         }
     }
@@ -173,6 +212,12 @@ final class SystemIntegration {
         activateAudioSession()
         syncOrientation()
         sendAppearance()
+        activeSince = Date()
+        NSLog("XIOS becameActive outputVolume=%f muted=%d", AVAudioSession.sharedInstance().outputVolume, fullMuted ? 1 : 0)
+        // The iPad volume may have changed while we were suspended (no KVO then),
+        // so tell the desktop the current value instead of letting an old one win.
+        link?.sendVolume(UInt32((AVAudioSession.sharedInstance().outputVolume * 65535).rounded()),
+                         muted: fullMuted)
     }
 
     private func activateAudioSession() {
@@ -209,7 +254,14 @@ final class SystemIntegration {
         volumeRetries = 0
 
         let value = Float(min(v16, 65535)) / 65535.0
-        if abs(slider.value - value) < 0.002 { return }
+        // Compare with the real hardware level, not slider.value: while the iPad is
+        // fully muted the slider reads 0, so an echo of the volume we just reported
+        // looked like a change and setting it unmuted the iPad (one mute key press
+        // turned the mute straight back off).
+        let current = AVAudioSession.sharedInstance().outputVolume
+        NSLog("XIOS setDeviceVolume request=%f outputVolume=%f slider=%f muted=%d",
+              value, current, slider.value, fullMuted ? 1 : 0)
+        if abs(current - value) < 0.002 { return }
         slider.setValue(value, animated: false)
         slider.sendActions(for: .valueChanged)
         slider.sendActions(for: .touchUpInside)

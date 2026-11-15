@@ -6,7 +6,9 @@
  *                      volume changes -> PulseAudio so desktop UI tracks the
  *                      buttons. module-xios-sink sends desktop volume changes
  *                      back with XIOS_VOLUME_STATE_TO_DEVICE -> app, which sets
- *                      iOS hardware volume.
+ *                      iOS hardware volume. The app also reports the iPad's
+ *                      system mute (XIOS_VOLUME_STATE_MUTED) and sysintd mirrors
+ *                      changes of it to PulseAudio's sink mute.
  *   XIOS_IN_APPEARANCE iOS light/dark -> org.gnome.desktop.interface color-scheme
  *                      (libadwaita/GTK4) plus a gtk-theme flip for GTK3 apps.
  *   XIOS_IN_BRIGHTNESS one-way relay, desktop -> app. xios-hwbridged sends the
@@ -93,14 +95,52 @@ static int run(char *const argv[])
     return 1;
 }
 
+/* pactl must not be waited on: PulseAudio's module-xios-sink calls back into
+ * this daemon (the volume bridge) from PA's main thread while pactl is waiting
+ * for that same thread. Waiting here meant neither side could ever answer
+ * (every volume change hung PulseAudio). Spawn it, keep serving the socket,
+ * and reap it from the main loop. */
+static int s_children;
+
+static void spawn_nowait(char *const argv[])
+{
+    pid_t pid;
+    int rc = posix_spawnp(&pid, argv[0], NULL, NULL, argv, environ);
+    if (rc != 0) {
+        fprintf(stderr, "xios-sysintd: spawn %s failed: %s\n", argv[0], strerror(rc));
+        return;
+    }
+    s_children++;
+}
+
+static void reap_children(void)
+{
+    int st;
+    while (s_children > 0 && waitpid(-1, &st, WNOHANG) > 0)
+        s_children--;
+}
+
 static void apply_volume(int v16)
 {
     int pct = (v16 * 100 + 32767) / 65535;
     char vol[16];
     snprintf(vol, sizeof(vol), "%d%%", pct);
     char *argv[] = { "pactl", "set-sink-volume", (char *)s_sink, vol, NULL };
-    run(argv);
+    spawn_nowait(argv);
     fprintf(stderr, "xios-sysintd: volume -> %s on sink %s\n", vol, s_sink);
+}
+
+/* The iPad's system "full mute" (keyboard mute key) as the app last reported
+ * it: -1 unknown, 0 off, 1 on. PulseAudio's mute is only touched when this
+ * changes, so a mute set from the desktop is not undone by the next ordinary
+ * volume message. */
+static int s_ios_muted = -1;
+
+static void apply_mute(int muted)
+{
+    char *argv[] = { "pactl", "set-sink-mute", (char *)s_sink, muted ? "1" : "0", NULL };
+    spawn_nowait(argv);
+    fprintf(stderr, "xios-sysintd: iPad mute -> %s on sink %s\n", muted ? "on" : "off", s_sink);
 }
 
 static void broadcast_device_volume(xios_input_socket *srv, int v16)
@@ -139,6 +179,14 @@ static void on_record(const xios_msg *m, const char *text,
         if (XIOS_INPUT_STATE(m) & XIOS_VOLUME_STATE_TO_DEVICE) {
             broadcast_device_volume((xios_input_socket *)user, v);
             break;
+        }
+        int muted = (XIOS_INPUT_STATE(m) & XIOS_VOLUME_STATE_MUTED) ? 1 : 0;
+        if (muted != s_ios_muted) {
+            /* First report after (re)start with the iPad unmuted: leave the
+             * desktop's own mute alone. Any real change is applied. */
+            if (!(s_ios_muted < 0 && !muted))
+                apply_mute(muted);
+            s_ios_muted = muted;
         }
         uint64_t now = now_ms();
         if (now - s_last_volume_ms >= VOLUME_COALESCE_MS) {
@@ -200,7 +248,10 @@ int main(void)
     for (;;) {
         /* Finite timeout only while a coalesced volume is waiting to flush. */
         int timeout = s_pending_volume >= 0 ? VOLUME_COALESCE_MS : -1;
+        if (s_children > 0 && (timeout < 0 || timeout > 250))
+            timeout = 250;   /* wake up to reap finished pactl children */
         int pr = poll(&pfd, 1, timeout);
+        reap_children();
         if (pr < 0) {
             if (errno == EINTR) continue;
             fprintf(stderr, "xios-sysintd: poll: %s\n", strerror(errno));

@@ -86,7 +86,11 @@ static void link_replay(sysint_link_t *h, struct si_link *l)
         if (h->have_output) link_send_raw(l, &h->last_output);
     } else {
         if (h->have_appearance) link_send_raw(l, &h->last_appearance);
-        if (h->have_volume) link_send_raw(l, &h->last_volume);
+        /* Volume (and mute) are deliberately NOT replayed: a reconnect after the
+         * app was suspended would resend a stale value, which sysintd applies to
+         * PulseAudio and module-xios-sink then pushes back to the iPad as its
+         * hardware volume (the iPad volume jumped to an old level on return).
+         * The app sends the current value itself when it becomes active. */
     }
 }
 
@@ -140,11 +144,12 @@ static void link_send(sysint_link_t *h, struct si_link *l, const xios_msg *m,
     }
 }
 
-void sysint_send_volume(sysint_link_t *h, unsigned v16)
+void sysint_send_volume(sysint_link_t *h, unsigned v16, int muted)
 {
     if (!h) return;
     xios_msg m = xios_input_message(XIOS_IN_VOLUME, 0, 0,
-                                    v16 > 65535u ? 65535u : v16, 0, 0);
+                                    v16 > 65535u ? 65535u : v16,
+                                    muted ? XIOS_VOLUME_STATE_MUTED : 0, 0);
     link_send(h, &h->sysint, &m, &h->last_volume, &h->have_volume);
 }
 

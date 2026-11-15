@@ -32,7 +32,7 @@ sysint_link_t *sysint_link_open(const char *sysint_path, const char *iosc_path);
 void sysint_link_close(sysint_link_t *h);
 
 // Volume 0..65535 (absolute; sysintd maps to sink 0..100%).
-void sysint_send_volume(sysint_link_t *h, unsigned v16);
+void sysint_send_volume(sysint_link_t *h, unsigned v16, int muted);
 
 // dark: 1 = dark, 0 = light.
 void sysint_send_appearance(sysint_link_t *h, int dark);
