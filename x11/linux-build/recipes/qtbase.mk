@@ -30,7 +30,7 @@ QT_MINOR       := 6.10
 # (qprintdialog_unix.cpp needs CUPS, qprintdialog_mac.mm needs AppKit), so the feature turns
 # on but links dead — force printdialog + printpreviewdialog OFF. kxmlgui only wants the
 # module for QPrinter, not the picker UI.
-DEB_QTBASE_V   ?= $(QTBASE_VERSION)-2+ios4
+DEB_QTBASE_V   ?= $(QTBASE_VERSION)-2+ios5
 QTBASE_NINJA_JOBS ?= 12
 
 # Host Qt (QT_HOST_PATH) — built by build-qt.sh stage 1 from the same source tarball.
@@ -232,12 +232,12 @@ else
 # Remaining OFF flags without inline prose (can't comment inside the backslash-continued args):
 #   - FEATURE_rpath=OFF: LC_RPATH would bake this Docker build's throwaway DESTDIR path into
 #     every dylib/exe; the shipped layout resolves libs via plain install names instead.
-#   - FEATURE_glib=OFF: keeps this KDE/Qt track's event loop independent of the parallel
-#     GNOME/GTK track (the switchable-flavor "distribution chooser" premise).
+#   - FEATURE_glib=ON (since +ios5): Qt uses the GLib event dispatcher, so libraries that need a GLib main
+#     loop (PulseAudioQt) work as is. QT_NO_GLIB=1 in the environment falls back to the plain dispatcher.
 #   - FEATURE_zstd=OFF: no libzstd is built anywhere in this repo.
 #   - FEATURE_brotli=OFF: libbrotli1 is built only on the separate Ladybird volume, not staged
 #     into this build's sysroot.
-qtbase: qtbase-setup host-qtbase $(QT6_CC_NOUNUSED) mesa wayland \
+qtbase: qtbase-setup host-qtbase $(QT6_CC_NOUNUSED) mesa wayland glib2.0 \
 	zlib libpng16 libjpeg-turbo freetype fontconfig harfbuzz pcre2 sqlite3 dbus libxkbcommon at-spi2-core icu4c
 	mkdir -p $(BUILD_WORK)/qtbase/build
 	cd $(BUILD_WORK)/qtbase/build && cmake .. \
@@ -294,7 +294,7 @@ qtbase: qtbase-setup host-qtbase $(QT6_CC_NOUNUSED) mesa wayland \
 		-DFEATURE_xkbcommon=ON \
 		-DFEATURE_accessibility=ON \
 		-DFEATURE_accessibility_atspi_bridge=ON \
-		-DFEATURE_glib=OFF \
+		-DFEATURE_glib=ON \
 		-DFEATURE_zstd=OFF \
 		-DFEATURE_brotli=OFF \
 		-DFEATURE_system_zlib=ON \

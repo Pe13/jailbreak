@@ -1,0 +1,52 @@
+Put the user folders under $HOME on iOS. Qt's UIKit QStandardPaths takes
+Documents, Music, Movies, Pictures, Downloads, Desktop, Public and Templates
+from the OS (/var/mobile/Documents/...), outside the /var/jb prefix the Xios
+session lives in. Every Qt app then showed an empty or wrong home (file
+dialogs fell back to /var/mobile/Documents; Mixxx needed a per-app helper).
+Use $HOME/<Name> as on a Linux desktop. Config, data and cache locations are
+left alone: the KDE session depends on where they are now.
+
+--- a/src/corelib/io/qstandardpaths_mac.mm
++++ b/src/corelib/io/qstandardpaths_mac.mm
+@@ -90,29 +90,34 @@
+         break;
+ #if defined(QT_PLATFORM_UIKIT)
+     // These locations point to non-existing write-protected paths. Use sensible fallbacks.
++    // Xios: the user folders live under $HOME (the session's home, /var/jb/var/mobile),
++    // not under the OS's own /var/mobile, as on any Linux desktop.
++    case QStandardPaths::DocumentsLocation:
++        path = QDir::homePath() + "/Documents"_L1;
++        break;
+     case QStandardPaths::MusicLocation:
+-        path = pathForDirectory(NSDocumentDirectory, mask) + "/Music"_L1;
++        path = QDir::homePath() + "/Music"_L1;
+         break;
+     case QStandardPaths::MoviesLocation:
+-        path = pathForDirectory(NSDocumentDirectory, mask) + "/Movies"_L1;
++        path = QDir::homePath() + "/Movies"_L1;
+         break;
+     case QStandardPaths::PicturesLocation:
+-        path = pathForDirectory(NSDocumentDirectory, mask) + "/Pictures"_L1;
++        path = QDir::homePath() + "/Pictures"_L1;
+         break;
+     case QStandardPaths::DownloadLocation:
+-        path = pathForDirectory(NSDocumentDirectory, mask) + "/Downloads"_L1;
++        path = QDir::homePath() + "/Downloads"_L1;
+         break;
+     case QStandardPaths::DesktopLocation:
+-        path = pathForDirectory(NSDocumentDirectory, mask) + "/Desktop"_L1;
++        path = QDir::homePath() + "/Desktop"_L1;
+         break;
+     case QStandardPaths::ApplicationsLocation:
+         path = pathForDirectory(NSApplicationSupportDirectory, mask) + "/applications"_L1;
+         break;
+     case QStandardPaths::PublicShareLocation:
+-        path = pathForDirectory(NSDocumentDirectory, mask) + "/Public"_L1;
++        path = QDir::homePath() + "/Public"_L1;
+         break;
+     case QStandardPaths::TemplatesLocation:
+-        path = pathForDirectory(NSDocumentDirectory, mask) + "/Templates"_L1;
++        path = QDir::homePath() + "/Templates"_L1;
+         break;
+ #endif
+     case QStandardPaths::FontsLocation:

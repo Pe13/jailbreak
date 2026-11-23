@@ -1,0 +1,17 @@
+qt6-base (6.10.3-2+ios5) iphoneos-arm64-rootless; urgency=medium
+
+  * Built with FEATURE_glib=ON: GUI applications (Wayland platform plugin) now
+    use the GLib event dispatcher, so libraries that need a GLib main loop work
+    as they are. QT_NO_GLIB=1 in the environment goes back to the plain
+    dispatcher. Command-line programs that only use QCoreApplication still get
+    the Unix dispatcher on Darwin. Depends on libglib2.0-0 now.
+  * New port patch 0004: Documents, Music, Movies, Pictures, Downloads,
+    Desktop, Public and Templates come from $HOME (the session's home,
+    /var/jb/var/mobile) instead of the OS's /var/mobile. Config, data, cache and
+    applications locations are unchanged.
+  * Tested on the iPad: a KDE session starts, the volume applet works, Konsole,
+    System Settings, Krita and Mixxx start, Krita's Open dialog starts in the
+    new home. Idle CPU of Konsole, plasmashell and KWin is 0.00 s with and
+    without the GLib dispatcher.
+
+ -- Xios <root@localhost>  Tue, 24 Nov 2026 00:40:00 +0100
