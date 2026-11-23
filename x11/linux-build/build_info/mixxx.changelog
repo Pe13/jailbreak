@@ -1,3 +1,25 @@
+mixxx (2.6.0~alpha+ios13) iphoneos-arm64-rootless; urgency=medium
+
+  * Traktor Kontrol S3: starts on the Filter preset. The initial state read
+    looked like a release of every FX button and left FX 4 selected.
+
+ -- Xios <root@localhost>  Tue, 24 Nov 2026 00:42:00 +0100
+
+mixxx (2.6.0~alpha+ios12) iphoneos-arm64-rootless; urgency=medium
+
+  * Traktor Kontrol S3: the Filter button loads the first quick effect preset
+    and FX 1-4 the second to fifth (each was one further down the list).
+
+ -- Xios <root@localhost>  Tue, 24 Nov 2026 00:37:00 +0100
+
+mixxx (2.6.0~alpha+ios11) iphoneos-arm64-rootless; urgency=medium
+
+  * Traktor Kontrol S3: selecting an FX or the Filter button keeps the FX knob
+    values instead of resetting them to the ones saved in the quick effect
+    presets (new control loaded_chain_preset_preserving_super_knob_value).
+
+ -- Xios <root@localhost>  Tue, 24 Nov 2026 00:31:00 +0100
+
 mixxx (2.6.0~alpha+ios10) iphoneos-arm64-rootless; urgency=medium
 
   * Removed the per-app standard-paths helper (util/standardpaths.h): the
