@@ -1,0 +1,13 @@
+pulseaudio (17.0-9+ios5) iphoneos-arm64-rootless; urgency=medium
+
+  * module-xios-sink takes output_pair=0|1. default.pa loads a second stereo sink,
+    xios.cue (output_pair=1, no hardware volume), which xios-audiod plays on output
+    channels 3-4 of a four-channel route. Mixxx uses it for the headphone cue.
+
+ -- Xios <root@localhost>  Mon, 23 Nov 2026 22:00:00 +0100
+
+pulseaudio (17.0-9+ios4) iphoneos-arm64-rootless; urgency=medium
+
+  * The sink renders 5 ms blocks (was 25 ms).
+
+ -- Xios <root@localhost>  Sun, 15 Nov 2026 12:00:00 +0100

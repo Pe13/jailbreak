@@ -1,0 +1,24 @@
+xios-audio-server (0.1.8-1) iphoneos-arm64-rootless; urgency=medium
+
+  * The underrun counter only counts clients that are themselves sending, so an
+    idle second sink no longer inflates it.
+
+ -- Xios <root@localhost>  Mon, 23 Nov 2026 22:30:00 +0100
+
+xios-audio-server (0.1.7-1) iphoneos-arm64-rootless; urgency=medium
+
+  * Headphone cue: when the audio route offers four output channels (a USB DJ
+    controller such as the Traktor Kontrol S3), RemoteIO is opened with four
+    channels, and a client that sets XIOS_AUDIO_OPEN_FLAG_PAIR1 is played on
+    channels 3-4. On a two-channel route that client is dropped.
+  * xios_audio_session_activate() reports how many output channels the route gives.
+
+ -- Xios <root@localhost>  Mon, 23 Nov 2026 22:00:00 +0100
+
+xios-audio-server (0.1.6-1) iphoneos-arm64-rootless; urgency=medium
+
+  * Latency: 5 ms AVAudioSession IO buffer, 12 ms start backlog (override with
+    XIOS_AUDIO_START_BACKLOG_MS), one frame in 256 shed above backlog + 20 ms,
+    backlog cut above 100 ms. SIGUSR1 also prints underruns.
+
+ -- Xios <root@localhost>  Sun, 15 Nov 2026 12:00:00 +0100

@@ -1,0 +1,14 @@
+mixxx (2.6.0~alpha+ios9) iphoneos-arm64-rootless; urgency=medium
+
+  * Signed with the HID entitlements (build_info/mixxx-ent.xml), so a USB
+    controller such as the Traktor Kontrol S3 can be opened (IOHIDDeviceOpen
+    used to fail with "not permitted").
+
+ -- Xios <root@localhost>  Mon, 23 Nov 2026 21:45:00 +0100
+
+mixxx (2.6.0~alpha+ios8) iphoneos-arm64-rootless; urgency=medium
+
+  * First desktop build that boots, renders and plays through PulseAudio
+    (branch ios-desktop, IOS_DESKTOP, ANGLE GLES).
+
+ -- Xios <root@localhost>  Sun, 15 Nov 2026 17:55:00 +0100

@@ -120,6 +120,25 @@ def apply_all(
         )
     edit("Makefile", patch_root_path)
 
+    # A package ships its changelog when build_info/<pkg>.changelog exists: PACK installs it as
+    # share/doc/<pkg>/changelog.Debian.gz (the place `apt changelog` and dpkg tools look). It has to
+    # happen inside PACK, right after the share/{info,doc} wipe, or that wipe would delete it.
+    # A top entry that does not match the deb's version only warns: the file is written by hand.
+    def patch_changelog(s):
+        if "changelog.Debian.gz" in s:
+            return s
+        wipe = "\trm -rf $(BUILD_DIST)/$(1)/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share/{info,doc}; \\\n"
+        block = (
+            "\tif [ -f \"$(BUILD_INFO)/$(1).changelog\" ]; then \\\n"
+            "\t\tmkdir -p $(BUILD_DIST)/$(1)/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share/doc/$(1); \\\n"
+            "\t\tgzip -9n -c $(BUILD_INFO)/$(1).changelog > $(BUILD_DIST)/$(1)/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share/doc/$(1)/changelog.Debian.gz; \\\n"
+            "\t\ttop=$$(sed -n '1s/^[^(]*(\\([^)]*\\)).*/\\1/p' $(BUILD_INFO)/$(1).changelog); \\\n"
+            "\t\t[ \"$$top\" = \"$($(2))\" ] || echo \"WARNING: $(1).changelog starts at $$top but the deb is $($(2))\"; \\\n"
+            "\tfi; \\\n"
+        )
+        return s.replace(wipe, wipe + block, 1) if wipe in s else s
+    edit("Makefile", patch_changelog)
+
     # The `setup` target copies macOS-SDK framework headers (FSEvents, Kernel,
     # IOKit, Security, sys/ttydev.h, ...). We provide a real MacOSX.sdk in the
     # image, but keep these copies non-fatal as a safety net for any header a

@@ -833,6 +833,15 @@ parec -d xios.monitor --format=s16le --rate=48000 --channels=2 --raw > mon.raw  
 - **Prerequisites**: a recipe must list every real prerequisite so that it builds in a one-shot run on a clean tree. A package that only works because something else happened to build first has a bug.
 - **One recipe per deb**: two recipes producing the same deb is a bug. `libgtkintl` comes from `libgtkintl.mk`, not `gtk+3.0.mk`. `recipes/` and `recipes-ladybird/` can define the same package: `harfbuzz` was resolved by deleting the `recipes/` copy so that the Ladybird one (14.5.1) applies. The same goes for `build_info/` and `build_info-ladybird/`.
 - **Controls**: `build_info/<pkg>.control` and its maintainer scripts use `@DEB_X_V@`, `@MEMO_PREFIX@` and `@DEB_ARCH@`. `PACK` writes to `$(BUILD_DIST)/../<recipe>/`. `XIOS_X11_DIR` gives a recipe the jailbreak `x11/` path. Older control sources also exist under `x11/packages/*/DEBIAN` and in `package-*.sh`, and those can drift; `build_info/` is the one that's used.
+- **Changelog**: a package that has `build_info/<pkg>.changelog` ships it as `/var/jb/usr/share/doc/<pkg>/changelog.Debian.gz`, where `apt changelog` and the dpkg tools look. The file is hand-written Debian format, newest entry first:
+  ```
+  <pkg> (<deb version>) iphoneos-arm64-rootless; urgency=medium
+
+    * What changed and why, one bullet per change.
+
+   -- Xios <root@localhost>  Mon, 23 Nov 2026 22:00:00 +0100
+  ```
+  Rules: add an entry in the same change that bumps the version (section 10 already requires the bump for anything installed), and write only what you did or tested, not a history reconstructed from memory. The first line's version must equal the deb's version: `PACK` prints `WARNING: <pkg>.changelog starts at X but the deb is Y` when it doesn't, and does not fail. The file belongs to one deb: for a recipe that makes several debs (`pulseaudio`, `libpulse0`, ...) give it to the main one only. The hook is a `PACK` edit in `procursus-common-edits.py` (it has to sit after `PACK`'s wipe of `share/doc`, so a recipe can't copy the file there itself); a recipe with no `.changelog` file builds as before. Existing: `mixxx`, `pulseaudio`, `xios-audio-server`; add the rest as you touch them. The roadmap keeps the investigation notes, the changelog keeps the per-version list.
 - **Native over scripts**: package everything as a native recipe. Older build scripts can be called from a recipe if they take paths from the environment (see `x11/wayland/build-iosc.sh`, which uses `IOSC_X11`, `WORK`, `OUT`, `SYSROOT`). Use `xcrun` only on Darwin.
 - **Meta packages** have no files and a recipe of a few lines (`xios-kde.mk`). Their dependency lists live in `build_info/`.
 - **Finding real dependency gaps**: two read-only scanners in `x11/tools/`. Run them after changing dependencies or building a batch.
