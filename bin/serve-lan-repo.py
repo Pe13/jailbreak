@@ -45,6 +45,7 @@ import shutil
 import signal
 import socket
 import subprocess
+import tarfile
 import sys
 import threading
 import time
@@ -169,6 +170,110 @@ def get_deb_control_fields(deb_path: Path) -> Optional[Tuple[str, Dict[str, str]
         return None
 
 
+def get_deb_changelog(deb_path: Path) -> str:
+    """Return the text of share/doc/<pkg>/changelog.Debian.gz inside a deb, or "" when it has none.
+
+    The deb's data member is streamed and the read stops at the first match.
+    """
+    proc = subprocess.Popen(["dpkg-deb", "--fsys-tarfile", str(deb_path)],
+                            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    try:
+        with tarfile.open(fileobj=proc.stdout, mode="r|") as tar:
+            for member in tar:
+                name = member.name.lstrip("./")
+                if (member.isfile() and name.endswith("/changelog.Debian.gz")
+                        and "/share/doc/" in "/" + name):
+                    data = tar.extractfile(member).read()
+                    return gzip.decompress(data).decode("utf-8", "replace")
+    except (tarfile.TarError, OSError, EOFError):
+        pass
+    finally:
+        proc.kill()
+        proc.wait()
+        if proc.stdout:
+            proc.stdout.close()
+    return ""
+
+
+def parse_debian_changelog(text: str) -> List[dict]:
+    """Parse a Debian changelog into [{"version", "date", "notes"}], newest first.
+
+    Notes are Markdown: a "  * item" line becomes "- item", and the indented lines that follow
+    it are joined onto the item.
+    """
+    entries: List[dict] = []
+    cur: Optional[dict] = None
+    for line in text.splitlines():
+        m = re.match(r"^\S+ \(([^)]+)\)", line)
+        if m and not line.startswith(" "):
+            cur = {"version": m.group(1), "date": "", "lines": []}
+            entries.append(cur)
+        elif cur is None:
+            continue
+        elif line.startswith(" -- "):
+            when = line.split("  ", 1)[1].strip() if "  " in line else ""
+            try:
+                cur["date"] = email.utils.parsedate_to_datetime(when).strftime("%Y-%m-%d")
+            except (TypeError, ValueError):
+                cur["date"] = ""
+            cur = None
+        else:
+            cur["lines"].append(line)
+    for entry in entries:
+        out: List[str] = []
+        for line in entry.pop("lines"):
+            stripped = line.strip()
+            if not stripped:
+                continue
+            if stripped.startswith("* "):
+                out.append("- " + stripped[2:])
+            elif out and out[-1].startswith("- "):
+                out[-1] += " " + stripped
+            else:
+                out.append(stripped)
+        entry["notes"] = "\n".join(out)
+    return entries
+
+
+def dpkg_version_gt(a: str, b: str) -> bool:
+    """True when Debian version a is newer than b (asks dpkg, which knows the rules)."""
+    return subprocess.run(["dpkg", "--compare-versions", a, "gt", b]).returncode == 0
+
+
+def sileo_depiction(pkg: str, fields: Dict[str, str], changelog: List[dict]) -> dict:
+    """A native Sileo depiction: a Details tab and, when there is one, a Changelog tab."""
+    desc = fields.get("Description", "").split("\n")
+    short = desc[0].strip()
+    long_text = "\n".join("" if l.strip() == "." else l[1:] if l.startswith(" ") else l
+                          for l in desc[1:]).strip()
+    details: List[dict] = []
+    if short:
+        details.append({"class": "DepictionSubheaderView", "title": short, "useBoldText": True})
+    if long_text:
+        details += [{"class": "DepictionHeaderView", "title": "Description"},
+                    {"class": "DepictionSeparatorView"},
+                    {"class": "DepictionMarkdownView", "markdown": long_text, "useSpacing": True}]
+    details += [{"class": "DepictionSeparatorView"},
+                {"class": "DepictionHeaderView", "title": "Information"},
+                {"class": "DepictionTableTextView", "title": "Package", "text": pkg},
+                {"class": "DepictionTableTextView", "title": "Version", "text": fields.get("Version", "")}]
+    tabs = [{"class": "DepictionStackView", "tabname": "Details", "views": details}]
+    if changelog:
+        views: List[dict] = []
+        for i, entry in enumerate(changelog):
+            if i:
+                views.append({"class": "DepictionSeparatorView"})
+            views.append({"class": "DepictionLayerView", "views": [
+                {"class": "DepictionLabelView", "text": f"{pkg} {entry['version']}",
+                 "fontWeight": "bold", "fontSize": 16},
+                {"class": "DepictionLabelView", "text": entry["date"], "fontWeight": "semibold",
+                 "fontSize": 16, "textColor": "#696969", "alignment": 2}]})
+            views.append({"class": "DepictionMarkdownView", "markdown": entry["notes"],
+                          "useSpacing": True})
+        tabs.append({"class": "DepictionStackView", "tabname": "Changelog", "views": views})
+    return {"class": "DepictionTabView", "minVersion": "0.4", "tabs": tabs}
+
+
 class LanRepoBuilder:
     def __init__(
         self,
@@ -186,6 +291,9 @@ class LanRepoBuilder:
         self.origin = origin
         self.scheme = scheme.lower()
         self.verbose = verbose
+        # Public URL of the repo ("http://ip:port/"): set before build() to emit SileoDepiction fields.
+        self.depiction_base = ""
+        self.depictions_dir = self.repo_dir / "depictions"
         self.packages_file = self.repo_dir / "Packages"
         self.packages_gz_file = self.repo_dir / "Packages.gz"
         self.release_file = self.repo_dir / "Release"
@@ -237,6 +345,15 @@ class LanRepoBuilder:
         if changed:
             with concurrent.futures.ThreadPoolExecutor(INDEX_WORKERS) as pool:
                 entries.update(pool.map(load, changed))
+
+        # Entries cached before changelogs were read lack the field: read just that.
+        stale = [(p, e) for p, e in entries.items() if e and "changelog" not in e]
+        if stale:
+            def add_changelog(item):
+                deb_path, entry = item
+                entry["changelog"] = get_deb_changelog(deb_path)
+            with concurrent.futures.ThreadPoolExecutor(INDEX_WORKERS) as pool:
+                list(pool.map(add_changelog, stale))
         return entries
 
     def deb_entry(self, deb_path: Path) -> Optional[dict]:
@@ -252,7 +369,8 @@ class LanRepoBuilder:
         raw_ctrl, fields = parsed
         size, md5, sha1, sha256 = file_checksums(deb_path)
         entry = {"size": st.st_size, "mtime_ns": st.st_mtime_ns, "raw": raw_ctrl, "fields": fields,
-                 "file_size": size, "md5": md5, "sha1": sha1, "sha256": sha256}
+                 "file_size": size, "md5": md5, "sha1": sha1, "sha256": sha256,
+                 "changelog": get_deb_changelog(deb_path)}
         self._cache[key] = entry
         return entry
 
@@ -346,6 +464,8 @@ class LanRepoBuilder:
             entries = self.load_entries(discovered_debs, settle)
 
             package_stanzas: List[str] = []
+            depiction_ids: Set[str] = set()
+            newest: Dict[str, Tuple[str, Dict[str, str], str]] = {}
             if self.scheme == "rootless":
                 architectures: Set[str] = {"iphoneos-arm64", "all"}
             elif self.scheme == "rootful":
@@ -403,6 +523,15 @@ class LanRepoBuilder:
                 stanza_lines.append(f"SHA1: {sha1}")
                 stanza_lines.append(f"SHA256: {sha256}")
 
+                if self.depiction_base:
+                    pkg_id = fields.get("Package", "")
+                    # Several versions can be indexed: the depiction file is the newest one's.
+                    ver = fields.get("Version", "")
+                    if pkg_id not in newest or dpkg_version_gt(ver, newest[pkg_id][0]):
+                        newest[pkg_id] = (ver, fields, entry.get("changelog", ""))
+                    depiction_ids.add(pkg_id)
+                    stanza_lines.append(f"SileoDepiction: {self.depiction_base}depictions/{pkg_id}.json")
+
                 package_stanzas.append("\n".join(stanza_lines))
 
             # 1. Write Packages
@@ -455,6 +584,20 @@ class LanRepoBuilder:
             for existing in self.debs_dir.iterdir():
                 if existing.is_symlink() or existing.is_file():
                     if existing.name not in current_deb_names:
+                        try:
+                            existing.unlink()
+                        except OSError:
+                            pass
+
+            if depiction_ids:
+                self.depictions_dir.mkdir(parents=True, exist_ok=True)
+            for pkg_id, (_, pkg_fields, changelog_text) in newest.items():
+                depiction = sileo_depiction(pkg_id, pkg_fields, parse_debian_changelog(changelog_text))
+                write_atomic(self.depictions_dir / f"{pkg_id}.json",
+                             json.dumps(depiction, indent=2).encode("utf-8"))
+            if self.depictions_dir.is_dir():
+                for existing in self.depictions_dir.glob("*.json"):
+                    if existing.stem not in depiction_ids:
                         try:
                             existing.unlink()
                         except OSError:
@@ -854,6 +997,10 @@ def main() -> int:
                 print(f"  * {d.name}")
         return 0
 
+    # The index points Sileo at depictions served from this repo, so it needs the public URL.
+    lan_ip = get_lan_ip(args.device if args.device else "192.168.1.8")
+    builder.depiction_base = f"http://{lan_ip}:{args.port}/"
+
     # Build the repository files
     print(f"==> Indexing packages from {len(source_dirs)} source directory/directories...")
     started = time.monotonic()
@@ -864,7 +1011,6 @@ def main() -> int:
         return 0
 
     # Start HTTP server
-    lan_ip = get_lan_ip(args.device if args.device else "192.168.1.8")
     server_port = args.port
 
     # Try binding port, with fallback to subsequent ports if busy
@@ -881,6 +1027,9 @@ def main() -> int:
                 return 1
 
     repo_url = f"http://{lan_ip}:{server_port}/"
+    if repo_url != builder.depiction_base:  # the port was busy: the index must name the real one
+        builder.depiction_base = repo_url
+        builder.build()
 
     # Start server in background thread so it can respond to requests during device pairing
     server_thread = threading.Thread(target=server.serve_forever, daemon=True)
