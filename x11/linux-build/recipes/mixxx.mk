@@ -8,7 +8,7 @@ endif
 # that branch, not port patches.
 SUBPROJECTS    += mixxx
 MIXXX_VERSION  := 2.6.0
-DEB_MIXXX_V    ?= $(MIXXX_VERSION)~alpha+ios8
+DEB_MIXXX_V    ?= $(MIXXX_VERSION)~alpha+ios9
 MIXXX_REPO     ?= $(HOME)/repos/mixxx
 MIXXX_BRANCH   ?= ios-desktop
 
@@ -82,8 +82,8 @@ mixxx-package: mixxx-stage
 	# The stock launcher runs "pasuspender -- mixxx", which would suspend the xios sink while Mixxx runs.
 	sed -i 's|^Exec=.*|Exec=mixxx %F|' $(BUILD_DIST)/mixxx/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share/applications/org.mixxx.Mixxx.desktop
 
-	# mixxx.mk Sign (GPU client entitlements: the process that creates the ANGLE display needs them)
-	$(call SIGN,mixxx,iosc-gpu-client-ent.xml,,,nogeneral)
+	# mixxx.mk Sign (GPU client entitlements for ANGLE, plus the HID ones so IOHIDDeviceOpen works for controllers)
+	$(call SIGN,mixxx,mixxx-ent.xml,,,nogeneral)
 
 	# mixxx.mk Make .debs
 	$(call PACK,mixxx,DEB_MIXXX_V)
