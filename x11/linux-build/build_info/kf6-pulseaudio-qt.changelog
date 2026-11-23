@@ -1,0 +1,11 @@
+kf6-pulseaudio-qt (1.8.1+ios3) iphoneos-arm64-rootless; urgency=medium
+
+  * Built from unpatched upstream again: the patch that drove libpulse from the
+    Qt event loop is gone, because qt6-base 6.10.3-2+ios5 provides the GLib
+    event loop PulseAudioQt asks for. Links libpulse-mainloop-glib and glib, so
+    libglib2.0-0 is now a dependency.
+  * Tested on the iPad after a fresh KDE start: the volume applet lists the
+    speakers, the headphone cue and the microphone, and follows
+    pactl set-sink-volume.
+
+ -- Xios <root@localhost>  Tue, 24 Nov 2026 00:40:00 +0100
