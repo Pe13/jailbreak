@@ -1,3 +1,12 @@
+mixxx (2.6.0~alpha+ios10) iphoneos-arm64-rootless; urgency=medium
+
+  * Removed the per-app standard-paths helper (util/standardpaths.h): the
+    Xios Qt (qt6-base 6.10.3-2+ios5) now maps Documents, Music, Pictures,
+    Downloads and Desktop to $HOME itself. Movies is now ~/Movies (the helper
+    used ~/Videos).
+
+ -- Xios <root@localhost>  Tue, 24 Nov 2026 00:30:00 +0100
+
 mixxx (2.6.0~alpha+ios9) iphoneos-arm64-rootless; urgency=medium
 
   * Signed with the HID entitlements (build_info/mixxx-ent.xml), so a USB
