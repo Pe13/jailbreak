@@ -10,6 +10,8 @@
  *   audio-probe rec   <in-dev>  <seconds> <frames> <suggested-ms>      input only: frames delivered per wall second
  *   audio-probe ios [seconds]                                          play the tone through the iOS RemoteIO host
  *
+ * XIOS_PROBE_THR lowers the click detection floor (default 0.02, always at least 4x the noise peak).
+ * rt writes to the "xios" sink unless XIOS_PROBE_OUT names another (for example xios.cue).
  * Device names are the PulseAudio ones: "xios", "xios.monitor", "xios_mic", "Default Sink".
  * Run as mobile with PULSE_SERVER=unix:/var/jb/tmp/pulse/native.
  */
@@ -85,7 +87,7 @@ static int rt_in_cb(const void*in,void*out,unsigned long n,const PaStreamCallbac
       rr.rt[j]=(td-rr.tw[j])*1000; rr.nd=j+1; rr.last_det=td;
     }
   }
-  if(!rr.armed && tn-rr.t_in0>1.3){ rr.thr=fmaxf(0.02f,4*rr.noise); rr.armed=1; rr.next=tn+0.5; }
+  if(!rr.armed && tn-rr.t_in0>1.3){ rr.thr=fmaxf(getenv("XIOS_PROBE_THR")?(float)atof(getenv("XIOS_PROBE_THR")):0.02f,4*rr.noise); rr.armed=1; rr.next=tn+0.5; }
   s->pos+=n; return paContinue; }
 
 static int rec_cb(const void*in,void*out,unsigned long n,const PaStreamCallbackTimeInfo*t,PaStreamCallbackFlags f,void*u){
@@ -141,7 +143,7 @@ int main(int argc,char**argv){
     ipm.device=id; ipm.channelCount=s->inch; ipm.sampleFormat=paFloat32; ipm.suggestedLatency=sug;
     er=Pa_OpenStream(&st,&ipm,NULL,48000,frames,paNoFlag,rec_cb,s);
   } else if(!strcmp(cmd,"rt")){
-    int id=find_dev(pul,argv[2],0), od=find_dev(pul,"xios",1); if(id<0||od<0){ printf("no device in=%d out=%d\n",id,od); return 2; }
+    int id=find_dev(pul,argv[2],0), od=find_dev(pul,getenv("XIOS_PROBE_OUT")?getenv("XIOS_PROBE_OUT"):"xios",1); if(id<0||od<0){ printf("no device in=%d out=%d\n",id,od); return 2; }
     rr.inch=Pa_GetDeviceInfo(id)->maxInputChannels>1?2:1; rr.spacing=s->spacing; rr.lcg=12345;
     ipm.device=id; ipm.channelCount=rr.inch; ipm.sampleFormat=paFloat32; ipm.suggestedLatency=sug;
     op.device=od; op.channelCount=2; op.sampleFormat=paFloat32; op.suggestedLatency=sug;
