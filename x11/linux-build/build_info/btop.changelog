@@ -1,0 +1,35 @@
+btop (1.4.8+ios4) iphoneos-arm64-rootless; urgency=medium
+
+  * Ships this changelog. No code change from +ios3.
+
+ -- Xios <root@localhost>  Mon, 23 Nov 2026 22:40:00 +0100
+
+btop (1.4.8+ios3) iphoneos-arm64-rootless; urgency=medium
+
+  * Signed with the standard entitlements (general.xml). The HID entitlement
+    used in +ios2 is gone: a copy signed without it read the same temperatures,
+    and that entitlement would also allow observing key events.
+  * Tested on the iPad as mobile and as root over ssh: CPU per core with
+    temperatures, memory, disks, network, battery and the process list.
+
+ -- Xios <root@localhost>  Mon, 23 Nov 2026 22:34:00 +0100
+
+btop (1.4.8+ios2) iphoneos-arm64-rootless; urgency=medium
+
+  * CPU temperatures now show. btop guards its sensor code with
+    __MAC_OS_X_VERSION_MIN_REQUIRED, which iOS leaves undefined, so the sensor
+    reader was compiled out in +ios1. The guards now also accept the undefined case.
+  * This build was signed with com.apple.private.hid.manager.client (removed in +ios3).
+
+ -- Xios <root@localhost>  Mon, 23 Nov 2026 22:33:00 +0100
+
+btop (1.4.8+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * First iOS build of btop++ 1.4.8, instead of Procursus's bpytop (which needs
+    python3-psutil, not available here).
+  * The SDK's libc++ is version 15, so a patch replaces std::expected,
+    std::ranges::to and std::views::split in btop's command-line parser,
+    ssplit() and main(). GPU monitoring is off. Tests are not built.
+  * No temperatures yet in this build (see +ios2).
+
+ -- Xios <root@localhost>  Mon, 23 Nov 2026 22:30:00 +0100

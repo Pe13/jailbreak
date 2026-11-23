@@ -1,0 +1,11 @@
+Package: btop
+Version: @DEB_BTOP_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Section: Utilities
+Priority: optional
+Homepage: https://github.com/aristocratos/btop
+Description: Resource monitor for CPU, memory, disks, network and processes
+ btop++ shows usage and statistics for processors, memory, disks, network
+ and processes, with a mouse-driven interface, graphs, battery state and
+ CPU temperatures read through the IOHID thermal sensors.
