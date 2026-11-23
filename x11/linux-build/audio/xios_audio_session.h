@@ -12,8 +12,10 @@ extern "C" {
  * opening the RemoteIO unit. Returns 0 on success and writes the current
  * output port type (e.g. "Speaker") into route; returns -1 on failure (already
  * logged to stderr). Silent on success so the caller can log one line per
- * output start. Call after any fork(); safe to call again after deactivate. */
-int xios_audio_session_activate(char *route, size_t route_len);
+ * output start. out_channels (may be NULL) receives how many output channels the
+ * current route gives us, 2 to 4 (4 is requested when the route offers it).
+ * Call after any fork(); safe to call again after deactivate. */
+int xios_audio_session_activate(char *route, size_t route_len, int *out_channels);
 
 /* Deactivate the session after the RemoteIO unit has been stopped, notifying
  * other audio apps that they may resume. Returns 0 on success, -1 on failure

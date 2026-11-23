@@ -13,7 +13,7 @@
  * xios-audiod only holds the session while clients are sending audio, and
  * deactivates it once the output has gone idle (see xios-audiod.c).
  */
-int xios_audio_session_activate(char *route, size_t route_len) {
+int xios_audio_session_activate(char *route, size_t route_len, int *out_channels) {
     @autoreleasepool {
         AVAudioSession *session = [AVAudioSession sharedInstance];
         NSError *err = nil;
@@ -30,6 +30,16 @@ int xios_audio_session_activate(char *route, size_t route_len) {
             fprintf(stderr, "xios-audiod: AVAudioSession setActive failed: %s\n",
                     err ? err.localizedDescription.UTF8String : "unknown");
             return -1;
+        }
+        if (out_channels) {
+            /* A USB interface can offer more than two outputs (a DJ controller: 1-2 main,
+             * 3-4 headphones). Ask for up to four; the daemon plays a headphone cue there. */
+            NSInteger max = session.maximumOutputNumberOfChannels;
+            NSInteger want = max >= 4 ? 4 : 2;
+            [session setPreferredOutputNumberOfChannels:want error:nil];
+            NSInteger got = session.outputNumberOfChannels;
+            *out_channels = got >= 4 ? 4 : 2;
+            fprintf(stderr, "xios-audiod: route offers %ld output channels, using %d\n", (long)max, *out_channels);
         }
         if (route && route_len) {
             const char *port = session.currentRoute.outputs.firstObject.portType.UTF8String;

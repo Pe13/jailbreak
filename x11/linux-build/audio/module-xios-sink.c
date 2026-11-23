@@ -62,7 +62,8 @@ PA_MODULE_USAGE(
         "sink_properties=<properties for the sink> "
         "socket=<path of xios-audiod socket> "
         "sysint_socket=<path of xios-sysintd socket> "
-        "hw_volume=<enable iOS hardware volume bridge>");
+        "hw_volume=<enable iOS hardware volume bridge> "
+        "output_pair=<0: play on output channels 1-2, 1: on channels 3-4 (headphone cue)>");
 
 #define DEFAULT_SINK_NAME "xios"
 #define DEFAULT_SYSINT_SOCKET "/var/jb/tmp/xios-sysint.sock"
@@ -94,6 +95,7 @@ struct userdata {
     bool warned;                /* "daemon not reachable" logged once per outage */
     bool sysint_warned;         /* "sysintd not reachable" logged once per outage */
     bool hw_volume;             /* mirror PA sink volume to iOS hardware volume */
+    uint32_t output_pair;       /* xios-audiod output channel pair (0 = 1-2, 1 = 3-4) */
 
     uint8_t *sndbuf;            /* scratch holding header+payload contiguously so
                                  * a stalled send that wrote nothing can be
@@ -112,6 +114,7 @@ static const char* const valid_modargs[] = {
     "socket",
     "sysint_socket",
     "hw_volume",
+    "output_pair",
     NULL
 };
 
@@ -358,7 +361,7 @@ static void xios_try_connect(struct userdata *u, pa_usec_t now) {
     open_msg.sample_rate = u->sink->sample_spec.rate;
     open_msg.channels = u->sink->sample_spec.channels;
     open_msg.format = XIOS_AUDIO_FMT_F32LE;
-    open_msg.flags = 0;
+    open_msg.flags = u->output_pair ? XIOS_AUDIO_OPEN_FLAG_PAIR1 : 0;
 
     /* A dropped-to-backpressure OPEN (return 1) is as unusable as an error: the
      * daemon never learned the stream format, so retry the whole connect. */
@@ -516,6 +519,7 @@ int pa__init(pa_module *m) {
     pa_modargs *ma = NULL;
     pa_sink_new_data data;
     bool hw_volume = true;
+    uint32_t output_pair = 0;
 
     pa_assert(m);
 
@@ -525,6 +529,11 @@ int pa__init(pa_module *m) {
     }
     if (pa_modargs_get_value_boolean(ma, "hw_volume", &hw_volume) < 0) {
         pa_log("Invalid hw_volume value.");
+        goto fail;
+    }
+
+    if (pa_modargs_get_value_u32(ma, "output_pair", &output_pair) < 0 || output_pair > 1) {
+        pa_log("Invalid output_pair value (0 or 1).");
         goto fail;
     }
 
@@ -543,6 +552,7 @@ int pa__init(pa_module *m) {
     u->socket_path = pa_xstrdup(pa_modargs_get_value(ma, "socket", XIOS_AUDIO_DEFAULT_SOCKET));
     u->sysint_socket_path = pa_xstrdup(pa_modargs_get_value(ma, "sysint_socket", DEFAULT_SYSINT_SOCKET));
     u->hw_volume = hw_volume;
+    u->output_pair = output_pair;
     u->block_usec = BLOCK_USEC;
 
     u->rtpoll = pa_rtpoll_new();
@@ -559,7 +569,8 @@ int pa__init(pa_module *m) {
     pa_sink_new_data_set_sample_spec(&data, &ss);
     pa_sink_new_data_set_channel_map(&data, &map);
     pa_proplist_sets(data.proplist, PA_PROP_DEVICE_STRING, u->socket_path);
-    pa_proplist_sets(data.proplist, PA_PROP_DEVICE_DESCRIPTION, "iPad speakers (xios-audiod)");
+    pa_proplist_sets(data.proplist, PA_PROP_DEVICE_DESCRIPTION,
+                     u->output_pair ? "iPad headphone cue, USB channels 3-4 (xios-audiod)" : "iPad speakers (xios-audiod)");
     pa_proplist_sets(data.proplist, PA_PROP_DEVICE_CLASS, "sound");
 
     if (pa_modargs_get_proplist(ma, "sink_properties", data.proplist, PA_UPDATE_REPLACE) < 0) {

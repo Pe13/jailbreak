@@ -28,6 +28,12 @@ typedef struct {
     uint32_t size;
 } xios_audio_msg;
 
+/* xios_audio_open.flags: bit 0 selects the output channel pair the client's stereo
+ * stream is played on. 0 = channels 1-2 (the desktop's main output), 1 = channels 3-4
+ * (a headphone cue on a 4-channel route such as a USB DJ controller). Pair 1 is dropped
+ * when the route has only two channels. */
+#define XIOS_AUDIO_OPEN_FLAG_PAIR1 0x1u
+
 typedef struct {
     uint32_t sample_rate;
     uint32_t channels;

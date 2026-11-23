@@ -14,6 +14,10 @@ load-module module-native-protocol-unix auth-anonymous=1 socket=/var/jb/tmp/puls
 # The iPad output. xios-audiod may come up later or restart; the sink stays
 # loaded and reconnects on its own, so load order is not critical.
 load-module module-xios-sink sink_name=xios
+# Second stereo sink for a headphone cue (Mixxx "Headphones" output). xios-audiod plays it on
+# output channels 3-4 when the route has them (a USB DJ controller) and drops it otherwise.
+# No hardware volume: the iPad volume belongs to the main sink.
+load-module module-xios-sink sink_name=xios.cue output_pair=1 hw_volume=no
 set-default-sink xios
 
 # The iPad microphone. xios-mediad may come up later or restart; the source

@@ -57,6 +57,8 @@ typedef struct client {
     uint32_t rate;
     uint32_t channels;
     uint32_t format;
+    uint32_t pair;      /* output channel pair: 0 = channels 1-2, 1 = channels 3-4 */
+    uint64_t last_data_ns; /* now_ns() of this client's last non-empty DATA */
     double out_credit;
     float *ring;
     size_t read_frame;
@@ -70,6 +72,9 @@ static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
 static client *g_clients;
 static volatile sig_atomic_t g_stop;
 static volatile sig_atomic_t g_dump_stats;
+/* Channels of the RemoteIO unit (2, or 4 on a route that has them). Set by output_start
+ * before the unit starts, read by the render callback. */
+static volatile int g_out_channels = 2;
 /* Created, started, stopped and disposed only by unit_thread (and by main()
  * after unit_thread has been joined). */
 static AudioComponentInstance g_unit;
@@ -267,6 +272,7 @@ static int ingest_payload(client *c, const void *payload, size_t size) {
     int wake = 0;
     pthread_mutex_lock(&g_lock);
     g_last_data_ns = now_ns();
+    c->last_data_ns = g_last_data_ns;
     if (!g_unit_running && !g_unit_wanted) {
         /* First audio after idle. Whatever is still queued in the rings was
          * left over from before the unit stopped; drop it so the restart can't
@@ -313,6 +319,7 @@ static void *client_thread(void *arg) {
     c->rate = open_msg.sample_rate ? open_msg.sample_rate : XIOS_AUDIO_DEFAULT_RATE;
     c->channels = open_msg.channels ? open_msg.channels : XIOS_AUDIO_DEFAULT_CHANNELS;
     c->format = open_msg.format ? open_msg.format : XIOS_AUDIO_FMT_S16LE;
+    c->pair = (open_msg.flags & XIOS_AUDIO_OPEN_FLAG_PAIR1) ? 1 : 0;
     c->ring = (float *)calloc(RING_FRAMES * 2, sizeof(float));
     if (!c->ring || c->channels > 8 ||
         (c->format != XIOS_AUDIO_FMT_S16LE && c->format != XIOS_AUDIO_FMT_F32LE)) {
@@ -372,28 +379,28 @@ static OSStatus render_cb(void *refcon, AudioUnitRenderActionFlags *flags,
     int16_t *out = (int16_t *)io->mBuffers[0].mData;
     if (!out) return noErr;
 
+    const int nch = g_out_channels;
     pthread_mutex_lock(&g_lock);
+    const uint64_t now_ns_cached = now_ns();
     int sending = (now_ns() - g_last_data_ns) < 100000000ull; /* a client sent audio in the last 100 ms */
     int missed = 0;
     for (UInt32 f = 0; f < frames; f++) {
-        float l = 0.0f;
-        float r = 0.0f;
+        float mix[4] = {0.0f, 0.0f, 0.0f, 0.0f};
         for (client *c = g_clients; c; c = c->next) {
             float cl = 0.0f;
             float cr = 0.0f;
             if (ring_pop_stereo(c, &cl, &cr)) {
-                l += cl;
-                r += cr;
-            } else if (sending) {
-                missed++;
+                mix[c->pair * 2] += cl;
+                mix[c->pair * 2 + 1] += cr;
+            } else if (sending && (now_ns_cached - c->last_data_ns) < 100000000ull) {
+                missed++; /* only a client that is itself sending can underrun */
             }
             if ((f & 255u) == 255u && c->frames > RING_SOFT_MAX_FRAMES) {
                 float dl, dr;
                 ring_pop_stereo(c, &dl, &dr); /* gently shed latency */
             }
         }
-        out[f * 2] = (int16_t)lrintf(clamp1(l) * 32767.0f);
-        out[f * 2 + 1] = (int16_t)lrintf(clamp1(r) * 32767.0f);
+        for (int k = 0; k < nch; k++) out[f * nch + k] = (int16_t)lrintf(clamp1(mix[k]) * 32767.0f);
     }
     if (missed) { g_underrun_frames += (uint64_t)missed; g_underrun_events++; }
     g_render_calls++;
@@ -426,10 +433,10 @@ static int start_audio_unit(void) {
     fmt.mFormatID = kAudioFormatLinearPCM;
     fmt.mFormatFlags = kAudioFormatFlagIsSignedInteger | kAudioFormatFlagIsPacked;
     fmt.mFramesPerPacket = 1;
-    fmt.mChannelsPerFrame = 2;
+    fmt.mChannelsPerFrame = (UInt32)g_out_channels;
     fmt.mBitsPerChannel = 16;
-    fmt.mBytesPerFrame = 4;
-    fmt.mBytesPerPacket = 4;
+    fmt.mBytesPerFrame = 2u * (UInt32)g_out_channels;
+    fmt.mBytesPerPacket = fmt.mBytesPerFrame;
     err = AudioUnitSetProperty(g_unit, kAudioUnitProperty_StreamFormat,
                                kAudioUnitScope_Input, 0, &fmt, sizeof(fmt));
     if (err != noErr) {
@@ -475,8 +482,10 @@ static int output_start(char *route, size_t route_len) {
     /* Best effort, as before: a failed activation is not fatal, since the
      * default category can still produce sound; we only lose mute-switch and
      * lock-screen robustness. The helper logs the failure. */
-    int session_ok = xios_audio_session_activate(route, route_len) == 0;
-    if (!session_ok) snprintf(route, route_len, "n/a, session inactive");
+    int nch = 2;
+    int session_ok = xios_audio_session_activate(route, route_len, &nch) == 0;
+    if (!session_ok) { snprintf(route, route_len, "n/a, session inactive"); nch = 2; }
+    g_out_channels = nch;
     if (start_audio_unit() < 0) {
         stop_audio_unit(); /* dispose whatever got created */
         if (session_ok) xios_audio_session_deactivate();
