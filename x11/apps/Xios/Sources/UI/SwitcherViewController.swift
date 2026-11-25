@@ -47,6 +47,12 @@ final class SwitcherViewController: FormViewController {
             self.navigationController?.pushViewController(AppPickerViewController(connection: conn),
                                                           animated: true)
         }
+        _ = row(title: "iOS Passwords", detail: "Type a saved login into the desktop (Cmd+Option+P)",
+                symbol: "key", enabled: manager.presented != nil) { [weak self] in
+            guard let self else { return }
+            self.navigationController?.pushViewController(PasswordsViewController(presentView: self.presentView),
+                                                          animated: true)
+        }
         _ = row(title: "Keyboard Pad", detail: "Esc, Tab, arrows, clicks and scroll", symbol: "keyboard") {
             [weak self] in
             guard let self else { return }

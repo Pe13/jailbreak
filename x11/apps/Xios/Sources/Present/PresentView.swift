@@ -14,6 +14,26 @@ final class PresentView: UIView {
     private var metalLayer: CAMetalLayer { layer as! CAMetalLayer }
 
     var onOpenSwitcher: (() -> Void)?
+    var onOpenPasswords: (() -> Void)?
+
+    /// Set while a sheet over the desktop takes the keyboard: hardware keys stop going to
+    /// the desktop, and a focused desktop field does not raise the keyboard for itself.
+    var keyboardTaken = false {
+        willSet {
+            // While the desktop still gets them: a held key must not stay down there.
+            if newValue { hardwareKeyboard.releasePressedKeys() }
+        }
+        didSet {
+            guard keyboardTaken != oldValue else { return }
+            if keyboardTaken {
+                hadKeyboard = isFirstResponder
+                if hadKeyboard { _ = resignFirstResponder() }
+            } else if hadKeyboard {
+                _ = becomeFirstResponder()
+            }
+        }
+    }
+    private var hadKeyboard = false
 
     private let manager: SessionManager
     private var renderer: Renderer?
@@ -74,7 +94,15 @@ final class PresentView: UIView {
             gestures.install()
             installPointerInteraction()
             hardwareKeyboard.start { [weak self] keysym, down, modifiers in
-                self?.inputLink?.key(keysym, down: down, mods: modifiers)
+                guard let self, !self.keyboardTaken else { return }
+                // Cmd+Option+P: iOS passwords. Only the press is swallowed.
+                let chord = XiosHardwareKeyboard.superKey | XiosHardwareKeyboard.alternate
+                if down, keysym == 0x70, modifiers & (chord | XiosHardwareKeyboard.control) == chord {
+                    self.hardwareKeyboard.releasePressedKeys()
+                    self.onOpenPasswords?()
+                    return
+                }
+                self.inputLink?.key(keysym, down: down, mods: modifiers)
             }
             hardwareKeyboard.onConnectionChanged = { [weak self] in
                 self?.keyboard.hardwareKeyboardChanged()
@@ -249,7 +277,7 @@ final class PresentView: UIView {
 
     // MARK: keyboard responder
 
-    override var canBecomeFirstResponder: Bool { true }
+    override var canBecomeFirstResponder: Bool { !keyboardTaken }
 
     /// Every Cmd chord belongs to the desktop (Cmd is Super, D2), but iPadOS acts on some
     /// of them: Cmd+W closed the scene, and Cmd+Q never reached the desktop at all.

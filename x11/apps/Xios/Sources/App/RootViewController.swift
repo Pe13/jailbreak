@@ -97,9 +97,23 @@ final class DesktopViewController: UIViewController {
         super.init(nibName: nil, bundle: nil)
         presentView.bind(renderer: renderer)
         presentView.onOpenSwitcher = { [weak self] in self?.openSwitcher() }
+        presentView.onOpenPasswords = { [weak self] in self?.openPasswords() }
+        // The desktop's own launcher entry (xios-passwords).
+        CFNotificationCenterAddObserver(
+            CFNotificationCenterGetDarwinNotifyCenter(), Unmanaged.passUnretained(self).toOpaque(),
+            { _, observer, _, _, _ in
+                guard let observer else { return }
+                let vc = Unmanaged<DesktopViewController>.fromOpaque(observer).takeUnretainedValue()
+                DispatchQueue.main.async { if vc.presenting { vc.openPasswords() } }
+            }, "com.max.xios.passwords" as CFString, nil, .deliverImmediately)
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    deinit {
+        CFNotificationCenterRemoveEveryObserver(
+            CFNotificationCenterGetDarwinNotifyCenter(), Unmanaged.passUnretained(self).toOpaque())
+    }
 
     override func loadView() { view = presentView }
     override var prefersStatusBarHidden: Bool { true }
@@ -118,8 +132,16 @@ final class DesktopViewController: UIViewController {
     }
 
     private func openSwitcher() {
+        openSheet(SwitcherViewController(presentView: presentView))
+    }
+
+    private func openPasswords() {
+        openSheet(PasswordsViewController(presentView: presentView))
+    }
+
+    private func openSheet(_ root: UIViewController) {
         guard presentedViewController == nil else { return }
-        let nav = UINavigationController(rootViewController: SwitcherViewController(presentView: presentView))
+        let nav = UINavigationController(rootViewController: root)
         nav.overrideUserInterfaceStyle = .dark
         nav.modalPresentationStyle = .pageSheet
         if let sheet = nav.sheetPresentationController {
