@@ -1,0 +1,58 @@
+diff --git a/Libraries/LibWebView/Application.cpp b/Libraries/LibWebView/Application.cpp
+index a3b29907..2be6b42b 100644
+--- a/Libraries/LibWebView/Application.cpp
++++ b/Libraries/LibWebView/Application.cpp
+@@ -673,6 +673,11 @@ ErrorOr<void> Application::initialize(Main::Arguments const& arguments)
+ 
+     m_font_service = FontService::create(m_browser_options.additional_font_directories);
+ 
++#if defined(AK_OS_IOS) && defined(LADYBIRD_IOS_CPU_DIAGNOSTIC)
++    // Explicit iOS diagnostic CPU build: no GPU/ANGLE backend.
++    m_web_content_options.force_cpu_painting = ForceCPUPainting::Yes;
++#endif
++
+     // Test mode implies experimental interfaces and internals object are exposed and the Skia CPU backend is used.
+     if (m_web_content_options.is_test_mode == IsTestMode::Yes) {
+         m_web_content_options.expose_experimental_interfaces = ExposeExperimentalInterfaces::Yes;
+diff --git a/Libraries/LibWebView/CMakeLists.txt b/Libraries/LibWebView/CMakeLists.txt
+index 0febc950..47946451 100644
+--- a/Libraries/LibWebView/CMakeLists.txt
++++ b/Libraries/LibWebView/CMakeLists.txt
+@@ -121,6 +121,9 @@ add_custom_command(
+ add_custom_target(generate_build_information DEPENDS ${build_information_stamp})
+ 
+ ladybird_lib(LibWebView webview EXPLICIT_SYMBOL_EXPORT)
++if (APPLE AND IOS AND DEFINED ENV{LB_APP_CPU_DIAGNOSTIC} AND "$ENV{LB_APP_CPU_DIAGNOSTIC}" MATCHES "^(1|[Tt][Rr][Uu][Ee]|[Yy][Ee][Ss]|[Oo][Nn])$")
++    target_compile_definitions(LibWebView PRIVATE LADYBIRD_IOS_CPU_DIAGNOSTIC)
++endif()
+ add_dependencies(LibWebView generate_build_information)
+ target_link_libraries(LibWebView PUBLIC LibCompositing LibSandbox LibWebCommon)
+ target_link_libraries(LibWebView PRIVATE LibCore LibCrypto LibDatabase LibDevTools LibFileSystem LibGfx LibHTTP LibImageDecoderClient LibIPC LibRequests LibMedia LibMediaClient LibUnicode LibURL LibTextCodec LibThreading)
+diff --git a/Services/Compositor/AngleStubIOS.cpp b/Services/Compositor/AngleStubIOS.cpp
+new file mode 100644
+index 00000000..769d1c84
+--- /dev/null
++++ b/Services/Compositor/AngleStubIOS.cpp
+@@ -0,0 +1,7 @@
++// Explicit diagnostic CPU build: trap-if-called stubs for ANGLE EGL/GLES entry points the
++// Compositor references but never calls under --force-cpu-painting (WebGL/GPU present is off).
++// The build driver fills the concrete symbol list from the first link's undefined symbols.
++extern "C" {
++// __LB_ANGLE_STUBS_BEGIN__
++// __LB_ANGLE_STUBS_END__
++}
+diff --git a/Services/Compositor/CMakeLists.txt b/Services/Compositor/CMakeLists.txt
+index e84cb9a6..127568e8 100644
+--- a/Services/Compositor/CMakeLists.txt
++++ b/Services/Compositor/CMakeLists.txt
+@@ -16,6 +16,10 @@ set(SOURCES
+     WebGLObjectMap.cpp
+ )
+ 
++if (APPLE AND IOS AND DEFINED ENV{LB_APP_CPU_DIAGNOSTIC} AND "$ENV{LB_APP_CPU_DIAGNOSTIC}" MATCHES "^(1|[Tt][Rr][Uu][Ee]|[Yy][Ee][Ss]|[Oo][Nn])$")
++    list(APPEND SOURCES AngleStubIOS.cpp)
++endif()
++
+ invoke_py_generator(
+     "WebGLCommandReplayer.cpp"
+     "generate_compositor_webgl_replayer.py"

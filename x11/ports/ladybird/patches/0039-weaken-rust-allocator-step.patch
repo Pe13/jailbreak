@@ -1,0 +1,13 @@
+With one codegen unit the allocator entry points share an object with the crate's code, so every crate's copy is linked:
+weaken them (0029's script).
+
+--- a/Meta/CMake/rust_crate.cmake
++++ b/Meta/CMake/rust_crate.cmake
+@@ -61,6 +61,7 @@
+                 --lib
+                 ${cargo_feature_flags}
+                 ${cargo_common_flags}
++        COMMAND python3 "${CMAKE_SOURCE_DIR}/Meta/weaken-rust-allocator.py" "${output_lib}"
+         DEPENDS "${manifest_path}"
+             "${workspace_dir}/Cargo.lock" "${workspace_dir}/Cargo.toml"
+             "${RUST_RUSTC}" "${CMAKE_SOURCE_DIR}/rust-toolchain.toml"

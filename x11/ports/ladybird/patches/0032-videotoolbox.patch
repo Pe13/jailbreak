@@ -1,0 +1,244 @@
+diff --git a/Libraries/LibCompositing/DisplayList/DisplayListResourceStorage.cpp b/Libraries/LibCompositing/DisplayList/DisplayListResourceStorage.cpp
+index 63695952..f0bffd08 100644
+--- a/Libraries/LibCompositing/DisplayList/DisplayListResourceStorage.cpp
++++ b/Libraries/LibCompositing/DisplayList/DisplayListResourceStorage.cpp
+@@ -353,7 +353,7 @@ sk_sp<SkImage> DisplayListResourceStorage::skia_image_for_video_sink(VideoSinkRe
+     sk_sp<SkImage> image;
+     auto* gr_context = skia_backend_context ? skia_backend_context->sk_context() : nullptr;
+ 
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+     if (surface != nullptr && skia_backend_context)
+         image = Gfx::sk_image_from_video_surface(surface->io_surface(), frame->cicp(), *skia_backend_context);
+ #endif
+@@ -377,7 +377,7 @@ sk_sp<SkImage> DisplayListResourceStorage::skia_image_for_video_sink(VideoSinkRe
+ 
+     if (!image) {
+         auto bitmap_or_error = [&] -> ErrorOr<NonnullRefPtr<Gfx::Bitmap>> {
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+             // Without a GPU to sample the surface on, its pixels have to be read back into memory to be drawn.
+             if (surface != nullptr)
+                 return Gfx::bitmap_from_video_surface(surface->io_surface(), frame->cicp());
+@@ -522,7 +522,7 @@ static sk_sp<SkTextBlob> make_text_blob(Gfx::Font const& font, float scale, Read
+     if (font.is_invisible())
+         return nullptr;
+     auto sk_font = font.skia_font(scale);
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+     // INTEROP: Blink disables CoreGraphics outline dilation for antialiased text.
+     // https://source.chromium.org/chromium/chromium/src/+/main:third_party/blink/renderer/platform/fonts/mac/font_platform_data_mac.mm
+     switch (static_cast<FontSmoothing>(font_smoothing)) {
+diff --git a/Libraries/LibGfx/CMakeLists.txt b/Libraries/LibGfx/CMakeLists.txt
+index 81f6f5b0..dd4b425f 100644
+--- a/Libraries/LibGfx/CMakeLists.txt
++++ b/Libraries/LibGfx/CMakeLists.txt
+@@ -60,10 +60,7 @@ set(SOURCES
+ )
+ 
+ if (APPLE)
+-    list(APPEND SOURCES MetalContext.mm)
+-    if (NOT IOS)  # samples VideoToolbox surfaces, which the iOS build does not decode to
+-        list(APPEND SOURCES VideoSurfaceImage.mm)
+-    endif()
++    list(APPEND SOURCES MetalContext.mm VideoSurfaceImage.mm)
+ endif()
+ 
+ if (HAS_DIRECTX)
+diff --git a/Libraries/LibGfx/VideoSurfaceImage.h b/Libraries/LibGfx/VideoSurfaceImage.h
+index 4030d48b..a495d883 100644
+--- a/Libraries/LibGfx/VideoSurfaceImage.h
++++ b/Libraries/LibGfx/VideoSurfaceImage.h
+@@ -8,7 +8,7 @@
+ 
+ #include <AK/Platform.h>
+ 
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+ 
+ #    include <LibCore/IOSurface.h>
+ #    include <LibGfx/Forward.h>
+diff --git a/Libraries/LibMedia/CMakeLists.txt b/Libraries/LibMedia/CMakeLists.txt
+index 8e389cf0..9ee75604 100644
+--- a/Libraries/LibMedia/CMakeLists.txt
++++ b/Libraries/LibMedia/CMakeLists.txt
+@@ -99,7 +99,7 @@ if (APPLE)
+     )
+ endif()
+ 
+-if (APPLE AND NOT IOS)  # iOS: VideoToolbox decoder is IOSurface/macOS-only (DecoderRegistry gates it on AK_OS_MACOS)
++if (APPLE)
+     list(APPEND SOURCES VideoToolbox/VideoToolboxVideoDecoder.mm)
+ endif()
+ 
+diff --git a/Libraries/LibMedia/DecoderRegistry.cpp b/Libraries/LibMedia/DecoderRegistry.cpp
+index e153f655..9cb6f0da 100644
+--- a/Libraries/LibMedia/DecoderRegistry.cpp
++++ b/Libraries/LibMedia/DecoderRegistry.cpp
+@@ -10,6 +10,8 @@
+ #include <LibMedia/FFmpeg/FFmpegVideoDecoder.h>
+ #ifdef AK_OS_MACOS
+ #    include <LibMedia/AudioToolbox/AudioToolboxAudioDecoder.h>
++#endif
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+ #    include <LibMedia/VideoToolbox/VideoToolboxVideoDecoder.h>
+ #endif
+ #ifdef AK_OS_LINUX
+@@ -59,7 +61,7 @@ static constexpr Array audio_decoders_in_priority_order {
+ #endif
+ };
+ 
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+ static DecoderErrorOr<NonnullOwnPtr<VideoDecoder>> create_videotoolbox_video_decoder(CodecID codec_id, ReadonlyBytes codec_initialization_data)
+ {
+     return NonnullOwnPtr<VideoDecoder> { TRY(VideoToolbox::VideoToolboxVideoDecoder::try_create(codec_id, codec_initialization_data)) };
+@@ -67,7 +69,7 @@ static DecoderErrorOr<NonnullOwnPtr<VideoDecoder>> create_videotoolbox_video_dec
+ #endif
+ 
+ static constexpr Array video_decoders_in_priority_order {
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+     VideoDecoderRegistration { VideoToolbox::VideoToolboxVideoDecoder::capabilities, create_videotoolbox_video_decoder },
+ #endif
+     VideoDecoderRegistration { FFmpeg::FFmpegVideoDecoder::capabilities, create_ffmpeg_video_decoder },
+diff --git a/Libraries/LibMedia/FFmpeg/FFmpegVideoDecoder.cpp b/Libraries/LibMedia/FFmpeg/FFmpegVideoDecoder.cpp
+index 40b93dc5..a5897df0 100644
+--- a/Libraries/LibMedia/FFmpeg/FFmpegVideoDecoder.cpp
++++ b/Libraries/LibMedia/FFmpeg/FFmpegVideoDecoder.cpp
+@@ -23,7 +23,13 @@ Optional<DecoderCapabilities> FFmpegVideoDecoder::capabilities(FFmpegFunctions c
+         return {};
+     if (!functions.avcodec_find_decoder(ffmpeg_codec_id_from_media_codec_id(codec.codec_id())))
+         return {};
++#if defined(AK_OS_IOS)
++    // Formats VideoToolbox also decodes never get here. The ones that do (AV1) are decoded on the CPU, which does not keep
++    // up at high resolutions, so steer sites that ask towards a hardware format.
++    return DecoderCapabilities { .smooth = false, .power_efficient = false };
++#else
+     return DecoderCapabilities { .smooth = true, .power_efficient = false };
++#endif
+ }
+ 
+ DecoderErrorOr<NonnullOwnPtr<FFmpegVideoDecoder>> FFmpegVideoDecoder::try_create(FFmpegFunctions const& functions, CodecID codec_id, ReadonlyBytes codec_initialization_data)
+diff --git a/Libraries/LibMedia/VideoSurface.cpp b/Libraries/LibMedia/VideoSurface.cpp
+index 246e9f6c..a5fc81c8 100644
+--- a/Libraries/LibMedia/VideoSurface.cpp
++++ b/Libraries/LibMedia/VideoSurface.cpp
+@@ -10,7 +10,7 @@
+ 
+ namespace Media {
+ 
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+ 
+ VideoSurface::~VideoSurface() = default;
+ 
+@@ -100,7 +100,7 @@ ErrorOr<void> encode(Encoder& encoder, RefPtr<Media::VideoSurface> const& surfac
+     if (surface == nullptr)
+         return {};
+ 
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+     TRY(encoder.append_attachment(Attachment::from_mach_port(surface->create_mach_port(), Core::MachPort::MessageRight::MoveSend)));
+     return {};
+ #else
+@@ -114,7 +114,7 @@ ErrorOr<RefPtr<Media::VideoSurface>> decode(Decoder& decoder)
+     if (!TRY(decoder.decode<bool>()))
+         return RefPtr<Media::VideoSurface> {};
+ 
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+     auto attachment = TRY(decoder.attachments().try_dequeue());
+     if (attachment.message_right() != Core::MachPort::MessageRight::MoveSend)
+         return Error::from_string_literal("VideoSurface attachment is not a moved send right");
+diff --git a/Libraries/LibMedia/VideoSurface.h b/Libraries/LibMedia/VideoSurface.h
+index a6acf83c..da8b2bb9 100644
+--- a/Libraries/LibMedia/VideoSurface.h
++++ b/Libraries/LibMedia/VideoSurface.h
+@@ -13,7 +13,7 @@
+ #include <LibIPC/Forward.h>
+ #include <LibMedia/Export.h>
+ 
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+ #    include <LibCore/IOSurface.h>
+ #endif
+ 
+@@ -34,7 +34,7 @@ public:
+     [[nodiscard]] VideoSurfaceUse begin_use();
+     bool is_in_use() const;
+ 
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+     static ErrorOr<NonnullRefPtr<VideoSurface>> create(Core::IOSurfaceHandle);
+     static ErrorOr<NonnullRefPtr<VideoSurface>> create_from_mach_port(Core::MachPort const&);
+     Core::MachPort create_mach_port() const { return m_io_surface.create_mach_port(); }
+@@ -44,7 +44,7 @@ public:
+ private:
+     friend class VideoSurfaceUse;
+ 
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+     VideoSurface(Core::IOSurfaceHandle io_surface, u32 id)
+         : m_io_surface(move(io_surface))
+         , m_id(id)
+diff --git a/Libraries/LibMedia/VideoToolbox/VideoToolboxVideoDecoder.mm b/Libraries/LibMedia/VideoToolbox/VideoToolboxVideoDecoder.mm
+index 8dec7c05..e52d81ec 100644
+--- a/Libraries/LibMedia/VideoToolbox/VideoToolboxVideoDecoder.mm
++++ b/Libraries/LibMedia/VideoToolbox/VideoToolboxVideoDecoder.mm
+@@ -214,6 +214,13 @@ DecoderErrorOr<VTDecompressionSessionRef> create_decompression_session(CodecID c
+     if (hardware_decoding_is_required(codec_id) && !hardware_is_usable)
+         return DecoderError::with_description(DecoderErrorCategory::NotImplemented, "VideoToolbox has no decoder for this format"sv);
+ 
++#if defined(AK_OS_IOS)
++    // iOS 16 has no software decoder to rule out for these formats, and no way to register one. VP9 is answered only for
++    // a process with the com.apple.coremedia.allow-alternate-video-decoder-selection entitlement.
++    if (hardware_decoding_is_required(codec_id) && !VTIsHardwareDecodeSupported(codec_type_from_codec_id(codec_id)))
++        return DecoderError::with_description(DecoderErrorCategory::NotImplemented, "VideoToolbox has no decoder for this format"sv);
++    CFDictionaryRef const specification_ref = nullptr;
++#else
+     VTRegisterSupplementalVideoDecoderIfAvailable(codec_type_from_codec_id(codec_id));
+ 
+     RetainedRef<CFMutableDictionaryRef> specification { CFDictionaryCreateMutable(kCFAllocatorDefault, 1, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks) };
+@@ -221,19 +228,26 @@ DecoderErrorOr<VTDecompressionSessionRef> create_decompression_session(CodecID c
+         CFDictionarySetValue(specification.ref(), kVTVideoDecoderSpecification_RequireHardwareAcceleratedVideoDecoder, kCFBooleanTrue);
+     else
+         CFDictionarySetValue(specification.ref(), kVTVideoDecoderSpecification_EnableHardwareAcceleratedVideoDecoder, hardware_is_usable ? kCFBooleanTrue : kCFBooleanFalse);
++    CFDictionaryRef const specification_ref = specification.ref();
++#endif
+ 
+     VTDecompressionSessionRef session = nullptr;
+-    if (VTDecompressionSessionCreate(kCFAllocatorDefault, format.description.ref(), specification.ref(), format.destination_attributes.ref(), callback, &session) != noErr)
++    if (VTDecompressionSessionCreate(kCFAllocatorDefault, format.description.ref(), specification_ref, format.destination_attributes.ref(), callback, &session) != noErr)
+         return DecoderError::with_description(DecoderErrorCategory::NotImplemented, "VideoToolbox has no decoder for this format"sv);
+     return session;
+ }
+ 
+-bool session_uses_hardware_decoder(VTDecompressionSessionRef session)
++bool session_uses_hardware_decoder([[maybe_unused]] VTDecompressionSessionRef session)
+ {
++#if defined(AK_OS_IOS)
++    // The session does not say before iOS 17, and every VideoToolbox decoder on the device is a hardware one.
++    return true;
++#else
+     RetainedRef<CFBooleanRef> uses_hardware;
+     if (VTSessionCopyProperty(session, kVTDecompressionPropertyKey_UsingHardwareAcceleratedVideoDecoder, kCFAllocatorDefault, uses_hardware.out()) != noErr)
+         return false;
+     return uses_hardware.ref() != nullptr && CFBooleanGetValue(uses_hardware.ref());
++#endif
+ }
+ 
+ ParsedCodec normalize_parsed_codec_for_support_keying(ParsedCodec const& codec)
+diff --git a/Libraries/LibWeb/HTML/HTMLVideoElement.cpp b/Libraries/LibWeb/HTML/HTMLVideoElement.cpp
+index 9a804a96..b2a0e28e 100644
+--- a/Libraries/LibWeb/HTML/HTMLVideoElement.cpp
++++ b/Libraries/LibWeb/HTML/HTMLVideoElement.cpp
+@@ -332,7 +332,7 @@ Optional<Gfx::DecodedImageFrame> HTMLVideoElement::current_decoded_image_frame()
+         return {};
+ 
+     auto bitmap_or_error = [&] -> ErrorOr<NonnullRefPtr<Gfx::Bitmap>> {
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+         if (auto surface = current_frame->surface())
+             return Gfx::bitmap_from_video_surface(surface->io_surface(), current_frame->cicp());
+ #endif

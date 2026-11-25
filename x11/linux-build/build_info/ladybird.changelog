@@ -1,0 +1,49 @@
+ladybird (0.1.0~git20260930.b9c913c0+ios7) iphoneos-arm64-rootless; urgency=medium
+
+  * Optimised for the M1: link-time optimised C++, one codegen unit for Rust.
+  * Less work per frame on pages with animations and intersection observers.
+
+ -- Xios <root@localhost>  Tue, 24 Nov 2026 21:28:00 +0100
+
+ladybird (0.1.0~git20260930.b9c913c0+ios6) iphoneos-arm64-rootless; urgency=medium
+
+  * Keep style records held by elements and pseudo-elements alive (claude.ai crash).
+  * Tell the input method when a page moves focus itself.
+
+ -- Xios <root@localhost>  Tue, 24 Nov 2026 21:28:00 +0100
+
+ladybird (0.1.0~git20260930.b9c913c0+ios5) iphoneos-arm64-rootless; urgency=medium
+
+  * Video: hardware decoding through VideoToolbox (H.264, HEVC, VP9), and its
+    frames are drawn from the decoder's own surfaces.
+  * The page is presented from the compositor's IOSurface on the GPU, instead
+    of being copied through the CPU.
+  * Desktop user agent: sites no longer serve their iPhone layout.
+  * PDF viewer included; opening a PDF crashed the page.
+
+ -- Xios <root@localhost>  Tue, 24 Nov 2026 21:28:00 +0100
+
+ladybird (0.1.0~git20260930.b9c913c0+ios3) iphoneos-arm64-rootless; urgency=medium
+
+  * Built from scratch from the recipe. No source change from +ios2.
+
+ -- Xios <root@localhost>  Tue, 24 Nov 2026 04:15:00 +0100
+
+ladybird (0.1.0~git20260930.b9c913c0+ios2) iphoneos-arm64-rootless; urgency=medium
+
+  * Pages are drawn by the GPU, through Skia's Metal backend. On a scrolling
+    test page at 2358x1389 this shows 60 frames per second, against 29 with CPU
+    painting (--force-cpu-painting).
+  * Starts without a joystick backend in SDL (no gamepads).
+  * Needs curl 8.22: 8.7.1 crashed the network process.
+
+ -- Xios <root@localhost>  Tue, 24 Nov 2026 03:15:00 +0100
+
+ladybird (0.1.0~git20260930.b9c913c0+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * First native build: upstream b9c913c0 with the Qt UI, as a Wayland window.
+  * Uses the shared ffmpeg 7.1, curl, OpenSSL, ICU and the other system libraries.
+  * Pages are drawn by the CPU; WebGL goes through ANGLE. No AVIF images and no
+    WebAssembly JIT.
+
+ -- Xios <root@localhost>  Tue, 24 Nov 2026 20:00:00 +0100

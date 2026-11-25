@@ -1,0 +1,20 @@
+diff --git a/UI/cmake/ResourceFiles.cmake b/UI/cmake/ResourceFiles.cmake
+index 3c0a9142..de679454 100644
+--- a/UI/cmake/ResourceFiles.cmake
++++ b/UI/cmake/ResourceFiles.cmake
+@@ -89,8 +89,13 @@ set(PDFJS_WEB_IMAGE_FILES "")
+ set(PDFJS_WEB_LOCALE_JSON "")
+ set(PDFJS_WEB_LOCALE_EN_US "")
+ set(PDFJS_VIEWER_HTML "")
+-if (NOT "${VCPKG_INSTALLED_DIR}" STREQUAL "" AND NOT "${VCPKG_TARGET_TRIPLET}" STREQUAL "")
+-    set(_pdfjs_vcpkg_dir "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/share/pdfjs")
++set(LADYBIRD_PDFJS_DIR "" CACHE PATH "pdf.js viewer laid out as the vcpkg port installs it, for a build without vcpkg")
++if (NOT "${LADYBIRD_PDFJS_DIR}" STREQUAL "" OR (NOT "${VCPKG_INSTALLED_DIR}" STREQUAL "" AND NOT "${VCPKG_TARGET_TRIPLET}" STREQUAL ""))
++    if (NOT "${LADYBIRD_PDFJS_DIR}" STREQUAL "")
++        set(_pdfjs_vcpkg_dir "${LADYBIRD_PDFJS_DIR}")
++    else()
++        set(_pdfjs_vcpkg_dir "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/share/pdfjs")
++    endif()
+     if (EXISTS "${_pdfjs_vcpkg_dir}/build/pdf.mjs")
+         file(GLOB PDFJS_BUILD_FILES "${_pdfjs_vcpkg_dir}/build/*.mjs")
+         set(_pdfjs_ladybird_dir "${LADYBIRD_SOURCE_DIR}/Base/res/ladybird/pdfjs")

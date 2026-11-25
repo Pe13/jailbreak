@@ -1,0 +1,12 @@
+diff --git a/Libraries/LibCore/MachPort.cpp b/Libraries/LibCore/MachPort.cpp
+index a9874c4d..bfe5c553 100644
+--- a/Libraries/LibCore/MachPort.cpp
++++ b/Libraries/LibCore/MachPort.cpp
+@@ -19,6 +19,7 @@ extern "C" {
+ // <bootstrap.h> is not in the iOS SDK; the functions are in libSystem.
+ #    define BOOTSTRAP_SUCCESS 0
+ extern "C" {
++typedef char name_t[128];
+ extern mach_port_t bootstrap_port;
+ kern_return_t bootstrap_register(mach_port_t, char*, mach_port_t);
+ kern_return_t bootstrap_look_up(mach_port_t, char const*, mach_port_t*);

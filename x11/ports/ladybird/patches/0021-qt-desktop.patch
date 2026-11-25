@@ -1,0 +1,428 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 288b6972..66ddf44e 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -139,10 +139,10 @@ endif()
+ 
+ if (ENABLE_GUI_TARGETS)
+     add_subdirectory(Services)
+-    if (NOT IOS)  # iOS: skip Qt UI
+-        add_subdirectory(UI)
+-    else()          # iOS app build: UIKit frontend
++    if (IOS AND LADYBIRD_IOS_UIKIT)  # standalone UIKit app
+         add_subdirectory(UI/iOS)
++    else()
++        add_subdirectory(UI)
+     endif()
+ endif()
+ 
+diff --git a/Libraries/LibGfx/Font/FontDatabase.cpp b/Libraries/LibGfx/Font/FontDatabase.cpp
+index 476da265..8a7df89b 100644
+--- a/Libraries/LibGfx/Font/FontDatabase.cpp
++++ b/Libraries/LibGfx/Font/FontDatabase.cpp
+@@ -154,6 +154,10 @@ ErrorOr<Vector<String>> FontDatabase::font_directories()
+ 
+ #    else
+     Vector<String> paths;
++#        if defined(AK_OS_IOS)
++    paths.append("/System/Library/Fonts"_string);
++    paths.append("/var/jb/usr/share/fonts"_string);
++#        endif
+ 
+     auto user_data_directory = Core::StandardPaths::user_data_directory();
+     paths.append(TRY(String::formatted("{}/fonts", user_data_directory)));
+diff --git a/Libraries/LibJS/CMakeLists.txt b/Libraries/LibJS/CMakeLists.txt
+index 13aca222..5b6f02dd 100644
+--- a/Libraries/LibJS/CMakeLists.txt
++++ b/Libraries/LibJS/CMakeLists.txt
+@@ -348,32 +348,37 @@ if (DEFINED FLAP_ARCH)
+     set(FLAP_GENERATED_S "${CMAKE_CURRENT_BINARY_DIR}/Interpreter/interpreter_${FLAP_ARCH}.S")
+     set(INTERPRETER_LAYOUT_FILE "${CMAKE_CURRENT_BINARY_DIR}/Interpreter/layout.conf")
+ 
+-    # Build-time offset generator: compiles a small C++ program that uses
+-    # offsetof() to emit struct field offsets as DSL constants.
+-    add_executable(generate_interpreter_layout "${CMAKE_CURRENT_SOURCE_DIR}/Interpreter/GenerateLayout.cpp")
+-    target_link_libraries(generate_interpreter_layout PRIVATE AK)
+-    if (MSVC)
+-        target_compile_definitions(generate_interpreter_layout PRIVATE _ALLOW_KEYWORD_MACROS)
+-    endif()
+-    target_compile_definitions(generate_interpreter_layout PRIVATE private=public protected=public)
+-    # NB: Strip fuzzer sanitizer flags so generate_interpreter_layout can define its own main().
+-    if (ENABLE_FUZZERS_LIBFUZZER)
+-        target_compile_options(generate_interpreter_layout PRIVATE -fno-sanitize=fuzzer)
+-        target_link_options(generate_interpreter_layout PRIVATE -fno-sanitize=fuzzer)
+-    endif()
+-    # NB: GenerateLayout.cpp does not depend on Op.h since opcode field
+-    # offsets are computed from interpreter.flap by flapc directly.
+-
+-    if (DEFINED ENV{LB_HOST_GENERATE_INTERPRETER_LAYOUT})
+-        # iOS cross build: the target-built tool cannot run on the build host, so the driver provides a
+-        # native arm64 build of the same source (host and target are both LP64 arm64: identical offsets).
++    if (IOS)
++        # The target-built generator cannot run on the build host, so the target compiler formats the lines into an
++        # object file and the script copies them out of it.
++        add_library(interpreter_layout OBJECT "${CMAKE_CURRENT_SOURCE_DIR}/Interpreter/GenerateLayout.cpp")
++        target_link_libraries(interpreter_layout PRIVATE AK)
++        target_compile_definitions(interpreter_layout PRIVATE LADYBIRD_LAYOUT_IN_OBJECT_FILE private=public protected=public)
++        set_target_properties(interpreter_layout PROPERTIES INTERPROCEDURAL_OPTIMIZATION OFF)
+         add_custom_command(
+             OUTPUT "${INTERPRETER_LAYOUT_FILE}"
+-            COMMAND "$ENV{LB_HOST_GENERATE_INTERPRETER_LAYOUT}" > "${INTERPRETER_LAYOUT_FILE}"
+-            DEPENDS "$ENV{LB_HOST_GENERATE_INTERPRETER_LAYOUT}"
+-            COMMENT "Generating JS interpreter layout (host tool)"
++            COMMAND "${Python3_EXECUTABLE}" "${LADYBIRD_SOURCE_DIR}/Meta/extract-interpreter-layout.py"
++                "$<TARGET_OBJECTS:interpreter_layout>" "${INTERPRETER_LAYOUT_FILE}"
++            DEPENDS interpreter_layout "$<TARGET_OBJECTS:interpreter_layout>" "${LADYBIRD_SOURCE_DIR}/Meta/extract-interpreter-layout.py"
++            COMMENT "Extracting JS interpreter layout"
+         )
+     else()
++        # Build-time offset generator: compiles a small C++ program that uses
++        # offsetof() to emit struct field offsets as DSL constants.
++        add_executable(generate_interpreter_layout "${CMAKE_CURRENT_SOURCE_DIR}/Interpreter/GenerateLayout.cpp")
++        target_link_libraries(generate_interpreter_layout PRIVATE AK)
++        if (MSVC)
++            target_compile_definitions(generate_interpreter_layout PRIVATE _ALLOW_KEYWORD_MACROS)
++        endif()
++        target_compile_definitions(generate_interpreter_layout PRIVATE private=public protected=public)
++        # NB: Strip fuzzer sanitizer flags so generate_interpreter_layout can define its own main().
++        if (ENABLE_FUZZERS_LIBFUZZER)
++            target_compile_options(generate_interpreter_layout PRIVATE -fno-sanitize=fuzzer)
++            target_link_options(generate_interpreter_layout PRIVATE -fno-sanitize=fuzzer)
++        endif()
++        # NB: GenerateLayout.cpp does not depend on Op.h since opcode field
++        # offsets are computed from interpreter.flap by flapc directly.
++
+         add_custom_command(
+             OUTPUT "${INTERPRETER_LAYOUT_FILE}"
+             COMMAND "$<TARGET_FILE:generate_interpreter_layout>" > "${INTERPRETER_LAYOUT_FILE}"
+diff --git a/Libraries/LibJS/Interpreter/GenerateLayout.cpp b/Libraries/LibJS/Interpreter/GenerateLayout.cpp
+index 473e3638..26d77016 100644
+--- a/Libraries/LibJS/Interpreter/GenerateLayout.cpp
++++ b/Libraries/LibJS/Interpreter/GenerateLayout.cpp
+@@ -33,6 +33,71 @@
+ #include <LibJS/Runtime/TypedArray.h>
+ #include <LibJS/Runtime/VM.h>
+ 
++#ifdef LADYBIRD_LAYOUT_IN_OBJECT_FILE
++// Cross build: the tool cannot run on the build host, so every line is formatted at compile time, by the target
++// compiler, into this object file. Meta/extract-interpreter-layout.py reads the lines back out of it.
++template<size_t N>
++struct LayoutLine {
++    char data[N + 96] {};
++};
++
++template<typename T>
++consteval size_t format_layout_value(char* out, size_t at, T value, bool hex)
++{
++    u64 magnitude = static_cast<u64>(value);
++    if constexpr (IsSigned<T>) {
++        if (value < 0) {
++            out[at++] = '-';
++            magnitude = static_cast<u64>(-static_cast<i64>(value));
++        }
++    }
++    char digits[24] {};
++    size_t count = 0;
++    u64 base = hex ? 16 : 10;
++    do {
++        digits[count++] = "0123456789ABCDEF"[magnitude % base];
++        magnitude /= base;
++    } while (magnitude);
++    while (count)
++        out[at++] = digits[--count];
++    return at;
++}
++
++template<size_t N, typename... Args>
++consteval LayoutLine<N> format_layout_line(char const (&format)[N], Args... args)
++{
++    LayoutLine<N> line;
++    size_t at = 0;
++    for (char c : { '\1', 'L', 'B', 'L', '\2' })
++        line.data[at++] = c;
++    size_t i = 0;
++    auto copy_until_placeholder = [&] {
++        while (i + 1 < N && format[i] != '{')
++            line.data[at++] = format[i++];
++    };
++    auto emit = [&](auto value) {
++        copy_until_placeholder();
++        bool hex = false;
++        while (format[i] != '}') {
++            if (format[i] == 'X')
++                hex = true;
++            ++i;
++        }
++        ++i;
++        at = format_layout_value(line.data, at, value, hex);
++    };
++    (emit(args), ...);
++    copy_until_placeholder();
++    line.data[at++] = '\3';
++    return line;
++}
++
++#    define outln(...)                                                              \
++        do {                                                                        \
++            [[gnu::used]] static constexpr auto line = format_layout_line(__VA_ARGS__); \
++        } while (0)
++#endif
++
+ #define EMIT_OFFSET(name, type, member) \
+     outln("const " #name " = {}", offsetof(type, member))
+ 
+@@ -57,18 +122,16 @@
+ // Offset of a Vector's outline element pointer, measured rather than assumed, since Flap addresses
+ // vector elements through it.
+ template<typename VectorType>
+-static size_t vector_data_offset()
++static constexpr size_t vector_data_offset()
+ {
+-    VectorType vector;
+-    return reinterpret_cast<uintptr_t>(&vector.m_metadata.outline_buffer) - reinterpret_cast<uintptr_t>(&vector);
++    return offsetof(VectorType, m_metadata.outline_buffer);
+ }
+ 
+ // Offset of a Vector's element count, likewise measured rather than assumed.
+ template<typename VectorType>
+-static size_t vector_size_offset()
++static constexpr size_t vector_size_offset()
+ {
+-    VectorType vector;
+-    return reinterpret_cast<uintptr_t>(&vector.m_size) - reinterpret_cast<uintptr_t>(&vector);
++    return offsetof(VectorType, m_size);
+ }
+ 
+ int main()
+@@ -267,10 +330,8 @@ int main()
+     // Vector<Value> layout (used for bytecode)
+     outln("\n# Vector<Value> layout");
+     {
+-        Vector<Value> v;
+-        auto base = reinterpret_cast<uintptr_t>(&v);
+-        auto vec_data = vector_data_offset<Vector<Value>>();
+-        auto vec_size = reinterpret_cast<uintptr_t>(&v.m_size) - base;
++        constexpr auto vec_data = vector_data_offset<Vector<Value>>();
++        constexpr auto vec_size = vector_size_offset<Vector<Value>>();
+         outln("const VECTOR_DATA = {}", vec_data);
+         outln("const VECTOR_SIZE = {}", vec_size);
+         // The indexed elements buffer is not a Vector: its capacity sits in a header word right
+@@ -345,7 +406,7 @@ int main()
+     EMIT_OFFSET(FUNCTION_OBJECT_BUILTIN, FunctionObject, m_builtin);
+     {
+         // Optional<Builtin> has a value byte and a has_value byte.
+-        auto base = offsetof(FunctionObject, m_builtin);
++        constexpr auto base = offsetof(FunctionObject, m_builtin);
+         // Optional<Builtin> stores value at offset 0, has_value bool at offset 1.
+         // Verify this assumption at compile time:
+         Optional<Bytecode::Builtin> opt_test { Bytecode::Builtin::MathFloor };
+@@ -496,7 +557,7 @@ int main()
+         VERIFY(payload == 0x1234'5678u);
+         VERIFY(raw[4] == 2);
+         // Composite: array_length value (u32) and index byte within TypedArrayBase
+-        auto ta_al = offsetof(TypedArrayBase, m_array_length);
++        constexpr auto ta_al = offsetof(TypedArrayBase, m_array_length);
+         outln("const TYPED_ARRAY_ARRAY_LENGTH_VALUE = {}", ta_al); // u32 data at start
+         outln("field Object.typed_array_array_length u32 TYPED_ARRAY_ARRAY_LENGTH_VALUE nullable scalar");
+         outln("const TYPED_ARRAY_ARRAY_LENGTH_INDEX = {}", ta_al + 4); // index byte after 4 bytes of data
+diff --git a/Meta/CMake/compile_options.cmake b/Meta/CMake/compile_options.cmake
+index ec92bb95..0ccc4016 100644
+--- a/Meta/CMake/compile_options.cmake
++++ b/Meta/CMake/compile_options.cmake
+@@ -86,7 +86,9 @@ add_cxx_compile_options(-Wno-unknown-warning-option)
+ add_cxx_compile_options(-Wno-unused-command-line-argument)
+ add_cxx_compile_options(-Wno-user-defined-literals)
+ 
+-add_cxx_compile_options(-Werror)
++if (NOT IOS)  # clang 23 against the iOS 16 SDK warns where upstream's toolchain does not
++    add_cxx_compile_options(-Werror)
++endif()
+ 
+ if (CMAKE_CXX_COMPILER_ID STREQUAL "Clang" AND CMAKE_CXX_COMPILER_VERSION VERSION_GREATER_EQUAL "18")
+     add_cxx_compile_options(-Wpadded-bitfield)
+diff --git a/Meta/CMake/rust_crate.cmake b/Meta/CMake/rust_crate.cmake
+index 4c15a39d..f78c0271 100644
+--- a/Meta/CMake/rust_crate.cmake
++++ b/Meta/CMake/rust_crate.cmake
+@@ -128,12 +128,12 @@ function(build_rust_binary)
+         set(ARG_OUTPUT_NAME "${ARG_BINARY_NAME}")
+     endif()
+ 
+-    # iOS cross build: build-time generators must run on the build host, so the driver can supply natively
++    # iOS cross build: build-time generators must run on the build host, so the recipe supplies natively
+     # built copies in LB_HOST_RUST_BIN_DIR. Use those instead of cross-compiling a binary we cannot execute.
+-    if (DEFINED ENV{LB_HOST_RUST_BIN_DIR} AND EXISTS "$ENV{LB_HOST_RUST_BIN_DIR}/${ARG_BINARY_NAME}")
++    if (DEFINED LB_HOST_RUST_BIN_DIR AND EXISTS "${LB_HOST_RUST_BIN_DIR}/${ARG_BINARY_NAME}")
+         add_custom_target(${ARG_BINARY_NAME}-build)
+         if (ARG_OUTPUT_PATH_VAR)
+-            set(${ARG_OUTPUT_PATH_VAR} "$ENV{LB_HOST_RUST_BIN_DIR}/${ARG_BINARY_NAME}" PARENT_SCOPE)
++            set(${ARG_OUTPUT_PATH_VAR} "${LB_HOST_RUST_BIN_DIR}/${ARG_BINARY_NAME}" PARENT_SCOPE)
+         endif()
+         return()
+     endif()
+diff --git a/UI/CMakeLists.txt b/UI/CMakeLists.txt
+index 605ee377..00d4d11e 100644
+--- a/UI/CMakeLists.txt
++++ b/UI/CMakeLists.txt
+@@ -1,6 +1,6 @@
+ include(cmake/ResourceFiles.cmake)
+ 
+-if (APPLE)
++if (APPLE AND NOT IOS)
+     if (CMAKE_BUILD_TYPE MATCHES "Debug|RelWithDebInfo")
+         set(LADYBIRD_ENTITLEMENTS_FILE "${LADYBIRD_SOURCE_DIR}/Meta/DebugEntitlements.plist")
+     else()
+@@ -20,7 +20,11 @@ function(create_ladybird_bundle target_name)
+         XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER org.ladybird.Ladybird
+     )
+ 
+-    if (APPLE)
++    if (IOS)
++        set_target_properties(${target_name} PROPERTIES MACOSX_BUNDLE FALSE)
++    endif()
++
++    if (APPLE AND NOT IOS)
+         set(bundle_dir "$<TARGET_BUNDLE_DIR:${target_name}>")
+         add_custom_command(TARGET ${target_name} POST_BUILD
+             COMMAND "${CMAKE_COMMAND}" -E make_directory "${bundle_dir}/Contents/Resources"
+@@ -38,7 +42,7 @@ function(create_ladybird_bundle target_name)
+         )
+     endif()
+ 
+-    if (APPLE)
++    if (APPLE AND NOT IOS)
+         set(resource_base_dir "$<TARGET_BUNDLE_DIR:${target_name}>/Contents/Resources")
+     else()
+         set(resource_base_dir "${CMAKE_BINARY_DIR}/${IN_BUILD_PREFIX}${CMAKE_INSTALL_DATADIR}/Lagom")
+@@ -77,7 +81,7 @@ endif()
+ 
+ function(set_helper_process_properties)
+     set(targets ${ARGV})
+-    if (APPLE OR WIN32)
++    if ((APPLE AND NOT IOS) OR WIN32)
+         # Store helper processes in the same bundle directory as the main application
+         set_target_properties(${targets} PROPERTIES RUNTIME_OUTPUT_DIRECTORY "$<TARGET_FILE_DIR:ladybird>")
+     else()
+@@ -91,7 +95,7 @@ add_custom_target(run
+     VERBATIM
+ )
+ 
+-if (APPLE)
++if (APPLE AND NOT IOS)
+     add_custom_target(debug-ladybird
+         COMMAND "${CMAKE_COMMAND}" -E env "LADYBIRD_SOURCE_DIR=${LADYBIRD_SOURCE_DIR}" lldb "$<TARGET_BUNDLE_DIR:ladybird>"
+         USES_TERMINAL
+@@ -105,12 +109,12 @@ endif()
+ 
+ add_dependencies(ladybird ${ladybird_helper_processes})
+ # FIXME: Increase support for building targets on Windows
+-if (NOT WIN32)
++if (NOT WIN32 AND NOT IOS)
+     add_dependencies(WebDriver ladybird)
+ endif()
+ 
+ set_helper_process_properties(${ladybird_helper_processes})
+-if (APPLE)
++if (APPLE AND NOT IOS)
+     set_helper_process_properties(WebDriver)
+ 
+     # WebDriver and the helpers can link into the bundle after ladybird has signed it — and that leaves the seal stale
+diff --git a/UI/Qt/Application.cpp b/UI/Qt/Application.cpp
+index e0dacd92..e06ae1ce 100644
+--- a/UI/Qt/Application.cpp
++++ b/UI/Qt/Application.cpp
+@@ -431,7 +431,7 @@ Core::EventLoop& Application::create_platform_event_loop()
+     if (!browser_options().headless_mode.has_value()) {
+         Core::EventLoopManager::install(*new EventLoopManagerQt);
+         m_application = make<LadybirdQApplication>(arguments());
+-#if defined(AK_OS_LINUX)
++#if defined(AK_OS_LINUX) || defined(AK_OS_IOS)
+         QGuiApplication::setDesktopFileName(QStringLiteral("org.ladybird.Ladybird"));
+ #endif
+     }
+diff --git a/UI/Qt/CMakeLists.txt b/UI/Qt/CMakeLists.txt
+index d33e1345..10158432 100644
+--- a/UI/Qt/CMakeLists.txt
++++ b/UI/Qt/CMakeLists.txt
+@@ -2,13 +2,17 @@ set(CMAKE_AUTOMOC ON)
+ set(CMAKE_AUTORCC ON)
+ set(CMAKE_AUTOUIC ON)
+ 
++# The Qt of the iOS desktop is a Linux-style Wayland build: Qt's CMake must not take its UIKit app paths.
++set(LADYBIRD_IOS ${IOS})
++set(IOS FALSE)
++
+ find_package(Qt6 6.10 REQUIRED COMPONENTS Core Widgets)
+ 
+-if (NOT APPLE)
++if (NOT APPLE OR LADYBIRD_IOS)
+     find_package(Qt6 6.10 REQUIRED COMPONENTS Positioning)
+ endif()
+ 
+-if (APPLE OR (LINUX AND NOT ANDROID) OR HAS_DIRECTX)
++if ((APPLE AND NOT LADYBIRD_IOS) OR (LINUX AND NOT ANDROID) OR HAS_DIRECTX)
+     # The native presentation paths use platform GPU buffer handles directly instead of copying frames through CPU memory.
+     # Wayland activation also uses Qt platform APIs.
+     set(QT_NO_PRIVATE_MODULE_WARNING ON)
+@@ -20,7 +24,12 @@ if (LINUX AND NOT ANDROID)
+     pkg_check_modules(GIO REQUIRED IMPORTED_TARGET gio-2.0 gio-unix-2.0)
+ endif()
+ 
+-qt_add_executable(ladybird main.cpp)
++if (LADYBIRD_IOS)
++    add_executable(ladybird main.cpp)
++    target_link_libraries(ladybird PRIVATE "-framework IOSurface")
++else()
++    qt_add_executable(ladybird main.cpp)
++endif()
+ target_sources(ladybird PRIVATE
+     Application.cpp
+     Autocomplete.cpp
+@@ -62,7 +71,7 @@ if (LINUX AND NOT ANDROID)
+     target_link_libraries(ladybird PRIVATE LibThreading PkgConfig::GIO Qt::GuiPrivate)
+ endif()
+ 
+-if (APPLE)
++if (APPLE AND NOT LADYBIRD_IOS)
+     target_sources(ladybird PRIVATE
+         ApplicationIcon.mm
+         Conversions.mm
+@@ -130,6 +139,7 @@ if (HAS_DIRECTX)
+     target_link_libraries(ladybird PRIVATE Qt::GuiPrivate d3d11)
+ endif()
+ 
++set(IOS ${LADYBIRD_IOS})
+ create_ladybird_bundle(ladybird)
+ 
+ if (WIN32)
+diff --git a/UI/cmake/InstallRules.cmake b/UI/cmake/InstallRules.cmake
+index 42bd8dd7..1f96219b 100644
+--- a/UI/cmake/InstallRules.cmake
++++ b/UI/cmake/InstallRules.cmake
+@@ -43,7 +43,7 @@ list(REMOVE_DUPLICATES all_required_lagom_libraries)
+ # Remove ladybird shlib if it exists
+ list(REMOVE_ITEM all_required_lagom_libraries ladybird)
+ 
+-if (APPLE)
++if (APPLE AND NOT IOS)
+     # Fixup the app bundle and copy:
+     #   - Libraries from lib/ to Ladybird.app/Contents/lib
+     # Remove the symlink we created at build time for the lib directory first
+@@ -105,7 +105,7 @@ install(
+     COMPONENT ladybird_Development
+ )
+ 
+-if (NOT APPLE)
++if (NOT APPLE OR IOS)
+     # On macOS the resources are handled via the MACOSX_PACKAGE_LOCATION property on each resource file
+     install_ladybird_resources("${CMAKE_INSTALL_DATADIR}/Lagom" ladybird_Runtime)
+ endif()
+diff --git a/rust-toolchain.toml b/rust-toolchain.toml
+deleted file mode 100644
+index aa20bc99..00000000
+--- a/rust-toolchain.toml
++++ /dev/null
+@@ -1,3 +0,0 @@
+-[toolchain]
+-channel = "1.98.0"
+-components = ["rustfmt", "clippy"]

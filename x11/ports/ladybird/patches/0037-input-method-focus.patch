@@ -1,0 +1,72 @@
+Tell the input method when the page itself moves focus (autofocus, focus()); it was told only after a key or click,
+so text typed through the input method into such a field was lost.
+
+diff --git a/Libraries/LibWeb/DOM/Document.cpp b/Libraries/LibWeb/DOM/Document.cpp
+index 34d3689f..3b58ba99 100644
+--- a/Libraries/LibWeb/DOM/Document.cpp
++++ b/Libraries/LibWeb/DOM/Document.cpp
+@@ -3749,6 +3749,8 @@ void Document::set_focused_area(GC::Ptr<Node> node, InvalidateFocusPseudoClasses
+     set_needs_repaint(InvalidateDisplayList::PaintCommands);
+ 
+     update_active_element();
++
++    page().client().page_did_change_focused_area();
+ }
+ 
+ Element const* Document::active_element() const
+diff --git a/Libraries/LibWeb/Page/Page.h b/Libraries/LibWeb/Page/Page.h
+index 90007ac7..1a7992e8 100644
+--- a/Libraries/LibWeb/Page/Page.h
++++ b/Libraries/LibWeb/Page/Page.h
+@@ -786,6 +786,7 @@ public:
+     virtual void page_did_request_clipboard_entries([[maybe_unused]] u64 request_id) { }
+     virtual void page_did_request_primary_paste() { }
+     virtual void page_did_complete_paste_action() { }
++    virtual void page_did_change_focused_area() { }
+     virtual void page_did_update_primary_selection(Utf16String const&) { }
+ 
+     virtual void page_did_change_audio_play_state(HTML::AudioPlayState) { }
+diff --git a/Services/WebContent/PageClient.cpp b/Services/WebContent/PageClient.cpp
+index 9e7e7ac3..b23ec575 100644
+--- a/Services/WebContent/PageClient.cpp
++++ b/Services/WebContent/PageClient.cpp
+@@ -1790,6 +1790,19 @@ void PageClient::page_did_complete_paste_action()
+     client().update_input_method_state(m_id);
+ }
+ 
++void PageClient::page_did_change_focused_area()
++{
++    // A page can move focus on its own (autofocus, focus()), with no input event for did_handle_input_event() to follow.
++    // Deferred, because focus moves in the middle of other work and reading the caret can update layout.
++    if (m_input_method_state_update_pending)
++        return;
++    m_input_method_state_update_pending = true;
++    Web::Platform::EventLoopPlugin::the().deferred_invoke(GC::create_function(GC::Heap::the(), [page_client = GC::Ref { *this }] {
++        page_client->m_input_method_state_update_pending = false;
++        page_client->client().update_input_method_state(page_client->m_id);
++    }));
++}
++
+ void PageClient::page_did_update_primary_selection(Utf16String const& text)
+ {
+     client().async_did_update_primary_selection(m_id, text.to_utf8());
+diff --git a/Services/WebContent/PageClient.h b/Services/WebContent/PageClient.h
+index 6e6200ce..d768f0f5 100644
+--- a/Services/WebContent/PageClient.h
++++ b/Services/WebContent/PageClient.h
+@@ -342,6 +342,7 @@ private:
+     virtual void page_did_request_clipboard_entries(u64 request_id) override;
+     virtual void page_did_request_primary_paste() override;
+     virtual void page_did_complete_paste_action() override;
++    virtual void page_did_change_focused_area() override;
+     virtual void page_did_update_primary_selection(Utf16String const&) override;
+     virtual void page_did_change_audio_play_state(Web::HTML::AudioPlayState) override;
+     virtual void page_did_change_screen_wake_lock_state(Web::ScreenWakeLockState) override;
+@@ -379,6 +380,7 @@ private:
+     HashMap<u64, GC::Ref<Web::Streams::ReadableStreamDefaultReader>> m_download_readers;
+     HashTable<u64> m_canceled_downloads;
+     bool m_has_focus { true };
++    bool m_input_method_state_update_pending { false };
+ 
+     Web::CSS::PreferredColorScheme m_preferred_color_scheme { Web::CSS::PreferredColorScheme::Auto };
+     Web::CSS::PreferredContrast m_preferred_contrast { Web::CSS::PreferredContrast::NoPreference };

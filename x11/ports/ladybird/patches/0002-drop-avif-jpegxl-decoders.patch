@@ -1,0 +1,67 @@
+diff --git a/Libraries/LibGfx/ImageFormats/ImageDecoder.cpp b/Libraries/LibGfx/ImageFormats/ImageDecoder.cpp
+index fbae5ff9..c4454b4b 100644
+--- a/Libraries/LibGfx/ImageFormats/ImageDecoder.cpp
++++ b/Libraries/LibGfx/ImageFormats/ImageDecoder.cpp
+@@ -4,7 +4,9 @@
+  * SPDX-License-Identifier: BSD-2-Clause
+  */
+ 
+-#include <LibGfx/ImageFormats/AVIFLoader.h>
++#if !defined(LADYBIRD_M0_NO_JXL_AVIF)
++#    include <LibGfx/ImageFormats/AVIFLoader.h>
++#endif
+ #include <LibGfx/ImageFormats/BMPLoader.h>
+ #include <LibGfx/ImageFormats/GIFLoader.h>
+ #include <LibGfx/ImageFormats/ICOLoader.h>
+@@ -31,7 +33,9 @@ static ErrorOr<OwnPtr<ImageDecoderPlugin>> probe_and_sniff_for_appropriate_plugi
+         { JPEGXLImageDecoderPlugin::sniff, JPEGXLImageDecoderPlugin::create },
+         { PNGImageDecoderPlugin::sniff, PNGImageDecoderPlugin::create },
+         { WebPImageDecoderPlugin::sniff, WebPImageDecoderPlugin::create },
++#if !defined(LADYBIRD_M0_NO_JXL_AVIF)
+         { AVIFImageDecoderPlugin::sniff, AVIFImageDecoderPlugin::create }
++#endif
+     };
+ 
+     for (auto& plugin : s_initializers) {
+diff --git a/Libraries/LibImageDecoders/CMakeLists.txt b/Libraries/LibImageDecoders/CMakeLists.txt
+index c41c6d90..a4decc60 100644
+--- a/Libraries/LibImageDecoders/CMakeLists.txt
++++ b/Libraries/LibImageDecoders/CMakeLists.txt
+@@ -1,7 +1,6 @@
+ set(LIBGFX_IMAGE_FORMATS_DIR "${LADYBIRD_SOURCE_DIR}/Libraries/LibGfx/ImageFormats")
+ 
+ set(SOURCES
+-    ${LIBGFX_IMAGE_FORMATS_DIR}/AVIFLoader.cpp
+     ${LIBGFX_IMAGE_FORMATS_DIR}/BMPLoader.cpp
+     ${LIBGFX_IMAGE_FORMATS_DIR}/ExifReader.cpp
+     ${LIBGFX_IMAGE_FORMATS_DIR}/GIFLoader.cpp
+@@ -38,7 +37,6 @@ target_link_libraries(LibImageDecoders PRIVATE
+     WebP::webpdecoder
+     WebP::webpdemux
+     WebP::libwebpmux
+-    avif
+     libimagedecoders_rust
+ )
+ 
+@@ -75,3 +73,6 @@ unset(CMAKE_REQUIRED_LIBRARIES)
+ if (NOT LIBPNG_HAS_APNG)
+     message(FATAL_ERROR "libpng does not support APNG, which is required by LibImageDecoders.")
+ endif()
++
++# iOS: libavif is not staged (JPEG-XL is now the in-tree Rust "jxl" crate, so only AVIF is dropped).
++target_compile_definitions(LibImageDecoders PRIVATE LADYBIRD_M0_NO_JXL_AVIF)
+diff --git a/Meta/CMake/check_for_dependencies.cmake b/Meta/CMake/check_for_dependencies.cmake
+index bca7d8c3..75f95c80 100644
+--- a/Meta/CMake/check_for_dependencies.cmake
++++ b/Meta/CMake/check_for_dependencies.cmake
+@@ -18,7 +18,9 @@ find_package(simdutf REQUIRED)
+ # LibGfx dependencies
+ find_package(harfbuzz REQUIRED)
+ find_package(JPEG REQUIRED)
+-find_package(LIBAVIF REQUIRED)
++if (NOT IOS)  # m0-gated
++    find_package(LIBAVIF REQUIRED)
++endif()
+ find_package(PNG REQUIRED)
+ find_package(WebP REQUIRED)
+ find_path(WUFFS_INCLUDE_DIR NAMES wuffs/wuffs-v0.3.c REQUIRED)

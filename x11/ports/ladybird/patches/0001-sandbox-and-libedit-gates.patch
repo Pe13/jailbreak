@@ -1,0 +1,65 @@
+diff --git a/Meta/CMake/check_for_dependencies.cmake b/Meta/CMake/check_for_dependencies.cmake
+index d6763069..bca7d8c3 100644
+--- a/Meta/CMake/check_for_dependencies.cmake
++++ b/Meta/CMake/check_for_dependencies.cmake
+@@ -2,7 +2,7 @@ include_guard()
+ 
+ find_package(PkgConfig REQUIRED)
+ 
+-if (NOT WIN32 AND NOT ANDROID)
++if (NOT WIN32 AND NOT ANDROID AND NOT IOS)
+     pkg_check_modules(LIBEDIT REQUIRED IMPORTED_TARGET libedit)
+ endif()
+ 
+diff --git a/Services/ImageDecoder/CMakeLists.txt b/Services/ImageDecoder/CMakeLists.txt
+index 8961a55f..593f85b7 100644
+--- a/Services/ImageDecoder/CMakeLists.txt
++++ b/Services/ImageDecoder/CMakeLists.txt
+@@ -24,7 +24,7 @@ if (LINUX)
+     if (ENABLE_ADDRESS_SANITIZER)
+         target_sources(ImageDecoder PRIVATE LeakSanitizer.cpp)
+     endif()
+-elseif (APPLE)
++elseif (APPLE AND NOT IOS)
+     target_sources(ImageDecoder PRIVATE SandboxMacOS.cpp)
+ else()
+     target_sources(ImageDecoder PRIVATE SandboxUnimplemented.cpp)
+diff --git a/Services/RequestServer/CMakeLists.txt b/Services/RequestServer/CMakeLists.txt
+index 604cdf23..7608ab69 100644
+--- a/Services/RequestServer/CMakeLists.txt
++++ b/Services/RequestServer/CMakeLists.txt
+@@ -12,7 +12,7 @@ set(SOURCES
+ 
+ if (LINUX)
+     list(APPEND SOURCES SandboxLinux.cpp)
+-elseif (APPLE)
++elseif (APPLE AND NOT IOS)
+     list(APPEND SOURCES SandboxMacOS.cpp)
+ else()
+     list(APPEND SOURCES SandboxUnimplemented.cpp)
+diff --git a/Services/WebContent/CMakeLists.txt b/Services/WebContent/CMakeLists.txt
+index 2fab5943..c136d880 100644
+--- a/Services/WebContent/CMakeLists.txt
++++ b/Services/WebContent/CMakeLists.txt
+@@ -43,7 +43,7 @@ add_executable(WebContent main.cpp)
+ 
+ if (LINUX)
+     target_sources(WebContent PRIVATE ../RendererSandboxLinux.cpp)
+-elseif (APPLE)
++elseif (APPLE AND NOT IOS)
+     target_sources(WebContent PRIVATE ../RendererSandboxMacOS.cpp)
+ else()
+     target_sources(WebContent PRIVATE ../RendererSandboxUnimplemented.cpp)
+diff --git a/Services/WebWorker/CMakeLists.txt b/Services/WebWorker/CMakeLists.txt
+index 28ccb246..ca5c9d50 100644
+--- a/Services/WebWorker/CMakeLists.txt
++++ b/Services/WebWorker/CMakeLists.txt
+@@ -24,7 +24,7 @@ add_executable(WebWorker main.cpp)
+ 
+ if (LINUX)
+     target_sources(WebWorker PRIVATE ../RendererSandboxLinux.cpp)
+-elseif (APPLE)
++elseif (APPLE AND NOT IOS)
+     target_sources(WebWorker PRIVATE ../RendererSandboxMacOS.cpp)
+ else()
+     target_sources(WebWorker PRIVATE ../RendererSandboxUnimplemented.cpp)

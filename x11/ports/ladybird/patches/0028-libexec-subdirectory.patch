@@ -1,0 +1,13 @@
+diff --git a/Libraries/LibWebCommon/CMakeLists.txt b/Libraries/LibWebCommon/CMakeLists.txt
+index c03c874c..f6e23e62 100644
+--- a/Libraries/LibWebCommon/CMakeLists.txt
++++ b/Libraries/LibWebCommon/CMakeLists.txt
+@@ -123,7 +123,7 @@ set(GENERATED_SOURCES
+     ../../Services/WebContent/WebUIServerEndpoint.h
+ )
+ 
+-if (NOT APPLE AND NOT CMAKE_INSTALL_LIBEXECDIR STREQUAL "libexec")
++if ((NOT APPLE OR IOS) AND NOT CMAKE_INSTALL_LIBEXECDIR STREQUAL "libexec")
+     set_source_files_properties(WebView/Utilities.cpp PROPERTIES COMPILE_DEFINITIONS LADYBIRD_LIBEXECDIR="${CMAKE_INSTALL_LIBEXECDIR}")
+ endif()
+ 
