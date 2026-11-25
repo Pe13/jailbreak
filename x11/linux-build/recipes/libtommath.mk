@@ -4,7 +4,7 @@ endif
 
 SUBPPROJECTS       += libtommath
 LIBTOMMATH_VERSION := 1.3.0
-DEB_LIBTOMMATH_V   ?= $(LIBTOMMATH_VERSION)+ios1
+DEB_LIBTOMMATH_V   ?= $(LIBTOMMATH_VERSION)+ios2
 
 libtommath-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://github.com/libtom/libtommath/releases/download/v$(LIBTOMMATH_VERSION)/ltm-$(LIBTOMMATH_VERSION).tar.xz)
@@ -12,10 +12,10 @@ libtommath-setup: setup
 	# mp_set_double.c gates on __STDC_IEC_559__, which iOS clang doesn't define (even though
 	# the ABI is IEEE-754) -> mp_set_double() compiles to nothing -> undefined symbol when
 	# LibCrypto links. Force the guard true for this one TU so the dylib exports mp_set_double.
-	if [ -f $(BUILD_WORK)/libtommath/mp_set_double.c ] && ! grep -q XIOS_FORCE_IEC559 $(BUILD_WORK)/libtommath/mp_set_double.c; then \
+	if [ -f $(BUILD_WORK)/libtommath/bn_mp_set_double.c ] && ! grep -q XIOS_FORCE_IEC559 $(BUILD_WORK)/libtommath/bn_mp_set_double.c; then \
 		printf '#ifndef __STDC_IEC_559__\n#define __STDC_IEC_559__ 1 /* XIOS_FORCE_IEC559 */\n#endif\n' > /tmp/ltm_iec.h; \
-		cat /tmp/ltm_iec.h $(BUILD_WORK)/libtommath/mp_set_double.c > /tmp/ltm_mpsd.c; \
-		mv /tmp/ltm_mpsd.c $(BUILD_WORK)/libtommath/mp_set_double.c; \
+		cat /tmp/ltm_iec.h $(BUILD_WORK)/libtommath/bn_mp_set_double.c > /tmp/ltm_mpsd.c; \
+		mv /tmp/ltm_mpsd.c $(BUILD_WORK)/libtommath/bn_mp_set_double.c; \
 		echo "libtommath: forced __STDC_IEC_559__ for mp_set_double.c"; \
 	fi
 	mkdir -p $(BUILD_WORK)/libtommath/libtool

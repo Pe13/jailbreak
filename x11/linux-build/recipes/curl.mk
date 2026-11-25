@@ -8,11 +8,11 @@ endif
 # without pulling in the full dependency tree.
 
 SUBPROJECTS  += curl
-CURL_VERSION := 8.7.1
-DEB_CURL_V   ?= $(CURL_VERSION)+ios2
+CURL_VERSION := 8.22.0
+DEB_CURL_V   ?= $(CURL_VERSION)+ios1
 
 curl-setup: setup
-	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://curl.haxx.se/download/curl-$(CURL_VERSION).tar.xz{$(comma).asc})
+	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://curl.se/download/curl-$(CURL_VERSION).tar.xz{$(comma).asc})
 	$(call PGP_VERIFY,curl-$(CURL_VERSION).tar.xz,asc)
 	$(call EXTRACT_TAR,curl-$(CURL_VERSION).tar.xz,curl-$(CURL_VERSION),curl)
 	$(call DO_PATCH,curl,curl,-p1)
@@ -30,6 +30,7 @@ curl: curl-setup gettext openssl libidn2 brotli zstd nghttp2 libpsl zlib
 		--with-brotli \
 		--with-zstd \
 		--with-nghttp2 \
+		--enable-websockets \
 		--without-nghttp3 \
 		--without-ngtcp2 \
 		--without-libssh2 \

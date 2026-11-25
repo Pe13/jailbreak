@@ -8,7 +8,7 @@ endif
 
 SUBPROJECTS     += wuffs
 WUFFS_VERSION   := 0.3.4
-DEB_WUFFS_V     ?= $(WUFFS_VERSION)+ios1
+DEB_WUFFS_V     ?= $(WUFFS_VERSION)+ios2
 
 wuffs-setup: setup
 	$(call GITHUB_ARCHIVE,google,wuffs,$(WUFFS_VERSION),v$(WUFFS_VERSION))
@@ -19,18 +19,18 @@ wuffs:
 	@echo "Using previously built wuffs."
 else
 wuffs: wuffs-setup
-	mkdir -p $(BUILD_STAGE)/wuffs/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/include
-	cp -a $(BUILD_WORK)/wuffs/release/c/wuffs-v0.3.c $(BUILD_STAGE)/wuffs/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/include/wuffs-v0.3.c
+	mkdir -p $(BUILD_STAGE)/wuffs/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/include/wuffs
+	cp -a $(BUILD_WORK)/wuffs/release/c/wuffs-v0.3.c $(BUILD_STAGE)/wuffs/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/include/wuffs/wuffs-v0.3.c
 	$(call AFTER_BUILD,copy)
 endif
 
 wuffs-package: wuffs-stage
 	# wuffs.mk Package Structure (header drop only)
 	rm -rf $(BUILD_DIST)/wuffs-dev
-	mkdir -p $(BUILD_DIST)/wuffs-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/include
+	mkdir -p $(BUILD_DIST)/wuffs-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/include/wuffs
 
 	# wuffs.mk Prep wuffs-dev
-	cp -a $(BUILD_STAGE)/wuffs/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/include/wuffs-v0.3.c $(BUILD_DIST)/wuffs-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/include
+	cp -a $(BUILD_STAGE)/wuffs/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/include/wuffs/wuffs-v0.3.c $(BUILD_DIST)/wuffs-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/include/wuffs
 
 	# wuffs.mk Make .deb (no binaries -> no SIGN)
 	$(call PACK,wuffs-dev,DEB_WUFFS_V)
