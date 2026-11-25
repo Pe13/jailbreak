@@ -87,6 +87,12 @@ Not a priority (owner, 2026-11-14: mostly uses KDE). Under KDE it fits. Under io
 
 ---
 
+### Owner's list of 2026-11-24, the rest (done, device-tested)
+- **`killall bash` and the constant `sleep 1`** (`xios-session 1.0.86-34`): the KDE supervisor is a bash that holds the session bus (and so the global shortcuts) and polled every second. It now waits in `wait -n` and answers TERM with a no-op; a stop signals the whole group, so KWin ends and the loop with it. `killall bash` leaves the shortcuts working, `stop all` leaves nothing behind. `kded6`, `kactivitymanagerd` and PowerDevil are exec'd, not children of extra bashes. `killall -9 bash` still ends the desktop's bus.
+- **mpv (iosc GPU)** (`mpv 0.36.0+ios4`): started without a file it printed usage and exited. Now `--player-operation-mode=pseudo-gui`. It has no on-screen controls (built without Lua) and decodes on the CPU.
+- **iOS passwords** (`com.max.xios 0.2.2+ios24`, `xios-session -34`): an "iOS Passwords" sheet over the desktop with real text fields, so iOS AutoFill works, which then types name, Tab, password into the focused desktop field. Opened from the KDE menu (`xios-passwords`, a Darwin notification), the switcher sheet, or Cmd+Option+P. Tested with dummy text; iOS offers its Password key. Not tested: picking a real login (Face ID), the chord, the switcher row. With a hardware keyboard the key is in the bar at the bottom (long-press the pill, Expand, if collapsed).
+- **`xios-metal-event-broker` was SIGKILLed once** (21:07, launchd status -9, no jetsam report found, cause unknown) while a desktop ran. The desktop went on until the app restarted, then was black (8.70). A desktop can't survive a broker restart: worth making it re-register its fence.
+
 ## P2: Packaging and tooling
 
 ### R14. Package what's missing: done 2026-11-14
@@ -108,7 +114,7 @@ Owner's rule: an app with a Home Screen icon opens as a standalone iPad window f
 ### R15. `preferenceloader` and the apt pin
 Deferred. `apt upgrade` would downgrade `preferenceloader` because the LAN repo pins everything at 1005 (`device_pin_content` in `bin/serve-lan-repo.py`). Matters once `com.max.xiosprefs` needs it.
 
-### R20. Mixxx as a desktop app (works; `mixxx 2.6.0~alpha+ios13` installed 2026-11-24)
+### R20. Mixxx as a desktop app (works; `mixxx 2.6.0~alpha+ios14` installed 2026-11-24)
 The owner's iOS Mixxx 2.6 port runs as a desktop window in the Xios session (Wayland, ANGLE, PulseAudio). Trimmed 2026-11-24: the full history, with every measurement and investigation note, is in `git show 6ef1569:x11/docs/handoff/ROADMAP.md`.
 
 **Source and build**
@@ -137,6 +143,52 @@ The owner's iOS Mixxx 2.6 port runs as a desktop window in the Xios session (Way
 - Qt: nothing creates the default folders (Pictures, Movies, Downloads, ...) at session start, as `xdg-user-dirs` does. Not tested: the volume applet's slider, mute and default-device switch by click on `+ios3`, GNOME, frame rate with the GLib loop.
 - Sync conflict: `build_info/libprotoc-dev.control` and `protobuf-compiler.control` changed on both sides (ours are for 3.31.1). Force-push those two and write real controls before packaging `libprotobuf`.
 - Test leftovers on the iPad, safe to delete: `~/.mixxx.fresh-firstrun-test`, `~/.mixxx.fresh-ios10-test`, helper binaries and logs in `/var/jb/tmp/`, the track `Test Beat 120bpm.wav` in `~/Music`.
+
+### R22. Ladybird (works; `ladybird 0.1.0~git20260930.b9c913c0+ios7`, 2026-11-25)
+The Qt desktop browser as a Wayland window (owner's choice; the UIKit app was not touched). Engine pin `b9c913c0`, the one `docs/ladybird-rebase-2026-10.md` ported. Installed on the iPad.
+
+**Source and build**
+- `recipes/ladybird.mk`, `recipes/skia.mk` (static m148, Metal on, system FreeType, no deb; needs host `gn`, installed by the owner), `recipes/dav1d.mk` (1.5.3). Port series `x11/ports/ladybird/patches`: 0001-0020 are the creator's engine patches unchanged, 0021 on are ours.
+- `+ios3` is a from-scratch `rebuild-ladybird-package` (about 35 min) of the series; it opened Wikipedia on the iPad. The other tests and the measurements below were on `+ios2` or the same code built incrementally.
+- The JS interpreter layout is formatted by the target compiler into an object file and extracted (`Meta/extract-interpreter-layout.py`, patch 0021), so nothing runs on the host and the offsets are the target's own.
+- Rust: the host's stable toolchain (patch 0025; upstream pins 1.98, 1.97 built it). The four allocator symbols are made weak (`Meta/weaken-rust-allocator.py`); ld64 still prints duplicate-symbol warnings for them. `llvm-ar` because cctools `ar` cannot read response files.
+- HSTS data is downloaded from Chromium's main branch at configure time (not pinned).
+- `qt6-common.mk` rewrote `qt-ios-iosexec-fixup.h` at every `make`, which rebuilt every object of every Qt package; it is now written only when it changes. Never delete the CMake cache of a large tree: it changed every compile command (cause not found).
+- One iteration without `rebuild-`: edit the build tree, delete `.build_complete`, `make ladybird`; a one-file change takes about a minute plus the copy. Source of truth is the port series; a new patch already present in the tree needs its `.done` file touched.
+
+**Tested on the iPad (injected input and screenshots, KDE)**
+- HTTPS sites (Wikipedia, ladybird.org, Hacker News), complex scripts, H.264 and AV1 video (muted), WebGL 1 and 2, typing in the address bar, closing the window (no process left). Profile in `/var/jb/var/mobile/{.config,.cache,.local/share}/Ladybird`.
+- **Page drawing is now on the GPU** (Skia Metal, patch 0031). Same scrolling page at 2358x1389, app attached at 60 Hz, presented frames counted in the UI's paintEvent, CPU from `proc_pid_rusage`: CPU painting 29 fps (Compositor 58%, UI 3%, KWin 35%); Metal 60 fps (Compositor 39%, UI 19%, KWin 39%). JavaScript's rAF says 60 in both, so don't use it as the measure. `ps` shows 0 CPU for KWin. `--force-cpu-painting` goes back.
+
+**Owner's list of 2026-11-24 (all verified on the device; `+ios5`)**
+- **YouTube mobile layout** (no volume slider, only the pause button pauses): the user agent said iPhone and `navigator.platform` iOS. Patch 0034 sends upstream's Linux token. The desktop player, click-to-pause, `m`, `f`, the settings menu work.
+- **2K/4K video:** patch 0032 enables upstream's VideoToolbox decoder and its surface path on iOS. VP9 is answered only with the entitlement `com.apple.coremedia.allow-alternate-video-decoder-selection` (`build_info/ladybird-ent.xml`): without it `VTIsHardwareDecodeSupported` says no and session creation returns -12906. A probe decoded 4K VP9 at 165 fps. YouTube 2160p60 fullscreen plays in real time: UI 17%, Compositor 29%, WebContent 29%, MediaServer 15% CPU (KWin not measured). M1 has no AV1 decoder: AV1 is still played on the CPU but reported not smooth, so sites pick VP9.
+- **PDF crash:** `load_pdf_document` aborts when `pdfjs/web/viewer.html` is missing; pdf.js came only from vcpkg. The recipe now fetches upstream's pinned pdf.js 5.6.205 with its patch (0035). Tested with a plain PDF, not on Virtuale (login).
+- **Cursor over ads:** on the desktop site it shows over an ad and hides after a few idle seconds (YouTube's own). All 16 CSS cursor shapes tried were visible. The mobile player wasn't rechecked.
+- **Google sign-in "not secure":** plausibly the iPhone user agent (inconsistent with the Chrome token). An unknown address now gets the normal "Couldn't find this account"; only the owner's real sign-in proves it.
+
+**Shared packages changed for it (owner: one version for everything)**
+- `ffmpeg` 5.1.10 to **7.1.5+ios2** with dav1d (sonames 61/61/59/10/5/8). Rebuilt on it and installed: `mixxx +ios14` (starts, reports FFmpeg 7.1.5, decodes an AAC file; playback, S3 and library not retested), `mpv 0.36.0+ios3` (patch 0003; decodes H.264 and AV1 with null outputs, no window tested), `kf6-filemetadata 6.30.0+ios3` (TagLib now a declared dependency) and `libchromaprint1` (both rebuilt only, not exercised). The 5.1 libraries are still installed and can be removed. The stock Procursus `dav1d 1.0.0` deb is also in `build_dist` and should be deleted.
+- `curl` 8.7.1 to **8.22.0+ios1** with WebSockets, my decision overnight: 8.7.1 crashed RequestServer (null pointer in `curl_multi_socket_action`). 8.22 drops NTLM, TLS-SRP and SMB by upstream default. `curl -I https://` works; other users of libcurl were not retested. The old debs are in `build_dist/curl`.
+- `simdutf`, `simdjson`, `libfmt`, `fast-float` had debs labelled newer than their bytes (guide 8.43): rebuilt at the same version. `libtommath +ios2` exports `mp_set_double`. `wuffs +ios2`.
+
+**Open**
+- **Zero-copy presentation: done** (patch 0033, `UI/Qt/WebContentViewIOS.cpp`): the page is an OpenGL `QRhiWidget` in its own native child window, which imports the Compositor's IOSurface through ANGLE (`eglCreatePbufferFromClientBuffer`). `setApi(OpenGL)` must come before the native window exists: Qt's default on Apple is Metal. Not a true zero copy: the GPU copies it into the widget's texture and then its swapchain. WebGL still copies through the CPU (patch 0031).
+- Cosmetic: a JavaScript `alert` shows the page black behind it instead of dimmed (its native overlay window has no alpha; adding alpha to the QWindow before creation did not help).
+- **Feedback of 2026-11-25** (all installed on the iPad): Google sign-in confirmed by the owner. `ladybird +ios7`: claude.ai crash (style records freed while held: patch 0036, upstream a282c03153 + 06de9c59e4 ported), fields focused by the page take input-method text (0037), observer index (0038), M1/ThinLTO build (0039; needs A14+, `LADYBIRD_CPU`). `mpv +ios6`: LuaJIT on-screen controls, `videotoolbox-copy`, PulseAudio output, FFmpeg 7 audio conversion (had been failing: any remix/resample gave no sound). `kwin +ios12`: window imports cached. `iosc -23`: presentation ack by wakeup. iOS Passwords: the owner never got the username typed (password works, alone or after the username); not looked at.
+- **Performance audit of 2026-11-25** (tools: `x11/tools/ios-profile`; Minstr/s is the number to compare, CPU % follows the clock):
+  - Nothing open: whole iPad 8-9% of a core; Xios's display link (~1.4%, 80 wakes/s) plus backboardd's 64 wakes/s is the only constant cost of ours. Pausing the link when nothing is dirty needs an event-driven `PresentView.tick` (pacing, clipboard, input traits are polled there).
+  - Each presented 60 fps frame costs, after the fixes (Minstr/s): KWin 220 -> 129, iosc 75 -> 45 (1,590 -> 120-230 wakes/s), Ladybird UI 71, Xios 42, backboardd 150. A page with any visible animation (Wikipedia's bookmark dot, unibo.it) pays it all the time.
+  - Left in KWin: panel blur (14% of its frame before the import fix), ANGLE. Left in Ladybird: the compositor (530 on Wikipedia: full flush plus damage computation), the UI process (a wl_subsurface with the page's IOSurface would remove it).
+  - Idle YouTube page: WebContent 393 -> 277 (intersection observers and animation bookkeeping each frame).
+  - PDF zoom step: 707 -> ~560; it is style recomputation of pdf.js's text layer. Speedometer 3.1: 6.06 -> 6.34. The profile is flat, so the engine itself is the limit.
+  - **Decision for the owner: upgrade Ladybird.** Upstream is 9,354 commits ahead (2026-11-24); 30 of our 37 patches then in the series had at least one hunk that no longer applied. The only big lever left for page speed.
+  - Rust LTO was tried and can't be linked (std duplicated in every staticlib).
+- Not tested: audible audio, a real keyboard, trackpad or touch, the on-screen keyboard, downloads, file dialogs, printing, clipboard, the GNOME and iosc desktops, launching from the KDE menu or a Home Screen icon (all runs were from SSH), long sessions. JS heap and typed arrays are limited to 1 GiB each.
+- Cut: AVIF images, WebAssembly JIT, gamepads (SDL has no joystick backend), fontconfig (fonts come from `/System/Library/Fonts` and `/var/jb/usr/share/fonts`), opening external URL schemes, helper sandboxes.
+- ImageDecoder and Compositor wrote crash reports when their processes were killed during an early test (mimalloc on a thread during exit); not seen on a normal close.
+- The KDE taskbar showed no window during the tests. plasmashell logged `PlasmaWindowManagement protocol hasn't activated in time` in that SSH-started session; other apps were not checked.
+- `bin/serve-lan-repo.py` once rebuilt its index without a deb written in the same second and never looked again (mixxx `+ios14`): `touch` the deb. Not fixed.
 
 ### Changelogs in debs (2026-11-23)
 `build_info/<pkg>.changelog` is installed by `PACK` (guide, section 11). Present for `mixxx`, `qt6-base`, `kf6-pulseaudio-qt`, `pulseaudio`, `btop`, `xios-audio-server`; other packages get one when next touched. Sileo reads the `SileoDepiction` JSON that `bin/serve-lan-repo.py` generates from it. The production repo has its own route (`changelog` in `repo/meta/<pkg>.json`).
