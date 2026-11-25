@@ -95,6 +95,7 @@ static unsigned s_client_generation;
 static uint64_t s_next_client_serial;
 static uint64_t s_dirty_seq = 0;
 static uint64_t s_presented_seq = 0;
+static void (*s_presented_notify)(void) = NULL;
 static char s_compositor_id[32] = "";          /* "iosc"/"mutter-ios"; sent in the typed HELLO */
 static char s_input_socket[108] = "";          /* app input socket; emitted in xios.json when set */
 static char s_clipboard_socket[108] = "";      /* app clipboard socket; emitted when set */
@@ -680,8 +681,11 @@ static void handle_client_msg(int slot, uint64_t serial, const xios_msg *m)
     uint64_t seq = ((uint64_t)(uint32_t)m->b << 32) | (uint32_t)m->a;
     uint64_t now = mono_ms();
     pthread_mutex_lock(&s_lock);
-    if (seq > s_presented_seq)
+    if (seq > s_presented_seq) {
         s_presented_seq = seq;
+        if (s_presented_notify)
+            s_presented_notify();
+    }
     /* bit0 of d distinguishes "the app measured a real presentedTime" from an app
      * built before pacing, which sends c=d=0 and must keep the old behaviour. */
     if ((m->d & 1) && m->c >= 0) {
@@ -1343,6 +1347,13 @@ uint64_t xios_dirty_generation(void)
     seq = s_dirty_seq;
     pthread_mutex_unlock(&s_lock);
     return seq;
+}
+
+void xios_set_presented_notify(void (*notify)(void))
+{
+    pthread_mutex_lock(&s_lock);
+    s_presented_notify = notify;
+    pthread_mutex_unlock(&s_lock);
 }
 
 uint64_t xios_presented_generation(void)

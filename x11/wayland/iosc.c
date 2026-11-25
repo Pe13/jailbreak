@@ -811,6 +811,43 @@ static void frame_callbacks_after_repaint(void)
     release_direct_buffers();
 }
 
+/* The app's acknowledgements arrive on the surface link's reader thread. This pipe
+ * wakes the event loop for each one; without it the timer below polls every 1 ms,
+ * which is most of iosc's CPU time while frames flow. */
+static int g_present_wake_pipe[2] = { -1, -1 };
+static struct wl_event_source *g_present_wake_src;
+
+static void present_wake_notify(void)
+{
+    char c = 1;
+    (void)!write(g_present_wake_pipe[1], &c, 1);   /* full pipe: a wake is already pending */
+}
+
+static int present_ack_timer_cb(void *data);
+
+static int present_wake_readable(int fd, uint32_t mask, void *data)
+{
+    (void)mask;
+    char buf[64];
+    while (read(fd, buf, sizeof(buf)) > 0)
+        ;
+    return present_batches_pending() ? present_ack_timer_cb(data) : 0;
+}
+
+static void present_wake_start(struct wl_event_loop *loop)
+{
+    if (g_present_wake_src || g_present_wake_pipe[0] >= 0 || pipe(g_present_wake_pipe) != 0)
+        return;
+    for (int i = 0; i < 2; i++) {
+        fcntl(g_present_wake_pipe[i], F_SETFD, FD_CLOEXEC);
+        fcntl(g_present_wake_pipe[i], F_SETFL, O_NONBLOCK);
+    }
+    g_present_wake_src = wl_event_loop_add_fd(loop, g_present_wake_pipe[0],
+                                              WL_EVENT_READABLE, present_wake_readable, NULL);
+    if (g_present_wake_src)
+        xios_set_presented_notify(present_wake_notify);
+}
+
 static int present_ack_timer_cb(void *data)
 {
     (void)data;
@@ -829,7 +866,7 @@ static int present_ack_timer_cb(void *data)
     if (answered)
         release_direct_buffers();
     if (present_batches_pending()) {
-        wl_event_source_timer_update(g_present_ack_timer, 1);
+        wl_event_source_timer_update(g_present_ack_timer, g_present_wake_src ? (int)timeout_ms : 1);
     } else {
         wl_event_source_timer_update(g_present_ack_timer, 0);
         /* Feedback of no-damage commits made while batches were out waited for
@@ -849,6 +886,8 @@ static void frame_callbacks_after_present(void)
     struct wl_event_loop *loop = g_display ? wl_display_get_event_loop(g_display) : NULL;
     if (loop && !g_present_ack_timer)
         g_present_ack_timer = wl_event_loop_add_timer(loop, present_ack_timer_cb, NULL);
+    if (loop)
+        present_wake_start(loop);
     struct present_batch *b = g_present_ack_timer ? calloc(1, sizeof(*b)) : NULL;
     if (!b) {
         frame_callbacks_after_repaint();
@@ -880,7 +919,9 @@ static void frame_callbacks_after_present(void)
     wl_list_insert(g_present_batches.prev, &b->link);
     PRESENT_TRACE("present-wait seq=%llu (batches %d)\n", (unsigned long long)seq,
                   wl_list_length(&g_present_batches));
-    wl_event_source_timer_update(g_present_ack_timer, 1);
+    /* Only the dead-app timeout when the wake pipe works; an acknowledgement that beat
+     * us here has already written to the pipe. */
+    wl_event_source_timer_update(g_present_ack_timer, g_present_wake_src ? 100 : 1);
 }
 
 /* ---- single-pixel-buffer-v1: 1x1 solid-colour wl_buffer ------------------- */

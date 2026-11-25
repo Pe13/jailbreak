@@ -7,7 +7,7 @@ endif
 
 SUBPROJECTS  += iosc
 IOSC_VERSION := 0.9.54
-DEB_IOSC_V   ?= $(IOSC_VERSION)-22
+DEB_IOSC_V   ?= $(IOSC_VERSION)-23
 IOSC_OUT     := $(BUILD_WORK)/iosc/out
 IOSC_LOCAL   := $(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/local
 
