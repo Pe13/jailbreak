@@ -184,6 +184,8 @@ The Qt desktop browser as a Wayland window (owner's choice; the UIKit app was no
   - PDF zoom step: 707 -> ~560; it is style recomputation of pdf.js's text layer. Speedometer 3.1: 6.06 -> 6.34. The profile is flat, so the engine itself is the limit.
   - **Decision for the owner: upgrade Ladybird.** Upstream is 9,354 commits ahead (2026-11-24); 30 of our 37 patches then in the series had at least one hunk that no longer applied. The only big lever left for page speed.
   - Rust LTO was tried and can't be linked (std duplicated in every staticlib).
+- **Patch audit (2026-11-25):** `PATCH_AUDIT.md`, lessons in guide section 15. Fixing approved by the owner the same day. Order: `DO_PATCH` must fail on error, then the bugs, then the removals.
+  - **Later: audit the rest of `linux-build/patches`** (owner's request). Only parts of mutter, gnome-settings-daemon and bun were read.
 - Not tested: audible audio, a real keyboard, trackpad or touch, the on-screen keyboard, downloads, file dialogs, printing, clipboard, the GNOME and iosc desktops, launching from the KDE menu or a Home Screen icon (all runs were from SSH), long sessions. JS heap and typed arrays are limited to 1 GiB each.
 - Cut: AVIF images, WebAssembly JIT, gamepads (SDL has no joystick backend), fontconfig (fonts come from `/System/Library/Fonts` and `/var/jb/usr/share/fonts`), opening external URL schemes, helper sandboxes.
 - ImageDecoder and Compositor wrote crash reports when their processes were killed during an early test (mimalloc on a thread during exit); not seen on a normal close.

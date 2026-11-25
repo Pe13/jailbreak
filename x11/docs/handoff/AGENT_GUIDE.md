@@ -897,3 +897,44 @@ parec -d xios.monitor --format=s16le --rate=48000 --channels=2 --raw > mon.raw  
 - Install: `dpkg -i` on the iPad does not respring; run `sbreload` (the owner accepts resprings as safe). To check what backboardd does with a chord, capture `--process backboardd` and look for `KCMD:`.
 - **Packaging (Procursus):** `com.max.xioscmdq` has a native recipe (`recipes/com.max.xioscmdq.mk`, control in `build_info/`), built from `tweaks/XiosCmdQ/Tweak.c` with the Theos toolchain at `$THEOS` (assumed installed there; the recipes stop with an error if it is unset). It makes a fat arm64 + arm64e dylib. `com.max.xios-package` depends on the tweak's plain build rule `com.max.xioscmdq` (never on its `-package` rule, so a repack of one does not force a repack of the other; the tweak's `.deb` comes from its own `-package` target, listed in `.xios_targets.txt`) and the app package `Depends:` on `com.max.xioscmdq (>= its version)`. On a non-macOS host the tweak's control also gets `Depends: oldabi` (ElleKit's old-ABI support); `oldabi` comes from the ElleKit/Dopamine repo, not from the LAN repo, so a device needs it installed from there. Keep the version in the recipe and in `tweaks/XiosCmdQ/control` (the Theos project, for `bin/build.sh`) the same.
 
+---
+
+## 15. Writing a Patch (lessons of the 2026-11-25 audit)
+
+The per-port findings are in `PATCH_AUDIT.md`. The examples are patches in `x11/ports/`.
+
+### Before writing one
+- **Find out why, and check it.** A patch built on a wrong belief survives for years. `epiphany` 0001 says iOS has no `newlocale`; it is in `<xlocale.h>`, and one include was enough. Grep the SDK (`~/cctools/SDK/iPhoneOS.sdk/usr/include`), and read the macro or probe you are about to delete (`curl` 0001 removed a check that already skips itself when cross-compiling).
+- **Patch the layer that is wrong.** If a client works around iosc, a package works around the toolchain, or two ports need the same shim, the fix belongs in iosc, the toolchain or a shared package. `pipe2` was written six times.
+- **Use what is already in the sysroot.** epoll-shim has `timerfd` and `eventfd`: `swayimg` 0001 replaced them with detached threads and got a use-after-free.
+- **Look for a switch first:** a configure option, a cache variable, `@MEMO_PREFIX@`, a pkg-config variable.
+
+### What a good one looks like
+- **The header says symptom, cause and why this fix**, in a few lines: `gtk4` 0003 (a fence never flushed), `vte` 0001, `tofi` 0003, `mozjs` 0004 (stack size not a multiple of the page), `kiconthemes` 0001 (measured).
+- **It would be right upstream too**, or it is guarded. Port options (`SDL_XIOS_WAYLAND`, `OPENTTD_XIOS`, `PHYSFS_XIOS`) are clearer than scattered `__APPLE__` edits.
+- **A shim is inert when the real thing appears:** KWin's `<expected>` uses `#include_next` and feature-test macros.
+- **A backport names the upstream commit** and the version that has it (`libxslt` 0002, `libsndfile` 0002).
+- **It says what is lost** (`wesnoth` 0003: no notifications, no battery).
+
+### What to avoid
+- Never-true conditions as an off switch (`'iosdisabled'`, `if false`, `x = x`, `(x ? 0 : 0)`). Delete the code and say why, or add an option.
+- Deleting a check, or loosening a limit, without the reason (`gnome-session`'s crash limit went from 60 s to 3 s).
+- A null check for something that "can transiently" be null. Find out when.
+- Disabling threads, the portal or a module where the missing piece is small.
+- Code with effects inside `assert()`.
+- Casting a pointer through `intptr_t` only to quiet the compiler.
+- Debug logging, renames, window sizes and other changes that aren't the point.
+- Patches that correct earlier patches of the same series. Squash them.
+- A literal `/var/jb` where `@MEMO_PREFIX@` works.
+
+### iOS traps
+- `TARGET_OS_OSX` is *defined as 0* on iOS: `#ifdef TARGET_OS_OSX` is true. Use `#if`.
+- `Q_OS_MAC`, `Q_OS_APPLE`, `__APPLE__` and CMake's `APPLE` include iOS. Code for the Mac wants `Q_OS_MACOS` or `TARGET_OS_OSX`.
+- Unnamed semaphores (`sem_init`) return ENOSYS. The hard `RLIMIT_NOFILE` is infinite. Thread stack sizes must be multiples of 16 KiB. A pty master rejects `TIOCSWINSZ` until its slave has been opened.
+- Tests of `__MAC_OS_X_VERSION_MIN_REQUIRED` are false on iOS, because it is undefined there.
+- A process gets under 8 GiB of address space (measured on the owner's iPad), 32 GiB with `com.apple.developer.kernel.extended-virtual-addressing`. `MAP_JIT` fails with EINVAL; `mmap` read/execute, `mprotect` read/write, write, `mprotect` read/execute works with the entitlements Ladybird uses.
+
+### Keeping them alive
+- **`DO_PATCH` does not stop when a patch fails** and ignores `series`. After `rebuild-<pkg>`, check that every patch has a `.done` file in the work tree.
+- **An edit that matches nothing must fail the build.** Regex scripts that don't check rot silently: on Plasma 6.7.5, 33 edits did nothing. Prefer a port patch; if it has to be a script, use KWin's `pperl` or raise on a missing anchor.
+- **Put an expiry in the patch:** which version, compiler or missing dependency makes it necessary. At each version bump, try dropping those first. Nineteen of OpenTTD's patches were only for an old clang; the reason Plasma's `kioworkers` are off had ended when kio gained D-Bus.
