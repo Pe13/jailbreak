@@ -1,20 +1,78 @@
-"""Drop-in for pathlib.Path in the *-ios-fixes.sh python hunks (used by the Plasma 6.7 re-port).
+"""Drop-in for pathlib.Path and re in the *-ios-fixes.sh python hunks (used by the Plasma scripts).
 
-A hunk whose target file no longer exists upstream (Plasma 6.7 removed/moved a lot) must not abort the whole fix
-script: reading a missing file yields '' (so every replace/regex is a harmless no-op) and writing '' back to a missing
-file is skipped. Every such skip is logged as SKIP-MISSING so the list of moved files is visible in the build log."""
+An edit that finds nothing, or whose file is gone, must not pass unnoticed: upstream moves code and the port silently
+loses behaviour. Text read through Path remembers its file; str.replace() and re.sub()/re.subn() on it record a MISS when
+they change nothing. A missing file is a MISS too, and so is todo(). Any MISS fails the script when the
+interpreter exits: repair the edit, or delete it if upstream no longer needs it.
+
+XIOS_FIX_SRC is the source tree, XIOS_FIX_RECORD=<file> appends the misses there instead of failing."""
+import atexit
+import hashlib
+import os
 import pathlib
+import re as _real_re
 import sys
 
 _Base = type(pathlib.Path())
+_misses = []
+
+
+def _rel(path):
+    root = os.environ.get("XIOS_FIX_SRC")
+    try:
+        return str(pathlib.Path(path).resolve().relative_to(pathlib.Path(root).resolve())) if root else str(path)
+    except ValueError:
+        return str(path)
+
+
+def _miss(kind, path, what):
+    what = str(what)
+    first = next((l.strip() for l in what.splitlines() if l.strip()), "")[:70]
+    _misses.append(f"{kind}\t{_rel(path)}\t{hashlib.sha1(what.encode()).hexdigest()[:10]}\t{first}")
+
+
+class _Text(str):
+    """File text that knows its path and notices edits that match nothing."""
+    path = ""
+
+    def _wrap(self, value):
+        t = _Text(value)
+        t.path = self.path
+        return t
+
+    def replace(self, old, new, count=-1):
+        # Not a miss: nothing to change (old == new), or the new text is already there.
+        if old not in self and old != new and not (new and new in self):
+            _miss("EDIT", self.path, old)
+        return self._wrap(str.replace(self, old, new, count))
+
+
+_sub, _subn = _real_re.sub, _real_re.subn
+
+
+def _traced_subn(pattern, repl, string, count=0, flags=0):
+    out, n = _subn(pattern, repl, string, count=count, flags=flags)
+    if isinstance(string, _Text):
+        if n == 0:
+            _miss("EDIT", string.path, getattr(pattern, "pattern", pattern))
+        out = string._wrap(out)
+    return out, n
+
+
+_real_re.subn = _traced_subn
+_real_re.sub = lambda pattern, repl, string, count=0, flags=0: (
+    _traced_subn(pattern, repl, string, count, flags)[0] if isinstance(string, _Text)
+    else _sub(pattern, repl, string, count=count, flags=flags))
 
 
 class Path(_Base):
     def read_text(self, *a, **k):
         if not self.exists():
-            print(f"SKIP-MISSING {self}", file=sys.stderr)
-            return ""
-        return super().read_text(*a, **k)
+            _miss("FILE", self, "missing")
+            return ""  # a plain str: edits on it would only repeat the FILE miss
+        t = _Text(super().read_text(*a, **k))
+        t.path = str(self)
+        return t
 
     def write_text(self, data, *a, **k):
         if not self.exists() and data == "":
@@ -23,9 +81,25 @@ class Path(_Base):
 
 
 def todo(msg):
-    """Replacement for `raise SystemExit(msg)` in port hunks whose anchors moved: log PORT-TODO and keep going, so one
-    pass lists every hunk that still needs a 6.7 port (the compile loop then shows which of them matter)."""
-    print(f"PORT-TODO {msg}", file=sys.stderr)
+    """An edit whose anchor moved. Recorded like any other MISS."""
+    _miss("TODO", "-", msg)
+
+
+@atexit.register
+def _report():
+    if not _misses:
+        return
+    record = os.environ.get("XIOS_FIX_RECORD")
+    if record:
+        with open(record, "a") as f:
+            f.writelines(m + "\n" for m in _misses)
+        return
+    for m in _misses:
+        print("MISS " + m.replace("\t", " | "), file=sys.stderr)
+    print(f"{len(_misses)} edit(s) match nothing: repair or delete them (see xios_fixlib.py)", file=sys.stderr)
+    sys.stderr.flush()
+    sys.stdout.flush()
+    os._exit(1)
 
 
 # ---- X11 guarding (shared by the plasma-workspace / plasma-desktop fix scripts) -------------------------------------

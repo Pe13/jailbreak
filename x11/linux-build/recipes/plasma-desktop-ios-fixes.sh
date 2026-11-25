@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
-# xios_fixlib.Path: hunks on files Plasma 6.7 removed become logged no-ops instead of aborting.
+# xios_fixlib fails the script when an edit matches nothing or its file is gone.
 export PYTHONPATH="$(cd "$(dirname "$0")" && pwd)${PYTHONPATH:+:$PYTHONPATH}"
 
 src=${1:?usage: plasma-desktop-ios-fixes.sh <plasma-desktop-source-dir>}
+export XIOS_FIX_SRC="$src"
 
 python3 - "$src/CMakeLists.txt" <<'PY'
 import re
@@ -20,16 +21,11 @@ text = text.replace("""    DocTools
 for old, new in [
     ("find_package(Plasma5Support ${PROJECT_DEP_VERSION} REQUIRED)", "find_package(Plasma5Support ${PROJECT_DEP_VERSION})"),
     ("find_package(LibNotificationManager ${PROJECT_DEP_VERSION} CONFIG REQUIRED)", "find_package(LibNotificationManager ${PROJECT_DEP_VERSION} CONFIG)"),
-    ("find_package(LibColorCorrect ${PROJECT_DEP_VERSION} CONFIG REQUIRED)", "find_package(LibColorCorrect ${PROJECT_DEP_VERSION} CONFIG)"),
     ("find_package(ScreenSaverDBusInterface CONFIG REQUIRED)", "find_package(ScreenSaverDBusInterface CONFIG)\n# 6.7 relies on Qt6::DBus arriving transitively from Linux-only deps; give every target its headers.\nlink_libraries(Qt6::DBus)"),
     ("find_package(KRunnerAppDBusInterface CONFIG REQUIRED)", "find_package(KRunnerAppDBusInterface CONFIG)"),
     ("find_package(KSMServerDBusInterface CONFIG REQUIRED)", "find_package(KSMServerDBusInterface CONFIG)"),
     ("find_package(KSysGuard CONFIG REQUIRED)", "find_package(KSysGuard CONFIG)"),
     ("TYPE REQUIRED)\n    PURPOSE \"Collection of Wayland protocols", "TYPE REQUIRED)\n    PURPOSE \"Collection of Wayland protocols"),
-    ("TYPE REQUIRED)\n    PURPOSE \"Required for building Tablet input KCM\"", "TYPE OPTIONAL)\n    PURPOSE \"Required for building Tablet input KCM\""),
-    ("TYPE REQUIRED)\n    PURPOSE \"Required for building the X11 based workspace\"", "TYPE OPTIONAL)\n    PURPOSE \"Required for building the X11 based workspace\""),
-    ("TYPE REQUIRED)\n    PURPOSE \"Support audible bell in kaccess\"", "TYPE OPTIONAL)\n    PURPOSE \"Support audible bell in kaccess\""),
-    ("TYPE REQUIRED)\n    PURPOSE \"Retrieving timezone info\"", "TYPE OPTIONAL)\n    PURPOSE \"Retrieving timezone info\""),
     ("find_package(Canberra)", "find_package(Canberra)"),
     ("find_package(ICU COMPONENTS i18n uc)", "find_package(ICU COMPONENTS i18n uc)"),
 ]:
@@ -46,7 +42,7 @@ text = text.replace("""find_package(XCB
         XKB XINPUT ATOM RECORD
 )""", """find_package(XCB COMPONENTS XCB SHM IMAGE OPTIONAL_COMPONENTS XKB XINPUT ATOM RECORD)""")
 text = text.replace("include(ConfigureChecks.cmake)", "# xios-ios-skip: include(ConfigureChecks.cmake)")
-for package in ["X11", "Canberra", "ICU"]:
+for package in ["X11", "Canberra"]:
     text = re.sub(
         rf"(set_package_properties\({package} PROPERTIES\b.*?TYPE\s+)REQUIRED(\s*\))",
         rf"\1OPTIONAL\2",
@@ -75,7 +71,6 @@ def subdir_repl(match: re.Match[str]) -> str:
 
 text = re.sub(r"^add_subdirectory\(([^)]+)\)", subdir_repl, text, flags=re.M)
 text = re.sub(r"^ki18n_install\(po\)", "# xios-ios-skip: ki18n_install(po)", text, flags=re.M)
-text = re.sub(r"^kdoctools_install\(po\)", "# xios-ios-skip: kdoctools_install(po)", text, flags=re.M)
 text = text.replace("set(INSTALL_SDDM_THEME TRUE)", "set(INSTALL_SDDM_THEME FALSE)")
 
 path.write_text(text)
@@ -88,13 +83,10 @@ from xios_fixlib import Path, todo
 
 path = Path(sys.argv[1])
 text = path.read_text()
-text = re.sub(r"^[ \t]*# xios-ios-skip: add_subdirectory\(pager\)", "add_subdirectory(pager)", text, flags=re.M)
 for name in ["trash", "showActivityManager", "kimpanel"]:
     text = re.sub(rf"^[ \t]*add_subdirectory\({re.escape(name)}\)", f"# xios-ios-skip: add_subdirectory({name})", text, flags=re.M)
 text = text.replace("plasma_install_package(activitypager org.kde.plasma.activitypager)",
                     "# xios-ios-skip: plasma_install_package(activitypager org.kde.plasma.activitypager)")
-text = text.replace("plasma_install_package(keyboardlayout org.kde.plasma.keyboardlayout)",
-                    "# xios-ios-skip: plasma_install_package(keyboardlayout org.kde.plasma.keyboardlayout)")
 path.write_text(text)
 PY
 
@@ -132,113 +124,6 @@ if kicker_block not in text:
 panel.write_text(text)
 PY
 
-python3 - "$src/applets/taskmanager/CMakeLists.txt" "$src/applets/taskmanager/plugin/backend.cpp" <<'PY'
-import sys
-from xios_fixlib import Path, todo
-
-cmake = Path(sys.argv[1])
-backend = Path(sys.argv[2])
-header = backend.with_name("backend.h")
-
-text = cmake.read_text()
-text = text.replace(
-    "                      KSysGuard::ProcessCore\n",
-    "                      $<$<TARGET_EXISTS:KSysGuard::ProcessCore>:KSysGuard::ProcessCore>\n",
-)
-if "OUTPUT_NAME plasma_private_taskmanagerplugin" not in text:
-    text = text.replace(
-        "add_library(taskmanagerplugin SHARED ${taskmanagerplugin_SRCS})\n",
-        "add_library(taskmanagerplugin SHARED ${taskmanagerplugin_SRCS})\n"
-        "set_target_properties(taskmanagerplugin PROPERTIES OUTPUT_NAME plasma_private_taskmanagerplugin)\n",
-    )
-cmake.write_text(text)
-
-qmldir = header.with_name("qmldir")
-text = qmldir.read_text()
-text = text.replace("plugin taskmanagerplugin\n", "plugin plasma_private_taskmanagerplugin\n")
-qmldir.write_text(text)
-
-text = header.read_text()
-text = text.replace("#include <netwm.h>\n", "")
-header.write_text(text)
-
-text = backend.read_text()
-if "XIOS_HAVE_KSYSGUARD_PROCESSCORE" not in text:
-    text = text.replace(
-        "#include <processcore/process.h>\n#include <processcore/processes.h>\n",
-        "#if __has_include(<processcore/process.h>) && __has_include(<processcore/processes.h>)\n"
-        "#define XIOS_HAVE_KSYSGUARD_PROCESSCORE 1\n"
-        "#include <processcore/process.h>\n"
-        "#include <processcore/processes.h>\n"
-        "#else\n"
-        "#define XIOS_HAVE_KSYSGUARD_PROCESSCORE 0\n"
-        "#endif\n",
-    )
-old = """qint64 Backend::parentPid(qint64 pid) const
-{
-    KSysGuard::Processes procs;
-    procs.updateOrAddProcess(pid);
-
-    KSysGuard::Process *proc = procs.getProcess(pid);
-    if (!proc) {
-        return -1;
-    }
-
-    int parentPid = proc->parentPid();
-    if (parentPid != -1) {
-        procs.updateOrAddProcess(parentPid);
-
-        KSysGuard::Process *parentProc = procs.getProcess(parentPid);
-        if (!parentProc) {
-            return -1;
-        }
-
-        if (!proc->cGroup().isEmpty() && parentProc->cGroup() == proc->cGroup()) {
-            return parentProc->pid();
-        }
-    }
-
-    return -1;
-}
-"""
-new = """qint64 Backend::parentPid(qint64 pid) const
-{
-#if XIOS_HAVE_KSYSGUARD_PROCESSCORE
-    KSysGuard::Processes procs;
-    procs.updateOrAddProcess(pid);
-
-    KSysGuard::Process *proc = procs.getProcess(pid);
-    if (!proc) {
-        return -1;
-    }
-
-    int parentPid = proc->parentPid();
-    if (parentPid != -1) {
-        procs.updateOrAddProcess(parentPid);
-
-        KSysGuard::Process *parentProc = procs.getProcess(parentPid);
-        if (!parentProc) {
-            return -1;
-        }
-
-        if (!proc->cGroup().isEmpty() && parentProc->cGroup() == proc->cGroup()) {
-            return parentProc->pid();
-        }
-    }
-#else
-    Q_UNUSED(pid);
-#endif
-
-    return -1;
-}
-"""
-if old not in text and "XIOS_HAVE_KSYSGUARD_PROCESSCORE" not in text:
-    todo("taskmanager parentPid block not found")
-if old in text:
-    text = text.replace(old, new)
-backend.write_text(text)
-PY
-
 python3 - "$src/applets/pager/pagermodel.cpp" "$src/applets/pager/windowmodel.cpp" <<'PY'
 import sys
 from xios_fixlib import Path, todo
@@ -248,25 +133,6 @@ windowmodel = Path(sys.argv[2])
 
 text = pagermodel.read_text()
 text = text.replace("#include <xwindowtasksmodel.h>\n", "#if HAVE_X11\n#include <xwindowtasksmodel.h>\n#endif\n")
-old = """    if (KWindowSystem::isPlatformX11()) {
-        indices = findWindows(TaskManager::XWindowTasksModel::winIdsFromMimeData(mimeData, &ok));
-    } else if (KWindowSystem::isPlatformWayland()) {
-        indices = findWindows(TaskManager::WaylandTasksModel::winIdsFromMimeData(mimeData, &ok));
-    }
-"""
-new = """#if HAVE_X11
-    if (KWindowSystem::isPlatformX11()) {
-        indices = findWindows(TaskManager::XWindowTasksModel::winIdsFromMimeData(mimeData, &ok));
-    } else
-#endif
-    if (KWindowSystem::isPlatformWayland()) {
-        indices = findWindows(TaskManager::WaylandTasksModel::winIdsFromMimeData(mimeData, &ok));
-    }
-"""
-if old in text:
-    text = text.replace(old, new)
-elif "XWindowTasksModel::winIdsFromMimeData" in text and "#if HAVE_X11\n    if (KWindowSystem::isPlatformX11())" not in text:
-    todo("pager drop X11 branch not found")
 pagermodel.write_text(text)
 
 text = windowmodel.read_text()
@@ -323,22 +189,6 @@ elif "KX11Extras::mapViewport()" in text and "#if HAVE_X11\n        if (KWindowS
 windowmodel.write_text(text)
 PY
 
-python3 - "$src/applets/window-list/contents/ui/main.qml" <<'PY'
-import sys
-from xios_fixlib import Path, todo
-
-path = Path(sys.argv[1])
-text = path.read_text()
-for name in (
-    "RightPosedTopAlignedPopup",
-    "BottomPosedLeftAlignedPopup",
-    "LeftPosedTopAlignedPopup",
-    "TopPosedLeftAlignedPopup",
-):
-    text = text.replace(f"PlasmaCore.Types.{name}", f"PlasmaExtras.Menu.{name}")
-path.write_text(text)
-PY
-
 python3 - "$src/applets/kicker/main.qml" <<'PY'
 import sys
 from xios_fixlib import Path, todo
@@ -357,30 +207,6 @@ text = text.replace(
     }
 """,
 )
-text = text.replace(
-    """        function onFavoritesChanged() {
-            Plasmoid.configuration.favoriteSystemActions = target.favorites;
-        }
-""",
-    """        function onFavoritesChanged() {
-            if (target) {
-                Plasmoid.configuration.favoriteSystemActions = target.favorites;
-            }
-        }
-""",
-)
-text = text.replace(
-    """        function onFavoriteSystemActionsChanged() {
-            systemFavorites.favorites = Plasmoid.configuration.favoriteSystemActions;
-        }
-""",
-    """        function onFavoriteSystemActionsChanged() {
-            if (systemFavorites) {
-                systemFavorites.favorites = Plasmoid.configuration.favoriteSystemActions;
-            }
-        }
-""",
-)
 path.write_text(text)
 PY
 
@@ -390,7 +216,6 @@ from xios_fixlib import Path, todo
 
 path = Path(sys.argv[1])
 text = path.read_text()
-text = text.replace("verticalAlignment: Text.AlignVTop", "verticalAlignment: Text.AlignTop")
 path.write_text(text)
 PY
 

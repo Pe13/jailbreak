@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
-# xios_fixlib.Path: hunks on files Plasma 6.7 removed become logged no-ops instead of aborting.
+# xios_fixlib fails the script when an edit matches nothing or its file is gone.
 export PYTHONPATH="$(cd "$(dirname "$0")" && pwd)${PYTHONPATH:+:$PYTHONPATH}"
 
 src=${1:?usage: plasma-workspace-ios-fixes.sh <plasma-workspace-source-dir>}
+export XIOS_FIX_SRC="$src"
 
 # plasma-workspace-setup re-runs this on the same tree when a failed build is
 # retried, and most edits below are not safe to apply twice (some rewrite their
@@ -35,14 +36,8 @@ from xios_fixlib import Path, todo
 path = Path(sys.argv[1])
 text = path.read_text()
 
-text = text.replace("CoreAddons KIO Prison Package\n                    GuiAddons Archive ItemModels IconThemes UnitConversion TextEditor StatusNotifierItem",
-                    "CoreAddons KIO Package Solid\n                    GuiAddons Archive ItemModels IconThemes UnitConversion StatusNotifierItem")
 for old, new in [
-    ("find_package(Plasma5Support ${PROJECT_DEP_VERSION} REQUIRED)", "find_package(Plasma5Support ${PROJECT_DEP_VERSION})"),
-    ("find_package(KSysGuard CONFIG REQUIRED)", "find_package(KSysGuard CONFIG)"),
     ("pkg_check_modules(QALCULATE libqalculate>2.0 REQUIRED IMPORTED_TARGET)", "pkg_check_modules(QALCULATE libqalculate>2.0 IMPORTED_TARGET)"),
-    ("find_package(KF6Screen CONFIG REQUIRED)", "find_package(KF6Screen CONFIG)"),
-    ("find_package(KScreenLocker 5.13.80 REQUIRED)", "find_package(KScreenLocker 5.13.80)"),
     ("find_package(KWinDBusInterface CONFIG REQUIRED)",
      "find_package(KWinDBusInterface CONFIG)\n"
      "if(NOT KWinDBusInterface_FOUND)\n"
@@ -64,7 +59,6 @@ for old, new in [
      "endif()\n"
      "# 6.7 relies on Qt6::DBus arriving transitively from Linux-only deps; give every target its headers.\n"
      "link_libraries(Qt6::DBus)"),
-    ("find_package(Phonon4Qt6 4.6.60 REQUIRED NO_MODULE)", "find_package(Phonon4Qt6 4.6.60 NO_MODULE)"),
     ("TYPE REQUIRED)", "TYPE OPTIONAL)"),
     ("find_package(UDev REQUIRED)", "find_package(UDev)"),
 ]:
@@ -111,7 +105,6 @@ text = re.sub(r"^add_subdirectory\(([^)]+)\)", repl, text, flags=re.M)
 text = re.sub(r"^ecm_optional_add_subdirectory\(([^)]+)\)",
               lambda m: f"# ios-firstlight-skip: {m.group(0)}", text, flags=re.M)
 text = re.sub(r"^ki18n_install\(po\)", "# xios-ios-skip: ki18n_install(po)", text, flags=re.M)
-text = re.sub(r"^kdoctools_install\(po\)", "# xios-ios-skip: kdoctools_install(po)", text, flags=re.M)
 
 path.write_text(text)
 PY
@@ -214,12 +207,6 @@ text = re.sub(
     text,
     flags=re.M,
 )
-text = re.sub(
-    r"^plasma_install_package\(([^)]+)\)",
-    lambda m: m.group(0) if any(pkg in m.group(1) for pkg in keep_packages) else f"# ios-firstlight-skip: {m.group(0)}",
-    text,
-    flags=re.M,
-)
 path.write_text(text)
 PY
 
@@ -249,9 +236,7 @@ path.write_text(text)
 PY
 
 python3 - "$src/klipper/CMakeLists.txt" "$src/klipper/klipper.cpp" \
-  "$src/klipper/klipper.h" "$src/klipper/clipboardjob.cpp" \
-  "$src/klipper/clipboardengine.cpp" \
-  "$src/applets/clipboard/contents/ui/ClipboardPage.qml" \
+  "$src/klipper/klipper.h" \
   "$src/klipper/urlgrabber.cpp" "$src/klipper/klipperpopup.cpp" <<'PY'
 import re
 import sys
@@ -261,9 +246,6 @@ from xios_fixlib import Path, todo
     cmake,
     klipper_cpp,
     klipper_h,
-    job_cpp,
-    engine_cpp,
-    clipboard_page,
     urlgrabber_cpp,
     popup_cpp,
 ) = map(Path, sys.argv[1:])
@@ -273,7 +255,6 @@ text = text.replace("    KF6::Prison\n", "")
 cmake.write_text(text)
 
 text = klipper_cpp.read_text()
-text = text.replace("#include <Prison/Barcode>\n", "")
 text = re.sub(
     r"\n    // add barcode for mobile phones\n"
     r"    m_showBarcodeAction = .*?\n"
@@ -283,50 +264,11 @@ text = re.sub(
     count=1,
     flags=re.S,
 )
-if "\nclass BarcodeLabel : public QLabel" in text:  # 6.1 only: 6.7 moved the barcode UI to QML (KF6::Prison link in CMake)
-    start = text.index("\nclass BarcodeLabel : public QLabel")
-    end = text.index("\nvoid Klipper::slotAskClearHistory()", start)
-    text = text[:start] + "\n" + text[end:]
 klipper_cpp.write_text(text)
 
 text = klipper_h.read_text()
-text = text.replace("    void showBarcode(std::shared_ptr<const HistoryItem> item);\n", "")
 text = text.replace("    QAction *m_showBarcodeAction;\n", "")
 klipper_h.write_text(text)
-
-text = job_cpp.read_text()
-text = text.replace("#include <Prison/Barcode>\n", "")
-text = re.sub(
-    r'    \} else if \(operation == QLatin1String\("barcode"\)\) \{.*?'
-    r'    \} else if \(operation == QLatin1String\("action"\)\) \{',
-    '    } else if (operation == QLatin1String("barcode")) {\n'
-    '        setResult(false);\n'
-    '        return;\n'
-    '    } else if (operation == QLatin1String("action")) {',
-    text,
-    count=1,
-    flags=re.S,
-)
-job_cpp.write_text(text)
-
-text = engine_cpp.read_text()
-text = text.replace(
-    "setData(s_clipboardSourceName, s_barcodeKey, true);",
-    "setData(s_clipboardSourceName, s_barcodeKey, false);",
-)
-engine_cpp.write_text(text)
-
-text = clipboard_page.read_text()
-text = re.sub(
-    r"^    supportsBarcodes: \{.*?^    \}\n"
-    r"    onItemSelected:",
-    "    supportsBarcodes: false\n"
-    "    onItemSelected:",
-    text,
-    count=1,
-    flags=re.M | re.S,
-)
-clipboard_page.write_text(text)
 
 # Klipper's clipboard data engine is useful on Wayland, but its legacy popup
 # helpers still include X11-only KWindowInfo/NETWM headers. Keep the portable
@@ -334,41 +276,10 @@ clipboard_page.write_text(text)
 # blacklist lookup and X11 popup-screen selection.
 text = urlgrabber_cpp.read_text()
 text = text.replace("#include <netwm.h>\n\n", "")
-text = text.replace("#include <KWindowInfo>\n", "")
-text = text.replace("#include <KX11Extras>\n", "")
-text = text.replace(
-    """bool URLGrabber::isAvoidedWindow() const
-{
-    const WId active = KX11Extras::activeWindow();
-    if (!active) {
-        return false;
-    }
-    KWindowInfo info(active, NET::Properties(), NET::WM2WindowClass);
-    return m_myAvoidWindows.contains(QString::fromLatin1(info.windowClassName()));
-}""",
-    """bool URLGrabber::isAvoidedWindow() const
-{
-    return false;
-}""",
-)
 urlgrabber_cpp.write_text(text)
 
 text = popup_cpp.read_text()
-text = text.replace("#include <KWindowInfo>\n", "")
 text = text.replace("#include <KWindowSystem>\n", "")
-text = text.replace(
-    """    QScreen *screen = nullptr;
-    if (KWindowSystem::isPlatformX11()) {
-        KWindowInfo windowInfo(winId(), NET::WMGeometry);
-        QRect geometry = windowInfo.geometry();
-        screen = QGuiApplication::screenAt(geometry.center());
-    }
-    if (screen == nullptr) {
-        screen = QGuiApplication::screens()[0];
-    }""",
-    """    QScreen *screen = QGuiApplication::primaryScreen();
-    Q_ASSERT(screen);""",
-)
 popup_cpp.write_text(text)
 PY
 
@@ -400,18 +311,6 @@ text = re.sub(
     text,
     flags=re.M,
 )
-text = re.sub(
-    r"^if\(X11_Xcursor_FOUND\)\n\s*add_subdirectory\(cursortheme\)\nendif\(\)",
-    "# ios-kcm-wave-skip: cursor theme KCM is X11-specific",
-    text,
-    flags=re.M,
-)
-text = re.sub(
-    r"^if\(FONTCONFIG_FOUND\)\n\s*add_subdirectory\( kfontinst \)\n\s*add_subdirectory\( fonts \)\nendif\(\)",
-    "# ios-kcm-wave-skip: font KCMs need a separate non-X11 pass",
-    text,
-    flags=re.M,
-)
 path.write_text(text)
 PY
 
@@ -431,10 +330,6 @@ from xios_fixlib import Path, todo
 
 path = Path(sys.argv[1])
 text = path.read_text()
-text = text.replace(
-    "target_link_libraries(krdb PRIVATE Qt::Widgets Qt::DBus KF6::CoreAddons KF6::DBusAddons KF6::GuiAddons KF6::I18n KF6::WindowSystem KF6::ConfigWidgets X11::X11 Qt::GuiPrivate)",
-    "target_link_libraries(krdb PRIVATE Qt::Widgets Qt::DBus KF6::CoreAddons KF6::DBusAddons KF6::GuiAddons KF6::I18n KF6::WindowSystem KF6::ConfigWidgets)\nif(HAVE_X11)\n    target_link_libraries(krdb PRIVATE X11::X11 Qt::GuiPrivate)\nendif()",
-)
 # 6.7 shape: ColorScheme replaced ConfigWidgets, and X11::X11 sits in the always-on list.
 text = text.replace(
     "target_link_libraries(krdb PRIVATE Qt::Widgets Qt::DBus KF6::CoreAddons KF6::DBusAddons KF6::GuiAddons KF6::I18n KF6::WindowSystem KF6::ColorScheme X11::X11 Qt::GuiPrivate)",
@@ -491,8 +386,6 @@ from xios_fixlib import Path, todo
 
 path = Path(sys.argv[1])
 text = path.read_text()
-text = text.replace("#include <private/qtx11extras_p.h>\n", "#if defined(HAVE_X11) && HAVE_X11\n#include <private/qtx11extras_p.h>\n#endif\n")
-text = text.replace("#include <X11/Xlib.h>\n", "#if defined(HAVE_X11) && HAVE_X11\n#include <X11/Xlib.h>\n#endif\n")
 path.write_text(text)
 PY
 
@@ -530,10 +423,10 @@ source = Path(sys.argv[2])
 text = source.read_text()
 text = text.replace("\n#include <config-workspace.h>\n", "\n")
 text = text.replace('#include "shutdowndlg.h"\n', '#include "shutdowndlg.h"\n#include <config-workspace.h>\n')
-for header in ["#include <private/qtx11extras_p.h>\n", "#include <KX11Extras>\n", "#include <netwm.h>\n"]:
+for header in ["#include <KX11Extras>\n", "#include <netwm.h>\n"]:
     text = text.replace(header, f"#if defined(HAVE_X11) && HAVE_X11\n{header}#endif\n")
 text = text.replace("#include <X11/Xatom.h>\n#include <X11/Xutil.h>\n#include <fixx11h.h>\n", "#if defined(HAVE_X11) && HAVE_X11\n#include <X11/Xatom.h>\n#include <X11/Xutil.h>\n#include <fixx11h.h>\n#endif\n")
-for header in ["#include <private/qtx11extras_p.h>\n", "#include <KX11Extras>\n", "#include <netwm.h>\n"]:
+for header in ["#include <KX11Extras>\n", "#include <netwm.h>\n"]:
     text = re.sub(
         rf"(?:#if defined\(HAVE_X11\) && HAVE_X11\n)+{re.escape(header)}(?:#endif\n)+",
         f"#if defined(HAVE_X11) && HAVE_X11\n{header}#endif\n",
@@ -584,26 +477,6 @@ if old in text:
     text = text.replace(old, new)
 elif "KX11Extras::setState(winId(), NET::SkipTaskbar | NET::SkipPager | NET::SkipSwitcher);" not in text:
     todo("logout greeter X11 window metadata block not found")
-old = """    if (KX11Extras::compositingActive()) {
-        // TODO: reenable window mask when we are without composite?
-        //        clearMask();
-    } else {
-        //        setMask(m_view->mask());
-    }
-"""
-new = """#if defined(HAVE_X11) && HAVE_X11
-    if (KX11Extras::compositingActive()) {
-        // TODO: reenable window mask when we are without composite?
-        //        clearMask();
-    } else {
-        //        setMask(m_view->mask());
-    }
-#endif
-"""
-if old in text:
-    text = text.replace(old, new)
-elif "KX11Extras::compositingActive()" not in text:
-    todo("logout greeter compositing block not found")
 source.write_text(text)
 PY
 
@@ -673,14 +546,6 @@ cmake.write_text(text)
 kio = Path(sys.argv[2])
 text = kio.read_text()
 text = text.replace("#include <KDirNotify>", "#include <kdirnotify.h>")
-text = text.replace(
-    """    org::kde::kded6 kded(QStringLiteral("org.kde.kded6"), QStringLiteral("/kded"), QDBusConnection::sessionBus());
-    auto pending = kded.loadModule("desktopnotifier");
-    pending.waitForFinished();
-""",
-    """    // iOS first-light skips the desktopnotifier KDED sidecar; desktop:/ remains usable.
-""",
-)
 kio.write_text(text)
 
 notifier = Path(sys.argv[3])
@@ -695,47 +560,6 @@ from xios_fixlib import Path, todo
 
 path = Path(sys.argv[1])
 text = path.read_text()
-moc_marker = "# iOS cross-build: qdbusxml2cpp sources include generated moc files"
-if moc_marker not in text:
-    needle = "qt_add_dbus_interface(plasma_shell_SRCS ${krunner_xml} krunner_interface)\n\n\n"
-    if needle not in text:
-        todo("plasmashell DBus interface marker not found")
-    text = text.replace(
-        needle,
-        needle
-        + f"""{moc_marker}; make the dependency explicit so Ninja does not race
-# the qdbusxml2cpp compile before moc generation.
-set_source_files_properties(
-    ${{CMAKE_CURRENT_BINARY_DIR}}/plasmashelladaptor.cpp
-    PROPERTIES OBJECT_DEPENDS ${{CMAKE_CURRENT_BINARY_DIR}}/moc_plasmashelladaptor.cpp
-)
-set_source_files_properties(
-    ${{CMAKE_CURRENT_BINARY_DIR}}/krunner_interface.cpp
-    PROPERTIES OBJECT_DEPENDS ${{CMAKE_CURRENT_BINARY_DIR}}/moc_krunner_interface.cpp
-)
-
-# iOS cross-build: generated logging headers are included by ordinary sources;
-# make the dependency explicit so Ninja does not race those compiles.
-set_source_files_properties(
-    main.cpp
-    panelshadows.cpp
-    panelview.cpp
-    osd.cpp
-    shellcorona.cpp
-    autohidescreenedge.cpp
-    scripting/appinterface.cpp
-    scripting/configgroup.cpp
-    scripting/scriptengine.cpp
-    scripting/scriptengine_v1.cpp
-    PROPERTIES OBJECT_DEPENDS ${{CMAKE_CURRENT_BINARY_DIR}}/debug.h
-)
-set_source_files_properties(
-    screenpool.cpp
-    PROPERTIES OBJECT_DEPENDS ${{CMAKE_CURRENT_BINARY_DIR}}/screenpool-debug.h
-)
-
-""",
-    )
 marker = "# iOS first-light QML import shims"
 if marker not in text:
     needle = "install( FILES dbus/org.kde.PlasmaShell.xml DESTINATION ${KDE_INSTALL_DBUSINTERFACEDIR} )\n"
@@ -863,34 +687,6 @@ import re as _re
 text = _re.sub(r"    const auto locale = icu::Locale\(QLocale::system\(\)\.name\(\)\.toLatin1\(\)(?:\.constData\(\))?\);\n"
                r"    UErrorCode error = U_ZERO_ERROR;\n.*?\n    \}\n\n", "", text, flags=_re.S, count=1)
 source.write_text(text)
-PY
-
-python3 - "$src/applets/kicker/plugin/rootmodel.cpp" <<'PY'
-import sys
-from xios_fixlib import Path, todo
-
-path = Path(sys.argv[1])
-text = path.read_text()
-text = text.replace(
-    """    , m_favorites(new KAStatsFavoritesModel(this))
-    , m_systemModel(nullptr)
-""",
-    """    , m_favorites(new KAStatsFavoritesModel(this))
-    , m_systemModel(new SystemModel(this))
-""",
-)
-text = text.replace(
-    """    m_systemModel = new SystemModel(this);
-    QObject::connect(m_systemModel, &SystemModel::sessionManagementStateChanged, this, &RootModel::refresh);
-""",
-    """    if (!m_systemModel) {
-        m_systemModel = new SystemModel(this);
-    }
-    QObject::disconnect(m_systemModel, &SystemModel::sessionManagementStateChanged, this, &RootModel::refresh);
-    QObject::connect(m_systemModel, &SystemModel::sessionManagementStateChanged, this, &RootModel::refresh);
-""",
-)
-path.write_text(text)
 PY
 
 python3 - "$src/shell/main.cpp" <<'PY'
@@ -1334,107 +1130,6 @@ elif "if (pipe(pipeFds) != 0)" not in text:
 path.write_text(text)
 PY
 
-python3 - "$src/applets/kicker/plugin/dashboardwindow.cpp" <<'PY'
-import sys
-from xios_fixlib import Path, todo
-
-path = Path(sys.argv[1])
-text = path.read_text()
-text = text.replace("#include <KX11Extras>\n", "#if defined(HAVE_X11) && HAVE_X11\n#include <KX11Extras>\n#endif\n")
-text = text.replace(
-    """        showFullScreen();
-        KX11Extras::forceActiveWindow(winId());
-""",
-    """        showFullScreen();
-#if defined(HAVE_X11) && HAVE_X11
-        if (KWindowSystem::isPlatformX11()) {
-            KX11Extras::forceActiveWindow(winId());
-        } else
-#endif
-        {
-            requestActivate();
-        }
-""",
-)
-text = text.replace(
-    """            if (KWindowSystem::isPlatformX11()) {
-                KX11Extras::setState(winId(), NET::SkipTaskbar | NET::SkipPager | NET::SkipSwitcher);
-            } else {
-                if (m_plasmashell) {
-                    auto *surface = KWayland::Client::Surface::fromQtWinId(winId());
-                    auto *plasmashellSurface = KWayland::Client::PlasmaShellSurface::get(surface);
-
-                    if (!plasmashellSurface) {
-                        plasmashellSurface = m_plasmashell->createSurface(surface, this);
-                    }
-
-                    plasmashellSurface->setSkipSwitcher(true);
-                    plasmashellSurface->setSkipTaskbar(true);
-                }
-            }
-""",
-    """#if defined(HAVE_X11) && HAVE_X11
-            if (KWindowSystem::isPlatformX11()) {
-                KX11Extras::setState(winId(), NET::SkipTaskbar | NET::SkipPager | NET::SkipSwitcher);
-            } else
-#endif
-            {
-                if (m_plasmashell) {
-                    auto *surface = KWayland::Client::Surface::fromQtWinId(winId());
-                    auto *plasmashellSurface = KWayland::Client::PlasmaShellSurface::get(surface);
-
-                    if (!plasmashellSurface) {
-                        plasmashellSurface = m_plasmashell->createSurface(surface, this);
-                    }
-
-                    plasmashellSurface->setSkipSwitcher(true);
-                    plasmashellSurface->setSkipTaskbar(true);
-                }
-            }
-""",
-)
-text = text.replace(
-    """        if (isVisible()) {
-            KX11Extras::forceActiveWindow(winId());
-        }
-""",
-    """        if (isVisible()) {
-#if defined(HAVE_X11) && HAVE_X11
-            if (KWindowSystem::isPlatformX11()) {
-                KX11Extras::forceActiveWindow(winId());
-            } else
-#endif
-            {
-                requestActivate();
-            }
-        }
-""",
-)
-path.write_text(text)
-PY
-
-python3 - "$src/applets/kicker/plugin/windowsystem.cpp" <<'PY'
-import sys
-from xios_fixlib import Path, todo
-
-path = Path(sys.argv[1])
-text = path.read_text()
-text = text.replace("#include <KX11Extras>\n", "#if defined(HAVE_X11) && HAVE_X11\n#include <KX11Extras>\n#endif\n")
-text = text.replace(
-    """    KX11Extras::forceActiveWindow(item->window()->winId());
-""",
-    """#if defined(HAVE_X11) && HAVE_X11
-    if (KWindowSystem::isPlatformX11()) {
-        KX11Extras::forceActiveWindow(item->window()->winId());
-        return;
-    }
-#endif
-    item->window()->requestActivate();
-""",
-)
-path.write_text(text)
-PY
-
 python3 - "$src/shell/panelview.cpp" "$src/shell/shellcorona.cpp" <<'PY'
 import sys
 from xios_fixlib import Path, todo
@@ -1443,22 +1138,8 @@ for name in sys.argv[1:]:
     path = Path(name)
     text = path.read_text()
     text = text.replace("#include <KX11Extras>\n", "#if defined(HAVE_X11) && HAVE_X11\n#include <KX11Extras>\n#endif\n")
-    text = text.replace("""        if (!KWindowSystem::isPlatformX11() || KX11Extras::compositingActive()) {
-            setMask(screenPanelRect);
-        } else {
-            setMask(mask);
-        }
-""", """#if defined(HAVE_X11) && HAVE_X11
-        if (!KWindowSystem::isPlatformX11() || KX11Extras::compositingActive()) {
-            setMask(screenPanelRect);
-        } else {
-            setMask(mask);
-        }
-#else
-        setMask(screenPanelRect);
-#endif
-""")
-    text = text.replace("""        if (KWindowSystem::isPlatformX11()) {
+    if path.name == "panelview.cpp":
+        text = text.replace("""        if (KWindowSystem::isPlatformX11()) {
             KX11Extras::forceActiveWindow(winId());
         } else {
             showTemporarily();
@@ -1482,60 +1163,6 @@ from xios_fixlib import Path, todo
 path = Path(sys.argv[1])
 text = path.read_text()
 text = text.replace("#if HAVE_X11\n#include <KX11Extras>\n#endif", "#if defined(HAVE_X11) && HAVE_X11\n#include <KX11Extras>\n#endif")
-text = text.replace("""    if (KWindowSystem::isPlatformX11()) {
-        KX11Extras::setType(winId(), NET::Dock);
-        KX11Extras::setState(winId(), NET::KeepAbove);
-        switch (m_containment->location()) {
-        case Plasma::Types::TopEdge:
-            setPosition(available.topLeft() + screen()->geometry().topLeft());
-            break;
-        case Plasma::Types::LeftEdge:
-            setPosition(available.topLeft() + screen()->geometry().topLeft());
-            break;
-        case Plasma::Types::RightEdge:
-            setPosition(available.topLeft() + screen()->geometry().topRight() - QPoint(width(), 0));
-            break;
-        case Plasma::Types::BottomEdge:
-        default:
-            setPosition(available.bottomLeft() + screen()->geometry().topLeft() - QPoint(0, height()));
-        }
-    } else if (m_layerWindow) {
-""", """#if defined(HAVE_X11) && HAVE_X11
-    if (KWindowSystem::isPlatformX11()) {
-        KX11Extras::setType(winId(), NET::Dock);
-        KX11Extras::setState(winId(), NET::KeepAbove);
-        switch (m_containment->location()) {
-        case Plasma::Types::TopEdge:
-            setPosition(available.topLeft() + screen()->geometry().topLeft());
-            break;
-        case Plasma::Types::LeftEdge:
-            setPosition(available.topLeft() + screen()->geometry().topLeft());
-            break;
-        case Plasma::Types::RightEdge:
-            setPosition(available.topLeft() + screen()->geometry().topRight() - QPoint(width(), 0));
-            break;
-        case Plasma::Types::BottomEdge:
-        default:
-            setPosition(available.bottomLeft() + screen()->geometry().topLeft() - QPoint(0, height()));
-        }
-    } else
-#endif
-    if (m_layerWindow) {
-""")
-text = text.replace("""    if (KWindowSystem::isPlatformX11()) {
-        KX11Extras::setType(winId(), NET::AppletPopup);
-    } else {
-        PlasmaShellWaylandIntegration::get(this)->setRole(QtWayland::org_kde_plasma_surface::role::role_appletpopup);
-    }
-""", """#if defined(HAVE_X11) && HAVE_X11
-    if (KWindowSystem::isPlatformX11()) {
-        KX11Extras::setType(winId(), NET::AppletPopup);
-    } else
-#endif
-    {
-        PlasmaShellWaylandIntegration::get(this)->setRole(QtWayland::org_kde_plasma_surface::role::role_appletpopup);
-    }
-""")
 path.write_text(text)
 PY
 
@@ -1545,35 +1172,8 @@ from xios_fixlib import Path, todo
 
 path = Path(sys.argv[1])
 text = path.read_text()
-text = text.replace("#include <qopenglshaderprogram.h>\n", "")
 text = text.replace("#include <KStartupInfo>\n", "#if defined(HAVE_X11) && HAVE_X11\n#include <KStartupInfo>\n#endif\n")
 text = text.replace("#include <KX11Extras>\n", "#if defined(HAVE_X11) && HAVE_X11\n#include <KX11Extras>\n#endif\n")
-text = text.replace("""    if (KWindowSystem::isPlatformWayland()) {
-        m_layerWindow = LayerShellQt::Window::get(this);
-        m_layerWindow->setKeyboardInteractivity(LayerShellQt::Window::KeyboardInteractivityOnDemand);
-        m_layerWindow->setExclusiveZone(-1);
-        m_layerWindow->setLayer(LayerShellQt::Window::LayerBackground);
-        m_layerWindow->setScope(QStringLiteral("desktop"));
-        m_layerWindow->setCloseOnDismissed(false);
-    } else {
-        KX11Extras::setType(winId(), NET::Desktop);
-        KX11Extras::setState(winId(), NET::KeepBelow);
-    }
-""", """    if (KWindowSystem::isPlatformWayland()) {
-        m_layerWindow = LayerShellQt::Window::get(this);
-        m_layerWindow->setKeyboardInteractivity(LayerShellQt::Window::KeyboardInteractivityOnDemand);
-        m_layerWindow->setExclusiveZone(-1);
-        m_layerWindow->setLayer(LayerShellQt::Window::LayerBackground);
-        m_layerWindow->setScope(QStringLiteral("desktop"));
-        m_layerWindow->setCloseOnDismissed(false);
-    }
-#if defined(HAVE_X11) && HAVE_X11
-    else {
-        KX11Extras::setType(winId(), NET::Desktop);
-        KX11Extras::setState(winId(), NET::KeepBelow);
-    }
-#endif
-""")
 text = text.replace("""            if (window && qGuiApp->nativeInterface<QNativeInterface::QX11Application>()) {
                 KStartupInfo::setNewStartupId(window, qgetenv("DESKTOP_STARTUP_ID"));
             }
@@ -1601,19 +1201,6 @@ from xios_fixlib import Path, todo
 
 path = Path(sys.argv[1])
 text = path.read_text()
-text = text.replace("""void ShellCorona::clearPreviousWindow()
-{
-    m_previousWId = 0;
-    m_previousPlasmaWindow = nullptr;
-}
-""", """void ShellCorona::clearPreviousWindow()
-{
-#if defined(HAVE_X11) && HAVE_X11
-    m_previousWId = 0;
-#endif
-    m_previousPlasmaWindow = nullptr;
-}
-""")
 path.write_text(text)
 PY
 
@@ -1624,7 +1211,6 @@ from xios_fixlib import Path, todo
 
 path = Path(sys.argv[1])
 text = path.read_text()
-text = re.sub(r"^([ \t]*)ecm_install_po_files_as_qm\(", r"\1# ios-bringup-no-linguist: ecm_install_po_files_as_qm(", text, flags=re.M)
 path.write_text(text)
 PY
 

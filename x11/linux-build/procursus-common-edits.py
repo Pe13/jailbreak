@@ -139,6 +139,30 @@ def apply_all(
         return s.replace(wipe, wipe + block, 1) if wipe in s else s
     edit("Makefile", patch_changelog)
 
+    # DO_PATCH was a loop whose status is the last patch's, so a patch that failed in the
+    # middle was skipped silently. Stop at the first one, in patch's non-interactive mode
+    # (-f), and fail if a patch file cannot be read. No directory or an empty one is fine
+    # (upstream's `cd` failure made the loop run over the repository root instead).
+    # Braces, not a subshell: some recipes call it inside an `if ...; \` line.
+    def patch_do_patch(s):
+        if "did not apply to" in s:
+            return s
+        new = (
+            "DO_PATCH    = { if [ -d $(BUILD_PATCH)/$(1) ]; then set -o pipefail; cd $(BUILD_PATCH)/$(1); \\\n"
+            "\tfor PATCHFILE in *; do \\\n"
+            "\t\t[ -f \"$$PATCHFILE\" ] || continue; \\\n"
+            "\t\tif [ ! -f $(BUILD_WORK)/$(2)/$$PATCHFILE.done ]; then \\\n"
+            "\t\t\tsed -e 's|@MEMO_PREFIX@|$(MEMO_PREFIX)|g' -e 's|@MEMO_SUB_PREFIX@|$(MEMO_SUB_PREFIX)|g' -e 's|@MEMO_ALT_PREFIX@|$(MEMO_ALT_PREFIX)|g' \"$$PATCHFILE\" | patch -sNf -d $(BUILD_WORK)/$(2) $(3) && \\\n"
+            "\t\t\ttouch $(BUILD_WORK)/$(2)/$$PATCHFILE.done || \\\n"
+            "\t\t\t{ echo \"ERROR: $$PATCHFILE did not apply to $(2); the tree is now half patched, use rebuild-<pkg> after fixing it\" >&2; exit 1; }; \\\n"
+            "\t\tfi; \\\n"
+            "\tdone; set +o pipefail; fi; }\n"
+        )
+        pat = re.compile(r"^DO_PATCH    = cd .*?\n\tdone\n", re.M | re.S)
+        assert len(pat.findall(s)) == 1, "DO_PATCH not found exactly once"
+        return pat.sub(lambda m: new, s, count=1)
+    edit("Makefile", patch_do_patch)
+
     # The `setup` target copies macOS-SDK framework headers (FSEvents, Kernel,
     # IOKit, Security, sys/ttydev.h, ...). We provide a real MacOSX.sdk in the
     # image, but keep these copies non-fatal as a safety net for any header a

@@ -2,11 +2,14 @@
 set -euo pipefail
 
 src=${1:?usage: plasma-mobile-ios-fixes.sh <plasma-mobile-source-dir>}
+# xios_fixlib fails the script when an edit matches nothing or its file is gone.
+export XIOS_FIX_SRC="$src"
+export PYTHONPATH="$(cd "$(dirname "$0")" && pwd)${PYTHONPATH:+:$PYTHONPATH}"
 
 python3 - "$src/CMakeLists.txt" <<'PY'
 import re
 import sys
-from pathlib import Path
+from xios_fixlib import Path
 
 path = Path(sys.argv[1])
 text = path.read_text()
@@ -42,7 +45,7 @@ PY
 python3 - "$src/components/CMakeLists.txt" <<'PY'
 import re
 import sys
-from pathlib import Path
+from xios_fixlib import Path
 
 path = Path(sys.argv[1])
 text = path.read_text()
@@ -68,37 +71,12 @@ PY
 # block before install(TARGETS), which taskpanel's CMakeLists does not have, so
 # taskpanel's plugin is left alone on purpose: it is built and shipped, and the
 # navigation panel (patched further down) runs on it.
-python3 - "$src/containments/panel/CMakeLists.txt" "$src/containments/taskpanel/CMakeLists.txt" <<'PY'
-import re
-import sys
-from pathlib import Path
-
-for arg in sys.argv[1:]:
-    path = Path(arg)
-    text = path.read_text()
-    text = re.sub(r"(?ms)^set\(.*?^install\(TARGETS .*?\n", "# xios-ios-skip: C++ containment plugin\n", text)
-    path.write_text(text)
-PY
-
-python3 - "$src/containments/homescreens/halcyon/CMakeLists.txt" <<'PY'
-import re
-import sys
-from pathlib import Path
-
-for arg in sys.argv[1:]:
-    path = Path(arg)
-    text = path.read_text()
-    text = re.sub(r"(?ms)^set\(.*?^install\(TARGETS .*?\n", "# xios-ios-skip: C++ homescreen plugin\n", text)
-    text = re.sub(r"^add_subdirectory\(plugin\)", "# xios-ios-skip: add_subdirectory(plugin)", text, flags=re.M)
-    path.write_text(text)
-PY
-
 # Folio registers its private QML types from the containment plugin constructor.
 # Install a module directory so `import org.kde.private.mobile.homescreen.folio`
 # resolves once the containment has registered those types.
 python3 - "$src/containments/homescreens/folio/CMakeLists.txt" <<'PY'
 import sys
-from pathlib import Path
+from xios_fixlib import Path
 
 path = Path(sys.argv[1])
 text = path.read_text()
@@ -119,7 +97,7 @@ PY
 # installed apps.
 python3 - "$src/containments/homescreens/folio/applicationlistmodel.cpp" <<'PY'
 import sys
-from pathlib import Path
+from xios_fixlib import Path
 
 path = Path(sys.argv[1])
 text = path.read_text()
@@ -142,40 +120,6 @@ new = """    // initialize wayland window checking when available; app listing i
 """
 if old in text:
     text = text.replace(old, new, 1)
-text = text.replace(
-    """ApplicationListModel::ApplicationListModel(HomeScreen *parent)
-    : QAbstractListModel(parent)
-{""",
-    """ApplicationListModel::ApplicationListModel(HomeScreen *parent)
-    : QAbstractListModel(parent)
-    , m_homeScreen{parent}
-{""",
-    1,
-)
-text = text.replace(
-    """    const KService::List apps = KApplicationTrader::query(filter);
-
-    for (const KService::Ptr &service : apps) {""",
-    """    KService::List apps = KApplicationTrader::query(filter);
-    if (apps.isEmpty()) {
-        const QStringList fallbackIds = {
-            QStringLiteral("org.kde.kwrite.desktop"),
-            QStringLiteral("org.kde.gwenview.desktop"),
-            QStringLiteral("org.kde.ark.desktop"),
-            QStringLiteral("systemsettings.desktop"),
-        };
-        for (const QString &storageId : fallbackIds) {
-            KService::Ptr service = KService::serviceByStorageId(storageId);
-            if (service && filter(service)) {
-                apps << service;
-            }
-        }
-        qWarning() << "xios: Folio ApplicationListModel used storage-id fallback" << apps.size();
-    }
-
-    for (const KService::Ptr &service : apps) {""",
-    1,
-)
 path.write_text(text)
 PY
 
@@ -184,7 +128,7 @@ PY
 # from its preferred:// default and reports Provider.Unknown on iOS.
 python3 - "$src/shell/contents/layout.js" <<'PY'
 import sys
-from pathlib import Path
+from xios_fixlib import Path
 
 path = Path(sys.argv[1])
 text = path.read_text()
@@ -205,7 +149,7 @@ PY
 # warning). Use plasma-desktop's real panel toolbox package instead.
 python3 - "$src/shell/contents/defaults" <<'PY'
 import sys
-from pathlib import Path
+from xios_fixlib import Path
 
 path = Path(sys.argv[1])
 text = path.read_text()
@@ -223,7 +167,7 @@ PY
 #  - nightcolor/screenrotation: hidden — no KWin night-color pipeline / no KScreen+orientation sensor.
 python3 - "$src/quicksettings/CMakeLists.txt" <<'PY'
 import sys
-from pathlib import Path
+from xios_fixlib import Path
 
 path = Path(sys.argv[1])
 text = path.read_text()
@@ -241,7 +185,7 @@ PY
 # screenshotutil.cpp (rewritten below) shells out to grim instead.
 python3 - "$src/quicksettings/screenshot/CMakeLists.txt" <<'PY'
 import sys
-from pathlib import Path
+from xios_fixlib import Path
 
 path = Path(sys.argv[1])
 text = path.read_text()
@@ -255,7 +199,7 @@ PY
 # implementation) instead of KWin's unimplemented org.kde.KWin.ScreenShot2.
 python3 - "$src/quicksettings/screenshot/screenshotutil.h" <<'PY'
 import sys
-from pathlib import Path
+from xios_fixlib import Path
 
 path = Path(sys.argv[1])
 path.write_text("""/*
@@ -287,7 +231,7 @@ PY
 
 python3 - "$src/quicksettings/screenshot/screenshotutil.cpp" <<'PY'
 import sys
-from pathlib import Path
+from xios_fixlib import Path
 
 path = Path(sys.argv[1])
 path.write_text("""/*
@@ -369,7 +313,7 @@ PY
 # no longer used by this tile either.
 python3 - "$src/quicksettings/flashlight/CMakeLists.txt" <<'PY'
 import sys
-from pathlib import Path
+from xios_fixlib import Path
 
 path = Path(sys.argv[1])
 text = path.read_text()
@@ -386,7 +330,7 @@ PY
 # AVCaptureDevice on writes. Class surface kept identical so QML is unchanged.
 python3 - "$src/quicksettings/flashlight/flashlightutil.h" <<'PY'
 import sys
-from pathlib import Path
+from xios_fixlib import Path
 
 path = Path(sys.argv[1])
 path.write_text("""/*
@@ -432,7 +376,7 @@ PY
 
 python3 - "$src/quicksettings/flashlight/flashlightutil.cpp" <<'PY'
 import sys
-from pathlib import Path
+from xios_fixlib import Path
 
 path = Path(sys.argv[1])
 path.write_text("""/*
@@ -537,7 +481,7 @@ PY
 # kept in the default list — it is WIRED to the xios-fhs torch bridge.
 python3 - "$src/components/quicksettingsplugin/quicksettingsconfig.cpp" <<'PY'
 import sys
-from pathlib import Path
+from xios_fixlib import Path
 
 path = Path(sys.argv[1])
 text = path.read_text()
@@ -553,7 +497,7 @@ PY
 # audio uses the PulseAudio session helpers.
 python3 - "$src/components/mobileshell/shellutil.h" "$src/components/mobileshell/shellutil.cpp" <<'PY'
 import sys
-from pathlib import Path
+from xios_fixlib import Path
 
 header = Path(sys.argv[1])
 source = Path(sys.argv[2])
@@ -726,7 +670,7 @@ PY
 
 python3 - "$src/components/mobileshell/CMakeLists.txt" <<'PY'
 import sys
-from pathlib import Path
+from xios_fixlib import Path
 
 path = Path(sys.argv[1])
 text = path.read_text()
@@ -751,7 +695,7 @@ PY
 python3 - "$src" <<'PY'
 import re
 import sys
-from pathlib import Path
+from xios_fixlib import Path
 
 src = Path(sys.argv[1])
 
@@ -1136,8 +1080,9 @@ def qualify_qtquick_component(rel: str, type_name: str) -> None:
         flags=re.M,
     )
     text = re.sub(rf"^{type_name}\s*\{{", f"QtQuick.{type_name} {{", text, count=1, flags=re.M)
-    text = re.sub(r"^(\s*)Component\s*\{", r"\1QtQuick.Component {", text, count=1, flags=re.M)
-    text = re.sub(r"^(\s*)Keys\.", r"\1QtQuick.Keys.", text, flags=re.M)
+    if type_name == "GridView":  # the only one that uses these
+        text = re.sub(r"^(\s*)Component\s*\{", r"\1QtQuick.Component {", text, count=1, flags=re.M)
+        text = re.sub(r"^(\s*)Keys\.", r"\1QtQuick.Keys.", text, flags=re.M)
     path.write_text(text)
 
 qualify_qtquick_component("components/mobileshell/qml/components/GridView.qml", "GridView")
@@ -1699,11 +1644,6 @@ if panel.exists():
         "            if (containment && containment.panel !== undefined) {",
         1,
     )
-    text = text.replace(
-        "            if (containment.tabBar !== undefined) {",
-        "            if (containment && containment.tabBar !== undefined) {",
-        1,
-    )
     needle = "    Connections {\n        target: containment\n        function onActivated() {"
     if needle in text and "ignoreUnknownSignals: true" not in text:
         text = text.replace(
@@ -1736,7 +1676,7 @@ PY
 # MobileShell's ShellUtil provider to avoid a QML module cycle.
 python3 - "$src/CMakeLists.txt" <<'PY'
 import sys
-from pathlib import Path
+from xios_fixlib import Path
 
 path = Path(sys.argv[1])
 text = path.read_text()
