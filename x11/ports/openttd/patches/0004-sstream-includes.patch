@@ -1,0 +1,28 @@
+Subject: [PATCH] include <sstream> where std::stringstream is used
+
+The Apple-targeted libc++ does not bring it in through other headers.
+
+--- a/src/cargotype.cpp
++++ b/src/cargotype.cpp
+@@ -10,0 +11 @@
++#include <sstream>
+--- a/src/console_cmds.cpp
++++ b/src/console_cmds.cpp
+@@ -10,0 +11 @@
++#include <sstream>
+--- a/src/driver.cpp
++++ b/src/driver.cpp
+@@ -10,0 +11 @@
++#include <sstream>
+--- a/src/engine_gui.cpp
++++ b/src/engine_gui.cpp
+@@ -10,0 +11 @@
++#include <sstream>
+--- a/src/fileio.cpp
++++ b/src/fileio.cpp
+@@ -10,0 +11 @@
++#include <sstream>
+--- a/src/town_gui.cpp
++++ b/src/town_gui.cpp
+@@ -10,0 +11 @@
++#include <sstream>

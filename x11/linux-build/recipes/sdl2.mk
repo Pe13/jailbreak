@@ -19,7 +19,7 @@ endif
 
 SUBPROJECTS  += sdl2
 SDL2_VERSION := 2.32.10
-DEB_SDL2_V   ?= $(SDL2_VERSION)+ios3
+DEB_SDL2_V   ?= $(SDL2_VERSION)+ios4
 # Private runtime directory; must match the wrappers in the game recipes.
 XIOS_SDL2_LIBDIR := $(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/xios-sdl2
 
@@ -34,14 +34,14 @@ ifneq ($(wildcard $(BUILD_WORK)/sdl2/.build_complete),)
 sdl2:
 	@echo "Using previously built SDL2."
 else
-sdl2: sdl2-setup
+sdl2: sdl2-setup libxkbcommon pulseaudio wayland
 	cd $(BUILD_WORK)/sdl2/build && cmake .. \
 		-G Ninja \
 		$(DEFAULT_CMAKE_FLAGS) \
 		-DCMAKE_BUILD_TYPE=Release \
 		-DCMAKE_INSTALL_PREFIX=$(MEMO_PREFIX)$(MEMO_SUB_PREFIX) \
 		-DCMAKE_PREFIX_PATH="$(BUILD_BASE)/var/jb/usr;$(BUILD_BASE)/var/jb" \
-		-DWAYLAND_SCANNER=/usr/local/bin/wayland-scanner \
+		-DWAYLAND_SCANNER=/usr/bin/wayland-scanner \
 		-DSDL_XIOS_WAYLAND=ON \
 		-DSDL_SHARED=ON \
 		-DSDL_STATIC=OFF \
@@ -73,6 +73,9 @@ sdl2: sdl2-setup
 		-DSDL_DISKAUDIO=OFF \
 		-DSDL_DUMMYAUDIO=ON \
 		-DSDL_DUMMYVIDEO=ON
+	# SDL drops a backend it cannot find without an error.
+	grep -q '^#define SDL_VIDEO_DRIVER_WAYLAND 1' $(BUILD_WORK)/sdl2/build/include-config-release/SDL2/SDL_config.h
+	grep -q '^#define SDL_AUDIO_DRIVER_PULSEAUDIO 1' $(BUILD_WORK)/sdl2/build/include-config-release/SDL2/SDL_config.h
 	+ninja -C $(BUILD_WORK)/sdl2/build
 	+DESTDIR="$(BUILD_STAGE)/sdl2" ninja -C $(BUILD_WORK)/sdl2/build install
 	$(call AFTER_BUILD,copy)

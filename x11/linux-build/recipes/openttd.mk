@@ -7,8 +7,8 @@ endif
 
 SUBPROJECTS    += openttd
 OPENTTD_VERSION := 15.3
-DEB_OPENTTD_V  ?= $(OPENTTD_VERSION)+ios2
-OPENTTD_PATCH_REV := 28
+DEB_OPENTTD_V  ?= $(OPENTTD_VERSION)+ios3
+OPENTTD_PATCH_REV := 29
 
 openttd-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://cdn.openttd.org/openttd-releases/$(OPENTTD_VERSION)/openttd-$(OPENTTD_VERSION)-source.tar.xz)
