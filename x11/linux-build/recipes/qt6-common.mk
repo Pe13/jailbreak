@@ -35,6 +35,7 @@ $(QT6_CC_NOUNUSED):
 # C++/ObjC++ TU (see CMAKE_CXX/OBJCXX in QT6_MODULE_CMAKE_FLAGS below): C TUs keep the
 # full interposition, C++ TUs keep the exec* reroute (QProcess needs it) but drop the
 # `system` macro. Usage in a -setup recipe: $(call QT6_WRITE_IOSEXEC_FIXUP)
+# Written only when it changes: every object depends on it, so a new mtime rebuilds the whole tree.
 # The `\#` escapes are mandatory: an unescaped `#` inside a make variable value starts a
 # comment; \# expands to a literal # that the recipe shell then sees.
 QT6_IOSEXEC_FIXUP_H = $(BUILD_TOOLS)/qt-ios-iosexec-fixup.h
@@ -48,7 +49,9 @@ QT6_WRITE_IOSEXEC_FIXUP = \
 		'\#include <xlocale/_stdlib.h>' \
 		'\#endif' \
 		'\#undef system' \
-		'\#endif' > $(QT6_IOSEXEC_FIXUP_H)
+		'\#endif' > $(QT6_IOSEXEC_FIXUP_H).new; \
+	cmp -s $(QT6_IOSEXEC_FIXUP_H).new $(QT6_IOSEXEC_FIXUP_H) || cp $(QT6_IOSEXEC_FIXUP_H).new $(QT6_IOSEXEC_FIXUP_H); \
+	rm -f $(QT6_IOSEXEC_FIXUP_H).new
 
 # Each module is an independent cmake project and re-runs the same probing as qtbase.mk,
 # so each needs the full flag set. Notable ones beyond the obvious feature flags:
