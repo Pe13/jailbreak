@@ -1092,7 +1092,11 @@ nohup "$SETSID" ${KDE_AS_USER:+"$KDE_AS_USER"} env \
     trap stop_kde_helpers EXIT
     trap "exit 129" HUP
     trap "exit 130" INT
-    trap "exit 143" TERM
+    # "killall bash" must not end the desktop: this shell holds the session bus, and
+    # without it the global shortcuts go. A stop signals the whole process group, so
+    # KWin gets its own TERM and the wait loop below ends with it. A handler, not an
+    # ignored signal: programs started from here would inherit the latter.
+    trap : TERM
     if [ -x "$KDED_BIN" ] && [ "${XIOS_KDE_START_KDED:-1}" != 0 ]; then
       echo "launch kded: $KDED_BIN --replace"
       (
@@ -1100,7 +1104,7 @@ nohup "$SETSID" ${KDE_AS_USER:+"$KDE_AS_USER"} env \
         export QT_QUICK_BACKEND=software
         unset QSG_RHI_BACKEND QMLSCENE_DEVICE
         unset WAYLAND_DISPLAY
-        "$KDED_BIN" --replace >"$KDED_LOG" 2>&1
+        exec "$KDED_BIN" --replace >"$KDED_LOG" 2>&1
       ) &
       kded_pid=$!
       sleep "${KDED_STARTUP_GRACE:-0.5}"
@@ -1173,7 +1177,7 @@ nohup "$SETSID" ${KDE_AS_USER:+"$KDE_AS_USER"} env \
         export QT_QUICK_BACKEND=software
         unset QSG_RHI_BACKEND QMLSCENE_DEVICE
         unset WAYLAND_DISPLAY QT_WAYLAND_CLIENT_BUFFER_INTEGRATION
-        "$KAMD_BIN"
+        exec "$KAMD_BIN"
       ) &
       kamd_pid=$!
       sleep 0.5
@@ -1189,7 +1193,7 @@ nohup "$SETSID" ${KDE_AS_USER:+"$KDE_AS_USER"} env \
         export QT_QUICK_BACKEND=software
         unset QSG_RHI_BACKEND QMLSCENE_DEVICE
         unset WAYLAND_DISPLAY QT_WAYLAND_CLIENT_BUFFER_INTEGRATION
-        "$POWERDEVIL_BIN"
+        exec "$POWERDEVIL_BIN"
       ) &
       powerdevil_pid=$!
       echo "launch powerdevil: $POWERDEVIL_BIN"
@@ -1260,22 +1264,34 @@ nohup "$SETSID" ${KDE_AS_USER:+"$KDE_AS_USER"} env \
       fi
     fi
 
+    # Sleep in wait, not in a poll loop. A trapped signal interrupts it and leaves
+    # done_pid unset; then go round again.
     while kill -0 "$kwin_pid" 2>/dev/null; do
-      if ! kill -0 "$plasma_pid" 2>/dev/null; then
+      if kill -0 "$plasma_pid" 2>/dev/null; then
+        done_pid=
+        wait -n -p done_pid "$kwin_pid" "$plasma_pid"
+        done_rc=$?
+        case "${done_pid:-}" in
+          "$kwin_pid") kwin_rc=$done_rc; break ;;
+          "$plasma_pid") plasma_rc=$done_rc ;;
+          *) [ "$done_rc" -ne 127 ] || sleep 1; continue ;;
+        esac
+      else
         wait "$plasma_pid"
         plasma_rc=$?
-        echo "plasmashell exited (rc=$plasma_rc); stopping KWin"
-        kill "$kwin_pid" 2>/dev/null || true
-        wait "$kwin_pid"
-        [ -z "$kamd_pid" ] || kill "$kamd_pid" 2>/dev/null || true
-        [ -z "$kded_pid" ] || kill "$kded_pid" 2>/dev/null || true
-        mark_session_down "plasmashell exited (rc=$plasma_rc)"
-        exit "$plasma_rc"
       fi
-      sleep 1
+      echo "plasmashell exited (rc=$plasma_rc); stopping KWin"
+      kill "$kwin_pid" 2>/dev/null || true
+      wait "$kwin_pid"
+      [ -z "$kamd_pid" ] || kill "$kamd_pid" 2>/dev/null || true
+      [ -z "$kded_pid" ] || kill "$kded_pid" 2>/dev/null || true
+      mark_session_down "plasmashell exited (rc=$plasma_rc)"
+      exit "$plasma_rc"
     done
-    wait "$kwin_pid"
-    kwin_rc=$?
+    if [ -z "${kwin_rc:-}" ]; then
+      wait "$kwin_pid"
+      kwin_rc=$?
+    fi
     echo "kwin exited (rc=$kwin_rc); stopping plasmashell"
     kill "$plasma_pid" 2>/dev/null || true
     [ -z "$kamd_pid" ] || kill "$kamd_pid" 2>/dev/null || true
