@@ -1,0 +1,20 @@
+Subject: cursor save and restore must not depend on initialisation order
+
+Mv::save and Mv::restore are built from Fx::e, a global of another file that may not be initialised yet. Here it is not,
+and the kill prompt prints a bare "s" and "u", so its buttons are placed from the wrong column. Upstream code (1.4.8).
+
+--- a/src/btop_tools.hpp
++++ b/src/btop_tools.hpp
+@@ -119,10 +119,10 @@
+ 	inline string d(int x) { return Fx::e + to_string(x) + 'B'; }
+ 
+ 	//* Save cursor position
+-	const string save = Fx::e + "s";
++	inline const string save = "\x1b[s";
+ 
+ 	//* Restore saved cursor position
+-	const string restore = Fx::e + "u";
++	inline const string restore = "\x1b[u";
+ }
+ 
+ //* Collection of escape codes and functions for terminal manipulation

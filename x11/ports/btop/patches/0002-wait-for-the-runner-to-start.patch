@@ -1,0 +1,43 @@
+Subject: wait until the runner thread has taken its job
+
+run() waits at most 10 ms for the runner thread to become active. A key press in the process list calls run() twice, and
+if the thread has not started by the second call, Config::unlock() copies the thread's old selection over the new one:
+the press is lost. On the iPad the thread often needs longer than 10 ms. Wait for the thread to take the job instead.
+Upstream code (1.4.8).
+
+--- a/src/btop.cpp
++++ b/src/btop.cpp
+@@ -353,6 +353,7 @@
+ //* Manages secondary thread for collection and drawing of boxes
+ namespace Runner {
+ 	atomic_waiting_lock active;
++	atomic_waiting_lock triggered;	//? Set from the trigger until the runner thread has taken the job
+ 	atomic<bool> stopping (false);
+ 	atomic<bool> waiting (false);
+ 	atomic<bool> redraw (false);
+@@ -475,12 +476,14 @@
+ 				stopping = true;
+ 			}
+ 			if (stopping or Global::resized) {
++				triggered.store(false);
+ 				sleep_ms(1);
+ 				continue;
+ 			}
+ 
+ 			//? Atomic lock used for blocking non thread-safe actions in main thread
+ 			auto lck = active.lock();
++			triggered.store(false);
+ 
+ 			//? Set effective user if SUID bit is set
+ 			gain_priv powers{};
+@@ -763,8 +766,9 @@
+ 
+ 			if (Menu::active and not current_conf.background_update) Global::overlay.clear();
+ 
++			triggered.store(true);
+ 			thread_trigger();
+-			atomic_wait_for(active, false, 10);
++			atomic_wait_for(triggered, true, 1000);
+ 		}
+ 
+ 

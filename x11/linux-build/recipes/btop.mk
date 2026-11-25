@@ -8,7 +8,7 @@ endif
 # mobile and as root, so no HID entitlement is granted (it would also allow observing key events).
 SUBPROJECTS  += btop
 BTOP_VERSION := 1.4.8
-DEB_BTOP_V   ?= $(BTOP_VERSION)+ios4
+DEB_BTOP_V   ?= $(BTOP_VERSION)+ios5
 
 btop-setup: setup
 	$(call GITHUB_ARCHIVE,aristocratos,btop,$(BTOP_VERSION),v$(BTOP_VERSION))
