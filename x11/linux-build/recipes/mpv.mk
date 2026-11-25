@@ -8,7 +8,7 @@ endif
 
 SUBPROJECTS  += mpv
 MPV_VERSION  := 0.36.0
-DEB_MPV_V    ?= $(MPV_VERSION)+ios2
+DEB_MPV_V    ?= $(MPV_VERSION)+ios6
 
 mpv-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://github.com/mpv-player/mpv/archive/refs/tags/v$(MPV_VERSION).tar.gz)
@@ -39,7 +39,7 @@ ifneq ($(wildcard $(BUILD_WORK)/mpv/.build_complete),)
 mpv:
 	@echo "Using previously built mpv."
 else
-mpv: mpv-setup ffmpeg libass freetype fontconfig harfbuzz libfribidi wayland wayland-protocols libxkbcommon mesa libjpeg-turbo pulseaudio
+mpv: mpv-setup ffmpeg libass freetype fontconfig harfbuzz libfribidi wayland wayland-protocols libxkbcommon mesa libjpeg-turbo luajit pulseaudio
 	# native wayland-scanner on PATH + a native pkg-config at its .pc (same trick as foot/imv).
 	cd $(BUILD_WORK)/mpv/build && \
 		printf "[binaries]\npkgconfig = 'pkg-config'\n[built-in options]\npkg_config_path = ['$(WAYLAND_NATIVE_ROOT)/lib/pkgconfig']\n" > native.txt && \
@@ -105,7 +105,7 @@ mpv: mpv-setup ffmpeg libass freetype fontconfig harfbuzz libfribidi wayland way
 		-Dpulse=enabled \
 		-Dsndio=disabled \
 		-Dwasapi=disabled \
-		-Dlua=disabled \
+		-Dlua=luajit \
 		-Djavascript=disabled \
 		-Dlibarchive=disabled \
 		-Duchardet=disabled \
@@ -150,7 +150,7 @@ mpv-package: mpv-stage
 		$(BUILD_DIST)/mpv/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share/applications/mpv-iosc.desktop
 	chmod 0644 $(BUILD_DIST)/mpv/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share/applications/mpv-iosc.desktop
 
-	$(call SIGN,mpv,iosc-gpu-client-ent.xml,,,nogeneral)
+	$(call SIGN,mpv,ladybird-ent.xml,,,nogeneral)
 	$(call PACK,mpv,DEB_MPV_V)
 	rm -rf $(BUILD_DIST)/mpv
 

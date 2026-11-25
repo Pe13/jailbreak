@@ -1,0 +1,22 @@
+--- a/audio/decode/ad_spdif.c	2026-11-24 03:21:57.457774324 +0100
++++ b/audio/decode/ad_spdif.c	2026-11-24 03:21:57.457974165 +0100
+@@ -53,7 +53,7 @@
+     struct mp_decoder public;
+ };
+ 
+-static int write_packet(void *p, uint8_t *buf, int buf_size)
++static int write_packet(void *p, const uint8_t *buf, int buf_size)
+ {
+     struct spdifContext *ctx = p;
+ 
+--- a/filters/f_lavfi.c	2026-11-24 03:22:14.805700480 +0100
++++ b/filters/f_lavfi.c	2026-11-24 03:22:14.806052412 +0100
+@@ -1024,7 +1024,7 @@
+     case AV_OPT_TYPE_VIDEO_RATE:        return "fps";
+     case AV_OPT_TYPE_DURATION:          return "duration";
+     case AV_OPT_TYPE_COLOR:             return "color";
+-    case AV_OPT_TYPE_CHANNEL_LAYOUT:    return "channellayout";
++    case AV_OPT_TYPE_CHLAYOUT:    return "channellayout";
+     case AV_OPT_TYPE_BOOL:              return "bool";
+     case AV_OPT_TYPE_CONST: // fallthrough
+     default:

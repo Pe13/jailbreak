@@ -11,8 +11,11 @@
 # real ANGLE libEGL (ANGLE_REAL_LIBEGL; the shim also falls back to
 # libEGL.angle.dylib on its own, so this is belt-and-suspenders) and forces the
 # wayland GLES VO so a window maps under iosc even before a frame decodes. It
-# also keeps decoding on the CPU: iOS has no useful FFmpeg hwdec path here, and
-# the source build skips hwdec enumeration entirely when the option is `no`.
+# also decodes with VideoToolbox when the codec has a hardware decoder (H.264, HEVC,
+# VP9), copying the frames back for the GL renderer; anything else decodes on the CPU.
+#
+# pseudo-gui is what stock mpv.desktop uses: without it, mpv started with no file (from
+# a menu) prints its usage and exits, and errors go to a terminal that is not there.
 #
 # Usage: mpv-iosc [mpv-args] <file|url>
 # Requires: a running iosc compositor (WAYLAND_DISPLAY set by the session) and
@@ -20,10 +23,12 @@
 # IOKit entitlement set, so Metal init succeeds under a fakesigned process.
 export ANGLE_REAL_LIBEGL="${ANGLE_REAL_LIBEGL:-/var/jb/lib/angle/libEGL.angle.dylib}"
 exec /var/jb/usr/bin/mpv \
-  --hwdec=no \
+  --hwdec=videotoolbox-copy \
   --vo=gpu \
+  --ao=pulse, \
   --gpu-api=opengl \
   --gpu-context=wayland \
   --opengl-es=yes \
   --force-window=yes \
+  --player-operation-mode=pseudo-gui \
   "$@"

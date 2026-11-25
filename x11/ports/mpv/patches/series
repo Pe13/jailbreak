@@ -1,2 +1,4 @@
 0001-ios-skip-hwdec-enum-when-disabled.patch
 0002-ios-register-objc-cross-compiler.patch
+0003-ffmpeg7.patch
+0004-ffmpeg7-swresample.patch

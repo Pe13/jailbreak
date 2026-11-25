@@ -1,0 +1,43 @@
+swresample: set the channel layouts through AVChannelLayout. With FFmpeg 7 every audio conversion failed, and the file
+played without sound.
+
+--- a/filters/f_swresample.c
++++ b/filters/f_swresample.c
+@@ -155,6 +155,15 @@
+     memcpy(map, nmap, sizeof(nmap));
+ }
+ 
++// FFmpeg 7 dropped the integer in/out_channel_layout options.
++static void set_ch_layout(struct SwrContext *swr, const char *name, uint64_t mask)
++{
++    AVChannelLayout layout = {0};
++    if (av_channel_layout_from_mask(&layout, mask) >= 0)
++        av_opt_set_chlayout(swr, name, &layout, 0);
++    av_channel_layout_uninit(&layout);
++}
++
+ static bool configure_lavrr(struct priv *p, bool verbose)
+ {
+     close_lavrr(p);
+@@ -270,8 +279,8 @@
+     out_ch_layout = fudge_layout_conversion(p, in_ch_layout, out_ch_layout);
+ 
+     // Real conversion; output is input to avrctx_out.
+-    av_opt_set_int(p->avrctx, "in_channel_layout",  in_ch_layout, 0);
+-    av_opt_set_int(p->avrctx, "out_channel_layout", out_ch_layout, 0);
++    set_ch_layout(p->avrctx, "in_chlayout", in_ch_layout);
++    set_ch_layout(p->avrctx, "out_chlayout", out_ch_layout);
+     av_opt_set_int(p->avrctx, "in_sample_rate",     p->in_rate, 0);
+     av_opt_set_int(p->avrctx, "out_sample_rate",    p->out_rate, 0);
+     av_opt_set_int(p->avrctx, "in_sample_fmt",      in_samplefmt, 0);
+@@ -283,8 +292,8 @@
+     uint64_t fake_out_ch_layout = mp_chmap_to_lavc_unchecked(&fake_chmap);
+     if (!fake_out_ch_layout)
+         goto error;
+-    av_opt_set_int(p->avrctx_out, "in_channel_layout",  fake_out_ch_layout, 0);
+-    av_opt_set_int(p->avrctx_out, "out_channel_layout", fake_out_ch_layout, 0);
++    set_ch_layout(p->avrctx_out, "in_chlayout", fake_out_ch_layout);
++    set_ch_layout(p->avrctx_out, "out_chlayout", fake_out_ch_layout);
+ 
+     av_opt_set_int(p->avrctx_out, "in_sample_fmt",      out_samplefmtp, 0);
+     av_opt_set_int(p->avrctx_out, "out_sample_fmt",     out_samplefmt, 0);
