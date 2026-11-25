@@ -7,7 +7,7 @@ endif
 
 SUBPROJECTS  += sdl3
 SDL3_VERSION := 3.2.30
-DEB_SDL3_V   ?= $(SDL3_VERSION)+ios2
+DEB_SDL3_V   ?= $(SDL3_VERSION)+ios3
 
 sdl3-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://github.com/libsdl-org/SDL/releases/download/release-$(SDL3_VERSION)/SDL3-$(SDL3_VERSION).tar.gz)
@@ -20,14 +20,14 @@ ifneq ($(wildcard $(BUILD_WORK)/sdl3/.build_complete),)
 sdl3:
 	@echo "Using previously built SDL3."
 else
-sdl3: sdl3-setup
+sdl3: sdl3-setup libxkbcommon pulseaudio wayland
 	cd $(BUILD_WORK)/sdl3/build && cmake .. \
 		-G Ninja \
 		$(DEFAULT_CMAKE_FLAGS) \
 		-DCMAKE_BUILD_TYPE=Release \
 		-DCMAKE_INSTALL_PREFIX=$(MEMO_PREFIX)$(MEMO_SUB_PREFIX) \
 		-DCMAKE_PREFIX_PATH="$(BUILD_BASE)/var/jb/usr;$(BUILD_BASE)/var/jb" \
-		-DWAYLAND_SCANNER=/usr/local/bin/wayland-scanner \
+		-DWAYLAND_SCANNER=/usr/bin/wayland-scanner \
 		-DSDL_XIOS_WAYLAND=ON \
 		-DSDL_SHARED=ON \
 		-DSDL_STATIC=OFF \
@@ -65,6 +65,9 @@ sdl3: sdl3-setup
 		-DSDL_DISKAUDIO=OFF \
 		-DSDL_DUMMYAUDIO=ON \
 		-DSDL_DUMMYVIDEO=ON
+	# SDL drops a backend it cannot find without an error.
+	grep -q '^#define SDL_VIDEO_DRIVER_WAYLAND 1' $(BUILD_WORK)/sdl3/build/include-config-release/build_config/SDL_build_config.h
+	grep -q '^#define SDL_AUDIO_DRIVER_PULSEAUDIO 1' $(BUILD_WORK)/sdl3/build/include-config-release/build_config/SDL_build_config.h
 	+ninja -C $(BUILD_WORK)/sdl3/build
 	+DESTDIR="$(BUILD_STAGE)/sdl3" ninja -C $(BUILD_WORK)/sdl3/build install
 	$(call AFTER_BUILD,copy)
