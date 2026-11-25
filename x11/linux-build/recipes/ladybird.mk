@@ -11,7 +11,7 @@ endif
 SUBPROJECTS      += ladybird
 LADYBIRD_COMMIT  := 492ad9f11cd1a53c61cfb76aac9104a37843c5f3
 LADYBIRD_VERSION := 0.1.0~git20261125.492ad9f1
-DEB_LADYBIRD_V   ?= $(LADYBIRD_VERSION)+ios5
+DEB_LADYBIRD_V   ?= $(LADYBIRD_VERSION)+ios6
 
 # The PDF viewer: the version and patch of upstream's vcpkg port (Meta/CMake/vcpkg/overlay-ports/pdfjs), laid out as it does.
 # It is JavaScript, with nothing to compile.
