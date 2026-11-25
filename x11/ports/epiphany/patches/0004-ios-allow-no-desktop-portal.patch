@@ -1,22 +1,22 @@
 From: Xios Project <xios@localhost>
-Subject: [PATCH] Allow Epiphany to run without a desktop portal on iOS
+Subject: [PATCH] Only create the desktop portal when there is a session bus
 
-The native Xios launcher can run without an active D-Bus session. libportal's
-xdp_portal_new() aborts when it cannot connect to that bus, even though the
-portal is optional for normal browsing and GTK can provide the local fallback
-paths. Leave the global portal unset on iOS instead of aborting at startup.
+xdp_portal_new() aborts when it cannot connect to the session bus, and the native
+Xios launcher can run without one. The portal is optional for normal browsing.
 
 --- a/lib/ephy-file-helpers.c
 +++ b/lib/ephy-file-helpers.c
-@@ -490,7 +490,11 @@ ephy_file_helpers_init (const char            *profile_dir,
+@@ -490,7 +490,12 @@ ephy_file_helpers_init (const char            *profile_dir,
      }
    }
  
-+#ifdef __ENVIRONMENT_IPHONE_OS_VERSION_MIN_REQUIRED__
-+  global_portal = NULL;
-+#else
-   global_portal = xdp_portal_new ();
-+#endif
+-  global_portal = xdp_portal_new ();
++  {
++    g_autoptr (GError) bus_error = NULL;
++    g_autoptr (GDBusConnection) bus = g_bus_get_sync (G_BUS_TYPE_SESSION, NULL, &bus_error);
++
++    global_portal = bus ? xdp_portal_new () : NULL;
++  }
  
    return ret;
  }

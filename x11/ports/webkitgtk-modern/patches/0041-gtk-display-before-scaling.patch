@@ -1,0 +1,18 @@
+From: Xios Project <xios@localhost>
+Subject: [PATCH] GTK: create Display before computing the page scale
+
+Display starts SystemSettingsManagerProxy, which reads gtk-xft-dpi. Nothing had created it when the first view
+computed its scale (GPU process, DRM and GBM are off here), so fontDPI() used the monitor's physical size. KWin nested
+in iosc reports -1x-1 mm: Epiphany zoomed every page 358 times and showed it white.
+
+--- a/Source/WebKit/UIProcess/API/gtk/WebKitWebViewBase.cpp
++++ b/Source/WebKit/UIProcess/API/gtk/WebKitWebViewBase.cpp
+@@ -2537,6 +2537,8 @@
+     if (priv->displayID)
+         priv->pageProxy->windowScreenDidChange(priv->displayID);
+ 
++    // It starts SystemSettingsManagerProxy: without it the scale comes from the monitor's size, not from the font DPI.
++    Display::singleton();
+     refreshInternalScaling(webkitWebViewBase);
+     // We attach this here, because changes in scale factor are passed directly to the page proxy.
+     g_signal_connect(webkitWebViewBase, "notify::scale-factor", G_CALLBACK(deviceScaleFactorChanged), nullptr);

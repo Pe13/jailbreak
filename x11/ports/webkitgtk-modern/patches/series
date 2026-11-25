@@ -30,3 +30,5 @@
 0038-wtf-current-executable-path-darwin.patch
 0039-sqlite-init-no-main-thread-wait-on-gtk-darwin.patch
 0040-apple-at-add-library-for-macho-dylib-naming.patch
+0041-gtk-display-before-scaling.patch
+0042-ipc-notice-peer-exit-on-darwin.patch

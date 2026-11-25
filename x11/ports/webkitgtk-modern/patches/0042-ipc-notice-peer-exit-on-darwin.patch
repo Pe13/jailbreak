@@ -1,0 +1,92 @@
+From: Xios Project <xios@localhost>
+Subject: [PATCH] GTK on Darwin: notice the end of the process at the other end of the IPC socket
+
+On Darwin, closing a datagram socket (or the exit of its process) does not wake a peer already sleeping in poll or
+kevent (measured on iOS 16.6): the error is only seen by the next call. Helpers outlived the application, and closed
+tabs and crashed pages would go unnoticed. Send an empty message, which reads as closed, before closing a connection;
+watch the parent from the helpers, and the helpers from the application. A stream socket would need message framing.
+
+--- a/Source/WebKit/Platform/IPC/glib/ConnectionGLib.cpp	2026-11-25 19:14:40.839018004 +0100
++++ b/Source/WebKit/Platform/IPC/glib/ConnectionGLib.cpp	2026-11-25 19:15:01.752386343 +0100
+@@ -112,6 +112,10 @@
+ 
+ void Connection::platformInvalidate()
+ {
++#if OS(DARWIN)
++    // Closing a datagram socket does not wake a peer that is already polling. An empty message does, and reads as closed.
++    ::send(g_socket_get_fd(m_socket.get()), nullptr, 0, MSG_DONTWAIT);
++#endif
+     GUniqueOutPtr<GError> error;
+     g_socket_close(m_socket.get(), &error.outPtr());
+     if (error)
+--- a/Source/WebKit/Shared/unix/AuxiliaryProcessMain.cpp	2026-11-25 19:14:40.842247215 +0100
++++ b/Source/WebKit/Shared/unix/AuxiliaryProcessMain.cpp	2026-11-25 19:15:01.753262043 +0100
+@@ -45,6 +45,12 @@
+ #include <glib-unix.h>
+ #endif
+ 
++#if OS(DARWIN)
++#include <dispatch/dispatch.h>
++#include <unistd.h>
++#include <wtf/RunLoop.h>
++#endif
++
+ #if ENABLE(LLVM_PROFILE_GENERATION)
+ __attribute__((weak)) extern "C" int __llvm_profile_dump(void);
+ #endif
+@@ -100,6 +106,28 @@
+     RELEASE_ASSERT(!sigemptyset(&signalAction.sa_mask));
+     signalAction.sa_handler = SIG_IGN;
+     RELEASE_ASSERT(!sigaction(SIGPIPE, &signalAction, nullptr));
++#if OS(DARWIN)
++    // The end of the UI process does not wake a poll on our datagram connection to it: watch the process instead.
++    pid_t parent = getppid();
++    auto parentDidExit = ^{
++        RunLoop::mainSingleton().dispatch([this] {
++            if (RefPtr connection = parentProcessConnection())
++                didClose(*connection);
++            else
++                _exit(EXIT_SUCCESS);
++        });
++        // As in the overrides of didClose(): the main thread may be unresponsive.
++        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 10 * NSEC_PER_SEC), dispatch_get_global_queue(QOS_CLASS_DEFAULT, 0), ^{
++            _exit(EXIT_SUCCESS);
++        });
++    };
++    static dispatch_source_t source = dispatch_source_create(DISPATCH_SOURCE_TYPE_PROC, parent, DISPATCH_PROC_EXIT, dispatch_get_global_queue(QOS_CLASS_DEFAULT, 0));
++    dispatch_source_set_event_handler(source, parentDidExit);
++    dispatch_resume(source);
++    // It may have ended before the source existed.
++    if (getppid() != parent || parent == 1)
++        _exit(EXIT_SUCCESS);
++#endif
+ #if ENABLE(LLVM_PROFILE_GENERATION) && USE(GLIB)
+     // __llvm_profile_dump() is not async-signal-safe but losing profile
+     // data from auxiliary processes would make PGO collection impractical.
+--- a/Source/WebKit/UIProcess/Launcher/glib/ProcessLauncherGLib.cpp	2026-11-25 19:14:40.845570752 +0100
++++ b/Source/WebKit/UIProcess/Launcher/glib/ProcessLauncherGLib.cpp	2026-11-25 19:15:01.754136082 +0100
+@@ -235,6 +235,9 @@
+     // Please keep this comment in sync with the duplicate comment in XDGDBusProxy::launch.
+     GRefPtr<GSubprocessLauncher> launcher = adoptGRef(g_subprocess_launcher_new(G_SUBPROCESS_FLAGS_INHERIT_FDS));
+     int webkitClientSocketValue = webkitSocketPair.client.release();
++#if OS(DARWIN)
++    UnixFileDescriptor clientSocketCopy { webkitClientSocketValue, UnixFileDescriptor::Duplicate };
++#endif
+     g_subprocess_launcher_take_fd(launcher.get(), webkitClientSocketValue, webkitClientSocketValue);
+ 
+ #if USE(SYSPROF_CAPTURE)
+@@ -307,6 +310,14 @@
+     m_processID = g_ascii_strtoll(processIdStr, nullptr, 0);
+     RELEASE_ASSERT(m_processID);
+ 
++#if OS(DARWIN)
++    // The end of the child does not wake a poll on our datagram connection to it: send the empty message in its name.
++    g_subprocess_wait_async(process.get(), nullptr, [](GObject*, GAsyncResult*, gpointer userData) {
++        UnixFileDescriptor socket { GPOINTER_TO_INT(userData), UnixFileDescriptor::Adopt };
++        ::send(socket.value(), nullptr, 0, MSG_DONTWAIT);
++    }, GINT_TO_POINTER(clientSocketCopy.release()));
++#endif
++
+     RunLoop::mainSingleton().dispatch([protectedThis = protect(*this), this, serverSocket = WTF::move(webkitSocketPair.server)] mutable {
+         didFinishLaunchingProcess(m_processID, IPC::Connection::Identifier { WTF::move(serverSocket) });
+     });
