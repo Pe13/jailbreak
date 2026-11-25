@@ -17,7 +17,7 @@ endif
 
 SUBPROJECTS    += waybar
 WAYBAR_VERSION := 0.15.0
-DEB_WAYBAR_V   ?= $(WAYBAR_VERSION)+ios1
+DEB_WAYBAR_V   ?= $(WAYBAR_VERSION)+ios2
 
 waybar-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://github.com/Alexays/Waybar/archive/refs/tags/$(WAYBAR_VERSION).tar.gz)

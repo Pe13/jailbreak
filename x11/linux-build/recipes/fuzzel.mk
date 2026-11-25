@@ -18,12 +18,13 @@ endif
 
 SUBPROJECTS   += fuzzel
 FUZZEL_VERSION := 1.12.0
-DEB_FUZZEL_V   ?= $(FUZZEL_VERSION)+ios1
+DEB_FUZZEL_V   ?= $(FUZZEL_VERSION)+ios2
 
 fuzzel-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://codeberg.org/dnkl/fuzzel/releases/download/$(FUZZEL_VERSION)/fuzzel-$(FUZZEL_VERSION).tar.gz)
 	$(call EXTRACT_TAR,fuzzel-$(FUZZEL_VERSION).tar.gz,fuzzel-$(FUZZEL_VERSION),fuzzel)
 	$(call DO_PATCH,fuzzel,fuzzel,-p1)
+	cp $(BUILD_FIXES)/xios-semaphore.h $(BUILD_WORK)/fuzzel/
 	rm -rf $(BUILD_WORK)/fuzzel/build && mkdir -p $(BUILD_WORK)/fuzzel/build
 	echo -e "[host_machine]\n \
 	system = 'darwin'\n \
@@ -35,7 +36,7 @@ fuzzel-setup: setup
 	needs_exe_wrapper = true\n \
 	[built-in options]\n \
 	prefix ='$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)'\n \
-	c_args = ['-include', '$(BUILD_WORK)/fuzzel/fuzzel-compat.h', '-Wno-error']\n \
+	c_args = ['-include', '$(BUILD_WORK)/fuzzel/fuzzel-compat.h', '-include', '$(BUILD_WORK)/fuzzel/xios-semaphore.h', '-Wno-error']\n \
 	[binaries]\n \
 	c = '$(CC)'\n \
 	cpp = '$(CXX)'\n \

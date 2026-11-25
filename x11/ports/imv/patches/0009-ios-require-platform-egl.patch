@@ -28,17 +28,18 @@ mapped-but-black renderer issue.
  }
  #endif
  
-@@ -879,7 +881,8 @@ static bool connect_to_wayland(struct imv_window *window)
+@@ -879,7 +881,9 @@ static bool connect_to_wayland(struct imv_window *window)
  #else
    window->egl_display = eglGetDisplay(window->wl_display);
  #endif
 -  eglInitialize(window->egl_display, NULL, NULL);
 +  assert(window->egl_display != EGL_NO_DISPLAY);
-+  assert(eglInitialize(window->egl_display, NULL, NULL));
++  EGLBoolean initialized = eglInitialize(window->egl_display, NULL, NULL);
++  assert(initialized);
  
    return true;
  }
-@@ -920,7 +923,8 @@ static void create_window(struct imv_window *window, int width, int height,
+@@ -920,7 +924,8 @@ static void create_window(struct imv_window *window, int width, int height,
  #endif
    EGLConfig config;
    EGLint num_config;
@@ -48,13 +49,14 @@ mapped-but-black renderer issue.
    window->egl_context = eglCreateContext(window->egl_display, config, EGL_NO_CONTEXT, context_attributes);
    assert(window->egl_context);
  
-@@ -947,7 +951,8 @@ static void create_window(struct imv_window *window, int width, int height,
+@@ -947,7 +952,9 @@ static void create_window(struct imv_window *window, int width, int height,
  #else
    window->egl_surface = eglCreateWindowSurface(window->egl_display, config, window->egl_window, NULL);
  #endif
 -  eglMakeCurrent(window->egl_display, window->egl_surface, window->egl_surface, window->egl_context);
 +  assert(window->egl_surface != EGL_NO_SURFACE);
-+  assert(eglMakeCurrent(window->egl_display, window->egl_surface, window->egl_surface, window->egl_context));
++  EGLBoolean made_current = eglMakeCurrent(window->egl_display, window->egl_surface, window->egl_surface, window->egl_context);
++  assert(made_current);
  
    window->width = width;
    window->height = height;

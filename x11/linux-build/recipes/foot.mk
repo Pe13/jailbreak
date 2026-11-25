@@ -8,7 +8,7 @@ endif
 
 SUBPROJECTS  += foot
 FOOT_VERSION := 1.27.0
-DEB_FOOT_V   ?= $(FOOT_VERSION)+ios3
+DEB_FOOT_V   ?= $(FOOT_VERSION)+ios4
 
 foot-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://codeberg.org/dnkl/foot/releases/download/$(FOOT_VERSION)/foot-$(FOOT_VERSION).tar.gz)
@@ -18,6 +18,7 @@ foot-setup: setup
 	# itimerspec + SOCK_CLOEXEC/NONBLOCK, wraps glibc pipe2/accept4/mkostemp over their
 	# flagless POSIX variants.
 	cp $(BUILD_INFO)/foot-compat.h $(BUILD_WORK)/foot/foot-compat.h
+	cp $(BUILD_FIXES)/xios-semaphore.h $(BUILD_WORK)/foot/
 	$(call DO_PATCH,foot,foot,-p1)
 	echo -e "[host_machine]\n \
 	system = 'darwin'\n \
@@ -29,7 +30,7 @@ foot-setup: setup
 	needs_exe_wrapper = true\n \
 	[built-in options]\n \
 	prefix ='$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)'\n \
-	c_args = ['-include', '$(BUILD_WORK)/foot/foot-compat.h', '-Wno-error']\n \
+	c_args = ['-include', '$(BUILD_WORK)/foot/foot-compat.h', '-include', '$(BUILD_WORK)/foot/xios-semaphore.h', '-Wno-error']\n \
 	[binaries]\n \
 	c = '$(CC)'\n \
 	cpp = '$(CXX)'\n \

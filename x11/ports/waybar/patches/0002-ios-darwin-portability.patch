@@ -252,7 +252,10 @@ new file mode 100644
 index 0000000..378d5e3
 --- /dev/null
 +++ b/src/util/date_ios_fallback.cpp
-@@ -0,0 +1,25 @@
+@@ -0,0 +1,39 @@
++#include <unistd.h>
++
++#include <climits>
 +#include <cstdlib>
 +#include <string>
 +
@@ -266,6 +269,17 @@ index 0000000..378d5e3
 +  const char* tz = std::getenv("TZ");
 +  if (tz != nullptr && *tz != '\0') {
 +    return std::string(tz);
++  }
++  // iOS keeps the zone in a symlink: /var/db/timezone/localtime -> .../zoneinfo/Area/City
++  char target[PATH_MAX];
++  const ssize_t len = readlink("/var/db/timezone/localtime", target, sizeof(target));
++  if (len > 0) {
++    const std::string path(target, static_cast<size_t>(len));
++    const std::string marker = "/zoneinfo/";
++    const auto pos = path.rfind(marker);
++    if (pos != std::string::npos && pos + marker.size() < path.size()) {
++      return path.substr(pos + marker.size());
++    }
 +  }
 +  return "UTC";
 +}
