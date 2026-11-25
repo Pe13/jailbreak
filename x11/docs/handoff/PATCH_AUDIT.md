@@ -1,7 +1,7 @@
 # Patch audit (2026-11-25)
 
 Every patch in `x11/ports/*/patches` was read, changed lines only (the long new-file bodies of crispy-doom's touch controls, PortAudio's iOS host API and KWin's tablet/`<expected>` files were skimmed). Of the KDE fix scripts in `linux-build/recipes/*-ios-fixes.sh`, the small ones were read in part, and the large ones (KWin, Plasma) by their comments and by the measurement below. `linux-build/patches`: mutter and gnome-settings-daemon in part, bun in part, the rest not. `recipes-ladybird/` (the creator's old series) and Ladybird's own series are being replaced by the 2026.48 port and are not covered.
-Nothing was changed: this is the list to work from. **[V]** = checked on this host that day; everything else is from reading only. No device was available.
+The audit itself changed nothing; section 7 says what has been fixed since. **[V]** = checked on this host that day; everything else is from reading only. No device was available.
 
 The lessons are in `AGENT_GUIDE.md`, section 15.
 
@@ -29,7 +29,7 @@ The lessons are in `AGENT_GUIDE.md`, section 15.
 | mpv 0001 | It hid a bad symbol binding in hardware-decoder enumeration. `+ios6` enumerates (`--hwdec=videotoolbox-copy`) and works. |
 | epiphany 0003 | Fakes an accessibility address to avoid a null display in WebKit. The null check is webkitgtk 0014; check that webkitgtk-modern has it before dropping. |
 | webkitgtk-modern 0036 | Superseded by 0040, by its own description. |
-| nettle 0001 | Keeps two exports its own header says nothing imports. |
+| nettle 0001 | Keeps two exports its own header says nothing imports. Second look: it is a deliberate, documented export superset of the package it replaces. Keep. |
 | webkitgtk (the whole 2.44 series) | epiphany and geary use webkitgtk-modern, and there is no webkitgtk deb in `build_dist`. |
 | harfbuzz 0001, mesa 0001 | **[V]** Not applied to our trees; no recipe of ours uses them. |
 | angle, amethyst-ios, babl, gegl, gexiv2, gimp, krita-lager, libreoffice, openjdk21, tigervnc-xserver | **[V]** No recipe of that name here (skip list or the creator's Docker scripts). |
@@ -39,7 +39,7 @@ The lessons are in `AGENT_GUIDE.md`, section 15.
 | krita 0003-0008, 0011, 0012 (`qt66-*`) | Written for Qt 6.6; ours is 6.10. Not compiled without them. 0009 and 0013 stay: our lcms2 is 2.12 **[V]**. |
 | nautilus 0001 | Still needed while GLib is 2.78 **[V]**, but `(x ? 0 : 0)` should be a deleted line and a comment. |
 
-krita 0020 has no `.done` file in the current build tree **[V]**; check that the installed `+ios6` really contains it.
+krita 0020 has no `.done` file in the current build tree, but the `+ios6` package contains it **[V]**.
 
 ## 3. Works, but at the wrong layer
 - **The same shim again and again:** `pipe2` in 6 ports (sdl2, sdl3, swayimg, tofi, fuzzel, waybar), `<threads.h>`/`<uchar.h>` in 3 (foot, fuzzel, tofi) plus `uchar` in basu, `itimerspec` in 3, `strchrnul` in 2, an sd-login shim in 2 (accountsservice, libgdm), C++23 pieces in kwin, btop, openttd, kate, plasma-workspace, xdg-desktop-portal-kde and swayimg. One compat package in the sysroot would replace them; KWin's `<expected>` is the model.
@@ -67,3 +67,17 @@ Fine as they are, nothing to note: appstream, basu 0002/0003, btop, colord, cris
 2. Section 1, from the top.
 3. Section 2: the openttd, curl, mpv, nettle and webkitgtk removals need one build each.
 4. The shared compat package.
+
+## 7. Fixed since (2026-11-25; what was tested on the iPad is in ROADMAP R23)
+- **`DO_PATCH`** stops on a failed patch. Tested on throwaway trees, then every setup that can run alone (100 of them) was run on freshly extracted sources: all pass. Not run that way: mutter, python3, qtbase, zero-ad-fcollada, tigervnc-xserver (their setups have other dependencies or write into the sysroot).
+- **Plasma scripts (workspace, desktop, mobile):** every missed edit (41 + 19 + 11, counting `re.sub` and missing files, which the first measurement did not) was looked at, and any edit that matches nothing now fails the script. None was lost behaviour worth restoring: upstream 6.7 has its own X11 guards, moved the code, or the matching 6.7 edit exists further down. They are deleted (about 600 lines); the patched 6.7.5 trees are identical to what the old scripts made. Reasons that have ended, for later: Klipper's barcode page is cut though prison is now built; kicker on Wayland no longer calls `requestActivate()` after 6.7 made it X11-only (upstream's choice).
+- **swayimg `+ios2`:** `timerfd`/`eventfd` from epoll-shim. Besides the use-after-free, the old pipe was never drained, so an expired status timer would have kept waking the loop.
+- **waybar `+ios2`:** zone from `/var/db/timezone/localtime`.
+- **gnome-session `+ios2`:** upstream's 60 s crash limit. A component that really does crash twice a minute now ends in the failure screen: watch for it.
+- **imv `+ios14`, epiphany `+ios5`, openttd `+ios3`:** see sections 1 and 2; OpenTTD's 27 patches are 7.
+
+- **Packaged later the same day:** foot `+ios4` and fuzzel `+ios2` (workers back, on `recipes/xios-semaphore.h`, stress-tested on the host with ThreadSanitizer), epiphany `+ios6` (portal created when there is a session bus), portmidi `+ios2` (microseconds per tick as a double). With `--only foot` or `--only fuzzel` the sync leaves the shared header out; sync it too.
+
+Corrections: plasma-workspace's empty activation token is in the X11-only branch; on Wayland upstream asks KWin for a real token, so nothing is wrong. gtk4 0002's cast sits in a fallback reached only when the platform-display call fails, and every GTK app depends on it: change it with the iPad at hand.
+
+Still to do in section 1: fuzzel focus (needs iosc work and the iPad), gtk4 0002. Section 2: everything except OpenTTD. mpv 0001 and `kioworkers` need the iPad.

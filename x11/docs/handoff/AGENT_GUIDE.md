@@ -935,6 +935,6 @@ The per-port findings are in `PATCH_AUDIT.md`. The examples are patches in `x11/
 - A process gets under 8 GiB of address space (measured on the owner's iPad), 32 GiB with `com.apple.developer.kernel.extended-virtual-addressing`. `MAP_JIT` fails with EINVAL; `mmap` read/execute, `mprotect` read/write, write, `mprotect` read/execute works with the entitlements Ladybird uses.
 
 ### Keeping them alive
-- **`DO_PATCH` does not stop when a patch fails** and ignores `series`. After `rebuild-<pkg>`, check that every patch has a `.done` file in the work tree.
-- **An edit that matches nothing must fail the build.** Regex scripts that don't check rot silently: on Plasma 6.7.5, 33 edits did nothing. Prefer a port patch; if it has to be a script, use KWin's `pperl` or raise on a missing anchor.
+- **`DO_PATCH` stops at the first patch that fails** (our change to Procursus's macro, in `procursus-common-edits.py`; before 2026-11-25 it went on silently). It still applies every file in `build_patch/<pkg>` by name and ignores `series`. A failed patch leaves the tree half patched: fix it, then `rebuild-<pkg>`.
+- **An edit that matches nothing must fail the build.** Regex scripts that don't check rot silently: on Plasma 6.7.5, 33 edits did nothing. Prefer a port patch; if it has to be a script, use KWin's `pperl`, raise on a missing anchor, or use `xios_fixlib` (the plasma-workspace, plasma-desktop and plasma-mobile scripts): it fails on any edit that matches nothing.
 - **Put an expiry in the patch:** which version, compiler or missing dependency makes it necessary. At each version bump, try dropping those first. Nineteen of OpenTTD's patches were only for an old clang; the reason Plasma's `kioworkers` are off had ended when kio gained D-Bus.
