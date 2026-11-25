@@ -1,68 +1,130 @@
-diff --git a/Services/Compositor/BackingStoreManager.cpp b/Services/Compositor/BackingStoreManager.cpp
-index ad69aab8..0ed355fd 100644
---- a/Services/Compositor/BackingStoreManager.cpp
-+++ b/Services/Compositor/BackingStoreManager.cpp
-@@ -92,7 +92,7 @@ static ErrorOr<GpuBackingStore> create_shared_gpu_backing_store(Gfx::IntSize siz
- // A third store lets the compositor keep rendering through that window instead of waiting for it.
- static size_t backing_store_count_for(bool should_publish)
- {
--#ifdef AK_OS_MACOS
+The Qt UI as a Wayland client. An OpenGL QRhiWidget in its own native child window imports the Compositor's IOSurface
+through ANGLE. Qt's own CMake must not take its UIKit paths.
+
+diff --git a/UI/Qt/Application.cpp b/UI/Qt/Application.cpp
+index 916e7127c5..774885c868 100644
+--- a/UI/Qt/Application.cpp
++++ b/UI/Qt/Application.cpp
+@@ -36,12 +36,14 @@
+ #include <LibWebView/PictureInPictureManager.h>
+ #include <LibWebView/ReportSubmission.h>
+ #include <UI/Qt/SystemAppearance.h>
+-#if defined(AK_OS_MACOS)
 +#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
-     if (should_publish)
-         return 3;
- #else
-@@ -291,7 +291,7 @@ bool BackingStoreManager::is_valid() const
+ #    include <AK/AtomicRefCounted.h>
+ #    include <LibCore/MachPort.h>
+ #    include <LibIPC/MachBootstrapListener.h>
+ #    include <LibIPC/TransportBootstrapMach.h>
+ #    include <LibIPC/TransportMachPort.h>
++#endif
++#if defined(AK_OS_MACOS)
+ #    include <LibWebView/MediaSessionPlatformBackendMacOS.h>
+ #    include <LibWebView/NotificationBackendMacOS.h>
+ #    include <mach/mach.h>
+@@ -754,7 +756,7 @@ ErrorOr<NonnullOwnPtr<Application>> Application::create(Main::Arguments const& a
+ }
  
- bool BackingStoreManager::published_surface_is_in_use(BackingStore const& store)
- {
--#ifdef AK_OS_MACOS
-+#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
-     // The send right exported to the UI counts as use as well, so a freshly published store reads as in use until
-     // the UI has imported it.
-     return store.published_shared_image_buffer && store.published_shared_image_buffer->iosurface_handle().is_in_use();
+ #ifdef LADYBIRD_HUB_IN_OWN_PROCESS
+-#    if defined(AK_OS_MACOS)
++#    if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+ // What the Hub gets its end of the connection from. The thread that answers the Hub can outlive connecting.
+ struct HubBootstrap : public AtomicRefCounted<HubBootstrap> {
+     IPC::TransportBootstrapMachServer server;
+@@ -863,7 +865,7 @@ ErrorOr<void> Application::connect_to_hub(Main::Arguments const& arguments)
+     hub_arguments.append(ByteString::formatted("--ui-info={}", encode_hex(ui_info_buffer.data().span())));
+     hub_arguments.append(ByteString::formatted("--ui-pid={}", Core::System::getpid()));
+ 
+-#    if defined(AK_OS_MACOS)
++#    if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+     // NB: This must answer while the main thread waits for the Hub to initialize, so it answers on its own thread.
+     //     Every round uses the same server, as its name cannot be registered again right after it was let go of.
+     auto hub_bootstrap = adopt_ref(*new HubBootstrap);
+@@ -897,7 +899,7 @@ ErrorOr<void> Application::connect_to_hub(Main::Arguments const& arguments)
+             .arguments = round_arguments,
+         };
+ 
+-#    if defined(AK_OS_MACOS)
++#    if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+         auto port_a_recv = TRY(Core::MachPort::create_with_right(Core::MachPort::PortRight::Receive));
+         auto port_a_send = TRY(port_a_recv.insert_right(Core::MachPort::MessageRight::MakeSend));
+         auto port_b_recv = TRY(Core::MachPort::create_with_right(Core::MachPort::PortRight::Receive));
+@@ -1365,8 +1367,10 @@ void Application::will_create_event_loop(Main::Arguments& arguments)
+     // NB: Qt owns its converters, and deletes them along with the QApplication.
+     new PNGMimeConverter;
+ #endif
+-#if defined(AK_OS_LINUX)
++#if defined(AK_OS_LINUX) || defined(AK_OS_IOS)
+     QGuiApplication::setDesktopFileName(QStringLiteral("org.ladybird.Ladybird"));
++#endif
++#if defined(AK_OS_LINUX)
+     Ladybird::clip_translucent_windows_that_cannot_blend();
+ #endif
+ #if !defined(Q_OS_MACOS) && !defined(Q_OS_WIN)
 diff --git a/UI/Qt/CMakeLists.txt b/UI/Qt/CMakeLists.txt
-index 10158432..20d4622a 100644
+index f26f17c727..4ca1c1c6ae 100644
 --- a/UI/Qt/CMakeLists.txt
 +++ b/UI/Qt/CMakeLists.txt
-@@ -12,7 +12,7 @@ if (NOT APPLE OR LADYBIRD_IOS)
-     find_package(Qt6 6.10 REQUIRED COMPONENTS Positioning)
+@@ -2,6 +2,10 @@ set(CMAKE_AUTOMOC ON)
+ set(CMAKE_AUTORCC ON)
+ set(CMAKE_AUTOUIC ON)
+ 
++# The Qt of the iOS desktop is a Linux-style Wayland build: Qt's CMake must not take its UIKit app paths.
++set(LADYBIRD_IOS ${IOS})
++set(IOS FALSE)
++
+ if (LINUX AND NOT ANDROID)
+     find_package(PkgConfig REQUIRED)
+     pkg_check_modules(GIO REQUIRED IMPORTED_TARGET gio-2.0 gio-unix-2.0)
+@@ -81,7 +85,7 @@ add_library(ladybird_impl STATIC
+     WindowScreenObserver.cpp
+     WindowToolbar.cpp
+ )
+-if (NOT APPLE AND NOT WIN32 AND NOT ANDROID)
++if ((NOT APPLE OR LADYBIRD_IOS) AND NOT WIN32 AND NOT ANDROID)
+     target_sources(ladybird_impl PRIVATE
+         AccessibilityInterface.cpp
+     )
+@@ -154,7 +158,13 @@ if (LINUX AND NOT ANDROID)
+     endif()
  endif()
  
--if ((APPLE AND NOT LADYBIRD_IOS) OR (LINUX AND NOT ANDROID) OR HAS_DIRECTX)
-+if (APPLE OR (LINUX AND NOT ANDROID) OR HAS_DIRECTX)
-     # The native presentation paths use platform GPU buffer handles directly instead of copying frames through CPU memory.
-     # Wayland activation also uses Qt platform APIs.
-     set(QT_NO_PRIVATE_MODULE_WARNING ON)
-@@ -26,7 +26,9 @@ endif()
- 
- if (LADYBIRD_IOS)
-     add_executable(ladybird main.cpp)
--    target_link_libraries(ladybird PRIVATE "-framework IOSurface")
-+    target_sources(ladybird PRIVATE WebContentViewIOS.cpp)
-+    target_include_directories(ladybird PRIVATE "${LADYBIRD_ANGLE_DIR}/../../include")
-+    target_link_libraries(ladybird PRIVATE Qt::GuiPrivate "-framework IOSurface")
- else()
-     qt_add_executable(ladybird main.cpp)
+-if (APPLE)
++if (LADYBIRD_IOS)
++    target_sources(ladybird_impl PRIVATE WebContentViewIOS.cpp)
++    target_include_directories(ladybird_impl PRIVATE "${LADYBIRD_ANGLE_DIR}/../../include")
++    target_link_libraries(ladybird_impl PRIVATE Qt::GuiPrivate "-framework IOSurface")
++endif()
++
++if (APPLE AND NOT LADYBIRD_IOS)
+     target_sources(ladybird_impl PRIVATE
+         ApplicationIcon.mm
+         Conversions.mm
+@@ -284,13 +294,18 @@ if (HAS_DIRECTX)
+     target_link_libraries(ladybird_impl PRIVATE Qt::GuiPrivate d3d11)
  endif()
-diff --git a/UI/Qt/JavaScriptDialog.cpp b/UI/Qt/JavaScriptDialog.cpp
-index 1ad6facb..13253d3f 100644
---- a/UI/Qt/JavaScriptDialog.cpp
-+++ b/UI/Qt/JavaScriptDialog.cpp
-@@ -37,7 +37,7 @@ JavaScriptDialog::JavaScriptDialog(QWidget* parent)
- {
-     setObjectName("LadybirdJavaScriptDialogOverlay");
-     setAttribute(Qt::WA_StyledBackground);
--#if defined(AK_OS_MACOS) || defined(USE_DIRECTX) || defined(USE_VULKAN_DMABUF_IMAGES)
-+#if defined(AK_OS_MACOS) || defined(AK_OS_IOS) || defined(USE_DIRECTX) || defined(USE_VULKAN_DMABUF_IMAGES)
-     // Native rendering surfaces stack above ordinary child widgets. Match their native stacking level so the dialog
-     // remains above the page.
-     setAttribute(Qt::WA_DontCreateNativeAncestors);
+ 
+-qt_add_executable(ladybird main.cpp ladybird.qrc)
++if (LADYBIRD_IOS)
++    add_executable(ladybird main.cpp ladybird.qrc)
++else()
++    qt_add_executable(ladybird main.cpp ladybird.qrc)
++endif()
+ target_link_libraries(ladybird PRIVATE ladybird_impl)
+ 
+ if (LINUX AND NOT BUILD_SHARED_LIBS AND NOT (ENABLE_ADDRESS_SANITIZER OR ENABLE_MEMORY_SANITIZER OR ENABLE_THREAD_SANITIZER OR ENABLE_UNDEFINED_SANITIZER))
+     target_link_options(ladybird PRIVATE "LINKER:--exclude-libs=ALL")
+ endif()
+ 
++set(IOS ${LADYBIRD_IOS})
+ create_ladybird_bundle(ladybird)
+ 
+ if (WIN32)
 diff --git a/UI/Qt/WebContentView.cpp b/UI/Qt/WebContentView.cpp
-index 9537eb1a..6d9eeb19 100644
+index 654b383030..5d3b77144d 100644
 --- a/UI/Qt/WebContentView.cpp
 +++ b/UI/Qt/WebContentView.cpp
-@@ -88,13 +88,21 @@ WebContentView::WebContentView(QWidget* window, RefPtr<WebView::WebContentClient
-     , WebView::ViewImplementation(initial_state.is_private)
+@@ -141,13 +141,21 @@ WebContentView::WebContentView(QWidget* window, Optional<u64> hub_view_id, WebCo
+                               })
  {
  #ifdef LADYBIRD_QT_USE_RHI_WIDGET
 +#    ifdef LADYBIRD_QT_USE_IOSURFACE_RHI_WIDGET
@@ -81,13 +143,29 @@ index 9537eb1a..6d9eeb19 100644
      setApi(QRhiWidget::Api::Direct3D11);
 +#    endif
  #elif defined(LADYBIRD_QT_USE_IOSURFACE_LAYER)
-     // The page is shown by a layer of this widget's own native view; Qt neither erases nor paints the area under it.
-     setAttribute(Qt::WA_DontCreateNativeAncestors);
+     // The page is shown by a layer of this widget's own native view, and Qt paints the widget only while that layer does
+     // not cover it (see update_whether_qt_paints_view()).
+@@ -1234,6 +1242,15 @@ void WebContentView::paintEvent(QPaintEvent*)
+     }
+ 
+     if (bitmap) {
++#    if defined(AK_OS_IOS)
++        // The Compositor's GPU wrote this surface: the lock makes its pixels visible to the CPU.
++        auto const& iosurface = paintable->shared_image_buffer->iosurface_handle();
++        bool const is_locked = iosurface.lock_read_only();
++        ScopeGuard unlock_surface = [&] {
++            if (is_locked)
++                iosurface.unlock_read_only();
++        };
++#    endif
+         QImage q_image(bitmap->scanline_u8(0), bitmap->width(), bitmap->height(), bitmap->pitch(), QImage::Format_RGB32);
+         QRect source_rect(0, 0, bitmap_size.width(), bitmap_size.height());
+ 
 diff --git a/UI/Qt/WebContentView.h b/UI/Qt/WebContentView.h
-index ace40717..339a314c 100644
+index b32851c712..a3462655cb 100644
 --- a/UI/Qt/WebContentView.h
 +++ b/UI/Qt/WebContentView.h
-@@ -30,6 +30,9 @@
+@@ -43,6 +43,9 @@
  
  #ifdef AK_OS_MACOS
  #    define LADYBIRD_QT_USE_IOSURFACE_LAYER 1
@@ -97,8 +175,8 @@ index ace40717..339a314c 100644
  #elif defined(USE_DIRECTX)
  #    define LADYBIRD_QT_USE_D3D_RHI_WIDGET 1
  #    define LADYBIRD_QT_USE_RHI_WIDGET 1
-@@ -237,6 +240,23 @@ private:
-     Vector<ImportedD3DTexture> m_imported_d3d_textures;
+@@ -448,6 +451,23 @@ private:
+     bool m_bookmarks_bar_overlays_page { false };
  #endif
  
 +#ifdef LADYBIRD_QT_USE_IOSURFACE_RHI_WIDGET
@@ -123,7 +201,7 @@ index ace40717..339a314c 100644
      struct VulkanWindow;
 diff --git a/UI/Qt/WebContentViewIOS.cpp b/UI/Qt/WebContentViewIOS.cpp
 new file mode 100644
-index 00000000..7d67ad2f
+index 0000000000..7d67ad2f4c
 --- /dev/null
 +++ b/UI/Qt/WebContentViewIOS.cpp
 @@ -0,0 +1,228 @@

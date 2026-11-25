@@ -1,11 +1,10 @@
-Indexing the observed elements ran every frame an animation runs and walked every ancestor chain to the root: a quarter of
-WebContent's time on an idle YouTube page.
+Stop indexing an intersection observer's ancestors at the first one already indexed.
 
 diff --git a/Libraries/LibWeb/DOM/Document.cpp b/Libraries/LibWeb/DOM/Document.cpp
-index 34d3689f..320d3a42 100644
+index 37b89bd005..a6267f9218 100644
 --- a/Libraries/LibWeb/DOM/Document.cpp
 +++ b/Libraries/LibWeb/DOM/Document.cpp
-@@ -7440,8 +7442,11 @@ void Document::update_compositor_animations()
+@@ -9253,8 +9255,11 @@ void Document::update_compositor_animations(Layout::BegunRead const& read)
  
      auto index_shadow_including_element_ancestors = [](Node& node, GC::RootHashTable<GC::Ref<Element>>& index) {
          for (auto* ancestor = &node; ancestor; ancestor = ancestor->parent_or_shadow_host()) {

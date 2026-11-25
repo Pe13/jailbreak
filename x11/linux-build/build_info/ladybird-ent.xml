@@ -1,9 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!-- iosc-gpu-client-ent.xml (read the rules there) plus the one key VideoToolbox wants before it
-     decodes VP9 for a process. Without it VP9 is "not supported" and 4K video is decoded on the CPU. -->
+     decodes VP9 for a process. Without it VP9 is "not supported" and 4K video is decoded on the CPU.
+     extended-virtual-addressing: the JavaScript heap reserves an address above 32 GiB. -->
 <plist version="1.0">
 <dict>
+    <key>com.apple.developer.kernel.extended-virtual-addressing</key>
+    <true/>
     <key>com.apple.coremedia.allow-alternate-video-decoder-selection</key>
     <true/>
     <key>com.apple.private.amfi.can-allow-non-platform</key>

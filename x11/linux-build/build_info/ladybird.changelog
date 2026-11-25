@@ -1,3 +1,11 @@
+ladybird (0.1.0~git20261125.492ad9f1+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * Upstream release branch 2026.48 (9,269 commits newer). JavaScript now has an optimizing JIT, built in.
+  * pdf.js 6.5.438.
+  * Built only: not yet run on the iPad.
+
+ -- Xios <root@localhost>  Wed, 25 Nov 2026 12:00:00 +0100
+
 ladybird (0.1.0~git20260930.b9c913c0+ios7) iphoneos-arm64-rootless; urgency=medium
 
   * Optimised for the M1: link-time optimised C++, one codegen unit for Rust.

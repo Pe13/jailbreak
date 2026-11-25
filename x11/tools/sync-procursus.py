@@ -251,10 +251,9 @@ class ProcursusSyncBridge:
                             if patch_file.is_file() and patch_file.name != "series":
                                 mappings[f"build_patch/{pkg_dir.name}/{patch_file.name}"] = patch_file
 
-        # 4. Host build tools: x11/linux-build/tools/macho-weaken.py -> build_tools/macho-weaken.py
-        macho_weaken = self.jb_root / "x11/linux-build/tools/macho-weaken.py"
-        if macho_weaken.is_file():
-            mappings["build_tools/macho-weaken.py"] = macho_weaken
+        # 4. Host build tools: x11/linux-build/tools/macho-*.py -> build_tools/
+        for tool in sorted((self.jb_root / "x11/linux-build/tools").glob("macho-*.py")):
+            mappings[f"build_tools/{tool.name}"] = tool
 
         # 5. Vendored Vala bindings: x11/linux-build/vapi/* -> build_tools/vapi/*
         vapi_dir = self.jb_root / "x11/linux-build/vapi"

@@ -1,0 +1,227 @@
+GC and JIT on iOS. A process has about 60 GiB of address space with extended-virtual-addressing: reserve 8 GiB of the
+32 GiB heap region, at its required 32 GiB alignment, a smaller typed array cage, and at most 512 MiB for a zone.
+The JIT uses the generic mprotect path (MAP_JIT fails with EINVAL on iPadOS 16), and flushes with sys_icache_invalidate: there is no compiler-rt here.
+FEAT_JSCVT depends on the CPU the crate is built for.
+The recipe gives WebContent an 8 MiB main stack (the default is 1 MiB); only pthread_get_stacksize_np knows it.
+
+diff --git a/Libraries/LibGC/BlockAllocator.cpp b/Libraries/LibGC/BlockAllocator.cpp
+index ddf575a910..cbba18cead 100644
+--- a/Libraries/LibGC/BlockAllocator.cpp
++++ b/Libraries/LibGC/BlockAllocator.cpp
+@@ -22,6 +22,12 @@ extern "C" {
+ GC_API FlatPtr js_heap_region_base = 0;
+ }
+ 
++#if defined(AK_OS_IOS)
++#    include <AK/Format.h>
++#    include <LibCore/MachVM.h>
++#    include <mach/mach_error.h>
++#endif
++
+ namespace GC {
+ 
+ static_assert(FFI::CHUNK_SIZE % HeapBlock::BLOCK_SIZE == 0);
+@@ -38,6 +44,16 @@ public:
+     HeapRegion()
+     {
+         static_assert(sizeof(FlatPtr) >= sizeof(u64));
++#if defined(AK_OS_IOS)
++        // There is no room to reserve twice the region to align it, and 32 GiB is the only address in range that is a
++        // multiple of its size.
++        mach_vm_address_t address = size;
++        auto result = mach_vm_map(mach_task_self(), &address, HEAP_REGION_RESERVED_SIZE, 0, VM_FLAGS_FIXED, MEMORY_OBJECT_NULL, 0, false, VM_PROT_NONE, VM_PROT_READ | VM_PROT_WRITE, VM_INHERIT_NONE);
++        if (result != KERN_SUCCESS)
++            warnln("Unable to reserve the GC heap at {:#x}: {}. Is this process signed with extended-virtual-addressing?", address, mach_error_string(result));
++        VERIFY(result == KERN_SUCCESS);
++        m_base = address;
++#else
+         Checked<size_t> reservation_size = size;
+         reservation_size += size;
+         VERIFY(!reservation_size.has_overflow());
+@@ -62,9 +78,10 @@ public:
+ #endif
+ 
+         m_base = aligned_start;
++#endif
+         VERIFY(m_base % size == 0);
+         // NB: The guards at either end of the region are never committed.
+-        FFI::rust_gc_heap_region_init(reinterpret_cast<u8*>(m_base), HEAP_REGION_LOW_GUARD_SIZE, size - HEAP_REGION_HIGH_GUARD_SIZE - FFI::CHUNK_SIZE);
++        FFI::rust_gc_heap_region_init(reinterpret_cast<u8*>(m_base), HEAP_REGION_LOW_GUARD_SIZE, HEAP_REGION_RESERVED_SIZE - HEAP_REGION_HIGH_GUARD_SIZE - FFI::CHUNK_SIZE);
+         publish_base(m_base);
+     }
+ 
+diff --git a/Libraries/LibGC/HeapRegion.h b/Libraries/LibGC/HeapRegion.h
+index 85191682fb..444045a6b5 100644
+--- a/Libraries/LibGC/HeapRegion.h
++++ b/Libraries/LibGC/HeapRegion.h
+@@ -18,6 +18,14 @@ namespace GC {
+ // and small enough for the second region-sized reservation used to align its base to fit in the user address space of
+ // Sv39 RISC-V, 39-bit AArch64, and the application ranges of the sanitizers.
+ static constexpr size_t HEAP_REGION_SIZE = 32ull * GiB;
++
++// How much of the region is reserved. An iOS process has about 60 GiB of address space with the
++// extended-virtual-addressing entitlement, not enough for all of it. Offsets and alignment stay the same.
++#if defined(AK_OS_IOS)
++static constexpr size_t HEAP_REGION_RESERVED_SIZE = 8ull * GiB;
++#else
++static constexpr size_t HEAP_REGION_RESERVED_SIZE = HEAP_REGION_SIZE;
++#endif
+ static_assert(is_power_of_two(HEAP_REGION_SIZE));
+ static constexpr size_t HEAP_REGION_OFFSET_MASK = HEAP_REGION_SIZE - 1;
+ 
+diff --git a/Libraries/LibGC/PrimitiveStorage.h b/Libraries/LibGC/PrimitiveStorage.h
+index c14d6cfc8d..246393a0b8 100644
+--- a/Libraries/LibGC/PrimitiveStorage.h
++++ b/Libraries/LibGC/PrimitiveStorage.h
+@@ -31,14 +31,24 @@ public:
+         Yes,
+     };
+ 
++#if defined(AK_OS_IOS)
++    // See HEAP_REGION_RESERVED_SIZE.
++    static constexpr size_t default_cage_size = 4ull * GiB;
++#else
+     static constexpr size_t default_cage_size = 4ull * TiB;
++#endif
+     static_assert(is_power_of_two(default_cage_size));
+     static constexpr size_t cage_offset_mask = default_cage_size - 1;
+     // NB: JIT code accesses typed array elements at a masked offset plus a
+     //     zero-extended 32-bit index scaled by at most 8, which this keeps in
+     //     inaccessible memory past the cage.
++#if defined(AK_OS_IOS)
++    // See HEAP_REGION_RESERVED_SIZE. The guard only backs up the bounds checks, and there is no room for a full one.
++    static constexpr size_t cage_guard_size = 8ull * GiB;
++#else
+     static constexpr size_t cage_guard_size = 32ull * GiB;
+     static_assert(cage_guard_size >= (1ull << 32) * 8, "JIT typed array accesses reach a 32-bit index times 8 bytes past a masked offset");
++#endif
+     static constexpr size_t invalid_offset = NumericLimits<size_t>::max();
+ 
+     static PrimitiveStorage& the();
+diff --git a/Libraries/LibJS/Rust/build.rs b/Libraries/LibJS/Rust/build.rs
+index e9cd2b73fa..fda3e1c55b 100644
+--- a/Libraries/LibJS/Rust/build.rs
++++ b/Libraries/LibJS/Rust/build.rs
+@@ -101,6 +101,11 @@ fn target() -> Target {
+ /// Mirrors GC::HEAP_REGION_SIZE in Libraries/LibGC/HeapRegion.h.
+ const HEAP_REGION_SIZE: u64 = 32 * GIB;
+ 
++/// Mirrors GC::PrimitiveStorage::default_cage_size.
++fn primitive_storage_cage_size(os: &str) -> u64 {
++    if os == "ios" { 4 * GIB } else { 4 * TIB }
++}
++
+ fn main() {
+     let manifest_directory = PathBuf::from(env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR"));
+     let output_directory = PathBuf::from(env::var("OUT_DIR").expect("OUT_DIR"));
+@@ -119,11 +124,11 @@ fn main() {
+     instructions::generate(&interpreter_source, &output_directory).expect("generate the frontend's instruction types");
+ 
+     let target = target();
++    let os = env::var("CARGO_CFG_TARGET_OS").expect("CARGO_CFG_TARGET_OS");
+     let address_sanitizer = env::var_os("CARGO_FEATURE_ADDRESS_SANITIZER").is_some();
+     let configuration = layout_table::LayoutConfiguration {
+         heap_region_offset_mask: HEAP_REGION_SIZE - 1,
+-        // Mirrors GC::PrimitiveStorage::default_cage_size.
+-        primitive_storage_cage_offset_mask: 4 * TIB - 1,
++        primitive_storage_cage_offset_mask: primitive_storage_cage_size(&os) - 1,
+         // Instrumented frames need more room before the stack is considered exhausted.
+         vm_stack_space_limit: if address_sanitizer { 96 * KIB } else { 32 * KIB },
+     };
+@@ -285,7 +290,12 @@ fn interpreter_compiler(target: &Target, profiling: bool) -> flapc::Compiler {
+             architecture: target.architecture,
+             object_format: target.object_format,
+         },
+-        has_jscvt: target.is_apple && matches!(target.architecture, flapc::Architecture::Aarch64),
++        // Every Apple silicon Mac has FEAT_JSCVT; an iOS device has it if the CPU the crate is built for does.
++        has_jscvt: target.is_apple
++            && matches!(target.architecture, flapc::Architecture::Aarch64)
++            && (env::var("CARGO_CFG_TARGET_OS").is_ok_and(|os| os == "macos")
++                || env::var("CARGO_CFG_TARGET_FEATURE")
++                    .is_ok_and(|features| features.split(',').any(|feature| feature == "jsconv"))),
+         has_lzcnt: false,
+         has_bmi1: false,
+         enable_assertions: true,
+@@ -321,6 +331,12 @@ fn assemble_interpreter(target: &Target, assembly_paths: &[PathBuf]) {
+     {
+         build.flag(format!("-mmacosx-version-min={deployment_target}"));
+     }
++    if env::var("CARGO_CFG_TARGET_OS").is_ok_and(|os| os == "ios")
++        && env::var("CARGO_CFG_TARGET_FEATURE")
++            .is_ok_and(|features| features.split(',').any(|feature| feature == "jsconv"))
++    {
++        build.flag("-march=armv8.3-a");
++    }
+     if env::var("CARGO_CFG_TARGET_ENV").is_ok_and(|environment| environment == "msvc") {
+         // flapc writes GNU assembly, which MSVC's cl.exe cannot assemble. Ladybird builds for Windows with clang-cl.
+         if !build
+diff --git a/Libraries/LibJS/Rust/src/jit/executable_memory.rs b/Libraries/LibJS/Rust/src/jit/executable_memory.rs
+index eacbec8ddf..7db93ac5cd 100644
+--- a/Libraries/LibJS/Rust/src/jit/executable_memory.rs
++++ b/Libraries/LibJS/Rust/src/jit/executable_memory.rs
+@@ -117,10 +117,14 @@ mod protection_key {
+ #[cfg(target_os = "macos")]
+ unsafe extern "C" {
+     fn pthread_jit_write_protect_np(enabled: libc::c_int);
++}
++
++#[cfg(target_vendor = "apple")]
++unsafe extern "C" {
+     fn sys_icache_invalidate(start: *mut libc::c_void, length: libc::size_t);
+ }
+ 
+-#[cfg(not(any(target_os = "macos", windows)))]
++#[cfg(not(any(target_vendor = "apple", windows)))]
+ unsafe extern "C" {
+     /// The compiler runtime's instruction cache flush (a no-op on x86-64).
+     fn __clear_cache(start: *mut libc::c_char, end: *mut libc::c_char);
+@@ -312,7 +316,15 @@ fn write_codes_in_chunk(chunk: &Chunk, writes: &[CodeWrite<'_>]) {
+         assert_eq!(result, 0, "making JIT code executable failed");
+         for write in writes {
+             // SAFETY: The destination holds the code that was just written.
+-            unsafe { __clear_cache(write.destination.cast(), write.destination.add(write.code.len()).cast()) };
++            #[cfg(target_vendor = "apple")]
++            unsafe {
++                sys_icache_invalidate(write.destination.cast(), write.code.len());
++            }
++            // SAFETY: As above.
++            #[cfg(not(target_vendor = "apple"))]
++            unsafe {
++                __clear_cache(write.destination.cast(), write.destination.add(write.code.len()).cast());
++            }
+         }
+     }
+ }
+diff --git a/AK/Rust/src/zone.rs b/AK/Rust/src/zone.rs
+index 559c56cc..65a5d9e9 100644
+--- a/AK/Rust/src/zone.rs
++++ b/AK/Rust/src/zone.rs
+@@ -62,6 +62,10 @@ impl Zone {
+     /// The limit is not a budget: a zone that is asked for more panics. The owner of a zone makes the limit far
+     /// above what its jobs may use, and stops a job that uses too much (see `used()`).
+     pub fn new(limit: usize, name: &'static CStr) -> Self {
++        // NB: The owners ask for 16 GiB each, one per parsing thread and four per compiling thread. An iOS process has
++        //     about 60 GiB of address space, and no job has this much memory there.
++        #[cfg(target_os = "ios")]
++        let limit = limit.min(512 << 20);
+         let region = Region::new(limit, name);
+         Self {
+             base: Cell::new(region.base()),
+--- a/AK/StackInfo.cpp
++++ b/AK/StackInfo.cpp
+@@ -78,6 +78,7 @@
+     // MacOS seems inconsistent on what stack size is given for the main thread.
+     // According to the Apple docs, default for main thread is 8MB, and default for
+     // other threads is 512KB
++#    if !defined(AK_OS_IOS)
+     if (pthread_main_np() == 1) {
+         // Apparently the main thread's stack size is not reported correctly on macOS
+         // but we can use getrlimit to get the correct value.
+@@ -89,6 +90,7 @@
+             m_size = limit.rlim_cur;
+         }
+     }
++#    endif
+     m_base = top_of_stack - m_size;
+ #elif defined(AK_OS_OPENBSD)
+     int rc;

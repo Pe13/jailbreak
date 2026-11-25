@@ -1,36 +1,35 @@
-Tell the input method when the page itself moves focus (autofocus, focus()); it was told only after a key or click,
-so text typed through the input method into such a field was lost.
+Tell the UI when the page moves focus by itself, so that a field focused by autofocus or focus() takes input-method text.
 
 diff --git a/Libraries/LibWeb/DOM/Document.cpp b/Libraries/LibWeb/DOM/Document.cpp
-index 34d3689f..3b58ba99 100644
+index 37b89bd005..a6267f9218 100644
 --- a/Libraries/LibWeb/DOM/Document.cpp
 +++ b/Libraries/LibWeb/DOM/Document.cpp
-@@ -3749,6 +3749,8 @@ void Document::set_focused_area(GC::Ptr<Node> node, InvalidateFocusPseudoClasses
-     set_needs_repaint(InvalidateDisplayList::PaintCommands);
- 
-     update_active_element();
+@@ -4302,6 +4302,8 @@ void Document::set_focused_area(GC::Ptr<Node> node, InvalidateFocusPseudoClasses
+         spell_check_controller().did_focus(m_focused_area);
+     if (m_writing_suggestion_controller)
+         m_writing_suggestion_controller->did_focus(m_focused_area);
 +
 +    page().client().page_did_change_focused_area();
  }
  
- Element const* Document::active_element() const
+ void Document::note_keyboard_interaction()
 diff --git a/Libraries/LibWeb/Page/Page.h b/Libraries/LibWeb/Page/Page.h
-index 90007ac7..1a7992e8 100644
+index 28495dc6ff..6fd0fe7313 100644
 --- a/Libraries/LibWeb/Page/Page.h
 +++ b/Libraries/LibWeb/Page/Page.h
-@@ -786,6 +786,7 @@ public:
-     virtual void page_did_request_clipboard_entries([[maybe_unused]] u64 request_id) { }
+@@ -1031,6 +1031,7 @@ public:
+     virtual void page_did_request_writing_suggestion([[maybe_unused]] u64 request_id, [[maybe_unused]] Utf16String const& text, [[maybe_unused]] u32 caret_offset) { }
      virtual void page_did_request_primary_paste() { }
      virtual void page_did_complete_paste_action() { }
 +    virtual void page_did_change_focused_area() { }
      virtual void page_did_update_primary_selection(Utf16String const&) { }
  
-     virtual void page_did_change_audio_play_state(HTML::AudioPlayState) { }
+     // Every audio context and media element gets its own, which plays its sound for this page.
 diff --git a/Services/WebContent/PageClient.cpp b/Services/WebContent/PageClient.cpp
-index 9e7e7ac3..b23ec575 100644
+index 7dba53c9b0..55a1c9d0e7 100644
 --- a/Services/WebContent/PageClient.cpp
 +++ b/Services/WebContent/PageClient.cpp
-@@ -1790,6 +1790,19 @@ void PageClient::page_did_complete_paste_action()
+@@ -2281,6 +2281,19 @@ void PageClient::page_did_complete_paste_action()
      client().update_input_method_state(m_id);
  }
  
@@ -41,7 +40,7 @@ index 9e7e7ac3..b23ec575 100644
 +    if (m_input_method_state_update_pending)
 +        return;
 +    m_input_method_state_update_pending = true;
-+    Web::Platform::EventLoopPlugin::the().deferred_invoke(GC::create_function(GC::Heap::the(), [page_client = GC::Ref { *this }] {
++    Web::Platform::EventLoopPlugin::the().deferred_invoke(GC::create_function(GC::Heap::the(), GC::captures(GC::Ref { *this }), [](auto& page_client) {
 +        page_client->m_input_method_state_update_pending = false;
 +        page_client->client().update_input_method_state(page_client->m_id);
 +    }));
@@ -51,22 +50,22 @@ index 9e7e7ac3..b23ec575 100644
  {
      client().async_did_update_primary_selection(m_id, text.to_utf8());
 diff --git a/Services/WebContent/PageClient.h b/Services/WebContent/PageClient.h
-index 6e6200ce..d768f0f5 100644
+index aeec7b2f6e..f58d17a14b 100644
 --- a/Services/WebContent/PageClient.h
 +++ b/Services/WebContent/PageClient.h
-@@ -342,6 +342,7 @@ private:
-     virtual void page_did_request_clipboard_entries(u64 request_id) override;
+@@ -415,6 +415,7 @@ private:
+     virtual void page_did_request_writing_suggestion(u64 request_id, Utf16String const& text, u32 caret_offset) override;
      virtual void page_did_request_primary_paste() override;
      virtual void page_did_complete_paste_action() override;
 +    virtual void page_did_change_focused_area() override;
      virtual void page_did_update_primary_selection(Utf16String const&) override;
-     virtual void page_did_change_audio_play_state(Web::HTML::AudioPlayState) override;
-     virtual void page_did_change_screen_wake_lock_state(Web::ScreenWakeLockState) override;
-@@ -379,6 +380,7 @@ private:
-     HashMap<u64, GC::Ref<Web::Streams::ReadableStreamDefaultReader>> m_download_readers;
+     virtual NonnullRefPtr<Media::AudioOutputFactory> create_audio_output_factory() override;
+     virtual NonnullOwnPtr<MediaClient::RemotePlaybackManager> create_media_playback_manager() override;
+@@ -479,6 +480,7 @@ private:
      HashTable<u64> m_canceled_downloads;
      bool m_has_focus { true };
+     bool m_is_closed { false };
 +    bool m_input_method_state_update_pending { false };
+     bool m_did_start_using_gamepads { false };
  
      Web::CSS::PreferredColorScheme m_preferred_color_scheme { Web::CSS::PreferredColorScheme::Auto };
-     Web::CSS::PreferredContrast m_preferred_contrast { Web::CSS::PreferredContrast::NoPreference };

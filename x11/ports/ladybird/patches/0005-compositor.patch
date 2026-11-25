@@ -1,0 +1,575 @@
+Compositor on iOS: Skia Metal and IOSurface stores. There is no CoreAnimation window server to hand layers to (another
+process cannot host our CAContext in a Wayland window), so frames go through the presentation.
+
+diff --git a/Services/Compositor/AngleCompatIOS.cpp b/Services/Compositor/AngleCompatIOS.cpp
+new file mode 100644
+--- /dev/null
++++ b/Services/Compositor/AngleCompatIOS.cpp
+@@ -0,0 +1,52 @@
++#include <GLES3/gl3.h>
++#include <Services/Compositor/AngleCompatIOS.h>
++#include <string.h>
++
++// What the robust variants add: never read past the caller's data (unless it is an offset into a bound buffer).
++static bool fits(GLsizei image_size, GLsizei data_size)
++{
++    GLint unpack_buffer = 0;
++    glGetIntegerv(GL_PIXEL_UNPACK_BUFFER_BINDING, &unpack_buffer);
++    return unpack_buffer != 0 || (image_size >= 0 && image_size <= data_size);
++}
++
++static void GL_APIENTRY glCompressedTexImage2DRobustANGLE(GLenum target, GLint level, GLenum internalformat, GLsizei width, GLsizei height, GLint border, GLsizei image_size, GLsizei data_size, void const* data)
++{
++    if (!fits(image_size, data_size))
++        return;
++    glCompressedTexImage2D(target, level, internalformat, width, height, border, image_size, data);
++}
++
++static void GL_APIENTRY glCompressedTexImage3DRobustANGLE(GLenum target, GLint level, GLenum internalformat, GLsizei width, GLsizei height, GLsizei depth, GLint border, GLsizei image_size, GLsizei data_size, void const* data)
++{
++    if (!fits(image_size, data_size))
++        return;
++    glCompressedTexImage3D(target, level, internalformat, width, height, depth, border, image_size, data);
++}
++
++static void GL_APIENTRY glCompressedTexSubImage2DRobustANGLE(GLenum target, GLint level, GLint xoffset, GLint yoffset, GLsizei width, GLsizei height, GLenum format, GLsizei image_size, GLsizei data_size, void const* data)
++{
++    if (!fits(image_size, data_size))
++        return;
++    glCompressedTexSubImage2D(target, level, xoffset, yoffset, width, height, format, image_size, data);
++}
++
++static void GL_APIENTRY glCompressedTexSubImage3DRobustANGLE(GLenum target, GLint level, GLint xoffset, GLint yoffset, GLint zoffset, GLsizei width, GLsizei height, GLsizei depth, GLenum format, GLsizei image_size, GLsizei data_size, void const* data)
++{
++    if (!fits(image_size, data_size))
++        return;
++    glCompressedTexSubImage3D(target, level, xoffset, yoffset, zoffset, width, height, depth, format, image_size, data);
++}
++
++void const* angle_compat_function(char const* name)
++{
++#define FUNCTION(function)           \
++    if (strcmp(name, #function) == 0) \
++        return reinterpret_cast<void const*>(&function);
++    FUNCTION(glCompressedTexImage2DRobustANGLE)
++    FUNCTION(glCompressedTexImage3DRobustANGLE)
++    FUNCTION(glCompressedTexSubImage2DRobustANGLE)
++    FUNCTION(glCompressedTexSubImage3DRobustANGLE)
++#undef FUNCTION
++    return nullptr;
++}
+diff --git a/Services/Compositor/AngleCompatIOS.h b/Services/Compositor/AngleCompatIOS.h
+new file mode 100644
+--- /dev/null
++++ b/Services/Compositor/AngleCompatIOS.h
+@@ -0,0 +1,6 @@
++// The staged ANGLE has no robust variants of the compressed texture entry points. AngleCompatIOS.cpp has them, for the
++// WebGL replayer, which looks its functions up by name.
++#pragma once
++
++// The function of that name, or null where ANGLE has it.
++void const* angle_compat_function(char const* name);
+diff --git a/Services/Compositor/BackingStoreFactory.cpp b/Services/Compositor/BackingStoreFactory.cpp
+index 44a8e0aa1d..50bc1c56e2 100644
+--- a/Services/Compositor/BackingStoreFactory.cpp
++++ b/Services/Compositor/BackingStoreFactory.cpp
+@@ -37,7 +37,7 @@ static NonnullRefPtr<Gfx::PaintingSurface> create_gpu_painting_surface_with_bitm
+ 
+ static NonnullRefPtr<Gfx::PaintingSurface> create_shareable_bitmap_backing_store([[maybe_unused]] Gfx::IntSize size, Gfx::SharedImageBuffer& buffer, RefPtr<Gfx::SkiaBackendContext> const& skia_backend_context)
+ {
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+     if (skia_backend_context)
+         return Gfx::PaintingSurface::create_from_shared_image_buffer(buffer, *skia_backend_context);
+ #else
+@@ -186,7 +186,7 @@ ErrorOr<NewBackingStore> create_backing_store(RustFFI::StoreKind kind, Gfx::IntS
+ 
+ bool shared_image_buffer_is_in_use([[maybe_unused]] Gfx::SharedImageBuffer const& buffer)
+ {
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+     // The send right exported to the UI counts as use as well, so a freshly published store reads as in use until the
+     // UI has imported it.
+     return buffer.iosurface_handle().is_in_use();
+diff --git a/Services/Compositor/CMakeLists.txt b/Services/Compositor/CMakeLists.txt
+index aadbe919c1..2c081aa318 100644
+--- a/Services/Compositor/CMakeLists.txt
++++ b/Services/Compositor/CMakeLists.txt
+@@ -49,7 +49,7 @@ add_executable(Compositor main.cpp)
+ 
+ if (LINUX)
+     target_sources(Compositor PRIVATE SandboxLinux.cpp)
+-elseif (APPLE)
++elseif (APPLE AND NOT IOS)
+     target_sources(Compositor PRIVATE SandboxMacOS.cpp)
+ else()
+     target_sources(Compositor PRIVATE SandboxUnimplemented.cpp)
+@@ -67,6 +67,10 @@ if ((LINUX OR BSD) AND NOT BUILD_SHARED_LIBS)
+     target_link_options(compositorservice INTERFACE LINKER:--allow-multiple-definition)
+ endif()
+ 
++if (IOS)
++    target_sources(compositorservice PRIVATE AngleCompatIOS.cpp)
++endif()
++
+ if (HAS_FONTCONFIG)
+     target_link_libraries(compositorservice PRIVATE Fontconfig::Fontconfig)
+     target_link_libraries(Compositor PRIVATE Fontconfig::Fontconfig)
+@@ -82,7 +86,10 @@ if (USE_VULKAN_DMABUF_IMAGES)
+ endif()
+ 
+ if (APPLE)
+-    target_sources(compositorservice PRIVATE CoreAnimationWindowServer.mm MainDispatchQueue.mm VideoFrameSkia.mm)
++    target_sources(compositorservice PRIVATE VideoFrameSkia.mm)
++    if (NOT IOS)
++        target_sources(compositorservice PRIVATE CoreAnimationWindowServer.mm MainDispatchQueue.mm)
++    endif()
+     target_link_libraries(compositorservice PUBLIC "-framework AVFoundation" "-framework CoreGraphics" "-framework CoreMedia" "-framework CoreVideo" "-framework QuartzCore")
+ endif()
+ 
+diff --git a/Services/Compositor/CompositorState.cpp b/Services/Compositor/CompositorState.cpp
+index a767030118..a716fab37e 100644
+--- a/Services/Compositor/CompositorState.cpp
++++ b/Services/Compositor/CompositorState.cpp
+@@ -1539,7 +1539,7 @@ void CompositorState::gpu_work_finished(u64 token)
+ 
+ void CompositorState::hand_off_once_gpu_work_is_scheduled([[maybe_unused]] u64 token)
+ {
+-#if defined(AK_OS_MACOS) || (defined(AK_OS_WINDOWS) && defined(USE_DIRECTX))
++#if (defined(AK_OS_MACOS) || defined(AK_OS_IOS)) || (defined(AK_OS_WINDOWS) && defined(USE_DIRECTX))
+     auto& event_loop = Core::EventLoop::current();
+     auto deliver = [self = NonnullRefPtr { *this }, &event_loop, token] {
+         event_loop.deferred_invoke([self, token] {
+@@ -1547,7 +1547,7 @@ void CompositorState::hand_off_once_gpu_work_is_scheduled([[maybe_unused]] u64 t
+         });
+     };
+ #endif
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+     // The window server's reads of an IOSurface wait for GPU work that is already scheduled to write it.
+     m_skia_backend_context->metal_context().when_committed_work_is_scheduled(move(deliver));
+ #elif defined(AK_OS_WINDOWS) && defined(USE_DIRECTX)
+diff --git a/Services/Compositor/DisplayListRasterCache.cpp b/Services/Compositor/DisplayListRasterCache.cpp
+index 14af8e2e9e..fe19fcdaf1 100644
+--- a/Services/Compositor/DisplayListRasterCache.cpp
++++ b/Services/Compositor/DisplayListRasterCache.cpp
+@@ -464,7 +464,7 @@ static sk_sp<SkTextBlob> make_text_blob(Gfx::Font const& font, float scale, Read
+     if (!maybe_sk_font.has_value())
+         return nullptr;
+     auto& sk_font = *maybe_sk_font;
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+     // INTEROP: Blink disables CoreGraphics outline dilation for antialiased text.
+     // https://source.chromium.org/chromium/chromium/src/+/main:third_party/blink/renderer/platform/fonts/mac/font_platform_data_mac.mm
+     switch (static_cast<FontSmoothing>(font_smoothing)) {
+diff --git a/Services/Compositor/FontSkia.cpp b/Services/Compositor/FontSkia.cpp
+index 1ce2160a8c..0bea831507 100644
+--- a/Services/Compositor/FontSkia.cpp
++++ b/Services/Compositor/FontSkia.cpp
+@@ -27,7 +27,7 @@
+ #    include <LibGfx/Font/GlobalFontConfig.h>
+ #endif
+ 
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+ #    include <LibGfx/Font/TypefaceCoreText.h>
+ #    include <ports/SkTypeface_mac.h>
+ #    include <src/ports/SkTypeface_mac_ct.h>
+@@ -84,7 +84,7 @@ struct Gfx::TypefaceRasterizerData final : public Gfx::RasterizerData {
+ 
+ namespace {
+ 
+-#if defined(AK_OS_MACOS)
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+ // CoreText places the bitmap glyphs of an installed font, such as Apple Color Emoji, lower than it places the same
+ // glyphs of font data, whose bitmaps would then sit on the baseline. So an installed font is drawn by its name. Only
+ // the font that draws the glyphs changes, which has the same glyphs as the data that shapes them.
+@@ -108,7 +108,7 @@ sk_sp<SkTypeface> make_platform_skia_typeface([[maybe_unused]] sk_sp<SkData> con
+ {
+     if (s_font_rasterizer == FontRasterizer::FreeType)
+         return nullptr;
+-#if defined(AK_OS_MACOS)
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+     if (auto installed_typeface = make_installed_bitmap_font_skia_typeface(typeface))
+         return installed_typeface;
+ 
+@@ -130,7 +130,7 @@ sk_sp<SkTypeface> make_platform_skia_typeface([[maybe_unused]] sk_sp<SkData> con
+ 
+ sk_sp<SkTypeface> make_skia_typeface(Gfx::Typeface const& typeface)
+ {
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+     if (auto const* core_text_typeface = as_if<Gfx::TypefaceCoreText>(typeface))
+         return SkMakeTypefaceFromCTFont(core_text_typeface->core_text_font());
+ #endif
+diff --git a/Services/Compositor/OpenGLContext.cpp b/Services/Compositor/OpenGLContext.cpp
+index f24f89a66b..71c8418008 100644
+--- a/Services/Compositor/OpenGLContext.cpp
++++ b/Services/Compositor/OpenGLContext.cpp
+@@ -33,7 +33,7 @@ extern "C" {
+ #include <Compositor/OpenGLContext.h>
+ #include <Compositor/SkiaBackendContext.h>
+ #include <Compositor/SkiaUtils.h>
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS)
+ #    include <Compositor/CoreAnimationWindowServer.h>
+ #elif defined(USE_DIRECTX)
+ #    include <Compositor/DirectCompositionWindowServer.h>
+@@ -61,10 +61,10 @@ using namespace Compositing::WebGL;
+ 
+ struct OpenGLContext::ColorBuffer {
+     RefPtr<Gfx::PaintingSurface> painting_surface;
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+     OwnPtr<Gfx::SharedImageBuffer> shared_image_buffer;
+ #endif
+-#if defined(AK_OS_MACOS) || defined(USE_DIRECTX)
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS) || defined(USE_DIRECTX)
+     RefPtr<PresentableSurface> presentable_surface;
+ #endif
+     EGLSurface surface { EGL_NO_SURFACE };
+@@ -168,7 +168,7 @@ void OpenGLContext::free_color_buffer([[maybe_unused]] ColorBuffer& color_buffer
+ #    endif
+ 
+     if (color_buffer.surface != EGL_NO_SURFACE) {
+-#    ifdef AK_OS_MACOS
++#    if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+         eglReleaseTexImage(m_impl->display, color_buffer.surface, EGL_BACK_BUFFER);
+ #    endif
+         eglDestroySurface(m_impl->display, color_buffer.surface);
+@@ -177,10 +177,10 @@ void OpenGLContext::free_color_buffer([[maybe_unused]] ColorBuffer& color_buffer
+ 
+     // NB: The compositor may still hold the painting surface of the presented buffer; it keeps the shared image alive.
+     color_buffer.painting_surface = nullptr;
+-#    ifdef AK_OS_MACOS
++#    if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+     color_buffer.shared_image_buffer = nullptr;
+ #    endif
+-#    if defined(AK_OS_MACOS) || defined(USE_DIRECTX)
++#    if defined(AK_OS_MACOS) || defined(AK_OS_IOS) || defined(USE_DIRECTX)
+     color_buffer.presentable_surface = nullptr;
+ #    endif
+ #endif
+@@ -253,14 +253,14 @@ OwnPtr<OpenGLContext> OpenGLContext::create(RefPtr<Gfx::SkiaBackendContext> skia
+     bool use_cpu_painting_surface = false;
+ #    endif
+ 
+-#    if !defined(AK_OS_MACOS) && !defined(USE_VULKAN_DMABUF_IMAGES) && !defined(USE_DIRECTX)
++#    if !defined(AK_OS_MACOS) && !defined(AK_OS_IOS) && !defined(USE_VULKAN_DMABUF_IMAGES) && !defined(USE_DIRECTX)
+     if (!use_cpu_painting_surface)
+         return {};
+ #    endif
+ 
+     Vector<EGLAttrib, 8> display_attributes {
+         EGL_PLATFORM_ANGLE_TYPE_ANGLE,
+-#    if defined(AK_OS_MACOS)
++#    if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+         EGL_PLATFORM_ANGLE_TYPE_METAL_ANGLE,
+ #    elif defined(USE_VULKAN_DMABUF_IMAGES) || (defined(AK_OS_LINUX) && !defined(AK_OS_ANDROID))
+         EGL_PLATFORM_ANGLE_TYPE_OPENGL_ANGLE,
+@@ -301,7 +301,7 @@ OwnPtr<OpenGLContext> OpenGLContext::create(RefPtr<Gfx::SkiaBackendContext> skia
+     }
+ 
+     EGLint texture_target;
+-#    if defined(AK_OS_MACOS)
++#    if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+     if (use_cpu_painting_surface) {
+         texture_target = EGL_TEXTURE_2D;
+     } else {
+@@ -410,12 +410,16 @@ static void with_texture_bound(GLenum target, GLuint texture, Callback callback)
+ }
+ #endif
+ 
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+ void OpenGLContext::allocate_iosurface_color_buffer(ColorBuffer& color_buffer, Gfx::IntSize size, Gfx::PaintingSurface::Origin origin)
+ {
+     color_buffer.shared_image_buffer = make<Gfx::SharedImageBuffer>(Gfx::SharedImageBuffer::create(size));
+     color_buffer.painting_surface = Gfx::PaintingSurface::create_from_shared_image_buffer(*color_buffer.shared_image_buffer, *m_skia_backend_context, origin);
++#    if defined(AK_OS_IOS)
++    color_buffer.presentable_surface = PresentableSurface::create(*color_buffer.painting_surface, origin);
++#    else
+     color_buffer.presentable_surface = PresentableSurface::create(*color_buffer.painting_surface, origin, make<CoreAnimationSurface>(*color_buffer.shared_image_buffer));
++#    endif
+ 
+     EGLint const surface_attributes[] = {
+         EGL_WIDTH,
+@@ -764,7 +768,7 @@ void OpenGLContext::flush_drawing_buffer()
+     // With Metal, glFlush flushes the command buffer, but without waiting for it to be scheduled or completed.
+     // eglWaitUntilWorkScheduledANGLE flushes the command buffer, and waits until it has been scheduled, hence the name.
+     // eglWaitUntilWorkScheduledANGLE only has an effect on CGL and Metal backends, so we only use it on macOS.
+-#    if defined(AK_OS_MACOS)
++#    if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+     if (m_impl->uses_cpu_painting_surface)
+         glFinish();
+     else
+@@ -821,7 +825,7 @@ size_t OpenGLContext::next_color_buffer_index_after(size_t presented_index) cons
+ {
+     auto& color_buffers = m_impl->color_buffers;
+     auto is_busy = [&](size_t index) {
+-#    if defined(AK_OS_MACOS) || defined(USE_DIRECTX)
++#    if defined(AK_OS_MACOS) || defined(AK_OS_IOS) || defined(USE_DIRECTX)
+         auto const& presentable_surface = color_buffers[index].presentable_surface;
+         return presentable_surface && presentable_surface->is_busy();
+ #    else
+@@ -848,7 +852,7 @@ bool OpenGLContext::allocate_color_buffer(ColorBuffer& color_buffer)
+ 
+ bool OpenGLContext::allocate_shared_color_buffer([[maybe_unused]] ColorBuffer& color_buffer, [[maybe_unused]] Gfx::IntSize size, [[maybe_unused]] Gfx::PaintingSurface::Origin origin)
+ {
+-#    if defined(AK_OS_MACOS)
++#    if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+     allocate_iosurface_color_buffer(color_buffer, size, origin);
+     return true;
+ #    elif defined(USE_VULKAN_DMABUF_IMAGES)
+@@ -908,7 +912,7 @@ bool OpenGLContext::supports_pack_subimage_parameters() const
+ 
+ bool OpenGLContext::can_copy_images_into_textures()
+ {
+-#if defined(AK_OS_MACOS) || defined(USE_VULKAN_DMABUF_IMAGES)
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS) || defined(USE_VULKAN_DMABUF_IMAGES)
+     return m_skia_backend_context && !m_impl->uses_cpu_painting_surface && supports_copy_texture();
+ #else
+     // FIXME: Windows shares color buffers too, but ANGLE's Direct3D 11 device may not have run a copy out of the upload
+@@ -981,7 +985,7 @@ RefPtr<Gfx::PaintingSurface> OpenGLContext::presented_surface()
+ 
+ RefPtr<PresentableSurface> OpenGLContext::presented_presentable_surface()
+ {
+-#if defined(AK_OS_MACOS) || defined(USE_DIRECTX)
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS) || defined(USE_DIRECTX)
+     if (!m_impl->presented_color_buffer_index.has_value() || m_impl->uses_cpu_painting_surface)
+         return nullptr;
+     // When presenting could not move the page onto another buffer, it goes on drawing into the presented one, which
+diff --git a/Services/Compositor/OpenGLContext.h b/Services/Compositor/OpenGLContext.h
+index 7558a6420e..6aeed74dfc 100644
+--- a/Services/Compositor/OpenGLContext.h
++++ b/Services/Compositor/OpenGLContext.h
+@@ -20,7 +20,7 @@
+ 
+ class SkImage;
+ 
+-#if defined(AK_OS_MACOS) || (defined(AK_OS_LINUX) && !defined(AK_OS_ANDROID)) || defined(AK_OS_WINDOWS)
++#if (defined(AK_OS_MACOS) || defined(AK_OS_IOS)) || (defined(AK_OS_LINUX) && !defined(AK_OS_ANDROID)) || defined(AK_OS_WINDOWS)
+ #    define ENABLE_WEBGL_CPU_PAINTING_SURFACE
+ #endif
+ 
+@@ -92,7 +92,7 @@ private:
+     u32 color_buffer_texture_target() const;
+     bool supports_copy_texture();
+     bool is_webgl2_or_has_enabled_extension(StringView) const;
+-#if defined(AK_OS_MACOS)
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+     void allocate_iosurface_color_buffer(ColorBuffer&, Gfx::IntSize, Gfx::PaintingSurface::Origin);
+ #endif
+ #if defined(USE_VULKAN_DMABUF_IMAGES)
+diff --git a/Services/Compositor/PaintingSurface.cpp b/Services/Compositor/PaintingSurface.cpp
+index a06057bb8c..399bc5f6d2 100644
+--- a/Services/Compositor/PaintingSurface.cpp
++++ b/Services/Compositor/PaintingSurface.cpp
+@@ -22,7 +22,7 @@
+ #include <gpu/ganesh/GrDirectContext.h>
+ #include <gpu/ganesh/SkSurfaceGanesh.h>
+ 
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+ #    include <gpu/ganesh/mtl/GrMtlBackendSurface.h>
+ #elif defined(USE_VULKAN_DMABUF_IMAGES)
+ #    include <LibGfx/VulkanImage.h>
+@@ -66,7 +66,7 @@ PaintingSurface::Impl& PaintingSurface::impl() const
+     return *static_cast<Impl*>(Compositor::RustFFI::compositor_painting_surface_skia_surface(this));
+ }
+ 
+-#if defined(AK_OS_MACOS) || defined(USE_VULKAN_DMABUF_IMAGES) || defined(USE_DIRECTX)
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS) || defined(USE_VULKAN_DMABUF_IMAGES) || defined(USE_DIRECTX)
+ static GrSurfaceOrigin origin_to_sk_origin(PaintingSurface::Origin origin)
+ {
+     switch (origin) {
+@@ -219,7 +219,7 @@ NonnullRefPtr<PaintingSurface> PaintingSurface::wrap_bitmap(Bitmap& bitmap, Text
+     return adopt_impl(size, make<Impl>(RefPtr<SkiaBackendContext> {}, surface, bitmap));
+ }
+ 
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+ NonnullRefPtr<PaintingSurface> PaintingSurface::create_from_shared_image_buffer(SharedImageBuffer& shared_image_buffer, NonnullRefPtr<SkiaBackendContext> context, Origin origin)
+ {
+     auto const& iosurface_handle = shared_image_buffer.iosurface_handle();
+diff --git a/Services/Compositor/PaintingSurface.h b/Services/Compositor/PaintingSurface.h
+index dff8563537..764837efa1 100644
+--- a/Services/Compositor/PaintingSurface.h
++++ b/Services/Compositor/PaintingSurface.h
+@@ -34,7 +34,7 @@ class D3DSharedTexture;
+ }
+ #endif
+ 
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+ #    include <LibGfx/MetalContext.h>
+ #endif
+ 
+@@ -68,7 +68,7 @@ public:
+     static ErrorOr<NonnullRefPtr<PaintingSurface>> try_create_with_size(IntSize size, BitmapFormat color_type, AlphaType alpha_type, RefPtr<SkiaBackendContext> = {}, ColorSpace const& = {}, TextAntialiasing = TextAntialiasing::Grayscale);
+     static NonnullRefPtr<PaintingSurface> wrap_bitmap(Bitmap&, TextAntialiasing = TextAntialiasing::Grayscale);
+ 
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+     static NonnullRefPtr<PaintingSurface> create_from_shared_image_buffer(SharedImageBuffer&, NonnullRefPtr<SkiaBackendContext>, Origin = Origin::TopLeft);
+ #endif
+ 
+diff --git a/Services/Compositor/Rust/src/backing_stores.rs b/Services/Compositor/Rust/src/backing_stores.rs
+index c582faea5c..372c3a56ad 100644
+--- a/Services/Compositor/Rust/src/backing_stores.rs
++++ b/Services/Compositor/Rust/src/backing_stores.rs
+@@ -257,7 +257,7 @@ const RESIZE_PADDING: i32 = 256;
+ // itself, and keeps reading it until it has composited the replacement. A third store lets the compositor keep
+ // rendering through that window instead of waiting for it.
+ fn backing_store_count_for(publication: StorePublication) -> usize {
+-    if cfg!(target_os = "macos") && publication != StorePublication::Unpublished {
++    if cfg!(target_vendor = "apple") && publication != StorePublication::Unpublished {
+         return 3;
+     }
+     2
+diff --git a/Services/Compositor/Rust/src/raster_host.rs b/Services/Compositor/Rust/src/raster_host.rs
+index b2657eb6c1..d6e42fa2c2 100644
+--- a/Services/Compositor/Rust/src/raster_host.rs
++++ b/Services/Compositor/Rust/src/raster_host.rs
+@@ -876,7 +876,7 @@ impl RasterHost {
+ 
+     /// When a frame shown through the presentation can be handed to it.
+     pub fn frame_hand_off_through_presentation() -> FrameHandOff {
+-        if cfg!(target_os = "macos") {
++        if cfg!(target_vendor = "apple") {
+             FrameHandOff::OnceGpuWorkIsScheduled
+         } else {
+             FrameHandOff::OnceGpuWorkIsFinished
+diff --git a/Services/Compositor/SkiaBackendContext.cpp b/Services/Compositor/SkiaBackendContext.cpp
+index 0423fb3c8e..9c4dfe86f2 100644
+--- a/Services/Compositor/SkiaBackendContext.cpp
++++ b/Services/Compositor/SkiaBackendContext.cpp
+@@ -39,7 +39,7 @@ template<>
+ constexpr bool AllocatedWithSystemAllocator<skgpu::VulkanExtensions> = true;
+ #endif
+ 
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+ #    include <gpu/ganesh/GrBackendSurface.h>
+ #    include <gpu/ganesh/mtl/GrMtlBackendContext.h>
+ #    include <gpu/ganesh/mtl/GrMtlBackendSurface.h>
+@@ -48,7 +48,7 @@ constexpr bool AllocatedWithSystemAllocator<skgpu::VulkanExtensions> = true;
+ 
+ namespace Gfx {
+ 
+-#if defined(AK_OS_MACOS) || defined(USE_DIRECTX) || defined(USE_VULKAN)
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS) || defined(USE_DIRECTX) || defined(USE_VULKAN)
+ static constexpr size_t skia_resource_cache_limit = 256 * MiB;
+ #endif
+ static constexpr auto skia_deferred_cleanup_interval = AK::Duration::from_seconds(1);
+@@ -211,7 +211,7 @@ void SkiaBackendContext::initialize_gpu_backend(Optional<GpuDeviceIdentity> cons
+ 
+ RefPtr<SkiaBackendContext> SkiaBackendContext::create_independent_gpu_backend([[maybe_unused]] Optional<GpuDeviceIdentity> const& preferred_device)
+ {
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+     auto metal_context = get_metal_context();
+     if (!metal_context)
+         return {};
+@@ -373,7 +373,7 @@ RefPtr<SkiaBackendContext> SkiaBackendContext::create_vulkan_context(VulkanConte
+ }
+ #endif
+ 
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+ class SkiaMetalBackendContext final : public SkiaBackendContext {
+     AK_MAKE_NONCOPYABLE(SkiaMetalBackendContext);
+     AK_MAKE_NONMOVABLE(SkiaMetalBackendContext);
+diff --git a/Services/Compositor/SkiaBackendContext.h b/Services/Compositor/SkiaBackendContext.h
+index 9fec798bba..9769a52aae 100644
+--- a/Services/Compositor/SkiaBackendContext.h
++++ b/Services/Compositor/SkiaBackendContext.h
+@@ -22,7 +22,7 @@
+ #    include <LibGfx/VulkanContext.h>
+ #endif
+ 
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS) || defined(AK_OS_IOS)
+ #    include <LibGfx/MetalContext.h>
+ #endif
+ 
+@@ -49,7 +49,7 @@ public:
+     static RefPtr<SkiaBackendContext> create_vulkan_context(VulkanContext const& vulkan_context);
+ #endif
+ 
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS) || defined(AK_OS_IOS)
+     static RefPtr<SkiaBackendContext> create_metal_context(NonnullRefPtr<MetalContext>);
+ #endif
+ 
+diff --git a/Services/Compositor/SkiaUtils.cpp b/Services/Compositor/SkiaUtils.cpp
+index 33b7811f81..fdbe9d73aa 100644
+--- a/Services/Compositor/SkiaUtils.cpp
++++ b/Services/Compositor/SkiaUtils.cpp
+@@ -30,7 +30,7 @@
+ #include <effects/SkPerlinNoiseShader.h>
+ #include <effects/SkRuntimeEffect.h>
+ 
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+ #    include <LibGfx/MetalContext.h>
+ #    include <gpu/ganesh/GrBackendSurface.h>
+ #    include <gpu/ganesh/GrDirectContext.h>
+@@ -499,7 +499,7 @@ sk_sp<SkImage> sk_image_from_decoded_image_frame(DecodedImageFrame const& frame)
+ 
+ sk_sp<SkImage> sk_texture_image_sharing_pixels_of_decoded_image_frame([[maybe_unused]] DecodedImageFrame const& frame, [[maybe_unused]] SkiaBackendContext& skia_backend_context)
+ {
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+     auto const* iosurface = frame.iosurface();
+     auto* gr_context = skia_backend_context.sk_context();
+     if (!iosurface || !gr_context)
+diff --git a/Services/Compositor/VideoFrameSkia.cpp b/Services/Compositor/VideoFrameSkia.cpp
+index 3faaa9a54b..01cee1c26a 100644
+--- a/Services/Compositor/VideoFrameSkia.cpp
++++ b/Services/Compositor/VideoFrameSkia.cpp
+@@ -31,7 +31,7 @@
+ 
+ namespace Compositor {
+ 
+-#if !defined(AK_OS_MACOS) && !defined(USE_VULKAN_DMABUF_IMAGES)
++#if !defined(AK_OS_MACOS) && !defined(AK_OS_IOS) && !defined(USE_VULKAN_DMABUF_IMAGES)
+ sk_sp<SkImage> sk_image_from_video_surface(Media::VideoSurface const&, Media::CodingIndependentCodePoints, Gfx::SkiaBackendContext&)
+ {
+     return nullptr;
+diff --git a/Services/Compositor/WindowServer.cpp b/Services/Compositor/WindowServer.cpp
+index 759e70e69f..550035c815 100644
+--- a/Services/Compositor/WindowServer.cpp
++++ b/Services/Compositor/WindowServer.cpp
+@@ -50,7 +50,7 @@ bool WindowServer::showing_tiles_of_painted_layers_is_switched_off()
+ 
+ WindowServer::FrameHandOff WindowServer::frame_hand_off_through_presentation()
+ {
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+     return FrameHandOff::OnceGpuWorkIsScheduled;
+ #else
+     return FrameHandOff::OnceGpuWorkIsFinished;
+--- a/Services/Compositor/OpenGLContext.cpp
++++ b/Services/Compositor/OpenGLContext.cpp
+@@ -31,6 +31,9 @@
+ #    include <LibGfx/VulkanImage.h>
+ #endif
+ #include <Compositor/OpenGLContext.h>
++#if defined(AK_OS_IOS)
++#    include <Services/Compositor/AngleCompatIOS.h>
++#endif
+ #include <Compositor/SkiaBackendContext.h>
+ #include <Compositor/SkiaUtils.h>
+ #if defined(AK_OS_MACOS)
+@@ -236,6 +239,10 @@
+ void const* OpenGLContext::address_of_function([[maybe_unused]] char const* name)
+ {
+ #ifdef ENABLE_WEBGL
++#    if defined(AK_OS_IOS)
++    if (auto const* function = angle_compat_function(name))
++        return function;
++#    endif
+     return reinterpret_cast<void const*>(eglGetProcAddress(name));
+ #else
+     return nullptr;

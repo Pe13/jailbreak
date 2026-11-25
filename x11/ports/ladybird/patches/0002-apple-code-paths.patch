@@ -1,0 +1,1680 @@
+Take the macOS code paths on iOS: Mach ports and bootstrap, IOSurface, CoreText, thread QoS. Headers the iOS SDK lacks
+are declared (bootstrap.h, mach_vm.h). Helpers keep DYLD_LIBRARY_PATH and CFFIXED_USER_HOME. Rust: the same cfg gates.
+
+diff --git a/.build_complete b/.build_complete
+new file mode 100644
+index 0000000000..e69de29bb2
+diff --git a/AK/Rust/src/stack.rs b/AK/Rust/src/stack.rs
+index 7efc0192e2..851430d308 100644
+--- a/AK/Rust/src/stack.rs
++++ b/AK/Rust/src/stack.rs
+@@ -37,7 +37,7 @@ fn thread_stack_lowest_address() -> Option<usize> {
+     }
+ }
+ 
+-#[cfg(target_os = "macos")]
++#[cfg(target_vendor = "apple")]
+ #[allow(clippy::unnecessary_wraps)] // The other platforms' versions can fail.
+ fn thread_stack_lowest_address() -> Option<usize> {
+     // SAFETY: These only read the stack of the calling thread.
+@@ -67,7 +67,7 @@ fn thread_stack_lowest_address() -> Option<usize> {
+     Some(low_limit + stack_guarantee as usize)
+ }
+ 
+-#[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
++#[cfg(not(any(target_os = "linux", target_vendor = "apple", windows)))]
+ fn thread_stack_lowest_address() -> Option<usize> {
+     None
+ }
+diff --git a/AK/ThreadID.cpp b/AK/ThreadID.cpp
+index 505594cd9b..85ab192c54 100644
+--- a/AK/ThreadID.cpp
++++ b/AK/ThreadID.cpp
+@@ -24,7 +24,7 @@ static u64 query_current_thread_id()
+     return static_cast<u64>(gettid());
+ #elif defined(AK_OS_WINDOWS)
+     return GetCurrentThreadId();
+-#elif defined(AK_OS_MACOS)
++#elif defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+     u64 thread_id { 0 };
+     pthread_threadid_np(nullptr, &thread_id);
+     return thread_id;
+diff --git a/AK/kmalloc.cpp b/AK/kmalloc.cpp
+index f20d5c5d3c..8269f79c2f 100644
+--- a/AK/kmalloc.cpp
++++ b/AK/kmalloc.cpp
+@@ -20,14 +20,14 @@
+ #    define AK_USE_SYSTEM_ALLOCATOR_INSTRUMENTED 1
+ #else
+ #    include <mimalloc.h>
+-#    ifdef AK_OS_MACOS
++#    if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+ #        include <mach/vm_statistics.h>
+ #    endif
+ #endif
+ 
+ #ifdef AK_USE_SYSTEM_ALLOCATOR_INSTRUMENTED
+ 
+-#    ifdef AK_OS_MACOS
++#    if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+ #        include <malloc/malloc.h>
+ #    else
+ #        include <malloc.h>
+@@ -73,7 +73,7 @@ void* ak_krealloc(HeapPartition, void* ptr, size_t size)
+ 
+ size_t ak_kmalloc_usable_size(void const* ptr)
+ {
+-#    ifdef AK_OS_MACOS
++#    if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+     return malloc_size(ptr);
+ #    else
+     return malloc_usable_size(const_cast<void*>(ptr));
+@@ -99,11 +99,11 @@ extern "C" void ladybird_did_end_short_lived_thread()
+ 
+ #else
+ 
+-#    if defined(AK_OS_LINUX) || defined(AK_OS_MACOS)
++#    if defined(AK_OS_LINUX) || defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+ static struct MimallocConfiguration {
+     MimallocConfiguration()
+     {
+-#        ifdef AK_OS_MACOS
++#        if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+         // Keep mimalloc allocations separate from IOAccelerator, which uses mimalloc's default tag of 100.
+         mi_option_set_default(mi_option_os_tag, VM_MEMORY_APPLICATION_SPECIFIC_1);
+ #        else
+diff --git a/Libraries/LibCore/AnonymousBuffer.cpp b/Libraries/LibCore/AnonymousBuffer.cpp
+index 5a62a34275..a1590e74a9 100644
+--- a/Libraries/LibCore/AnonymousBuffer.cpp
++++ b/Libraries/LibCore/AnonymousBuffer.cpp
+@@ -11,9 +11,9 @@
+ #include <sys/mman.h>
+ #include <unistd.h>
+ 
+-#if defined(AK_OS_MACOS)
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+ #    include <mach/mach.h>
+-#    include <mach/mach_vm.h>
++#    include <LibCore/MachVM.h>
+ #endif
+ 
+ namespace Core {
+@@ -69,7 +69,7 @@ ErrorOr<AnonymousBuffer> AnonymousBuffer::snapshot(size_t offset, size_t size) c
+         return copy;
+     }
+ 
+-#if defined(AK_OS_MACOS)
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+     // POSIX shared memory descriptors reject pread() on macOS. Copy through Mach so a concurrent truncation is reported
+     // as an error instead of raising SIGBUS while reading the mapping directly.
+     mach_vm_size_t copied_size = 0;
+diff --git a/Libraries/LibCore/IOSurface.cpp b/Libraries/LibCore/IOSurface.cpp
+index bdcec0542f..a7be7402bf 100644
+--- a/Libraries/LibCore/IOSurface.cpp
++++ b/Libraries/LibCore/IOSurface.cpp
+@@ -7,12 +7,17 @@
+ #include <AK/OwnPtr.h>
+ #include <LibCore/IOSurface.h>
+ 
+-#if !defined(AK_OS_MACOS)
+-static_assert(false, "This file must only be used for macOS");
++#if !defined(AK_OS_MACOS) && !defined(AK_OS_IOS)
++static_assert(false, "This file must only be used for Apple platforms");
+ #endif
+ 
+ #import <CoreGraphics/CoreGraphics.h>
+-#import <IOSurface/IOSurface.h>
++// iOS ships IOSurfaceRef.h but not the macOS umbrella IOSurface.h.
++#if defined(AK_OS_IOS)
++#    import <IOSurface/IOSurfaceRef.h>
++#else
++#    import <IOSurface/IOSurface.h>
++#endif
+ 
+ namespace Core {
+ 
+@@ -237,7 +242,7 @@ void* IOSurfaceHandle::data_of_plane(size_t plane) const
+ 
+ bool IOSurfaceHandle::lock_read_only() const
+ {
+-    return IOSurfaceLock(m_ref_wrapper->ref, kIOSurfaceLockReadOnly, nullptr) == kIOReturnSuccess;
++    return IOSurfaceLock(m_ref_wrapper->ref, kIOSurfaceLockReadOnly, nullptr) == 0; // kIOReturnSuccess (IOKit/IOReturn.h is not in the iOS SDK)
+ }
+ 
+ void IOSurfaceHandle::unlock_read_only() const
+diff --git a/Libraries/LibCore/MachPort.cpp b/Libraries/LibCore/MachPort.cpp
+index a9d4cf90fa..349540f87a 100644
+--- a/Libraries/LibCore/MachPort.cpp
++++ b/Libraries/LibCore/MachPort.cpp
+@@ -15,7 +15,17 @@ extern "C" {
+ // This is in <mach/mach_error.h> on Darwin, and doesn't seem to be required.
+ #endif
+ 
+-#if defined(AK_OS_MACOS)
++#if defined(AK_OS_IOS)
++// <bootstrap.h> is not in the iOS SDK; the functions are in libSystem.
++#    define BOOTSTRAP_SUCCESS 0
++extern "C" {
++typedef char name_t[128];
++extern mach_port_t bootstrap_port;
++kern_return_t bootstrap_register(mach_port_t, char*, mach_port_t);
++kern_return_t bootstrap_look_up(mach_port_t, char const*, mach_port_t*);
++char const* bootstrap_strerror(kern_return_t);
++}
++#elif defined(AK_OS_MACOS)
+ #    include <bootstrap.h>
+ #endif
+ 
+@@ -34,7 +44,7 @@ static constexpr MachPort::PortRight associated_port_right(MachPort::MessageRigh
+     case MachPort::MessageRight::MakeSendOnce:
+         return MachPort::PortRight::SendOnce;
+ 
+-#if defined(AK_OS_MACOS)
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+     case MachPort::MessageRight::CopyReceive:
+     case MachPort::MessageRight::DisposeReceive:
+         return MachPort::PortRight::Receive;
+@@ -54,7 +64,7 @@ Error mach_error_to_error(kern_return_t error)
+     return Error::from_string_view(err_view);
+ }
+ 
+-#if defined(AK_OS_MACOS)
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+ static Error bootstrap_error_to_error(kern_return_t error)
+ {
+     char const* err_string = bootstrap_strerror(error);
+@@ -149,7 +159,7 @@ ErrorOr<MachPort> MachPort::copy_send_right() const
+     return MachPort(PortRight::Send, m_port);
+ }
+ 
+-#if defined(AK_OS_MACOS)
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+ 
+ #    pragma GCC diagnostic push
+ #    pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+diff --git a/Libraries/LibCore/MachPort.h b/Libraries/LibCore/MachPort.h
+index 7e83f6b666..e4cd0c058f 100644
+--- a/Libraries/LibCore/MachPort.h
++++ b/Libraries/LibCore/MachPort.h
+@@ -47,7 +47,7 @@ public:
+         CopySend = MACH_MSG_TYPE_COPY_SEND,
+         MakeSend = MACH_MSG_TYPE_MAKE_SEND,
+         MakeSendOnce = MACH_MSG_TYPE_MAKE_SEND_ONCE,
+-#if defined(AK_OS_MACOS)
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+         CopyReceive = MACH_MSG_TYPE_COPY_RECEIVE,
+         DisposeReceive = MACH_MSG_TYPE_DISPOSE_RECEIVE,
+         DisposeSend = MACH_MSG_TYPE_DISPOSE_SEND,
+@@ -68,7 +68,7 @@ public:
+     ErrorOr<MachPort> insert_right(MessageRight);
+     ErrorOr<MachPort> copy_send_right() const;
+ 
+-#if defined(AK_OS_MACOS)
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+     // https://opensource.apple.com/source/launchd/launchd-842.92.1/liblaunch/bootstrap.h.auto.html
+     static ErrorOr<MachPort> look_up_from_bootstrap_server(ByteString const& service_name);
+     ErrorOr<void> register_with_bootstrap_server(ByteString const& service_name);
+diff --git a/Libraries/LibCore/MachVM.h b/Libraries/LibCore/MachVM.h
+new file mode 100644
+index 0000000000..6e1da8e23f
+--- /dev/null
++++ b/Libraries/LibCore/MachVM.h
+@@ -0,0 +1,21 @@
++/*
++ * Copyright (c) 2026-present, the Ladybird developers.
++ *
++ * SPDX-License-Identifier: BSD-2-Clause
++ */
++
++#pragma once
++
++#include <AK/Platform.h>
++#include <mach/mach.h>
++
++#if defined(AK_OS_IOS)
++// The iOS SDK's <mach/mach_vm.h> is an #error; the functions are in libSystem.
++extern "C" {
++kern_return_t mach_vm_map(vm_map_t, mach_vm_address_t*, mach_vm_size_t, mach_vm_offset_t, int, mem_entry_name_port_t, memory_object_offset_t, boolean_t, vm_prot_t, vm_prot_t, vm_inherit_t);
++kern_return_t mach_vm_deallocate(vm_map_t, mach_vm_address_t, mach_vm_size_t);
++kern_return_t mach_vm_read_overwrite(vm_map_t, mach_vm_address_t, mach_vm_size_t, mach_vm_address_t, mach_vm_size_t*);
++}
++#else
++#    include <mach/mach_vm.h>
++#endif
+diff --git a/Libraries/LibCore/Platform/ScopedAutoreleasePool.h b/Libraries/LibCore/Platform/ScopedAutoreleasePool.h
+index 591e030592..5fde01dc99 100644
+--- a/Libraries/LibCore/Platform/ScopedAutoreleasePool.h
++++ b/Libraries/LibCore/Platform/ScopedAutoreleasePool.h
+@@ -12,7 +12,7 @@
+ 
+ namespace Core {
+ 
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+ 
+ class CORE_API ScopedAutoreleasePool {
+     AK_MAKE_NONCOPYABLE(ScopedAutoreleasePool);
+diff --git a/Libraries/LibCore/Platform/ThreadQoS.h b/Libraries/LibCore/Platform/ThreadQoS.h
+index 6a468be4b6..27a309fe67 100644
+--- a/Libraries/LibCore/Platform/ThreadQoS.h
++++ b/Libraries/LibCore/Platform/ThreadQoS.h
+@@ -11,7 +11,7 @@
+ #include <AK/Types.h>
+ #include <LibCore/Export.h>
+ 
+-#if defined(AK_OS_MACOS)
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+ #    include <pthread.h>
+ #endif
+ 
+@@ -27,7 +27,7 @@ enum class ThreadQoS : u8 {
+     Background,
+ };
+ 
+-#if defined(AK_OS_MACOS)
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+ 
+ // relative_priority is 0 or negative, down to QOS_MIN_RELATIVE_PRIORITY. Threading::Thread::set_priority() goes
+ // through pthread_setschedparam(), which resets the QoS class, so the two must not be combined on one thread.
+diff --git a/Libraries/LibCore/Platform/ThreadQoSMacOS.cpp b/Libraries/LibCore/Platform/ThreadQoSMacOS.cpp
+index 732c4b4b05..ff5c5e07af 100644
+--- a/Libraries/LibCore/Platform/ThreadQoSMacOS.cpp
++++ b/Libraries/LibCore/Platform/ThreadQoSMacOS.cpp
+@@ -6,7 +6,7 @@
+ 
+ #include <AK/Platform.h>
+ 
+-#if !defined(AK_OS_MACOS)
++#if !defined(AK_OS_MACOS) && !defined(AK_OS_IOS)
+ #    error "This file is only available on macOS"
+ #endif
+ 
+diff --git a/Libraries/LibCore/Process.cpp b/Libraries/LibCore/Process.cpp
+index 2837801af6..c3c7f0bb32 100644
+--- a/Libraries/LibCore/Process.cpp
++++ b/Libraries/LibCore/Process.cpp
+@@ -444,7 +444,7 @@ ErrorOr<Process> Process::spawn(ProcessSpawnOptions const& options)
+         CHECK(posix_spawnattr_setsigmask(&spawn_attributes, &signal_mask));
+     }
+ 
+-#if defined(AK_OS_MACOS)
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+     // A descriptor that is not close-on-exec at the moment of the spawn would otherwise reach the child, including one
+     // that another thread has just received or duplicated. Only pass the standard streams and the descriptors that the
+     // file actions name.
+@@ -476,7 +476,7 @@ ErrorOr<Process> Process::spawn(ProcessSpawnOptions const& options)
+                 return {};
+             },
+             [&](FileAction::DupFd const& action) -> ErrorOr<void> {
+-#if defined(AK_OS_MACOS)
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+                 // NB: macOS does not clear close-on-exec for a descriptor duplicated onto itself, so it is inherited
+                 //     instead.
+                 if (action.write_fd == action.fd) {
+@@ -612,7 +612,7 @@ ErrorOr<bool> Process::is_being_debugged()
+         (void)System::munmap(waits, waits_len);
+ 
+     return traced;
+-#elif defined(AK_OS_MACOS) || defined(AK_OS_FREEBSD)
++#elif defined(AK_OS_MACOS) || defined(AK_OS_IOS) || defined(AK_OS_FREEBSD)
+     // https://developer.apple.com/library/archive/qa/qa1361/_index.html
+     int mib[4] = {};
+     struct kinfo_proc info = {};
+@@ -629,7 +629,7 @@ ErrorOr<bool> Process::is_being_debugged()
+         return Error::from_syscall("sysctl"sv, errno);
+ 
+     // We're being debugged if the P_TRACED flag is set.
+-#    if defined(AK_OS_MACOS)
++#    if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+     return ((info.kp_proc.p_flag & P_TRACED) != 0);
+ #    elif defined(AK_OS_FREEBSD)
+     return ((info.ki_flag & P_TRACED) != 0);
+diff --git a/Libraries/LibCore/System.cpp b/Libraries/LibCore/System.cpp
+index f85dd0cf30..879b1936f7 100644
+--- a/Libraries/LibCore/System.cpp
++++ b/Libraries/LibCore/System.cpp
+@@ -47,10 +47,10 @@ static int memfd_create(char const* name, unsigned int flags)
+ extern char** environ;
+ #endif
+ 
+-#if defined(AK_OS_MACOS)
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+ #    include <LibCore/MachPort.h>
+ #    include <mach/mach.h>
+-#    include <mach/mach_vm.h>
++#    include <LibCore/MachVM.h>
+ #endif
+ 
+ #if defined(AK_OS_BSD_GENERIC) && !defined(AK_OS_SOLARIS)
+@@ -109,7 +109,7 @@ ErrorOr<struct stat> fstat(int fd)
+     return st;
+ }
+ 
+-#if defined(AK_OS_LINUX) || defined(AK_OS_MACOS)
++#if defined(AK_OS_LINUX) || defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+ ErrorOr<struct statfs> statfs(StringView path)
+ {
+     if (!path.characters_without_null_termination())
+@@ -175,16 +175,16 @@ ErrorOr<void> munmap(void* address, size_t size)
+ 
+ static int mmap_anonymous_fd([[maybe_unused]] MemoryTag tag)
+ {
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+     if (tag == MemoryTag::GarbageCollector)
+-        return VM_MAKE_TAG(VM_MEMORY_APPLICATION_SPECIFIC_2);
++        return VM_MAKE_TAG(VM_MEMORY_APPLICATION_SPECIFIC_1 + 1);
+ #endif
+     return -1;
+ }
+ 
+ ErrorOr<void*> reserve_address_space(size_t size, MemoryTag tag)
+ {
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+     // On macOS, reserving address space that may later become accessible costs time in proportion to its size, while
+     // a reservation that can never become accessible costs nothing. Committing memory maps over the reservation, which
+     // replaces its protections, so the reservation itself never needs to become accessible.
+@@ -802,7 +802,7 @@ ErrorOr<Array<int, 2>> pipe2(int flags, PipeReadEnd)
+     if (::pipe2(fds.data(), flags) < 0)
+         return Error::from_syscall("pipe2"sv, errno);
+ #else
+-#    if defined(AK_OS_MACOS) && __MAC_OS_X_VERSION_MAX_ALLOWED >= 270000
++#    if (defined(AK_OS_MACOS) || defined(AK_OS_IOS)) && __MAC_OS_X_VERSION_MAX_ALLOWED >= 270000
+     if (__builtin_available(macOS 27.0, *)) {
+         if (::pipe2(fds.data(), flags) < 0)
+             return Error::from_syscall("pipe2"sv, errno);
+diff --git a/Libraries/LibCore/System.h b/Libraries/LibCore/System.h
+index 158f1b399a..c0b5dbf1ff 100644
+--- a/Libraries/LibCore/System.h
++++ b/Libraries/LibCore/System.h
+@@ -56,7 +56,7 @@ struct sockaddr;
+ 
+ #if defined(AK_OS_LINUX)
+ #    include <sys/vfs.h>
+-#elif defined(AK_OS_MACOS)
++#elif defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+ #    include <sys/mount.h>
+ #endif
+ 
+@@ -69,7 +69,7 @@ namespace Core::System {
+ 
+ #if !defined(AK_OS_WINDOWS)
+ 
+-#    if !defined(AK_OS_MACOS) && !defined(AK_OS_HAIKU)
++#    if !defined(AK_OS_MACOS) && !defined(AK_OS_IOS) && !defined(AK_OS_HAIKU)
+ ErrorOr<int> accept4(int sockfd, struct sockaddr*, socklen_t*, int flags);
+ #    endif
+ 
+@@ -83,7 +83,7 @@ CORE_API ErrorOr<sighandler_t> signal(int signal, sighandler_t handler);
+ #    endif
+ CORE_API ErrorOr<struct stat> fstat(int fd);
+ CORE_API ErrorOr<struct stat> fstatat(int fd, StringView path, int flags);
+-#    if defined(AK_OS_LINUX) || defined(AK_OS_MACOS)
++#    if defined(AK_OS_LINUX) || defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+ CORE_API ErrorOr<struct statfs> statfs(StringView path);
+ CORE_API ErrorOr<struct statfs> fstatfs(int fd);
+ #    endif
+diff --git a/Libraries/LibGC/Rust/src/os.rs b/Libraries/LibGC/Rust/src/os.rs
+index 97b37ba39e..243975a1c5 100644
+--- a/Libraries/LibGC/Rust/src/os.rs
++++ b/Libraries/LibGC/Rust/src/os.rs
+@@ -15,9 +15,9 @@ mod platform {
+     use core::ptr::NonNull;
+ 
+     // Tags the heap's memory on macOS, as Core::System does, so that tools like vmmap show it apart from malloc.
+-    #[cfg(target_os = "macos")]
++    #[cfg(target_vendor = "apple")]
+     const MEMORY_TAG: i32 = 241 << 24;
+-    #[cfg(not(target_os = "macos"))]
++    #[cfg(not(target_vendor = "apple"))]
+     const MEMORY_TAG: i32 = -1;
+ 
+     pub fn reserve_zeroed(size: usize) -> Option<NonNull<u8>> {
+@@ -113,14 +113,14 @@ mod platform {
+             return;
+         }
+         // NB: macOS has a paired protocol for this, which its accounting of resident memory understands.
+-        #[cfg(target_os = "macos")]
++        #[cfg(target_vendor = "apple")]
+         madvise(address, size, libc::MADV_FREE_REUSABLE, "madvise(MADV_FREE_REUSABLE)");
+         // NB: MADV_FREE keeps the pages mapped until the kernel needs them, so a block reused before then takes no
+         //     page fault.
+         #[cfg(any(target_os = "linux", target_os = "android", target_os = "freebsd"))]
+         madvise(address, size, libc::MADV_FREE, "madvise(MADV_FREE)");
+         #[cfg(not(any(
+-            target_os = "macos",
++            target_vendor = "apple",
+             target_os = "linux",
+             target_os = "android",
+             target_os = "freebsd"
+@@ -149,9 +149,9 @@ mod platform {
+     ///
+     /// The range must be committed memory that was discarded, or that mark_reusable() was called on.
+     pub unsafe fn reuse(address: NonNull<u8>, size: usize) {
+-        #[cfg(target_os = "macos")]
++        #[cfg(target_vendor = "apple")]
+         madvise(address, size, libc::MADV_FREE_REUSE, "madvise(MADV_FREE_REUSE)");
+-        #[cfg(not(target_os = "macos"))]
++        #[cfg(not(target_vendor = "apple"))]
+         let _ = (address, size);
+     }
+ 
+@@ -160,9 +160,9 @@ mod platform {
+     /// The range must be committed memory that holds nothing yet.
+     pub unsafe fn mark_reusable(address: NonNull<u8>, size: usize) {
+         // NB: So that reuse() pairs with this when the blocks of a new chunk are handed out.
+-        #[cfg(target_os = "macos")]
++        #[cfg(target_vendor = "apple")]
+         madvise(address, size, libc::MADV_FREE_REUSABLE, "madvise(MADV_FREE_REUSABLE)");
+-        #[cfg(not(target_os = "macos"))]
++        #[cfg(not(target_vendor = "apple"))]
+         let _ = (address, size);
+     }
+ }
+diff --git a/Libraries/LibGfx/Bitmap.cpp b/Libraries/LibGfx/Bitmap.cpp
+index d8353b0759..46bb84c063 100644
+--- a/Libraries/LibGfx/Bitmap.cpp
++++ b/Libraries/LibGfx/Bitmap.cpp
+@@ -12,7 +12,7 @@
+ 
+ #include <errno.h>
+ 
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+ #    include <Accelerate/Accelerate.h>
+ #endif
+ 
+@@ -90,7 +90,7 @@ ErrorOr<NonnullRefPtr<Bitmap>> Bitmap::create_shareable(BitmapFormat format, Alp
+     return bitmap;
+ }
+ 
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+ static u32 iosurface_pixel_format_of(BitmapFormat format)
+ {
+     switch (format) {
+@@ -163,7 +163,7 @@ static ErrorOr<NonnullRefPtr<Bitmap>> create_over_new_iosurface(BitmapFormat for
+ 
+ ErrorOr<NonnullRefPtr<Bitmap>> Bitmap::create_shareable_with_gpu_access(BitmapFormat format, AlphaType alpha_type, IntSize size)
+ {
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+     if (auto bitmap = create_over_new_iosurface(format, alpha_type, size); !bitmap.is_error())
+         return bitmap.release_value();
+ #endif
+@@ -387,7 +387,7 @@ void Bitmap::set_alpha_type_destructive(AlphaType alpha_type)
+         return;
+     }
+ 
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+     vImage_Buffer buf { .data = m_data, .height = vImagePixelCount(height()), .width = vImagePixelCount(width()), .rowBytes = pitch() };
+     vImage_Error err;
+     if (m_alpha_type == AlphaType::Unpremultiplied) {
+diff --git a/Libraries/LibGfx/Bitmap.h b/Libraries/LibGfx/Bitmap.h
+index 567461d356..0021b29902 100644
+--- a/Libraries/LibGfx/Bitmap.h
++++ b/Libraries/LibGfx/Bitmap.h
+@@ -15,7 +15,7 @@
+ #include <LibGfx/Rect.h>
+ #include <LibGfx/ScalingMode.h>
+ 
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+ #    include <AK/Optional.h>
+ #    include <LibCore/IOSurface.h>
+ #endif
+@@ -68,7 +68,7 @@ public:
+     // which is an IOSurface on macOS. Elsewhere, or when no such memory can be had, this is create_shareable().
+     [[nodiscard]] static ErrorOr<NonnullRefPtr<Bitmap>> create_shareable_with_gpu_access(BitmapFormat, AlphaType, IntSize);
+ 
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+     [[nodiscard]] static ErrorOr<NonnullRefPtr<Bitmap>> create_with_iosurface(BitmapFormat, AlphaType, IntSize, Core::IOSurfaceHandle);
+     [[nodiscard]] static ErrorOr<void> validate_iosurface_holds_pixels_of(Core::IOSurfaceHandle const&, BitmapFormat, IntSize);
+ #endif
+@@ -122,13 +122,13 @@ public:
+     [[nodiscard]] Core::AnonymousBuffer& anonymous_buffer() { return m_buffer; }
+     [[nodiscard]] Core::AnonymousBuffer const& anonymous_buffer() const { return m_buffer; }
+ 
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+     [[nodiscard]] Core::IOSurfaceHandle const* iosurface() const { return m_iosurface.has_value() ? &m_iosurface.value() : nullptr; }
+ #endif
+ 
+     [[nodiscard]] bool is_in_shareable_memory() const
+     {
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+         if (m_iosurface.has_value())
+             return true;
+ #endif
+@@ -165,7 +165,7 @@ private:
+     Bitmap(BitmapFormat, AlphaType, IntSize, BackingStore const&);
+     Bitmap(BitmapFormat, AlphaType, IntSize, size_t pitch, void*, Function<void()>&& destruction_callback);
+     Bitmap(BitmapFormat, AlphaType, Core::AnonymousBuffer, IntSize);
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+     Bitmap(BitmapFormat, AlphaType, IntSize, Core::IOSurfaceHandle);
+ #endif
+ 
+@@ -182,7 +182,7 @@ private:
+     AlphaType m_alpha_type { AlphaType::Premultiplied };
+     Core::AnonymousBuffer m_buffer;
+     Function<void()> m_destruction_callback;
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+     Optional<Core::IOSurfaceHandle> m_iosurface;
+ #endif
+ };
+diff --git a/Libraries/LibGfx/BitmapSequence.cpp b/Libraries/LibGfx/BitmapSequence.cpp
+index 1b1bc6152d..bf6582b67b 100644
+--- a/Libraries/LibGfx/BitmapSequence.cpp
++++ b/Libraries/LibGfx/BitmapSequence.cpp
+@@ -76,7 +76,7 @@ ErrorOr<void> encode(Encoder& encoder, Gfx::BitmapSequence const& bitmap_sequenc
+     for (auto const& bitmap : bitmaps) {
+         if (!bitmap)
+             continue;
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+         if (auto const* iosurface = bitmap->iosurface()) {
+             TRY(encoder.encode(to_underlying(Gfx::BitmapBacking::IOSurface)));
+             TRY(encoder.append_attachment(Attachment::from_mach_port(iosurface->create_mach_port(), Core::MachPort::MessageRight::MoveSend)));
+@@ -98,7 +98,7 @@ static ErrorOr<NonnullRefPtr<Gfx::Bitmap>> decode_bitmap_of(Decoder& decoder, Gf
+ 
+     auto backing = TRY(decoder.decode<UnderlyingType<Gfx::BitmapBacking>>());
+     if (backing == to_underlying(Gfx::BitmapBacking::IOSurface)) {
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+         auto attachment = TRY(decoder.attachments().try_dequeue());
+         if (attachment.message_right() != Core::MachPort::MessageRight::MoveSend)
+             return Error::from_string_literal("IPC: Gfx::BitmapSequence IOSurface attachment is not a moved send right");
+diff --git a/Libraries/LibGfx/DecodedImageFrame.cpp b/Libraries/LibGfx/DecodedImageFrame.cpp
+index 519bf010a3..39f318baa3 100644
+--- a/Libraries/LibGfx/DecodedImageFrame.cpp
++++ b/Libraries/LibGfx/DecodedImageFrame.cpp
+@@ -71,7 +71,7 @@ ErrorOr<DecodedImageFrame> DecodedImageFrame::create_over_shared_memory(Core::An
+     return DecodedImageFrame { move(shared_memory), offset_of_pixels, size, format, alpha_type, move(color_space) };
+ }
+ 
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+ ErrorOr<DecodedImageFrame> DecodedImageFrame::create_over_iosurface(Core::IOSurfaceHandle iosurface, IntSize size, BitmapFormat format, AlphaType alpha_type, ColorSpace color_space)
+ {
+     TRY(Bitmap::validate_iosurface_holds_pixels_of(iosurface, format, size));
+@@ -82,7 +82,7 @@ ErrorOr<DecodedImageFrame> DecodedImageFrame::create_over_iosurface(Core::IOSurf
+ 
+ ErrorOr<DecodedImageFrame> DecodedImageFrame::create(Bitmap const& bitmap, ColorSpace color_space)
+ {
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+     if (auto const* iosurface = bitmap.iosurface())
+         return create_over_iosurface(Core::IOSurfaceHandle::from_ref(iosurface->core_foundation_pointer()), bitmap.size(), bitmap.format(), bitmap.alpha_type(), move(color_space));
+ #endif
+@@ -105,7 +105,7 @@ ErrorOr<DecodedImageFrame> DecodedImageFrame::create_with_id(u64 id, Bitmap cons
+ 
+ NonnullRefPtr<Bitmap const> DecodedImageFrame::bitmap_sharing_pixels() const
+ {
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+     if (m_iosurface)
+         return MUST(Bitmap::create_wrapper(m_format, m_alpha_type, m_size, m_pitch, const_cast<u8*>(m_pixels), [iosurface = m_iosurface] { }));
+ #endif
+@@ -125,7 +125,7 @@ enum class DecodedImageFramePixelStorage : u8 {
+ 
+ static ErrorOr<void> encode_pixel_storage(Encoder& encoder, Gfx::DecodedImageFrame const& frame)
+ {
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+     if (auto const* iosurface = frame.iosurface()) {
+         TRY(encoder.encode(to_underlying(DecodedImageFramePixelStorage::IOSurface)));
+         TRY(encoder.append_attachment(Attachment::from_mach_port(iosurface->create_mach_port(), Core::MachPort::MessageRight::MoveSend)));
+@@ -154,12 +154,12 @@ ErrorOr<Gfx::DecodedImageFrame> decode(Decoder& decoder)
+ {
+     Optional<IPC::File> shared_memory_file;
+     u64 offset_of_pixels = 0;
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+     Optional<Core::IOSurfaceHandle> iosurface;
+ #endif
+     auto pixel_storage = TRY(decoder.decode<UnderlyingType<DecodedImageFramePixelStorage>>());
+     if (pixel_storage == to_underlying(DecodedImageFramePixelStorage::IOSurface)) {
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+         auto attachment = TRY(decoder.attachments().try_dequeue());
+         if (attachment.message_right() != Core::MachPort::MessageRight::MoveSend)
+             return Error::from_string_literal("IPC: Gfx::DecodedImageFrame IOSurface attachment is not a moved send right");
+@@ -192,7 +192,7 @@ ErrorOr<Gfx::DecodedImageFrame> decode(Decoder& decoder)
+ 
+     auto color_space = TRY(decoder.decode<Gfx::ColorSpace>());
+ 
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+     if (iosurface.has_value())
+         return Gfx::DecodedImageFrame::create_over_iosurface(iosurface.release_value(), size, format, alpha_type, move(color_space));
+ #endif
+diff --git a/Libraries/LibGfx/DecodedImageFrame.h b/Libraries/LibGfx/DecodedImageFrame.h
+index bac5eb2dc9..133bc4d48b 100644
+--- a/Libraries/LibGfx/DecodedImageFrame.h
++++ b/Libraries/LibGfx/DecodedImageFrame.h
+@@ -21,7 +21,7 @@
+ #include <LibGfx/Rect.h>
+ #include <LibIPC/Forward.h>
+ 
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+ #    include <LibCore/IOSurface.h>
+ #endif
+ 
+@@ -58,7 +58,7 @@ public:
+ 
+     static ErrorOr<DecodedImageFrame> create(Bitmap const&, ColorSpace = {});
+     static ErrorOr<DecodedImageFrame> create_over_shared_memory(Core::AnonymousBuffer shared_memory, size_t offset_of_pixels, IntSize, BitmapFormat, AlphaType, ColorSpace = {});
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+     static ErrorOr<DecodedImageFrame> create_over_iosurface(Core::IOSurfaceHandle, IntSize, BitmapFormat, AlphaType, ColorSpace = {});
+ #endif
+ 
+@@ -99,14 +99,14 @@ public:
+     Core::AnonymousBuffer const& shared_memory() const { return m_shared_memory; }
+     size_t offset_of_pixels() const { return m_offset_of_pixels; }
+ 
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+     Core::IOSurfaceHandle const* iosurface() const { return m_iosurface ? &m_iosurface->handle : nullptr; }
+ #endif
+ 
+     bool has_same_pixels_as(DecodedImageFrame const& other) const { return m_pixels == other.m_pixels; }
+     bool pixels_are_held_elsewhere() const
+     {
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+         if (m_iosurface)
+             return m_iosurface->ref_count() > 1;
+ #endif
+@@ -116,7 +116,7 @@ public:
+     NonnullRefPtr<Bitmap const> bitmap_sharing_pixels() const;
+ 
+ private:
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+     // Copies of a frame share one of these, so that whether anything else holds the pixels is a matter of counting.
+     struct SharedIOSurface : public AtomicRefCounted<SharedIOSurface> {
+         explicit SharedIOSurface(Core::IOSurfaceHandle handle)
+@@ -141,7 +141,7 @@ private:
+     {
+     }
+ 
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+     DecodedImageFrame(NonnullRefPtr<SharedIOSurface> iosurface, IntSize size, BitmapFormat format, AlphaType alpha_type, ColorSpace color_space)
+         : m_identity(adopt_ref(*new SharedIdentity(next_id())))
+         , m_iosurface(move(iosurface))
+@@ -164,7 +164,7 @@ private:
+     NonnullRefPtr<SharedIdentity> m_identity;
+     Core::AnonymousBuffer m_shared_memory;
+     size_t m_offset_of_pixels { 0 };
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+     RefPtr<SharedIOSurface> m_iosurface;
+ #endif
+     u8 const* m_pixels { nullptr };
+diff --git a/Libraries/LibGfx/Font/FontDatabase.cpp b/Libraries/LibGfx/Font/FontDatabase.cpp
+index 6117455f47..e956fc4f9a 100644
+--- a/Libraries/LibGfx/Font/FontDatabase.cpp
++++ b/Libraries/LibGfx/Font/FontDatabase.cpp
+@@ -151,6 +151,10 @@ ErrorOr<Vector<String>> FontDatabase::font_directories()
+ 
+ #    else
+     Vector<String> paths;
++#        if defined(AK_OS_IOS)
++    paths.append("/System/Library/Fonts"_string);
++    paths.append("/var/jb/usr/share/fonts"_string);
++#        endif
+ 
+     auto user_data_directory = Core::StandardPaths::user_data_directory();
+     paths.append(TRY(String::formatted("{}/fonts", user_data_directory)));
+diff --git a/Libraries/LibGfx/Font/SharedFontProvider.cpp b/Libraries/LibGfx/Font/SharedFontProvider.cpp
+index 5a8ba4c292..efe6cef83d 100644
+--- a/Libraries/LibGfx/Font/SharedFontProvider.cpp
++++ b/Libraries/LibGfx/Font/SharedFontProvider.cpp
+@@ -8,7 +8,7 @@
+ #include <LibCore/AnonymousBuffer.h>
+ #include <LibGfx/Font/Font.h>
+ #include <LibGfx/Font/SharedFontProvider.h>
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+ #    include <LibGfx/Font/TypefaceCoreText.h>
+ #endif
+ #include <LibGfx/Font/WOFF/Loader.h>
+@@ -248,7 +248,7 @@ RefPtr<Typeface> SharedFontProvider::load_platform_font(u64 face_id, [[maybe_unu
+     if (m_failed_face_ids.contains(face_id))
+         return nullptr;
+ 
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+     auto typeface_or_error = TypefaceCoreText::try_load_postscript_name(name.postscript_name);
+     if (!typeface_or_error.is_error()) {
+         auto typeface = typeface_or_error.release_value();
+diff --git a/Libraries/LibGfx/Font/SystemFontMatcher.cpp b/Libraries/LibGfx/Font/SystemFontMatcher.cpp
+index d85e7afecd..ebc51641a3 100644
+--- a/Libraries/LibGfx/Font/SystemFontMatcher.cpp
++++ b/Libraries/LibGfx/Font/SystemFontMatcher.cpp
+@@ -13,7 +13,7 @@
+ #include <LibGfx/Font/SystemFontMatcher.h>
+ #include <LibGfx/Font/WOFF/Loader.h>
+ 
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+ #    include <LibGfx/Font/TypefaceCoreText.h>
+ #endif
+ 
+@@ -80,7 +80,7 @@ static Optional<SystemFontFile> find_loadable_file(StringView path, u32 ttc_inde
+     auto typeface = load_mapped_file(mapped_file.release_value(), ttc_index, format);
+     if (typeface.is_error())
+         return {};
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+     // The compositor draws the faces of installed fonts with CoreText, which does not load every face that HarfBuzz
+     // reads, such as one with hvgl outlines.
+     if (!core_text_accepts_font_data(*typeface.value()->font_data_backing(), ttc_index))
+@@ -124,7 +124,7 @@ ErrorOr<NonnullRefPtr<Typeface>> load(SystemFontMatch const& match)
+             return caches.typefaces.ensure(file, [&] { return move(typeface); });
+         },
+         [&](PlatformFontName const& name) -> ErrorOr<NonnullRefPtr<Typeface>> {
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+             {
+                 MutexLocker locker { caches.mutex };
+                 if (auto it = caches.platform_typefaces.find(name.postscript_name); it != caches.platform_typefaces.end())
+diff --git a/Libraries/LibGfx/Font/Typeface.cpp b/Libraries/LibGfx/Font/Typeface.cpp
+index 4ff73c3974..3013aec297 100644
+--- a/Libraries/LibGfx/Font/Typeface.cpp
++++ b/Libraries/LibGfx/Font/Typeface.cpp
+@@ -17,7 +17,7 @@
+ #include <LibGfx/Font/FontTable.h>
+ #include <LibGfx/Font/FontVariationSettings.h>
+ #include <LibGfx/Font/Typeface.h>
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+ #    include <LibGfx/Font/TypefaceCoreText.h>
+ #endif
+ #include <LibIPC/Decoder.h>
+@@ -609,7 +609,7 @@ ErrorOr<NonnullRefPtr<Gfx::Typeface const>> decode(Decoder& decoder)
+     }
+     case Gfx::Typeface::FontDataFormat::SystemUIFont: {
+         auto style = TRY(decoder.decode<Gfx::SystemUIFontStyle>());
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+         if (auto typeface = Gfx::TypefaceCoreText::system_ui(style))
+             return typeface.release_nonnull();
+ #else
+@@ -619,7 +619,7 @@ ErrorOr<NonnullRefPtr<Gfx::Typeface const>> decode(Decoder& decoder)
+     }
+     case Gfx::Typeface::FontDataFormat::PlatformFontName: {
+         auto postscript_name = TRY(decoder.decode<String>());
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+         return TRY(Gfx::TypefaceCoreText::try_load_postscript_name(postscript_name));
+ #else
+         (void)postscript_name;
+diff --git a/Libraries/LibGfx/GlyphOutlines.cpp b/Libraries/LibGfx/GlyphOutlines.cpp
+index 0ae92a36d8..5d72f559b3 100644
+--- a/Libraries/LibGfx/GlyphOutlines.cpp
++++ b/Libraries/LibGfx/GlyphOutlines.cpp
+@@ -11,7 +11,7 @@
+ 
+ #include <harfbuzz/hb.h>
+ 
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+ #    include <LibGfx/Font/TypefaceCoreText.h>
+ #endif
+ 
+@@ -107,7 +107,7 @@ hb_draw_funcs_t* glyph_outline_draw_funcs()
+     return draw_funcs;
+ }
+ 
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+ void append_core_text_glyph_outline(FFI::PathGeometry* outline, CTFontRef font, u32 glyph_id)
+ {
+     auto path = CTFontCreatePathForGlyph(font, static_cast<CGGlyph>(glyph_id), nullptr);
+@@ -150,7 +150,7 @@ public:
+     explicit GlyphOutliner(Font const& font)
+         : m_font(font)
+     {
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+         if (auto const* core_text_typeface = as_if<TypefaceCoreText>(font.typeface()); core_text_typeface && core_text_typeface->has_outlines_that_only_core_text_draws())
+             m_core_text_font = create_core_text_font_with_variations(core_text_typeface->core_text_font(), font.pixel_size(), font.variation_settings().to_sorted_list());
+ #endif
+@@ -158,7 +158,7 @@ public:
+ 
+     ~GlyphOutliner()
+     {
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+         if (m_core_text_font)
+             CFRelease(m_core_text_font);
+ #endif
+@@ -166,7 +166,7 @@ public:
+ 
+     void draw_outline(u32 glyph_id, FFI::PathGeometry* outline) const
+     {
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+         if (m_core_text_font) {
+             append_core_text_glyph_outline(outline, m_core_text_font, glyph_id);
+             return;
+@@ -189,7 +189,7 @@ public:
+     }
+ 
+     Font const& m_font;
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+     // The font at its size and variations, for outlines that only CoreText draws.
+     CTFontRef m_core_text_font { nullptr };
+ #endif
+diff --git a/Libraries/LibGfx/MetalContext.h b/Libraries/LibGfx/MetalContext.h
+index 027a8e5980..3ac2a862f7 100644
+--- a/Libraries/LibGfx/MetalContext.h
++++ b/Libraries/LibGfx/MetalContext.h
+@@ -6,7 +6,7 @@
+ 
+ #pragma once
+ 
+-#if !defined(AK_OS_MACOS)
++#if !defined(AK_OS_MACOS) && !defined(AK_OS_IOS)
+ static_assert(false, "This file must only be used for macOS");
+ #endif
+ 
+diff --git a/Libraries/LibGfx/SharedImage.cpp b/Libraries/LibGfx/SharedImage.cpp
+index 923086b95d..c24b55d316 100644
+--- a/Libraries/LibGfx/SharedImage.cpp
++++ b/Libraries/LibGfx/SharedImage.cpp
+@@ -17,7 +17,7 @@
+ 
+ namespace Gfx {
+ 
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+ SharedImage::SharedImage(Core::MachPort&& port)
+     : m_port(move(port))
+ {
+@@ -79,7 +79,7 @@ WindowsD3DHandle duplicate_windows_d3d_handle(D3DSharedTexture const& texture)
+ 
+ namespace IPC {
+ 
+-#ifndef AK_OS_MACOS
++#if !defined(AK_OS_MACOS) && !defined(AK_OS_IOS)
+ enum class SharedImageBackingType : u8 {
+     ShareableBitmap,
+     LinuxDmaBuf,
+@@ -107,7 +107,7 @@ ErrorOr<Gfx::WindowsD3DHandle> decode(Decoder& decoder)
+ template<>
+ ErrorOr<void> encode(Encoder& encoder, Gfx::SharedImage const& shared_image)
+ {
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+     TRY(encoder.append_attachment(Attachment::from_mach_port(TRY(shared_image.m_port.copy_send_right()), Core::MachPort::MessageRight::MoveSend)));
+ #else
+     return shared_image.m_data.visit(
+@@ -133,7 +133,7 @@ ErrorOr<void> encode(Encoder& encoder, Gfx::SharedImage const& shared_image)
+ template<>
+ ErrorOr<Gfx::SharedImage> decode(Decoder& decoder)
+ {
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+     auto attachment = decoder.attachments().dequeue();
+     VERIFY(attachment.message_right() == Core::MachPort::MessageRight::MoveSend);
+     return Gfx::SharedImage { attachment.release_mach_port() };
+diff --git a/Libraries/LibGfx/SharedImage.h b/Libraries/LibGfx/SharedImage.h
+index bead78452b..5f54597ff9 100644
+--- a/Libraries/LibGfx/SharedImage.h
++++ b/Libraries/LibGfx/SharedImage.h
+@@ -16,7 +16,7 @@
+ #include <LibIPC/File.h>
+ #include <LibIPC/Forward.h>
+ 
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+ #    include <LibCore/MachPort.h>
+ #endif
+ 
+@@ -24,7 +24,7 @@ namespace Gfx {
+ 
+ class SharedImageBuffer;
+ 
+-#ifndef AK_OS_MACOS
++#if !defined(AK_OS_MACOS) && !defined(AK_OS_IOS)
+ // NOTE: The texture behind the handle is always DXGI_FORMAT_R8G8B8A8_UNORM with premultiplied alpha.
+ struct WindowsD3DHandle {
+     IntSize size;
+@@ -52,7 +52,7 @@ public:
+     SharedImage& operator=(SharedImage&&) = default;
+     ~SharedImage() = default;
+ 
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+     explicit SharedImage(Core::MachPort&&);
+ #else
+     explicit SharedImage(ShareableBitmap);
+@@ -61,7 +61,7 @@ public:
+ #endif
+ 
+ private:
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+     Core::MachPort m_port;
+ #else
+     Variant<ShareableBitmap, LinuxDmaBufHandle, WindowsD3DHandle> m_data;
+@@ -80,7 +80,7 @@ private:
+ 
+ namespace IPC {
+ 
+-#ifndef AK_OS_MACOS
++#if !defined(AK_OS_MACOS) && !defined(AK_OS_IOS)
+ template<>
+ ErrorOr<void> encode(Encoder&, Gfx::WindowsD3DHandle const&);
+ 
+diff --git a/Libraries/LibGfx/SharedImageBuffer.cpp b/Libraries/LibGfx/SharedImageBuffer.cpp
+index fad7b6d1ff..0f839599be 100644
+--- a/Libraries/LibGfx/SharedImageBuffer.cpp
++++ b/Libraries/LibGfx/SharedImageBuffer.cpp
+@@ -14,7 +14,7 @@
+ 
+ namespace Gfx {
+ 
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+ static constexpr auto shared_image_buffer_format = BitmapFormat::BGRA8888;
+ static constexpr auto shared_image_buffer_alpha_type = AlphaType::Premultiplied;
+ 
+@@ -82,7 +82,7 @@ SharedImageBuffer SharedImageBuffer::create(IntSize size)
+ 
+ ErrorOr<SharedImageBuffer> SharedImageBuffer::try_create(IntSize size)
+ {
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+     auto iosurface_handle = TRY(Core::IOSurfaceHandle::try_create(size.width(), size.height()));
+     auto bitmap = create_bitmap_from_iosurface(iosurface_handle);
+     return SharedImageBuffer(move(iosurface_handle), move(bitmap));
+@@ -93,7 +93,7 @@ ErrorOr<SharedImageBuffer> SharedImageBuffer::try_create(IntSize size)
+ 
+ ErrorOr<void> SharedImageBuffer::check_can_import(SharedImage const& shared_image)
+ {
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+     TRY(Core::IOSurfaceHandle::from_mach_port(shared_image.m_port));
+ #else
+     (void)shared_image;
+@@ -103,7 +103,7 @@ ErrorOr<void> SharedImageBuffer::check_can_import(SharedImage const& shared_imag
+ 
+ ErrorOr<SharedImageBuffer> SharedImageBuffer::import_from_shared_image(SharedImage shared_image)
+ {
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+     auto iosurface_handle = TRY(Core::IOSurfaceHandle::from_mach_port(shared_image.m_port));
+     auto bitmap = create_bitmap_from_iosurface(iosurface_handle);
+     return SharedImageBuffer(move(iosurface_handle), move(bitmap));
+@@ -145,7 +145,7 @@ SharedImageBuffer::~SharedImageBuffer() = default;
+ 
+ SharedImage SharedImageBuffer::export_shared_image() const
+ {
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+     return SharedImage { m_iosurface_handle.create_mach_port() };
+ #else
+     return SharedImage { ShareableBitmap { bitmap(), ShareableBitmap::ConstructWithKnownGoodBitmap } };
+diff --git a/Libraries/LibGfx/SharedImageBuffer.h b/Libraries/LibGfx/SharedImageBuffer.h
+index b6415e0407..8db86b3817 100644
+--- a/Libraries/LibGfx/SharedImageBuffer.h
++++ b/Libraries/LibGfx/SharedImageBuffer.h
+@@ -12,7 +12,7 @@
+ #include <LibGfx/Bitmap.h>
+ #include <LibGfx/SharedImage.h>
+ 
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+ #    include <LibCore/IOSurface.h>
+ #endif
+ 
+@@ -43,7 +43,7 @@ public:
+     }
+     RefPtr<Bitmap> bitmap_if_present() const { return m_bitmap; }
+ 
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+     Core::IOSurfaceHandle const& iosurface_handle() const { return m_iosurface_handle; }
+ #elif defined(USE_VULKAN_DMABUF_IMAGES)
+     LinuxDmaBufHandle const* linux_dmabuf_handle() const { return m_linux_dmabuf_handle.has_value() ? &m_linux_dmabuf_handle.value() : nullptr; }
+@@ -52,7 +52,7 @@ public:
+ #endif
+ 
+ private:
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+     SharedImageBuffer(Core::IOSurfaceHandle&&, NonnullRefPtr<Bitmap>);
+     Core::IOSurfaceHandle m_iosurface_handle;
+ #else
+diff --git a/Libraries/LibGfx/VideoSurfaceImage.h b/Libraries/LibGfx/VideoSurfaceImage.h
+index 0f9faf1554..6616fa4e5c 100644
+--- a/Libraries/LibGfx/VideoSurfaceImage.h
++++ b/Libraries/LibGfx/VideoSurfaceImage.h
+@@ -8,7 +8,7 @@
+ 
+ #include <AK/Platform.h>
+ 
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+ 
+ #    include <AK/Optional.h>
+ #    include <AK/Vector.h>
+diff --git a/Libraries/LibIPC/Rust/build.rs b/Libraries/LibIPC/Rust/build.rs
+index c0f4e2cc94..8ae4531c3b 100644
+--- a/Libraries/LibIPC/Rust/build.rs
++++ b/Libraries/LibIPC/Rust/build.rs
+@@ -36,7 +36,7 @@ fn main() -> Result<(), Box<dyn Error>> {
+ 
+     let mut sources = vec!["src/cpp_mach_transport.rs"];
+     // NB: The bootstrap of a helper's transport only exists on macOS.
+-    if env::var("CARGO_CFG_TARGET_OS")? == "macos" {
++    if env::var("CARGO_CFG_TARGET_VENDOR")? == "apple" {
+         sources.push("src/cpp_mach_bootstrap.rs");
+     }
+     let mut builder = cbindgen::Builder::new().with_config(config);
+diff --git a/Libraries/LibIPC/Rust/src/lib.rs b/Libraries/LibIPC/Rust/src/lib.rs
+index c6e543f6e3..70749712aa 100644
+--- a/Libraries/LibIPC/Rust/src/lib.rs
++++ b/Libraries/LibIPC/Rust/src/lib.rs
+@@ -27,7 +27,7 @@ mod rust_panic;
+ 
+ pub mod attachment;
+ pub mod cpp_connection;
+-#[cfg(all(target_os = "macos", feature = "cpp_transport"))]
++#[cfg(all(target_vendor = "apple", feature = "cpp_transport"))]
+ pub mod cpp_mach_bootstrap;
+ #[cfg(all(target_vendor = "apple", feature = "cpp_transport"))]
+ pub mod cpp_mach_transport;
+@@ -59,7 +59,7 @@ fn validate_message_size(payload_size: usize, attachment_count: usize) -> std::i
+ 
+ #[cfg(target_vendor = "apple")]
+ pub mod mach;
+-#[cfg(target_os = "macos")]
++#[cfg(target_vendor = "apple")]
+ pub mod mach_bootstrap;
+ 
+ pub use attachment::Attachment;
+diff --git a/Libraries/LibIPC/StartupTransport.cpp b/Libraries/LibIPC/StartupTransport.cpp
+index c0fddf7b64..263946389d 100644
+--- a/Libraries/LibIPC/StartupTransport.cpp
++++ b/Libraries/LibIPC/StartupTransport.cpp
+@@ -7,7 +7,7 @@
+ #include <LibIPC/StartupTransport.h>
+ #include <LibIPC/Transport.h>
+ 
+-#if defined(AK_OS_MACOS)
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+ #    include <LibIPC/TransportBootstrapMach.h>
+ #else
+ #    include <LibCore/SystemServerTakeover.h>
+@@ -19,7 +19,7 @@
+ 
+ namespace IPC {
+ 
+-#if defined(AK_OS_MACOS)
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+ 
+ ErrorOr<NonnullOwnPtr<Transport>> take_over_startup_transport(StringView mach_server_name)
+ {
+diff --git a/Libraries/LibThreading/Thread.cpp b/Libraries/LibThreading/Thread.cpp
+index 78549ad6ba..879eafff80 100644
+--- a/Libraries/LibThreading/Thread.cpp
++++ b/Libraries/LibThreading/Thread.cpp
+@@ -69,7 +69,7 @@ ErrorOr<void> Thread::try_start()
+     pthread_attr_init(&attr);
+     if (m_stack_size > 0)
+         pthread_attr_setstacksize(&attr, m_stack_size);
+-#if defined(AK_OS_MACOS)
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+     MUST(Core::Platform::apply_thread_qos_to_pthread_attributes(attr, m_qos));
+ #endif
+ 
+@@ -82,7 +82,7 @@ ErrorOr<void> Thread::try_start()
+             {
+                 // pthread_setname_np expects a 16-byte or shorter null-terminated C string.
+                 auto thread_name = self->thread_name().substring(0, min(self->thread_name().length(), 15));
+-#if defined(AK_OS_MACOS)
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+                 pthread_setname_np(thread_name.characters());
+ #elif defined(AK_OS_OPENBSD)
+                 pthread_set_name_np(pthread_self(), thread_name.characters());
+diff --git a/Libraries/LibWasm/Engine/src/runtime/interpreter.rs b/Libraries/LibWasm/Engine/src/runtime/interpreter.rs
+index fcbccbe5cd..6a4bf6daee 100644
+--- a/Libraries/LibWasm/Engine/src/runtime/interpreter.rs
++++ b/Libraries/LibWasm/Engine/src/runtime/interpreter.rs
+@@ -184,7 +184,7 @@ fn thread_stack_lowest_address() -> Option<usize> {
+     }
+ }
+ 
+-#[cfg(target_os = "macos")]
++#[cfg(target_vendor = "apple")]
+ #[allow(clippy::unnecessary_wraps)] // The other platforms' versions can fail.
+ fn thread_stack_lowest_address() -> Option<usize> {
+     unsafe {
+@@ -205,7 +205,7 @@ fn thread_stack_lowest_address() -> Option<usize> {
+     Some(low)
+ }
+ 
+-#[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
++#[cfg(not(any(target_os = "linux", target_vendor = "apple", windows)))]
+ fn thread_stack_lowest_address() -> Option<usize> {
+     None
+ }
+@@ -236,7 +236,7 @@ mod fault {
+         }
+     }
+ 
+-    #[cfg(all(target_os = "macos", target_arch = "x86_64"))]
++    #[cfg(all(target_vendor = "apple", target_arch = "x86_64"))]
+     unsafe fn instruction_pointer(context: *mut libc::c_void) -> *mut usize {
+         unsafe {
+             let context = context.cast::<libc::ucontext_t>();
+@@ -244,7 +244,7 @@ mod fault {
+         }
+     }
+ 
+-    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
++    #[cfg(all(target_vendor = "apple", target_arch = "aarch64"))]
+     unsafe fn instruction_pointer(context: *mut libc::c_void) -> *mut usize {
+         unsafe {
+             let context = context.cast::<libc::ucontext_t>();
+diff --git a/Libraries/LibWeb/CSS/FontResolution.cpp b/Libraries/LibWeb/CSS/FontResolution.cpp
+index 5e178e21f0..65da58348c 100644
+--- a/Libraries/LibWeb/CSS/FontResolution.cpp
++++ b/Libraries/LibWeb/CSS/FontResolution.cpp
+@@ -10,7 +10,7 @@
+ #include <LibGfx/Font/Font.h>
+ #include <LibGfx/Font/FontDatabase.h>
+ #include <LibGfx/Font/SystemFallbackFonts.h>
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+ #    include <LibGfx/Font/TypefaceCoreText.h>
+ #endif
+ #include <LibWeb/CSS/ComputedStyleWorkingSet.h>
+@@ -64,7 +64,7 @@ static FlyString font_family_name_for_platform(Utf16FlyString const& family_name
+     return FlyString::from_utf8_without_validation(family_name_utf8.bytes());
+ }
+ 
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+ static Optional<Gfx::SystemUIFontKind> macos_system_ui_font_kind_from_family_name(StringView family)
+ {
+     if (family.is_one_of("-apple-system"sv, "-apple-system-font"sv, "-webkit-system-font"sv, "system-ui"sv, "ui-sans-serif"sv))
+@@ -424,7 +424,7 @@ NonnullRefPtr<Gfx::FontCascadeList const> resolve_font_cascade(FontFaceSnapshot
+         return adjusted_font_list ? adjusted_font_list : found_font_list;
+     };
+ 
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+     auto find_macos_system_ui_font = [&](Gfx::SystemUIFontKind kind, Utf16FlyString const& family) -> RefPtr<Gfx::FontCascadeList const> {
+         auto shape_features = shape_features_for(key, &font_feature_values_for_family(family));
+         auto typeface = Gfx::TypefaceCoreText::system_ui({ kind, static_cast<u16>(weight), static_cast<u16>(font_width_bucket_from_percentage(font_width.value())), static_cast<u8>(slope) });
+@@ -459,7 +459,7 @@ NonnullRefPtr<Gfx::FontCascadeList const> resolve_font_cascade(FontFaceSnapshot
+                 return result;
+         }
+ 
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+         // Layout tests render system-ui with the test font, as every other platform does, so their dumps match.
+         auto platform_family = font_family_name_for_platform(family);
+         if (auto system_ui_font_kind = macos_system_ui_font_kind_from_family_name(platform_family.bytes_as_string_view()); system_ui_font_kind.has_value() && !Platform::FontPlugin::the().is_layout_test_mode()) {
+@@ -476,7 +476,7 @@ NonnullRefPtr<Gfx::FontCascadeList const> resolve_font_cascade(FontFaceSnapshot
+ 
+     auto find_generic_font = [&](GenericFontFamily family) -> RefPtr<Gfx::FontCascadeList const> {
+         auto font_id = to_keyword(family);
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+         if (auto system_ui_font_kind = macos_system_ui_font_kind_from_family_name(string_from_keyword(font_id)); system_ui_font_kind.has_value() && !Platform::FontPlugin::the().is_layout_test_mode()) {
+             auto family = utf16_fly_string_from_keyword(font_id);
+             if (auto system_font = find_macos_system_ui_font(system_ui_font_kind.value(), family))
+diff --git a/Libraries/LibWebCommon/Gamepad/GamepadStateBuffer.cpp b/Libraries/LibWebCommon/Gamepad/GamepadStateBuffer.cpp
+index 4c33ac6142..26a5e3bb7c 100644
+--- a/Libraries/LibWebCommon/Gamepad/GamepadStateBuffer.cpp
++++ b/Libraries/LibWebCommon/Gamepad/GamepadStateBuffer.cpp
+@@ -9,13 +9,13 @@
+ #include <LibWebCommon/Gamepad/GamepadSharedState.h>
+ #include <LibWebCommon/Gamepad/GamepadStateBuffer.h>
+ 
+-#ifdef AK_OS_MACOS
+-#    include <mach/mach_vm.h>
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
++#    include <LibCore/MachVM.h>
+ #endif
+ 
+ namespace Web::Gamepad {
+ 
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+ GamepadStateBuffer::GamepadStateBuffer(Core::MachPort memory_entry, SharedGamepadStateBuffer const* data)
+     : m_memory_entry(move(memory_entry))
+     , m_data(data)
+@@ -88,7 +88,7 @@ ErrorOr<GamepadStateBuffer> GamepadStateBuffer::create(Core::AnonymousBuffer con
+         return Error::from_string_literal("Invalid gamepad state buffer size");
+     TRY(buffer.validate_backing_size());
+ 
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+     memory_object_size_t size = sizeof(SharedGamepadStateBuffer);
+     mach_port_t port = MACH_PORT_NULL;
+     auto result = mach_make_memory_entry_64(mach_task_self(), &size,
+@@ -111,7 +111,7 @@ namespace IPC {
+ template<>
+ ErrorOr<void> encode(Encoder& encoder, Web::Gamepad::GamepadStateBuffer const& buffer)
+ {
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+     TRY(encoder.encode(buffer.is_valid()));
+     if (!buffer.is_valid())
+         return {};
+@@ -125,7 +125,7 @@ template<>
+ ErrorOr<Web::Gamepad::GamepadStateBuffer> decode(Decoder& decoder)
+ {
+     using Web::Gamepad::GamepadStateBuffer;
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+     using Web::Gamepad::SharedGamepadStateBuffer;
+ 
+     if (!TRY(decoder.decode<bool>()))
+diff --git a/Libraries/LibWebCommon/Gamepad/GamepadStateBuffer.h b/Libraries/LibWebCommon/Gamepad/GamepadStateBuffer.h
+index 185b98f6b0..e68b882de0 100644
+--- a/Libraries/LibWebCommon/Gamepad/GamepadStateBuffer.h
++++ b/Libraries/LibWebCommon/Gamepad/GamepadStateBuffer.h
+@@ -11,7 +11,7 @@
+ #include <LibIPC/Forward.h>
+ #include <LibWebCommon/Export.h>
+ 
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+ #    include <LibCore/MachPort.h>
+ #endif
+ 
+@@ -34,7 +34,7 @@ public:
+     SharedGamepadStateBuffer const* data() const;
+ 
+ private:
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+     GamepadStateBuffer(Core::MachPort memory_entry, SharedGamepadStateBuffer const* data);
+ 
+     void unmap();
+diff --git a/Libraries/LibWebView/Application.cpp b/Libraries/LibWebView/Application.cpp
+index 88290113da..dc68965417 100644
+--- a/Libraries/LibWebView/Application.cpp
++++ b/Libraries/LibWebView/Application.cpp
+@@ -91,7 +91,7 @@
+ #    include <LibWebView/TerminalWebView.h>
+ #endif
+ 
+-#if defined(AK_OS_MACOS)
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+ #    include <LibIPC/MachBootstrapListener.h>
+ #    include <LibIPC/Transport.h>
+ #    include <LibIPC/TransportBootstrapMach.h>
+@@ -231,7 +231,7 @@ Application::~Application()
+         Core::EventLoop::unregister_signal(handler);
+ #endif
+ 
+-#if defined(AK_OS_MACOS)
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+     // Stop bootstrap callbacks before destroying the state they use.
+     m_mach_port_server.clear();
+ #endif
+@@ -463,7 +463,7 @@ ErrorOr<void> Application::initialize(Main::Arguments const& arguments)
+     args_parser.add_option(profile_process, "Profile the given process name (WebContent, RequestServer, etc.)", "profile-process", 0, "process-name");
+     args_parser.add_option(profile_tool, "Select the profiler to use: 'callgrind' (default) or 'cpu'", "profile-tool", 0, "tool");
+     args_parser.add_option(profile_output, "Write CPU profiler output to the given path", "profile-output", 0, "path");
+-#if defined(AK_OS_MACOS)
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+     args_parser.add_option(webdriver_browser_endpoint, "Mach server name for the browser's WebDriver IPC", "webdriver-browser-mach-server-name", 0, "name", Core::ArgsParser::OptionHideMode::CommandLineAndMarkdown);
+ #else
+     args_parser.add_option(webdriver_browser_endpoint, "Path to WebDriver IPC for the browser", "webdriver-browser-path", 0, "path", Core::ArgsParser::OptionHideMode::CommandLineAndMarkdown);
+@@ -834,7 +834,7 @@ ErrorOr<void> Application::create_profile([[maybe_unused]] Optional<StringView>
+ 
+ void Application::create_mach_port_server([[maybe_unused]] ByteString const& profile_identity)
+ {
+-#if defined(AK_OS_MACOS)
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+     auto mach_process_name = ByteString::formatted("Ladybird-{}", profile_identity);
+     m_mach_port_server = make<IPC::MachBootstrapListener>(mach_server_name_for_process(mach_process_name, Core::System::getpid()));
+     set_mach_server_name(m_mach_port_server->server_port_name());
+@@ -2632,7 +2632,7 @@ void Application::set_process_task_name_port(pid_t pid, Core::MachPort&& port)
+ }
+ #endif
+ 
+-#if defined(AK_OS_MACOS)
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+ void Application::set_browser_process_transport_handler(Function<void(NonnullOwnPtr<IPC::Transport>)> handler)
+ {
+     m_on_browser_process_transport = move(handler);
+@@ -2646,7 +2646,7 @@ Optional<Process&> Application::find_process(pid_t pid)
+ 
+ void Application::process_did_exit(Process&& process, Optional<int>)
+ {
+-#if defined(AK_OS_MACOS)
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+     // A helper that exits before it fetches its transport leaves its ports registered. Holding them would keep the
+     // other end of the transport from noticing that the helper is gone.
+     m_transport_bootstrap_server.unregister_child_transport(process.pid());
+diff --git a/Libraries/LibWebView/Application.h b/Libraries/LibWebView/Application.h
+index c405b53486..0e3d72b9f6 100644
+--- a/Libraries/LibWebView/Application.h
++++ b/Libraries/LibWebView/Application.h
+@@ -65,7 +65,7 @@
+ #include <LibWebView/WebDriverSessionConfig.h>
+ #include <RequestServer/SiteBinding.h>
+ 
+-#if defined(AK_OS_MACOS)
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+ #    include <LibIPC/TransportBootstrapMach.h>
+ #endif
+ 
+@@ -235,7 +235,7 @@ public:
+     static IPC::HandleBrokerServer& handle_broker_server() { return *the().m_handle_broker_server; }
+ #endif
+ 
+-#if defined(AK_OS_MACOS)
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+     static IPC::TransportBootstrapMachServer& transport_bootstrap_server() { return the().m_transport_bootstrap_server; }
+     void set_browser_process_transport_handler(Function<void(NonnullOwnPtr<IPC::Transport>)> handler);
+ #endif
+@@ -752,7 +752,7 @@ private:
+ 
+     FileDownloader m_file_downloader;
+ 
+-#if defined(AK_OS_MACOS)
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+     OwnPtr<IPC::MachBootstrapListener> m_mach_port_server;
+     IPC::TransportBootstrapMachServer m_transport_bootstrap_server;
+     Function<void(NonnullOwnPtr<IPC::Transport>)> m_on_browser_process_transport;
+diff --git a/Libraries/LibWebView/BrowserProcess.cpp b/Libraries/LibWebView/BrowserProcess.cpp
+index 9b371a0160..5b10a1a20d 100644
+--- a/Libraries/LibWebView/BrowserProcess.cpp
++++ b/Libraries/LibWebView/BrowserProcess.cpp
+@@ -13,7 +13,7 @@
+ #include <LibFileSystem/FileSystem.h>
+ #include <LibIPC/ConnectionToServer.h>
+ #include <LibIPC/Transport.h>
+-#if defined(AK_OS_MACOS)
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+ #    include <LibCore/MachPort.h>
+ #    include <LibIPC/TransportBootstrapMach.h>
+ #endif
+@@ -22,7 +22,7 @@
+ #include <LibWebView/URL.h>
+ #include <LibWebView/Utilities.h>
+ 
+-#if defined(AK_OS_MACOS)
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+ #    include <sys/proc.h>
+ #    include <sys/sysctl.h>
+ #endif
+@@ -58,7 +58,7 @@ static Optional<UnixDateTime> start_time_of_browser_with(StringView pid_path)
+     auto pid_file_status = Core::File::stat(pid_path);
+     if (pid_file_status.is_error())
+         return {};
+-#if defined(AK_OS_MACOS)
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+     return UnixDateTime::from_unix_timespec(pid_file_status.value().st_mtimespec);
+ #elif !defined(AK_OS_WINDOWS)
+     return UnixDateTime::from_unix_timespec(pid_file_status.value().st_mtim);
+@@ -103,7 +103,7 @@ static bool process_is_gone(pid_t pid)
+         return true;
+ 
+     // NB: A process that has ended keeps its PID until its parent takes note, and a parent that is stuck never does.
+-#    if defined(AK_OS_MACOS)
++#    if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+     struct kinfo_proc info {};
+     size_t size = sizeof(info);
+     int name[] = { CTL_KERN, KERN_PROC, KERN_PROC_PID, pid };
+@@ -122,7 +122,7 @@ static bool process_is_gone(pid_t pid)
+     return false;
+ }
+ 
+-#    if defined(AK_OS_MACOS)
++#    if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+ // Whether the process with this PID was there when the file was written. A browser writes its PID file after it
+ // starts, so a process that started later only got the PID of a browser that is gone. We only say yes when we know.
+ static bool process_may_have_written_file(pid_t pid, StringView path)
+@@ -141,7 +141,7 @@ static bool process_may_have_written_file(pid_t pid, StringView path)
+ }
+ #    endif
+ 
+-#    if !defined(AK_OS_MACOS)
++#    if !defined(AK_OS_MACOS) && !defined(AK_OS_IOS)
+ // Whether the process with this PID can be a browser, as far as we can tell. A process that runs another program is
+ // not, and only got the PID of a browser that is gone.
+ static bool process_may_be_a_browser([[maybe_unused]] pid_t pid)
+@@ -285,7 +285,7 @@ ErrorOr<BrowserProcess::ProcessDisposition> BrowserProcess::connect(Vector<ByteS
+         auto timeout = user_wants_to_replace_browser
+             ? replaced_browser_handover_timeout
+             : max(handover_timeout, remaining_startup_time_of_browser(start_time));
+-#if defined(AK_OS_MACOS)
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+         auto result = TRY(connect_as_client(*pid, raw_urls, new_window, profile_identity, timeout));
+ #else
+         auto result_or_error = connect_as_client(socket_path, raw_urls, new_window, timeout);
+@@ -313,7 +313,7 @@ ErrorOr<BrowserProcess::ProcessDisposition> BrowserProcess::connect(Vector<ByteS
+         if (result.handover == Handover::Done)
+             return ProcessDisposition::ExitProcess;
+ 
+-#if defined(AK_OS_MACOS)
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+         // NB: A browser that is ending lets go of its Mach server a while before it removes its PID file. So a process
+         //     that is in the PID file without a server may be that browser, and it gets a moment to end. One that is
+         //     still there after that has the profile and cannot be reached, like an unresponsive browser. A process
+@@ -365,7 +365,7 @@ ErrorOr<BrowserProcess::ProcessDisposition> BrowserProcess::connect(Vector<ByteS
+             return removal.release_error();
+     }
+ 
+-#if defined(AK_OS_MACOS)
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+     TRY(connect_as_server());
+ #else
+     TRY(connect_as_server(socket_path));
+@@ -408,7 +408,7 @@ static BrowserProcess::Handover hand_over(UIProcessClient& client, Vector<ByteSt
+     return BrowserProcess::Handover::BrowserIsGone;
+ }
+ 
+-#if defined(AK_OS_MACOS)
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+ ErrorOr<BrowserProcess::HandoverResult> BrowserProcess::connect_as_client(pid_t pid, Vector<ByteString> const& raw_urls, NewWindow new_window, StringView profile_identity, AK::Duration handover_timeout)
+ {
+     // NB: Only the browser of this profile with this PID has a server of this name. A PID file that an earlier browser
+@@ -457,7 +457,7 @@ ErrorOr<BrowserProcess::HandoverResult> BrowserProcess::connect_as_client(ByteSt
+ }
+ #endif
+ 
+-#if defined(AK_OS_MACOS)
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+ ErrorOr<void> BrowserProcess::connect_as_server()
+ {
+     Application::the().set_browser_process_transport_handler([this](auto transport) {
+@@ -503,7 +503,7 @@ void BrowserProcess::accept_transport(NonnullOwnPtr<IPC::Transport> transport)
+ 
+ BrowserProcess::~BrowserProcess()
+ {
+-#if defined(AK_OS_MACOS)
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+     Application::the().set_browser_process_transport_handler({});
+ #endif
+ 
+diff --git a/Libraries/LibWebView/BrowserProcess.h b/Libraries/LibWebView/BrowserProcess.h
+index b52a09f39e..b903151859 100644
+--- a/Libraries/LibWebView/BrowserProcess.h
++++ b/Libraries/LibWebView/BrowserProcess.h
+@@ -84,7 +84,7 @@ private:
+         // The process that was found to be the browser, which is not taken from the PID file alone.
+         Optional<pid_t> browser_pid {};
+     };
+-#if defined(AK_OS_MACOS)
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+     ErrorOr<HandoverResult> connect_as_client(pid_t pid, Vector<ByteString> const& raw_urls, NewWindow new_window, StringView profile_identity, AK::Duration handover_timeout);
+     ErrorOr<void> connect_as_server();
+ #else
+diff --git a/Libraries/LibWebView/CrashReportStore.cpp b/Libraries/LibWebView/CrashReportStore.cpp
+index 99c06bbb3c..798d4bc188 100644
+--- a/Libraries/LibWebView/CrashReportStore.cpp
++++ b/Libraries/LibWebView/CrashReportStore.cpp
+@@ -189,7 +189,7 @@ static void remove_website(Core::Directory const& directory, StringView report_n
+ 
+ static timespec modified_time(struct stat const& status)
+ {
+-#    if defined(AK_OS_MACOS)
++#    if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+     return status.st_mtimespec;
+ #    else
+     return status.st_mtim;
+@@ -526,7 +526,7 @@ ErrorOr<void> CrashReportStore::initialize_browser_crash_handler()
+ static ErrorOr<void> open_with_system_handler(ByteString const& path)
+ {
+     Vector<ByteString> arguments { path };
+-#    if defined(AK_OS_MACOS)
++#    if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+     TRY(Core::Process::spawn("/usr/bin/open"sv, arguments));
+ #    else
+     TRY(Core::Process::spawn({
+diff --git a/Libraries/LibWebView/FontService.cpp b/Libraries/LibWebView/FontService.cpp
+index e396d21c42..275542e2f9 100644
+--- a/Libraries/LibWebView/FontService.cpp
++++ b/Libraries/LibWebView/FontService.cpp
+@@ -13,7 +13,7 @@
+ #include <LibGfx/Font/PathFontProvider.h>
+ #include <LibWebView/FontService.h>
+ 
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+ #    include <LibGfx/Font/TypefaceCoreText.h>
+ #endif
+ 
+@@ -106,7 +106,7 @@ ErrorOr<void> FontService::build_catalog()
+             // A face without a family name cannot be matched.
+             if (typeface->family().is_empty())
+                 return;
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+             // The compositor draws the faces of installed fonts with CoreText, which does not load every face that
+             // HarfBuzz reads, such as one with hvgl outlines.
+             if (!Gfx::core_text_accepts_font_data(*typeface->font_data_backing(), ttc_index))
+diff --git a/Libraries/LibWebView/Process.cpp b/Libraries/LibWebView/Process.cpp
+index 9d19a4fafa..d146a09daf 100644
+--- a/Libraries/LibWebView/Process.cpp
++++ b/Libraries/LibWebView/Process.cpp
+@@ -21,11 +21,13 @@
+ 
+ #include <fcntl.h>
+ 
+-#if defined(AK_OS_MACOS)
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+ #    include <LibIPC/TransportBootstrapMach.h>
+-#    include <LibWebView/ProcessReaper.h>
+ #    include <LibWebView/Utilities.h>
+ #endif
++#if defined(AK_OS_MACOS)
++#    include <LibWebView/ProcessReaper.h>
++#endif
+ 
+ #if defined(AK_OS_WINDOWS)
+ #    include <AK/Windows.h>
+@@ -75,7 +77,7 @@ Process::~Process()
+     // NB: A helper that never made it into the ProcessManager would run on untracked, so it is ended instead.
+     if (m_process.has_value() && m_child_id == 0) {
+         (void)Core::Process::terminate_process(m_pid, Core::Process::TerminationMode::Forceful);
+-#if defined(AK_OS_MACOS)
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+         Application::transport_bootstrap_server().unregister_child_transport(m_pid);
+ #endif
+     }
+@@ -106,6 +108,11 @@ Vector<ByteString> Process::helper_process_environment(ProcessType type)
+         "FONTCONFIG_FILE"sv,
+         "FONTCONFIG_PATH"sv,
+         "__CF_USER_TEXT_ENCODING"sv,
++#if defined(AK_OS_IOS)
++        // Where a jailbreak's programs find their libraries and their home.
++        "CFFIXED_USER_HOME"sv,
++        "DYLD_LIBRARY_PATH"sv,
++#endif
+     };
+     static constexpr Array allowed_prefixes {
+         "ASAN_"sv,
+@@ -207,7 +214,7 @@ static void apply_helper_spawn_options([[maybe_unused]] ProcessType type, Core::
+     // Ctrl+C in the terminal that the Browser was started from must reach only the Browser, which ends its helpers once
+     // it has quit. A helper that died of it first would look like a crash to a Browser that is still running.
+     spawn_options.new_process_group = true;
+-#if defined(AK_OS_MACOS) || defined(AK_OS_LINUX)
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS) || defined(AK_OS_LINUX)
+     spawn_options.environment = Process::helper_process_environment(type);
+ #endif
+ 
+@@ -260,12 +267,12 @@ ErrorOr<Process::ProcessAndIPCTransport> Process::spawn_and_connect_to_process(P
+         if (!process.has_value())
+             return;
+         (void)Core::Process::terminate_process(process->pid(), Core::Process::TerminationMode::Forceful);
+-#if defined(AK_OS_MACOS)
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+         Application::transport_bootstrap_server().unregister_child_transport(process->pid());
+ #endif
+     } };
+ 
+-#if defined(AK_OS_MACOS)
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+     auto port_a_recv = TRY(Core::MachPort::create_with_right(Core::MachPort::PortRight::Receive));
+     auto port_a_send = TRY(port_a_recv.insert_right(Core::MachPort::MessageRight::MakeSend));
+     auto port_b_recv = TRY(Core::MachPort::create_with_right(Core::MachPort::PortRight::Receive));
+@@ -276,7 +283,9 @@ ErrorOr<Process::ProcessAndIPCTransport> Process::spawn_and_connect_to_process(P
+ 
+     MutexLocker child_registration_locker(Application::transport_bootstrap_server().child_registration_lock());
+     process = TRY(Core::Process::spawn(spawn_options));
++#if defined(AK_OS_MACOS)
+     watch_with_process_reaper(process->pid());
++#endif
+ 
+     Application::transport_bootstrap_server().register_child_transport(process->pid(), IPC::TransportBootstrapMachPorts { move(port_b_recv), move(port_a_send) });
+ 
+diff --git a/Libraries/LibWebView/WebDriverBrowserConnection.cpp b/Libraries/LibWebView/WebDriverBrowserConnection.cpp
+index 30067536f0..e402a94cee 100644
+--- a/Libraries/LibWebView/WebDriverBrowserConnection.cpp
++++ b/Libraries/LibWebView/WebDriverBrowserConnection.cpp
+@@ -10,7 +10,7 @@
+ #include <LibWebView/PermissionManager.h>
+ #include <LibWebView/ViewImplementation.h>
+ #include <LibWebView/WebDriverBrowserConnection.h>
+-#if defined(AK_OS_MACOS)
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+ #    include <LibIPC/TransportBootstrapMach.h>
+ #else
+ #    include <LibCore/Socket.h>
+@@ -20,7 +20,7 @@ namespace WebView {
+ 
+ ErrorOr<NonnullRefPtr<WebDriverBrowserConnection>> WebDriverBrowserConnection::connect(ByteString const& webdriver_endpoint)
+ {
+-#if defined(AK_OS_MACOS)
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+     auto transport_ports = TRY(IPC::bootstrap_transport_from_mach_server(webdriver_endpoint));
+     auto transport = make<IPC::Transport>(move(transport_ports.receive_right), move(transport_ports.send_right));
+ #else
+diff --git a/Services/WebContent/WebDriverConnection.cpp b/Services/WebContent/WebDriverConnection.cpp
+index 808654bf69..eb4fee05d4 100644
+--- a/Services/WebContent/WebDriverConnection.cpp
++++ b/Services/WebContent/WebDriverConnection.cpp
+@@ -19,7 +19,7 @@
+ #include <AK/Vector.h>
+ #include <LibCore/EventLoop.h>
+ #include <LibCore/File.h>
+-#if !defined(AK_OS_MACOS)
++#if !defined(AK_OS_MACOS) && !defined(AK_OS_IOS)
+ #    include <LibCore/Socket.h>
+ #else
+ #    include <LibIPC/TransportBootstrapMach.h>

@@ -1,0 +1,587 @@
+Build for iOS from Linux: no macOS sandboxes, bundles, codesigning, WebDriver or ProcessReaper; system FFmpeg; ANGLE by
+path; any Rust toolchain. AVIF (no libavif here) and WebRTC (its nix crate does not build for iOS) are left out.
+Meta/weaken-rust-allocator.py: static Mach-O links of several Rust archives, which upstream never makes.
+
+diff --git a/Libraries/LibCore/CMakeLists.txt b/Libraries/LibCore/CMakeLists.txt
+index c10e519959..eb0b21d37e 100644
+--- a/Libraries/LibCore/CMakeLists.txt
++++ b/Libraries/LibCore/CMakeLists.txt
+@@ -96,8 +96,10 @@ else ()
+     list(APPEND SOURCES Platform/ProcessStatisticsUnimplemented.cpp)
+ endif()
+ 
+-if (APPLE AND NOT IOS)
+-    list(APPEND SOURCES Platform/TaskRoleMacOS.cpp)
++if (APPLE)
++    if (NOT IOS)
++        list(APPEND SOURCES Platform/TaskRoleMacOS.cpp)
++    endif()
+     list(APPEND SOURCES Platform/ThreadQoSMacOS.cpp)
+ endif()
+ 
+diff --git a/Libraries/LibDevTools/CMakeLists.txt b/Libraries/LibDevTools/CMakeLists.txt
+index e5e04579d9..d70947bc01 100644
+--- a/Libraries/LibDevTools/CMakeLists.txt
++++ b/Libraries/LibDevTools/CMakeLists.txt
+@@ -44,7 +44,7 @@ set(SOURCES
+     StorageHelpers.cpp
+ )
+ 
+-if (APPLE)
++if (APPLE AND NOT IOS)
+     list(APPEND SOURCES LaunchApplicationMacOS.mm)
+     set_source_files_properties(LaunchApplicationMacOS.mm PROPERTIES COMPILE_FLAGS "-fobjc-arc")
+ endif()
+@@ -52,6 +52,6 @@ endif()
+ ladybird_lib(LibDevTools devtools EXPLICIT_SYMBOL_EXPORT)
+ target_link_libraries(LibDevTools PRIVATE LibCore LibFileSystem LibHTTP LibTextCodec LibURL LibWebCommon)
+ 
+-if (APPLE)
++if (APPLE AND NOT IOS)
+     target_link_libraries(LibDevTools PRIVATE "-framework AppKit")
+ endif()
+diff --git a/Libraries/LibGfx/ImageFormats/ImageDecoder.cpp b/Libraries/LibGfx/ImageFormats/ImageDecoder.cpp
+index 9ff92c6ba5..3e347680fc 100644
+--- a/Libraries/LibGfx/ImageFormats/ImageDecoder.cpp
++++ b/Libraries/LibGfx/ImageFormats/ImageDecoder.cpp
+@@ -4,7 +4,9 @@
+  * SPDX-License-Identifier: BSD-2-Clause
+  */
+ 
+-#include <LibGfx/ImageFormats/AVIFLoader.h>
++#if !defined(LADYBIRD_M0_NO_JXL_AVIF)
++#    include <LibGfx/ImageFormats/AVIFLoader.h>
++#endif
+ #include <LibGfx/ImageFormats/BMPLoader.h>
+ #include <LibGfx/ImageFormats/GIFLoader.h>
+ #include <LibGfx/ImageFormats/ICOLoader.h>
+@@ -31,7 +33,9 @@ static ErrorOr<OwnPtr<ImageDecoderPlugin>> probe_and_sniff_for_appropriate_plugi
+         { JPEGXLImageDecoderPlugin::sniff, JPEGXLImageDecoderPlugin::create },
+         { PNGImageDecoderPlugin::sniff, PNGImageDecoderPlugin::create },
+         { WebPImageDecoderPlugin::sniff, WebPImageDecoderPlugin::create },
++#if !defined(LADYBIRD_M0_NO_JXL_AVIF)
+         { AVIFImageDecoderPlugin::sniff, AVIFImageDecoderPlugin::create }
++#endif
+     };
+ 
+     for (auto& plugin : s_initializers) {
+diff --git a/Libraries/LibIPC/CMakeLists.txt b/Libraries/LibIPC/CMakeLists.txt
+index 94a0c1ee88..2da19e13b9 100644
+--- a/Libraries/LibIPC/CMakeLists.txt
++++ b/Libraries/LibIPC/CMakeLists.txt
+@@ -18,12 +18,9 @@ if (APPLE)
+     import_rust_crate(MANIFEST_PATH Rust/Cargo.toml CRATE_NAME libipc_rust FEATURES allocator cpp_transport FFI_HEADER RustFFI.h)
+     list(APPEND SOURCES
+         AttachmentMachPort.cpp
++        MachBootstrapListener.cpp
++        TransportBootstrapMach.cpp
+         TransportMachPort.cpp)
+-    if (NOT IOS)
+-        list(APPEND SOURCES
+-            MachBootstrapListener.cpp
+-            TransportBootstrapMach.cpp)
+-    endif()
+ elseif (UNIX)
+     list(APPEND SOURCES
+         Attachment.cpp
+diff --git a/Libraries/LibImageDecoders/CMakeLists.txt b/Libraries/LibImageDecoders/CMakeLists.txt
+index 2cff07ee7d..439a21dedf 100644
+--- a/Libraries/LibImageDecoders/CMakeLists.txt
++++ b/Libraries/LibImageDecoders/CMakeLists.txt
+@@ -1,7 +1,6 @@
+ set(LIBGFX_IMAGE_FORMATS_DIR "${LADYBIRD_SOURCE_DIR}/Libraries/LibGfx/ImageFormats")
+ 
+ set(SOURCES
+-    ${LIBGFX_IMAGE_FORMATS_DIR}/AVIFLoader.cpp
+     ${LIBGFX_IMAGE_FORMATS_DIR}/BMPLoader.cpp
+     ${LIBGFX_IMAGE_FORMATS_DIR}/ExifReader.cpp
+     ${LIBGFX_IMAGE_FORMATS_DIR}/GIFLoader.cpp
+@@ -37,7 +36,6 @@ target_link_libraries(LibImageDecoders PRIVATE
+     WebP::webpdecoder
+     WebP::webpdemux
+     WebP::libwebpmux
+-    avif
+     libimagedecoders_rust
+ )
+ 
+@@ -74,3 +72,6 @@ unset(CMAKE_REQUIRED_LIBRARIES)
+ if (NOT LIBPNG_HAS_APNG)
+     message(FATAL_ERROR "libpng does not support APNG, which is required by LibImageDecoders.")
+ endif()
++
++# iOS: libavif is not staged (JPEG-XL is now the in-tree Rust "jxl" crate, so only AVIF is dropped).
++target_compile_definitions(LibImageDecoders PRIVATE LADYBIRD_M0_NO_JXL_AVIF)
+diff --git a/Libraries/LibWakeLock/CMakeLists.txt b/Libraries/LibWakeLock/CMakeLists.txt
+index f4717f5757..8a0c9202d1 100644
+--- a/Libraries/LibWakeLock/CMakeLists.txt
++++ b/Libraries/LibWakeLock/CMakeLists.txt
+@@ -1,4 +1,4 @@
+-if (APPLE)
++if (APPLE AND NOT IOS)
+     set(SOURCES
+         DisplaySleepInhibitorIOKit.cpp
+     )
+@@ -10,6 +10,6 @@ endif()
+ 
+ ladybird_lib(LibWakeLock wakelock)
+ 
+-if (APPLE)
++if (APPLE AND NOT IOS)
+     target_link_libraries(LibWakeLock PRIVATE "-framework CoreFoundation" "-framework IOKit")
+ endif()
+diff --git a/Libraries/LibWebCommon/CMakeLists.txt b/Libraries/LibWebCommon/CMakeLists.txt
+index a0aa8a2727..1044a06743 100644
+--- a/Libraries/LibWebCommon/CMakeLists.txt
++++ b/Libraries/LibWebCommon/CMakeLists.txt
+@@ -161,7 +161,7 @@ set(GENERATED_SOURCES
+     ../../Services/WebContent/WebUIServerEndpoint.h
+ )
+ 
+-if (NOT APPLE AND NOT CMAKE_INSTALL_LIBEXECDIR STREQUAL "libexec")
++if ((NOT APPLE OR IOS) AND NOT CMAKE_INSTALL_LIBEXECDIR STREQUAL "libexec")
+     set_source_files_properties(WebView/Utilities.cpp PROPERTIES COMPILE_DEFINITIONS LADYBIRD_LIBEXECDIR="${CMAKE_INSTALL_LIBEXECDIR}")
+ endif()
+ 
+diff --git a/Libraries/LibWebView/CMakeLists.txt b/Libraries/LibWebView/CMakeLists.txt
+index 9d9ad69d8d..a7985f1233 100644
+--- a/Libraries/LibWebView/CMakeLists.txt
++++ b/Libraries/LibWebView/CMakeLists.txt
+@@ -107,7 +107,7 @@ set(SOURCES
+     WorkerAgentManager.cpp
+ )
+ 
+-if (APPLE)
++if (APPLE AND NOT IOS)
+     list(APPEND SOURCES
+         CrashReportPOSIX.cpp
+         MediaSessionPlatformBackendMacOS.mm
+@@ -195,7 +195,7 @@ if (LINUX)
+     endif()
+ endif()
+ 
+-if (APPLE)
++if (APPLE AND NOT IOS)
+     target_link_libraries(LibWebView PRIVATE "-framework AppKit" "-framework CoreServices" "-framework Foundation" "-framework MediaPlayer" "-framework UserNotifications")
+ endif()
+ 
+diff --git a/Meta/CMake/check_for_dependencies.cmake b/Meta/CMake/check_for_dependencies.cmake
+index db142b9b5c..d7f6790ff8 100644
+--- a/Meta/CMake/check_for_dependencies.cmake
++++ b/Meta/CMake/check_for_dependencies.cmake
+@@ -2,7 +2,7 @@ include_guard()
+ 
+ find_package(PkgConfig REQUIRED)
+ 
+-if (NOT WIN32 AND NOT ANDROID)
++if (NOT WIN32 AND NOT ANDROID AND NOT IOS)
+     pkg_check_modules(LIBEDIT REQUIRED IMPORTED_TARGET libedit)
+ endif()
+ 
+@@ -19,7 +19,9 @@ find_package(zmij CONFIG REQUIRED)
+ # LibGfx dependencies
+ find_package(harfbuzz REQUIRED)
+ find_package(JPEG REQUIRED)
+-find_package(LIBAVIF REQUIRED)
++if (NOT IOS)
++    find_package(LIBAVIF REQUIRED)
++endif()
+ find_package(PNG REQUIRED)
+ find_package(PDFJS QUIET)
+ find_package(WebP REQUIRED)
+@@ -29,9 +31,9 @@ pkg_check_modules(WOFF2 REQUIRED IMPORTED_TARGET libwoff2dec)
+ 
+ # TODO: Figure out if we can do this the same way on all platforms
+ if (NOT ANDROID)
+-    pkg_check_modules(AVCODEC REQUIRED IMPORTED_TARGET libavcodec-ladybird)
+-    pkg_check_modules(AVUTIL REQUIRED IMPORTED_TARGET libavutil-ladybird)
+-    pkg_check_modules(LIBSWRESAMPLE REQUIRED IMPORTED_TARGET libswresample-ladybird)
++    pkg_check_modules(AVCODEC REQUIRED IMPORTED_TARGET libavcodec)
++    pkg_check_modules(AVUTIL REQUIRED IMPORTED_TARGET libavutil)
++    pkg_check_modules(LIBSWRESAMPLE REQUIRED IMPORTED_TARGET libswresample)
+ else()
+     find_package(FFMPEG REQUIRED)
+ endif()
+@@ -79,7 +81,13 @@ find_package(ZLIB REQUIRED)
+ pkg_check_modules(LIBPSL REQUIRED IMPORTED_TARGET libpsl)
+ 
+ find_package(unofficial-angle CONFIG)
+-if(unofficial-angle_FOUND)
++if (IOS)
++    # By full path: the sysroot also has Mesa's libraries under the same names, and libEGL.dylib is the
++    # Wayland shim, which the windowless Compositor must not go through.
++    add_library(ladybird_angle INTERFACE IMPORTED GLOBAL)
++    target_link_libraries(ladybird_angle INTERFACE "${LADYBIRD_ANGLE_DIR}/libEGL.angle.dylib" "${LADYBIRD_ANGLE_DIR}/libGLESv2.dylib")
++    set(ANGLE_TARGETS ladybird_angle)
++elseif(unofficial-angle_FOUND)
+     set(ANGLE_TARGETS unofficial::angle::libEGL unofficial::angle::libGLESv2)
+ else()
+     pkg_check_modules(angle REQUIRED IMPORTED_TARGET angle)
+@@ -147,7 +155,7 @@ endif()
+ 
+ if (ENABLE_GUI_TARGETS AND NOT ANDROID)
+     set(LADYBIRD_QT_COMPONENTS Core Gui Widgets)
+-    if (NOT APPLE)
++    if (NOT APPLE OR IOS)
+         list(APPEND LADYBIRD_QT_COMPONENTS Positioning)
+     endif()
+ 
+diff --git a/Meta/CMake/compile_options.cmake b/Meta/CMake/compile_options.cmake
+index 6f7e1549cc..90588d5c32 100644
+--- a/Meta/CMake/compile_options.cmake
++++ b/Meta/CMake/compile_options.cmake
+@@ -107,7 +107,9 @@ add_cxx_compile_options(-Wno-unknown-warning-option)
+ add_cxx_compile_options(-Wno-unused-command-line-argument)
+ add_cxx_only_compile_options(-Wno-user-defined-literals)
+ 
+-add_cxx_compile_options(-Werror)
++if (NOT IOS)  # clang 23 against the iOS 16 SDK warns where upstream's toolchain does not
++    add_cxx_compile_options(-Werror)
++endif()
+ 
+ if (CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+     add_cxx_compile_options(-Wpadded-bitfield)
+diff --git a/Meta/CMake/ladybird_helper_processes.cmake b/Meta/CMake/ladybird_helper_processes.cmake
+index 76fc4789f9..aa7e7445c8 100644
+--- a/Meta/CMake/ladybird_helper_processes.cmake
++++ b/Meta/CMake/ladybird_helper_processes.cmake
+@@ -8,11 +8,14 @@ set(ladybird_helper_processes
+     SystemProbe
+     VideoDecoderServer
+     WebContent
+-    WebRTCClient
+ )
+ 
++if (NOT IOS)
++    list(APPEND ladybird_helper_processes WebRTCClient)
++endif()
++
+ # Kills the helpers when the Browser is gone, which the kernel cannot do on macOS.
+-if (APPLE)
++if (APPLE AND NOT IOS)
+     list(APPEND ladybird_helper_processes ProcessReaper)
+ endif()
+ 
+@@ -32,7 +35,7 @@ endfunction()
+ # every library in a release bundle carries the same team identifier, so library validation stays on, and debuggers
+ # must not be able to attach.
+ function(ladybird_sign_helper_process target)
+-    if (NOT APPLE)
++    if (NOT APPLE OR IOS)  # iOS cross build: helpers are ldid-signed by the packaging scripts
+         return()
+     endif()
+     cmake_parse_arguments(PARSE_ARGV 1 ARG "ALLOW_JIT" "" "ENTITLEMENTS")
+diff --git a/Meta/CMake/rust_crate.cmake b/Meta/CMake/rust_crate.cmake
+index 3b3e6214f9..9ba9265b39 100644
+--- a/Meta/CMake/rust_crate.cmake
++++ b/Meta/CMake/rust_crate.cmake
+@@ -142,6 +142,7 @@ function(_rust_crate_build_command)
+                 --lib
+                 ${cargo_feature_flags}
+                 ${cargo_common_flags}
++        COMMAND python3 "${CMAKE_SOURCE_DIR}/Meta/weaken-rust-allocator.py" "${output_lib}"
+         DEPENDS "${manifest_path}"
+             "${workspace_dir}/Cargo.lock" "${workspace_dir}/Cargo.toml"
+             "${RUST_RUSTC}" "${CMAKE_SOURCE_DIR}/rust-toolchain.toml"
+diff --git a/Meta/weaken-rust-allocator.py b/Meta/weaken-rust-allocator.py
+new file mode 100644
+index 0000000000..d00e6c4d76
+--- /dev/null
++++ b/Meta/weaken-rust-allocator.py
+@@ -0,0 +1,50 @@
++#!/usr/bin/env python3
++# Mark the Rust allocator entry points and the #[no_mangle] functions weak in a Mach-O static library. A static build
++# links several Rust archives into one executable, and a crate that two of them depend on is in both, identically.
++# Upstream does not build Darwin that way; its static ELF links use --allow-multiple-definition.
++import re
++import struct
++import sys
++
++NAME = re.compile(rb"^_(_R.*|_ZN.*)?(__rust_alloc|__rust_dealloc|__rust_realloc|__rust_alloc_zeroed)(E|17h[0-9a-f]+E)?$")
++N_TYPE, N_SECT, N_EXT, N_WEAK_DEF = 0x0E, 0x0E, 0x01, 0x0080
++
++
++def weaken(data, base):
++    magic, _, _, _, ncmds = struct.unpack_from("<5I", data, base)
++    if magic != 0xFEEDFACF:
++        return 0
++    at, count = base + 32, 0
++    for _ in range(ncmds):
++        cmd, size = struct.unpack_from("<2I", data, at)
++        if cmd == 2:  # LC_SYMTAB
++            symoff, nsyms, stroff, _ = struct.unpack_from("<4I", data, at + 8)
++            for i in range(nsyms):
++                entry = base + symoff + 16 * i
++                strx, kind, _, desc = struct.unpack_from("<IBBH", data, entry)
++                if not (kind & N_EXT) or (kind & N_TYPE) != N_SECT:
++                    continue
++                start = base + stroff + strx
++                name = bytes(data[start:data.index(0, start)])
++                if NAME.match(name) or not name.startswith((b"__R", b"__ZN")):
++                    struct.pack_into("<H", data, entry + 6, desc | N_WEAK_DEF)
++                    count += 1
++        at += size
++    return count
++
++
++path = sys.argv[1]
++data = bytearray(open(path, "rb").read())
++assert data[:8] == b"!<arch>\n"
++offset, total = 8, 0
++while offset + 60 <= len(data):
++    header = bytes(data[offset:offset + 60])
++    size, body = int(header[48:58]), offset + 60
++    if header[:3] == b"#1/":
++        body += int(header[3:16])
++    if body + 32 <= len(data):
++        total += weaken(data, body)
++    offset += 60 + size + (size & 1)
++if total:
++    open(path, "r+b").write(data)
++print(f"{path}: {total} symbols weakened")
+diff --git a/Services/AudioServer/CMakeLists.txt b/Services/AudioServer/CMakeLists.txt
+index 040ba8bb04..e1c303d262 100644
+--- a/Services/AudioServer/CMakeLists.txt
++++ b/Services/AudioServer/CMakeLists.txt
+@@ -15,7 +15,7 @@ add_executable(AudioServer main.cpp)
+ 
+ if (LINUX)
+     target_sources(AudioServer PRIVATE SandboxLinux.cpp)
+-elseif (APPLE)
++elseif (APPLE AND NOT IOS)
+     target_sources(AudioServer PRIVATE SandboxMacOS.cpp)
+ else()
+     target_sources(AudioServer PRIVATE SandboxUnimplemented.cpp)
+diff --git a/Services/CMakeLists.txt b/Services/CMakeLists.txt
+index f278bddabd..68b1e54716 100644
+--- a/Services/CMakeLists.txt
++++ b/Services/CMakeLists.txt
+@@ -3,15 +3,19 @@ add_subdirectory(Compositor)
+ add_subdirectory(Hub)
+ add_subdirectory(ImageDecoder)
+ add_subdirectory(MediaServer)
+-if (APPLE)
++if (APPLE AND NOT IOS)
+     add_subdirectory(ProcessReaper)
+ endif()
+ add_subdirectory(RequestServer)
+ add_subdirectory(SystemProbe)
+ add_subdirectory(VideoDecoderServer)
+ add_subdirectory(WebContent)
+-add_subdirectory(WebDriver)
+-add_subdirectory(WebRTCClient)
++if (NOT IOS)
++    add_subdirectory(WebDriver)
++endif()
++if (NOT IOS) # its nix crate does not build for iOS
++    add_subdirectory(WebRTCClient)
++endif()
+ 
+ if (LINUX)
+     foreach (helper IN LISTS ladybird_helper_processes)
+diff --git a/Services/ImageDecoder/CMakeLists.txt b/Services/ImageDecoder/CMakeLists.txt
+index f9660bce18..ae776a8eb9 100644
+--- a/Services/ImageDecoder/CMakeLists.txt
++++ b/Services/ImageDecoder/CMakeLists.txt
+@@ -13,7 +13,7 @@ add_executable(ImageDecoder main.cpp)
+ 
+ if (LINUX)
+     target_sources(ImageDecoder PRIVATE SandboxLinux.cpp)
+-elseif (APPLE)
++elseif (APPLE AND NOT IOS)
+     target_sources(ImageDecoder PRIVATE SandboxMacOS.cpp)
+ else()
+     target_sources(ImageDecoder PRIVATE SandboxUnimplemented.cpp)
+diff --git a/Services/MediaServer/CMakeLists.txt b/Services/MediaServer/CMakeLists.txt
+index 2767c0e6ec..9a0ec3fff0 100644
+--- a/Services/MediaServer/CMakeLists.txt
++++ b/Services/MediaServer/CMakeLists.txt
+@@ -8,7 +8,7 @@ add_executable(MediaServer main.cpp)
+ 
+ if (LINUX)
+     target_sources(MediaServer PRIVATE SandboxLinux.cpp)
+-elseif (APPLE)
++elseif (APPLE AND NOT IOS)
+     target_sources(MediaServer PRIVATE SandboxMacOS.cpp)
+ else()
+     target_sources(MediaServer PRIVATE SandboxUnimplemented.cpp)
+diff --git a/Services/RequestServer/CMakeLists.txt b/Services/RequestServer/CMakeLists.txt
+index 0dade8670d..62c9dbed17 100644
+--- a/Services/RequestServer/CMakeLists.txt
++++ b/Services/RequestServer/CMakeLists.txt
+@@ -14,7 +14,7 @@ set(SOURCES
+ 
+ if (LINUX)
+     list(APPEND SOURCES SandboxLinux.cpp)
+-elseif (APPLE)
++elseif (APPLE AND NOT IOS)
+     list(APPEND SOURCES SandboxMacOS.cpp)
+ else()
+     list(APPEND SOURCES SandboxUnimplemented.cpp)
+diff --git a/Services/VideoDecoderServer/CMakeLists.txt b/Services/VideoDecoderServer/CMakeLists.txt
+index 4abd89233e..e285b3e440 100644
+--- a/Services/VideoDecoderServer/CMakeLists.txt
++++ b/Services/VideoDecoderServer/CMakeLists.txt
+@@ -7,7 +7,7 @@ add_executable(VideoDecoderServer main.cpp)
+ 
+ if (LINUX)
+     target_sources(VideoDecoderServer PRIVATE SandboxLinux.cpp)
+-elseif (APPLE)
++elseif (APPLE AND NOT IOS)
+     target_sources(VideoDecoderServer PRIVATE SandboxMacOS.cpp)
+ else()
+     target_sources(VideoDecoderServer PRIVATE SandboxUnimplemented.cpp)
+diff --git a/Services/WebContent/CMakeLists.txt b/Services/WebContent/CMakeLists.txt
+index d100308e21..598586cd9e 100644
+--- a/Services/WebContent/CMakeLists.txt
++++ b/Services/WebContent/CMakeLists.txt
+@@ -35,7 +35,7 @@ add_executable(WebContent main.cpp)
+ 
+ if (LINUX)
+     target_sources(WebContent PRIVATE ../RendererSandboxLinux.cpp)
+-elseif (APPLE)
++elseif (APPLE AND NOT IOS)
+     target_sources(WebContent PRIVATE ../RendererSandboxMacOS.cpp)
+ else()
+     target_sources(WebContent PRIVATE ../RendererSandboxUnimplemented.cpp)
+diff --git a/Services/WebRTCClient/CMakeLists.txt b/Services/WebRTCClient/CMakeLists.txt
+index 2e1e1603ed..10bea25c11 100644
+--- a/Services/WebRTCClient/CMakeLists.txt
++++ b/Services/WebRTCClient/CMakeLists.txt
+@@ -6,7 +6,7 @@ add_executable(WebRTCClient main.cpp)
+ 
+ if (LINUX)
+     target_sources(WebRTCClient PRIVATE SandboxLinux.cpp)
+-elseif (APPLE)
++elseif (APPLE AND NOT IOS)
+     target_sources(WebRTCClient PRIVATE SandboxMacOS.cpp)
+ else()
+     target_sources(WebRTCClient PRIVATE SandboxUnimplemented.cpp)
+diff --git a/UI/CMakeLists.txt b/UI/CMakeLists.txt
+index 7ef5450a17..2dc22dd830 100644
+--- a/UI/CMakeLists.txt
++++ b/UI/CMakeLists.txt
+@@ -1,6 +1,6 @@
+ include(cmake/ResourceFiles.cmake)
+ 
+-if (APPLE)
++if (APPLE AND NOT IOS)
+     if (CMAKE_BUILD_TYPE MATCHES "Debug|RelWithDebInfo")
+         set(LADYBIRD_ENTITLEMENTS_FILE "${LADYBIRD_SOURCE_DIR}/Meta/DebugEntitlements.plist")
+     else()
+@@ -55,7 +55,11 @@ function(create_ladybird_bundle target_name)
+         XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER org.ladybird.Ladybird
+     )
+ 
+-    if (APPLE)
++    if (IOS)
++        set_target_properties(${target_name} PROPERTIES MACOSX_BUNDLE FALSE)
++    endif()
++
++    if (APPLE AND NOT IOS)
+         set(bundle_dir "$<TARGET_BUNDLE_DIR:${target_name}>")
+ 
+         # The bundle's icon is made after linking, so a changed icon relinks the target.
+@@ -142,7 +146,7 @@ function(create_ladybird_bundle target_name)
+         add_custom_command(TARGET ${target_name} POST_BUILD COMMAND ${codesign_command} VERBATIM)
+     endif()
+ 
+-    if (APPLE)
++    if (APPLE AND NOT IOS)
+         set(resource_base_dir "$<TARGET_BUNDLE_DIR:${target_name}>/Contents/Resources")
+     else()
+         set(resource_base_dir "${CMAKE_BINARY_DIR}/${IN_BUILD_PREFIX}${CMAKE_INSTALL_DATADIR}/Lagom")
+@@ -183,7 +187,7 @@ endif()
+ 
+ function(set_helper_process_properties)
+     set(targets ${ARGV})
+-    if (APPLE OR WIN32)
++    if ((APPLE AND NOT IOS) OR WIN32)
+         # Store helper processes in the same bundle directory as the main application
+         set_target_properties(${targets} PROPERTIES RUNTIME_OUTPUT_DIRECTORY "$<TARGET_FILE_DIR:ladybird>")
+     else()
+@@ -197,7 +201,7 @@ add_custom_target(run
+     VERBATIM
+ )
+ 
+-if (APPLE)
++if (APPLE AND NOT IOS)
+     add_custom_target(debug-ladybird
+         COMMAND "${CMAKE_COMMAND}" -E env "LADYBIRD_SOURCE_DIR=${LADYBIRD_SOURCE_DIR}" lldb "$<TARGET_BUNDLE_DIR:ladybird>"
+         USES_TERMINAL
+@@ -211,12 +215,12 @@ endif()
+ 
+ add_dependencies(ladybird ${ladybird_helper_processes})
+ # FIXME: Increase support for building targets on Windows
+-if (NOT WIN32)
++if (NOT WIN32 AND NOT IOS)
+     add_dependencies(WebDriver ladybird)
+ endif()
+ 
+ set_helper_process_properties(${ladybird_helper_processes})
+-if (APPLE)
++if (APPLE AND NOT IOS)
+     set_helper_process_properties(WebDriver)
+ 
+     # WebDriver and the helpers can link into the bundle after ladybird has signed it — and that leaves the seal stale
+diff --git a/UI/cmake/InstallRules.cmake b/UI/cmake/InstallRules.cmake
+index a8b2bc483e..a2d966c2c8 100644
+--- a/UI/cmake/InstallRules.cmake
++++ b/UI/cmake/InstallRules.cmake
+@@ -4,7 +4,7 @@ include(GNUInstallDirs)
+ 
+ set(package Ladybird)
+ 
+-if (APPLE)
++if (APPLE AND NOT IOS)
+     set(ladybird_executable_install_dir bundle/Ladybird.app/Contents/MacOS)
+     set(ladybird_helper_install_dir ${ladybird_executable_install_dir})
+ else()
+@@ -12,7 +12,11 @@ else()
+     set(ladybird_helper_install_dir ${CMAKE_INSTALL_LIBEXECDIR})
+ endif()
+ 
+-set(ladybird_applications ladybird WebDriver ${ladybird_helper_processes})
++set(ladybird_programs ladybird)
++if (NOT IOS)
++    list(APPEND ladybird_programs WebDriver)
++endif()
++set(ladybird_applications ${ladybird_programs} ${ladybird_helper_processes})
+ 
+ # Builds with vcpkg ship the shared libraries it built, which are found by what the installed binaries link.
+ include(install_vcpkg_libraries)
+@@ -33,7 +37,7 @@ if (NOT MSVC)
+             COMPONENT ladybird_Runtime)
+ endif()
+ 
+-install(TARGETS ladybird WebDriver
++install(TARGETS ${ladybird_programs}
+   EXPORT ladybirdTargets
+   ${vcpkg_runtime_dependencies}
+   RUNTIME
+@@ -70,7 +74,7 @@ list(REMOVE_DUPLICATES all_required_lagom_libraries)
+ # Remove ladybird shlib if it exists
+ list(REMOVE_ITEM all_required_lagom_libraries ladybird)
+ 
+-if (APPLE)
++if (APPLE AND NOT IOS)
+     # Fixup the app bundle and copy:
+     #   - Shared libraries from lib/ to Ladybird.app/Contents/lib
+     # Static libraries are linked into the executables, so nothing loads them from the bundle.
+@@ -285,7 +289,7 @@ install(
+     COMPONENT ladybird_Development
+ )
+ 
+-if (NOT APPLE)
++if (NOT APPLE OR IOS)
+     # On macOS the resources are handled via the MACOSX_PACKAGE_LOCATION property on each resource file
+     install_ladybird_resources("${CMAKE_INSTALL_DATADIR}/Lagom" ladybird_Runtime)
+ endif()
+diff --git a/rust-toolchain.toml b/rust-toolchain.toml
+index aa20bc990d..292fe499e3 100644
+--- a/rust-toolchain.toml
++++ b/rust-toolchain.toml
+@@ -1,3 +1,2 @@
+ [toolchain]
+-channel = "1.98.0"
+-components = ["rustfmt", "clippy"]
++channel = "stable"

@@ -1,0 +1,26 @@
+Send upstream's Linux desktop token: with the iPhone one, sites serve their phone layouts and Google refuses sign-in.
+
+diff --git a/Libraries/LibWebCommon/Loader/UserAgent.h b/Libraries/LibWebCommon/Loader/UserAgent.h
+index fc2dc719b2..18b31ae283 100644
+--- a/Libraries/LibWebCommon/Loader/UserAgent.h
++++ b/Libraries/LibWebCommon/Loader/UserAgent.h
+@@ -76,7 +76,8 @@ namespace Web {
+ #if defined(AK_OS_MACOS)
+ #    define UA_PLATFORM_STRING "Macintosh; Intel Mac OS X 10_15_7"
+ #elif defined(AK_OS_IOS)
+-#    define UA_PLATFORM_STRING "iPhone; CPU iPhone OS 27_2 like Mac OS X"
++// This UI is a Linux-style desktop browser (Ctrl shortcuts, mouse): the iPhone token gets sites their phone layouts.
++#    define UA_PLATFORM_STRING "X11; Linux x86_64"
+ #elif defined(AK_OS_ANDROID)
+ #    define UA_PLATFORM_STRING "Linux; Android 10; K"
+ #elif defined(AK_OS_WINDOWS)
+@@ -94,7 +95,8 @@ constexpr auto default_user_agent = "Mozilla/5.0 (" UA_PLATFORM_STRING ") " BROW
+ #if defined(AK_OS_MACOS)
+ #    define NAVIGATOR_PLATFORM_STRING "MacIntel"
+ #elif defined(AK_OS_IOS)
+-#    define NAVIGATOR_PLATFORM_STRING "iPhone"
++// navigator.platform has to agree with the User-Agent's platform token.
++#    define NAVIGATOR_PLATFORM_STRING "Linux x86_64"
+ #elif defined(AK_OS_WINDOWS)
+ #    define NAVIGATOR_PLATFORM_STRING "Win32"
+ #else
