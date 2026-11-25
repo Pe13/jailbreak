@@ -253,11 +253,24 @@ replace("src/scene/opengl/texture.h",
         "ios-gpu-texture-api")
 replace("src/scene/opengl/texture.h",
         "        UDmaBuf,\n    };\n\n    BufferType m_bufferType = BufferType::None;\n",
-        "        UDmaBuf,\n        Iosc, // ios-gpu-texture-type\n    };\n\n    BufferType m_bufferType = BufferType::None;\n    void *m_ioscSurface = nullptr;\n",
+        "        UDmaBuf,\n        Iosc, // ios-gpu-texture-type\n    };\n\n"
+        "    // Importing an IOSurface is expensive and a client cycles through a few of them, so imports are kept.\n"
+        "    struct IoscImport\n    {\n        void *surface; // retained, so its address can't be reused while it is the key\n        bool topLeft;\n        std::unique_ptr<GLTexture> texture;\n        uint64_t lastUse;\n    };\n"
+        "    void clearIoscImports();\n"
+        "    std::vector<IoscImport> m_ioscImports;\n    uint64_t m_ioscUse = 0;\n\n"
+        "    BufferType m_bufferType = BufferType::None;\n    void *m_ioscSurface = nullptr;\n",
         "ios-gpu-texture-type")
+replace("src/scene/opengl/texture.h",
+        "#include <QVarLengthArray>\n",
+        "#include <QVarLengthArray>\n\n#include <memory> // ios-gpu-texture-header\n#include <vector>\n",
+        "ios-gpu-texture-header")
+replace("src/scene/opengl/texture.h",
+        "    explicit BufferTextureOpenGL(EglBackend *backend);\n",
+        "    explicit BufferTextureOpenGL(EglBackend *backend);\n    ~BufferTextureOpenGL() override; // ios-gpu-texture-dtor\n",
+        "ios-gpu-texture-dtor")
 replace("src/scene/opengl/texture.cpp",
         '#include "opengl/eglbackend.h"\n',
-        '#include "backends/wayland/iosc_gpu_support.h" // ios-gpu-texture-include\n#include "opengl/eglbackend.h"\n#include "wayland/ioscclientbuffer.h"\n',
+        '#include "backends/wayland/iosc_gpu_support.h" // ios-gpu-texture-include\n#include "opengl/eglbackend.h"\n#include "wayland/ioscclientbuffer.h"\n\n#include <CoreFoundation/CoreFoundation.h>\n#include <algorithm>\n',
         "ios-gpu-texture-include")
 replace("src/scene/opengl/texture.cpp",
         "bool BufferTextureOpenGL::attach(GraphicsBuffer *buffer, const std::shared_ptr<SyncReleasePoint> &releasePoint)\n{\n    if (buffer->dmabufAttributes()) {",
@@ -275,14 +288,18 @@ replace("src/scene/opengl/texture.cpp",
         "                }\n"
         "            }\n"
         "        } else {\n"
-        "            reset();\n"
-        "            loadIoscTexture(buffer);\n"
+        "            if (m_bufferType != BufferType::Iosc) {\n"
+        "                reset();\n"
+        "            }\n"
+        "            if (!loadIoscTexture(buffer)) {\n"
+        "                reset();\n"
+        "            }\n"
         "        }\n"
         "    } else if (buffer->dmabufAttributes()) {",
         "ios-gpu-texture-update")
 replace("src/scene/opengl/texture.cpp",
-        "    m_size = QSize();\n    m_releasePoint.reset();\n}",
-        "    m_size = QSize();\n    m_ioscSurface = nullptr; // ios-gpu-texture-reset\n    m_releasePoint.reset();\n}",
+        "    qDeleteAll(m_planes);\n    m_planes.clear();\n    m_bufferType = BufferType::None;\n    m_size = QSize();\n    m_releasePoint.reset();\n}",
+        "    if (m_bufferType == BufferType::Iosc) { // ios-gpu-texture-reset\n        m_planes.clear();\n    }\n    qDeleteAll(m_planes);\n    m_planes.clear();\n    clearIoscImports();\n    m_bufferType = BufferType::None;\n    m_size = QSize();\n    m_ioscSurface = nullptr;\n    m_releasePoint.reset();\n}",
         "ios-gpu-texture-reset")
 
 p = root / "src/scene/opengl/texture.cpp"
@@ -291,7 +308,23 @@ if "ios-gpu-texture-load" not in text:
     anchor = "bool BufferTextureOpenGL::loadShmTexture(GraphicsBuffer *buffer)\n"
     if anchor not in text:
         raise SystemExit(f"{p}: missing IOSurface texture insertion anchor")
-    implementation = r'''bool BufferTextureOpenGL::loadIoscTexture(GraphicsBuffer *buffer) // ios-gpu-texture-load
+    implementation = r'''BufferTextureOpenGL::~BufferTextureOpenGL()
+{
+    if (m_bufferType == BufferType::Iosc) {
+        m_planes.clear(); // owned by m_ioscImports
+    }
+    clearIoscImports();
+}
+
+void BufferTextureOpenGL::clearIoscImports()
+{
+    for (const IoscImport &import : m_ioscImports) {
+        CFRelease(import.surface);
+    }
+    m_ioscImports.clear();
+}
+
+bool BufferTextureOpenGL::loadIoscTexture(GraphicsBuffer *buffer) // ios-gpu-texture-load
 {
     auto *ioscBuffer = dynamic_cast<IoscClientBuffer *>(buffer);
     if (!ioscBuffer) {
@@ -302,16 +335,36 @@ if "ios-gpu-texture-load" not in text:
         qCWarning(KWIN_OPENGL) << "ios-iosc-tex: refusing an unfenced client IOSurface";
         return false;
     }
-    // Clients that already present in top-left order are stored upside down relative to GL; everything else is GL origin.
-    auto texture = createIoscSurfaceTexture(display, buffer->iosurface(), buffer->size(),
-                                            ioscBuffer->isTopLeft() ? OutputTransform::FlipY : OutputTransform::Normal);
-    if (!texture) {
-        return false;
+    void *const surface = buffer->iosurface();
+    const bool topLeft = ioscBuffer->isTopLeft();
+    ++m_ioscUse;
+    // Drop what the client stopped using: it resized, or it recreated its buffers.
+    std::erase_if(m_ioscImports, [&](const IoscImport &import) {
+        const bool stale = import.texture->size() != buffer->size() || m_ioscUse - import.lastUse > 30;
+        if (stale) {
+            CFRelease(import.surface);
+        }
+        return stale;
+    });
+    auto found = std::find_if(m_ioscImports.begin(), m_ioscImports.end(), [&](const IoscImport &import) {
+        return import.surface == surface && import.topLeft == topLeft;
+    });
+    if (found == m_ioscImports.end()) {
+        // Clients that already present in top-left order are stored upside down relative to GL; everything else is GL origin.
+        auto texture = createIoscSurfaceTexture(display, surface, buffer->size(),
+                                                topLeft ? OutputTransform::FlipY : OutputTransform::Normal);
+        if (!texture) {
+            return false;
+        }
+        texture->setFilter(GL_LINEAR);
+        texture->setWrapMode(GL_CLAMP_TO_EDGE);
+        CFRetain(surface);
+        m_ioscImports.push_back(IoscImport{surface, topLeft, std::move(texture), m_ioscUse});
+        found = std::prev(m_ioscImports.end());
     }
-    texture->setFilter(GL_LINEAR);
-    texture->setWrapMode(GL_CLAMP_TO_EDGE);
+    found->lastUse = m_ioscUse;
 
-    m_planes = {texture.release()};
+    m_planes = {found->texture.get()};
     m_bufferType = BufferType::Iosc;
     m_ioscSurface = buffer->iosurface();
     m_size = buffer->size();
