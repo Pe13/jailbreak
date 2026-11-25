@@ -1,3 +1,9 @@
+mixxx (2.6.0~alpha+ios14) iphoneos-arm64-rootless; urgency=medium
+
+  * Rebuilt against ffmpeg 7.1. No source change.
+
+ -- Xios <root@localhost>  Tue, 24 Nov 2026 03:30:00 +0100
+
 mixxx (2.6.0~alpha+ios13) iphoneos-arm64-rootless; urgency=medium
 
   * Traktor Kontrol S3: starts on the Filter preset. The initial state read

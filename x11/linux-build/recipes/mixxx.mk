@@ -8,7 +8,7 @@ endif
 # that branch, not port patches.
 SUBPROJECTS    += mixxx
 MIXXX_VERSION  := 2.6.0
-DEB_MIXXX_V    ?= $(MIXXX_VERSION)~alpha+ios13
+DEB_MIXXX_V    ?= $(MIXXX_VERSION)~alpha+ios14
 MIXXX_REPO     ?= $(HOME)/repos/mixxx
 MIXXX_BRANCH   ?= ios-desktop
 

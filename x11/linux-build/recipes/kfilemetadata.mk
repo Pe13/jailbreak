@@ -10,7 +10,7 @@ endif
 
 SUBPROJECTS += kfilemetadata
 KFILEMETADATA_VERSION = $(KF6_VERSION)
-DEB_KFILEMETADATA_V ?= $(KFILEMETADATA_VERSION)+ios1
+DEB_KFILEMETADATA_V ?= $(KFILEMETADATA_VERSION)+ios3
 
 kfilemetadata-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),$(call KF6_URL,kfilemetadata))
@@ -25,7 +25,7 @@ kfilemetadata:
 else
 # Deps come pre-staged from build_base (mutter.mk precedent, no make-level
 # prereqs); build-kf6.sh runs the targets in audit wave order.
-kfilemetadata: kfilemetadata-setup exiv2 ffmpeg karchive kcodecs kcoreaddons ki18n poppler-qt6
+kfilemetadata: kfilemetadata-setup exiv2 ffmpeg karchive kcodecs kcoreaddons ki18n poppler-qt6 taglib
 	mkdir -p $(BUILD_WORK)/kfilemetadata/build
 	cd $(BUILD_WORK)/kfilemetadata/build && cmake .. \
 		-G Ninja \

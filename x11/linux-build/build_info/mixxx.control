@@ -2,7 +2,7 @@ Package: mixxx
 Version: @DEB_MIXXX_V@
 Architecture: @DEB_ARCH@
 Maintainer: @DEB_MAINTAINER@
-Depends: angle, libavcodec59, libavformat59, libavutil57, libchromaprint1, libdjinterop0, libebur128-1, libflac8, libhidapi0, libice6, libid3tag0, libkeyfinder2, liblilv-0-0, libmad0, libmodplug1, libmp3lame0, libogg0, libopus0, libopusfile0, libportaudio2, libportmidi2, librubberband2, libsm6, libsndfile1, libsoundtouch2, libsqlite3-1, libssl3, libswresample4, libtag2, libusb-1.0-0, libvorbis0a, libvorbisenc2, libvorbisfile3, libwavpack1, libx11-6, libxext6, libxkbcommon0, libz1, qt6-5compat, qt6-base, qt6-declarative, qt6-image-formats, qt6-shadertools, qt6-svg, qt6-wayland
+Depends: angle, libavcodec61, libavformat61, libavutil59, libchromaprint1, libdjinterop0, libebur128-1, libflac8, libhidapi0, libice6, libid3tag0, libkeyfinder2, liblilv-0-0, libmad0, libmodplug1, libmp3lame0, libogg0, libopus0, libopusfile0, libportaudio2, libportmidi2, librubberband2, libsm6, libsndfile1, libsoundtouch2, libsqlite3-1, libssl3, libswresample5, libtag2, libusb-1.0-0, libvorbis0a, libvorbisenc2, libvorbisfile3, libwavpack1, libx11-6, libxext6, libxkbcommon0, libz1, qt6-5compat, qt6-base, qt6-declarative, qt6-image-formats, qt6-shadertools, qt6-svg, qt6-wayland
 Recommends: pulseaudio, xios-audio-server
 Section: Sound
 Priority: optional

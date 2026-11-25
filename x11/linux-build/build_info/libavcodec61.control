@@ -1,10 +1,10 @@
-Package: libavformat59
+Package: libavcodec61
 Version: @DEB_FFMPEG_V@
 Architecture: @DEB_ARCH@
 Maintainer: @DEB_MAINTAINER@
 Section: Libraries
 Priority: optional
-Depends: libavutil57 (= @DEB_FFMPEG_V@), libavcodec59 (= @DEB_FFMPEG_V@), libswresample4 (= @DEB_FFMPEG_V@), liblzma5, libz1
-Description: FFmpeg container muxing/demuxing library - runtime
+Depends: libavutil59 (= @DEB_FFMPEG_V@), libswresample5 (= @DEB_FFMPEG_V@), libdav1d7, liblzma5, libz1
+Description: FFmpeg codec library - runtime
  FFmpeg multimedia library (Xios lean decode-first build: native de/muxers +
  VideoToolbox/AudioToolbox, no external codec libraries).

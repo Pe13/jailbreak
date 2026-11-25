@@ -4,7 +4,7 @@ endif
 
 SUBPROJECTS   += chromaprint
 CHROMAPRINT_VERSION := 1.6.0
-DEB_CHROMAPRINT_V   ?= $(CHROMAPRINT_VERSION)+ios1
+DEB_CHROMAPRINT_V   ?= $(CHROMAPRINT_VERSION)+ios2
 
 chromaprint-setup: setup
 	$(call GITHUB_ARCHIVE,acoustid,chromaprint,$(CHROMAPRINT_VERSION),v$(CHROMAPRINT_VERSION))
