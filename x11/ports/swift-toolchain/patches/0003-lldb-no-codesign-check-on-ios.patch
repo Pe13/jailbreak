@@ -1,0 +1,24 @@
+Xios: HostInfoMacOSX::IsBundleCodeSignTrusted uses SecStaticCode and
+SecRequirement, which only macOS's Security framework has. On iOS it answers
+"not trusted", so lldb does not load a plugin bundle on the strength of its signature.
+
+diff -urN a/lldb/source/Host/macosx/objcxx/HostInfoMacOSX.mm b/lldb/source/Host/macosx/objcxx/HostInfoMacOSX.mm
+--- a/lldb/source/Host/macosx/objcxx/HostInfoMacOSX.mm	2026-11-26 20:00:54.237884150 +0100
++++ b/lldb/source/Host/macosx/objcxx/HostInfoMacOSX.mm	2026-11-26 20:00:54.249601089 +0100
+@@ -1119,6 +1119,10 @@
+ }
+ 
+ bool HostInfoMacOSX::IsBundleCodeSignTrusted(const FileSpec &bundle_path) {
++#if !TARGET_OS_OSX
++  // Xios: SecStaticCode and SecRequirement exist only in macOS's Security framework.
++  return false;
++#else
+   std::string path = bundle_path.GetPath();
+   CFURLRef url = CFURLCreateFromFileSystemRepresentation(
+       kCFAllocatorDefault, reinterpret_cast<const UInt8 *>(path.data()),
+@@ -1143,4 +1147,5 @@
+ 
+   return SecStaticCodeCheckValidity(static_code, kSecCSDefaultFlags,
+                                     requirement) == errSecSuccess;
++#endif
+ }

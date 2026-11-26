@@ -1,0 +1,27 @@
+Xios: with Swift support, lldb links Swift's libraries, which carry clang statically.
+If it also links libclang-cpp.dylib, the process holds two copies of clang and aborts at
+start: "Option 'array-bounds-pseudofn' registered more than once". lldb therefore
+links the static clang libraries whenever LLDB_ENABLE_SWIFT_SUPPORT is on, and the
+other tools keep sharing libclang-cpp (CLANG_LINK_CLANG_DYLIB).
+
+diff -urN a/lldb/cmake/modules/AddLLDB.cmake b/lldb/cmake/modules/AddLLDB.cmake
+--- a/lldb/cmake/modules/AddLLDB.cmake	2026-11-26 21:32:51.211091064 +0100
++++ b/lldb/cmake/modules/AddLLDB.cmake	2026-11-26 21:32:51.212091071 +0100
+@@ -92,7 +92,7 @@
+     ${pass_NO_INSTALL_RPATH}
+   )
+ 
+-  if(CLANG_LINK_CLANG_DYLIB)
++  if(CLANG_LINK_CLANG_DYLIB AND NOT LLDB_ENABLE_SWIFT_SUPPORT)
+     target_link_libraries(${name} PRIVATE clang-cpp)
+   else()
+     target_link_libraries(${name} PRIVATE ${PARAM_CLANG_LIBS})
+@@ -256,7 +256,7 @@
+       target_link_libraries(${name} PRIVATE delayimp)
+     endif()
+   endif()
+-  if(CLANG_LINK_CLANG_DYLIB)
++  if(CLANG_LINK_CLANG_DYLIB AND NOT LLDB_ENABLE_SWIFT_SUPPORT)
+     target_link_libraries(${name} PRIVATE clang-cpp)
+   else()
+     target_link_libraries(${name} PRIVATE ${ARG_CLANG_LIBS})

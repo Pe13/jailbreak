@@ -1,0 +1,12 @@
+Package: clang-format-21
+Version: @DEB_SWIFT_TOOLCHAIN_LLVM_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Depends: libllvm21 (= @DEB_SWIFT_TOOLCHAIN_LLVM_V@), libclang-cpp21 (= @DEB_SWIFT_TOOLCHAIN_LLVM_V@)
+Replaces: swift-6.4.3 (<< 6.4.3+ios4)
+Breaks: swift-6.4.3 (<< 6.4.3+ios4)
+Section: Development
+Priority: optional
+Homepage: https://llvm.org/
+Description: clang 21 source formatter
+ clang-format and git-clang-format, with the editor integrations.

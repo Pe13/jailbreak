@@ -1,0 +1,156 @@
+Xios: two small programs the swift-toolchain recipe compiles and installs (not used by
+the build): xios/tool-wrapper.c, the /var/jb/usr/bin entry points (clang-21, swiftc-6.4.3,
+...) that default SDKROOT to Theos's iPhoneOS27.2 SDK, and xios/ld-wrapper.c, the linker
+that adds the /var/jb/usr/lib rpath and signs programs built on the iPad. Programs, not
+scripts: iOS refuses to posix_spawn a #! script for callers without libiosexec, clang
+among them.
+
+diff -urN a/xios/ld-wrapper.c b/xios/ld-wrapper.c
+--- a/xios/ld-wrapper.c	1970-01-01 01:00:00.000000000 +0100
++++ b/xios/ld-wrapper.c	2026-11-26 21:39:21.661631838 +0100
+@@ -0,0 +1,75 @@
++/*
++ * Xios: the linker clang and swiftc of this toolchain run (clang looks for `ld` next to
++ * itself first). Runs ld64 with -rpath <PREFIX>/usr/lib added, then signs what it wrote
++ * with ldid, so programs built on the iPad run without a separate step. Entitlements:
++ * Procursus's general.xml; XIOS_SIGN_DEBUG=1 uses debug.xml (adds get-task-allow, lets a
++ * debugger attach). Relocatable links (-r) are passed through unchanged.
++ *
++ * A compiled program, not a script: iOS refuses to posix_spawn a #! script (EPERM), and
++ * clang spawns the linker directly, without libiosexec.
++ *
++ * Built with -DXIOS_PREFIX="/var/jb" -DXIOS_TC="/var/jb/usr/lib/swift-<version>".
++ */
++#include <errno.h>
++#include <spawn.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include <sys/wait.h>
++
++extern char **environ;
++
++static int run(char *const argv[])
++{
++	pid_t pid;
++	int status, err = posix_spawn(&pid, argv[0], NULL, NULL, argv, environ);
++	if (err) {
++		fprintf(stderr, "xios ld: %s: %s\n", argv[0], strerror(err));
++		return 127;
++	}
++	while (waitpid(pid, &status, 0) < 0)
++		if (errno != EINTR)
++			return 127;
++	return WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status);
++}
++
++int main(int argc, char **argv)
++{
++	const char *out = "a.out";
++	int relocatable = 0, library = 0;
++	for (int i = 1; i < argc; i++) {
++		if (!strcmp(argv[i], "-o") && i + 1 < argc)
++			out = argv[i + 1];
++		else if (!strcmp(argv[i], "-r"))
++			relocatable = 1;
++		else if (!strcmp(argv[i], "-dylib") || !strcmp(argv[i], "-bundle") || !strcmp(argv[i], "-dynamiclib"))
++			library = 1;
++	}
++
++	char **ld = calloc(argc + 3, sizeof *ld);
++	if (!ld)
++		return 127;
++	int n = 0;
++	ld[n++] = XIOS_PREFIX "/usr/bin/ld64";
++	for (int i = 1; i < argc; i++)
++		ld[n++] = argv[i];
++	if (!relocatable) {
++		ld[n++] = "-rpath";
++		ld[n++] = XIOS_PREFIX "/usr/lib";
++	}
++	ld[n] = NULL;
++	int rc = run(ld);
++	if (rc || relocatable)
++		return rc;
++
++	const char *debug = getenv("XIOS_SIGN_DEBUG");
++	const char *ent = (debug && *debug && strcmp(debug, "0")) ? XIOS_TC "/share/xios/debug.xml"
++								   : XIOS_TC "/share/xios/general.xml";
++	char flag[1024];
++	if (library)
++		snprintf(flag, sizeof flag, "-S");
++	else
++		snprintf(flag, sizeof flag, "-S%s", ent);
++	char *ldid[] = { XIOS_PREFIX "/usr/bin/ldid", flag, (char *)out, NULL };
++	return run(ldid);
++}
+diff -urN a/xios/tool-wrapper.c b/xios/tool-wrapper.c
+--- a/xios/tool-wrapper.c	1970-01-01 01:00:00.000000000 +0100
++++ b/xios/tool-wrapper.c	2026-11-26 21:39:21.702632106 +0100
+@@ -0,0 +1,66 @@
++/*
++ * Xios: the /usr/bin entry points of this toolchain (clang-21, swiftc-6.4.3, ...). Runs
++ * <XIOS_TC>/bin/<name>, where <name> is this link's name without the -<LLVM major> or
++ * -<Swift version> suffix, and defaults SDKROOT, which swiftc and clang read when no
++ * -sdk/-isysroot is given, to Theos's iPhoneOS27.2 SDK.
++ *
++ * A compiled program, not a script: iOS refuses to exec a #! script for programs that
++ * do not use libiosexec (build tools starting clang-21 directly, for instance).
++ *
++ * Built with -DXIOS_PREFIX="/var/jb" -DXIOS_TC="..." -DXIOS_LLVM_MAJOR="21" -DXIOS_SWIFT_V="6.4.3".
++ */
++#include <limits.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include <sys/stat.h>
++#include <unistd.h>
++
++#define SDK_NAME "iPhoneOS27.2.sdk"
++
++static void strip_suffix(char *name, const char *suffix)
++{
++	size_t n = strlen(name), s = strlen(suffix);
++	if (n > s && !strcmp(name + n - s, suffix))
++		name[n - s] = '\0';
++}
++
++static int is_dir(const char *path)
++{
++	struct stat st;
++	return stat(path, &st) == 0 && S_ISDIR(st.st_mode);
++}
++
++int main(int argc, char **argv)
++{
++	(void)argc;
++	const char *base = strrchr(argv[0], '/');
++	char name[NAME_MAX + 1];
++	snprintf(name, sizeof name, "%s", base ? base + 1 : argv[0]);
++	strip_suffix(name, "-" XIOS_LLVM_MAJOR);
++	strip_suffix(name, "-" XIOS_SWIFT_V);
++
++	if (!getenv("SDKROOT")) {
++		const char *theos = getenv("THEOS"), *home = getenv("HOME");
++		char cand[3][PATH_MAX];
++		int n = 0;
++		if (theos && *theos)
++			snprintf(cand[n++], PATH_MAX, "%s/sdks/" SDK_NAME, theos);
++		if (home && *home)
++			snprintf(cand[n++], PATH_MAX, "%s/theos/sdks/" SDK_NAME, home);
++		snprintf(cand[n++], PATH_MAX, XIOS_PREFIX "/var/mobile/theos/sdks/" SDK_NAME);
++		for (int i = 0; i < n; i++)
++			if (is_dir(cand[i])) {
++				setenv("SDKROOT", cand[i], 1);
++				break;
++			}
++	}
++
++	char path[PATH_MAX];
++	snprintf(path, sizeof path, XIOS_TC "/bin/%s", name);
++	argv[0] = path; /* clang picks its mode (clang, clang++, clang-cpp) from argv[0] */
++	execv(path, argv);
++	fprintf(stderr, "xios: %s: ", path);
++	perror(NULL);
++	return 127;
++}

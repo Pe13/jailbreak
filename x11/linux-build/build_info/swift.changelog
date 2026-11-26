@@ -1,0 +1,26 @@
+swift (6.4.3+ios4) iphoneos-arm64-rootless; urgency=medium
+
+  * Version follows swift-6.4.3 6.4.3+ios4; no change in this package.
+
+ -- Xios <root@localhost>  Thu, 26 Nov 2026 23:30:00 +0100
+
+swift (6.4.3+ios3) iphoneos-arm64-rootless; urgency=medium
+
+  * Version follows swift-6.4.3 6.4.3+ios3; no change in this package.
+
+ -- Xios <root@localhost>  Thu, 26 Nov 2026 22:30:00 +0100
+
+swift (6.4.3+ios2) iphoneos-arm64-rootless; urgency=medium
+
+  * Version follows swift-6.4.3 6.4.3+ios2; no change in this package.
+
+ -- Xios <root@localhost>  Thu, 26 Nov 2026 21:45:00 +0100
+
+swift (6.4.3+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * Swift 6.4.3 and LLVM 21.1.6 (swiftlang), built to run on the iPad for
+    iOS 16 and up. Before: Procursus's Swift 5.9.2 and LLVM 16.
+  * swift and swiftc are alternatives (update-alternatives) between 6.4.3
+    and Procursus's 5.9.2; 6.4.3 is the default.
+
+ -- Xios <root@localhost>  Thu, 26 Nov 2026 20:00:00 +0100

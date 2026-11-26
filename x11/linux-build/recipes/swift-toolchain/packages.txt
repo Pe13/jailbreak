@@ -1,0 +1,169 @@
+# Which package each staged file of swift-toolchain goes to (split-packages.sh).
+# <package> <pattern>: patterns are shell case patterns relative to $(MEMO_PREFIX)$(MEMO_SUB_PREFIX),
+# with T/ meaning lib/swift-6.4.3/. The first matching line wins. Every staged file must match
+# one line, or the split fails. Package "-" leaves the file out.
+
+# Left out: test and benchmark tools, GPU offloading tools (AMD/NVIDIA only, nothing to
+# find on an iPad; owner 2026-11-26), cmark's development files (Swift's internal markdown).
+-  T/bin/*-test
+-  T/bin/c-index-test
+-  T/bin/llvm-c-test
+-  T/bin/llvm-stress
+-  T/bin/reduce-chunk-list
+-  T/bin/yaml2macho-core
+-  T/bin/lldb-moduleimport-test
+-  T/bin/amdgpu-arch
+-  T/bin/nvptx-arch
+-  T/bin/offload-arch
+-  T/bin/clang-nvlink-wrapper
+-  T/bin/clang-sycl-linker
+-  T/bin/clang-linker-wrapper
+-  T/bin/clang-offload-bundler
+-  T/bin/clang-offload-packager
+-  T/lib/libCASPluginTest.dylib
+-  T/bin/cmark-gfm
+-  T/include/cmark_gfm*
+-  T/lib/libcmark*
+-  T/lib/cmake/cmark-gfm*
+-  T/lib/pkgconfig/*
+-  T/share/man/man1/cmark-gfm.1
+-  T/share/man/man3/cmark-gfm.3
+
+# Shared libraries
+libllvm21               T/lib/libLLVM.dylib
+libllvm21               T/lib/libLLVM-21.dylib
+libllvm21               T/lib/libLTO.dylib
+libllvm21               T/lib/libRemarks.dylib
+libllvm21               T/bin/xios-tool-wrapper
+libclang-cpp21          T/lib/libclang-cpp.dylib
+libclang1-21            T/lib/libclang.dylib
+libclang1-21            T/lib/libIndexStore.dylib
+
+# clang's resource dir (built-in headers, Apple's compiler-rt) and the signing linker,
+# which every compiler here uses
+libclang-common-21-dev  T/lib/clang/*
+libclang-common-21-dev  T/bin/ld
+libclang-common-21-dev  T/share/xios/*
+
+# C, C++ and Objective-C compiler
+clang-21                T/bin/clang
+clang-21                T/bin/clang++
+clang-21                T/bin/clang-21
+clang-21                T/bin/clang-cpp
+clang-21                T/bin/clang-cl
+clang-21                T/share/clang/bash-autocomplete.sh
+clang-21                bin/clang-21
+clang-21                bin/clang++-21
+clang-21                bin/clang-cpp-21
+
+clangd-21               T/bin/clangd
+clangd-21               bin/clangd-21
+
+clang-format-21         T/bin/clang-format
+clang-format-21         T/bin/git-clang-format
+clang-format-21         T/share/clang/clang-format*
+clang-format-21         T/share/emacs/*
+clang-format-21         T/share/vim/*
+clang-format-21         bin/clang-format-21
+
+clang-tidy-21           T/bin/clang-tidy
+clang-tidy-21           T/bin/run-clang-tidy
+clang-tidy-21           T/bin/clang-apply-replacements
+clang-tidy-21           T/share/clang/clang-tidy-diff.py
+clang-tidy-21           bin/clang-tidy-21
+clang-tidy-21           bin/clang-apply-replacements-21
+
+# The other clang tools (static analyzer, refactoring, include tools, clang-repl, ...)
+libclang-21-dev         T/bin/clang-tblgen
+clang-tools-21          T/bin/clang-*
+clang-tools-21          T/bin/analyze-build
+clang-tools-21          T/bin/intercept-build
+clang-tools-21          T/bin/scan-*
+clang-tools-21          T/bin/set-xcode-analyzer
+clang-tools-21          T/bin/cache-build-session
+clang-tools-21          T/bin/diagtool
+clang-tools-21          T/bin/find-all-symbols
+clang-tools-21          T/bin/hmaptool
+clang-tools-21          T/bin/modularize
+clang-tools-21          T/bin/pp-trace
+clang-tools-21          T/libexec/*
+clang-tools-21          T/lib/libear/*
+clang-tools-21          T/lib/libscanbuild/*
+clang-tools-21          T/share/clang/*
+clang-tools-21          T/share/clang-doc/*
+clang-tools-21          T/share/scan-build/*
+clang-tools-21          T/share/scan-view/*
+clang-tools-21          T/share/man/man1/scan-build.1
+
+# Linkers
+lld-21                  T/bin/lld
+lld-21                  T/bin/ld.lld
+lld-21                  T/bin/ld64.lld
+lld-21                  T/bin/lld-link
+lld-21                  T/bin/wasm-ld
+lld-21                  bin/lld-21
+lld-21                  bin/ld64.lld-21
+
+# Debugger
+liblldb-21              T/lib/liblldb*
+liblldb-21              T/lib/lldb/*
+liblldb-21              T/bin/lldb-argdumper
+liblldb-21              T/bin/lldb-server
+lldb-21                 T/bin/debugserver
+lldb-21                 T/bin/lldb
+lldb-21                 T/bin/lldb-dap
+lldb-21                 T/bin/lldb-instr
+lldb-21                 T/bin/lldb-mcp
+lldb-21                 bin/lldb-21
+
+# Development files (headers, static libraries, CMake packages)
+llvm-21-dev             T/bin/llvm-config
+llvm-21-dev             T/bin/llvm-tblgen
+llvm-21-dev             T/include/llvm/*
+llvm-21-dev             T/include/llvm-c/*
+llvm-21-dev             T/lib/libLLVM*.a
+llvm-21-dev             T/lib/cmake/llvm/*
+libclang-21-dev         T/include/clang/*
+libclang-21-dev         T/include/clang-c/*
+libclang-21-dev         T/include/clang-tidy/*
+libclang-21-dev         T/local/include/indexstore/*
+libclang-21-dev         T/lib/libclang*.a
+libclang-21-dev         T/lib/libfindAllSymbols.a
+libclang-21-dev         T/lib/cmake/clang/*
+liblld-21-dev           T/include/lld/*
+liblld-21-dev           T/lib/liblld*.a
+liblld-21-dev           T/lib/cmake/lld/*
+liblldb-21-dev          T/include/lldb/*
+
+# Embedded Swift's standard library for bare-metal targets (900 MB, optional)
+swift-6.4.3-embedded    T/lib/swift/embedded/*
+
+# Swift: compiler and tools, Apple's iOS runtime pieces, swift-syntax and macro plugins
+swift-6.4.3             T/bin/swift*
+swift-6.4.3             T/bin/repl_swift
+swift-6.4.3             T/bin/sdk-module-lists/*
+swift-6.4.3             T/lib/swift/*
+swift-6.4.3             T/lib/swift_static/*
+swift-6.4.3             T/lib/lib_CompilerSwift*
+swift-6.4.3             T/lib/libSwift*
+swift-6.4.3             T/lib/libswift*
+swift-6.4.3             T/lib/libObservationMacros.dylib
+swift-6.4.3             T/include/swift/*
+swift-6.4.3             T/include/module.modulemap
+swift-6.4.3             T/share/swift/*
+swift-6.4.3             T/share/doc/swift/*
+swift-6.4.3             bin/swift*-6.4.3
+
+# LLVM tools (llvm-ar, llvm-nm, llvm-objdump, llc, opt, dsymutil, ...)
+llvm-21                 T/bin/llvm-*
+llvm-21                 T/bin/llc
+llvm-21                 T/bin/lli
+llvm-21                 T/bin/opt
+llvm-21                 T/bin/bugpoint
+llvm-21                 T/bin/dsymutil
+llvm-21                 T/bin/sancov
+llvm-21                 T/bin/sanstats
+llvm-21                 T/bin/verify-uselistorder
+llvm-21                 T/share/opt-viewer/*
+llvm-21                 bin/llvm-*-21
+llvm-21                 bin/dsymutil-21

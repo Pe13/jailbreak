@@ -1,0 +1,45 @@
+swift-6.4.3 (6.4.3+ios4) iphoneos-arm64-rootless; urgency=medium
+
+  * Split into small packages: swift-6.4.3 now holds only Swift; clang, clangd,
+    clang-format, clang-tidy, the other clang tools, lld, lldb, the LLVM tools,
+    the libraries and the development files are packages of their own (clang-21,
+    lldb-21, llvm-21, llvm-21-dev, ...), and Embedded Swift is swift-6.4.3-embedded.
+  * The clang tools share libclang-cpp again; only lldb links clang statically
+    (patch 0005).
+  * Linking on the iPad works: the linker and command wrappers are small
+    programs now (iOS refuses to posix_spawn a #! script for callers without
+    libiosexec, clang among them), and Swift's resource dir reaches clang's
+    compiler-rt (lib/swift/clang links to lib/clang/21). Tested: a Swift and a
+    C/C++20 program build and run as mobile with no ldid step, signed with the
+    general entitlements; XIOS_SIGN_DEBUG=1 adds get-task-allow.
+
+ -- Xios <root@localhost>  Thu, 26 Nov 2026 23:30:00 +0100
+
+swift-6.4.3 (6.4.3+ios3) iphoneos-arm64-rootless; urgency=medium
+
+  * Nothing linked on the iPad: the toolchain's ld and command wrappers began
+    with #!/bin/sh, which rootless iOS lacks, and clang starts the linker
+    with posix_spawn. They now use /var/jb/bin/sh.
+  * lldb aborted at start ("Option 'array-bounds-pseudofn' registered more
+    than once"): its Swift support links clang statically and it also
+    loaded libclang-cpp.dylib. lldb and the clang tools now link clang
+    statically, as swift-frontend does.
+
+ -- Xios <root@localhost>  Thu, 26 Nov 2026 22:30:00 +0100
+
+swift-6.4.3 (6.4.3+ios2) iphoneos-arm64-rootless; urgency=medium
+
+  * swiftc and lldb did not start: the swift-syntax libraries are installed
+    in lib/swift/host and lib/swift/host/compiler, but their install names
+    point to lib/. Each is now linked from lib/ as well.
+
+ -- Xios <root@localhost>  Thu, 26 Nov 2026 21:45:00 +0100
+
+swift-6.4.3 (6.4.3+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * Swift 6.4.3 and LLVM 21.1.6 (swiftlang), built to run on the iPad for
+    iOS 16 and up. Before: Procursus's Swift 5.9.2 and LLVM 16.
+  * Default SDK: Theos's iPhoneOS27.2.sdk. Programs linked on the iPad are
+    signed by the toolchain's linker.
+
+ -- Xios <root@localhost>  Thu, 26 Nov 2026 20:00:00 +0100

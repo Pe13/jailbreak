@@ -1,0 +1,5 @@
+0001-xios-tool-and-linker-wrappers.patch
+0002-xios-macos-headers-for-lldb.patch
+0003-lldb-no-codesign-check-on-ios.patch
+0004-lldb-ios-build.patch
+0005-lldb-static-clang-with-swift.patch

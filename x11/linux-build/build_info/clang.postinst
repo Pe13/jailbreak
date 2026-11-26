@@ -1,0 +1,15 @@
+#!/bin/sh
+# clang, clang++ and clang-cpp as one alternative: clang 21 (clang-21) and, when
+# installed, Procursus's clang 16. The highest version is the default; switch with
+# `update-alternatives --config clang`.
+set -e
+B=@MEMO_PREFIX@@MEMO_SUB_PREFIX@/bin
+if [ "$1" = configure ]; then
+  for v in 21 16; do
+    [ -e "$B/clang-$v" ] || continue
+    update-alternatives --install "$B/clang" clang "$B/clang-$v" "$v" \
+      --slave "$B/clang++" clang++ "$B/clang++-$v" \
+      --slave "$B/clang-cpp" clang-cpp "$B/clang-cpp-$v"
+  done
+fi
+exit 0

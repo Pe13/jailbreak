@@ -1,0 +1,13 @@
+Package: libllvm21
+Version: @DEB_SWIFT_TOOLCHAIN_LLVM_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Depends: libzstd1
+Replaces: swift-6.4.3 (<< 6.4.3+ios4)
+Breaks: swift-6.4.3 (<< 6.4.3+ios4)
+Section: Libraries
+Priority: optional
+Homepage: https://llvm.org/
+Description: LLVM 21 shared library
+ libLLVM, libLTO and libRemarks of LLVM 21 (swiftlang 21.1.6), shared by the
+ compilers and tools of the Swift 6.4.3 toolchain.

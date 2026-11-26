@@ -1,0 +1,35 @@
+Xios: lldb for iOS. darwin-debug is a macOS Terminal helper (uses system(), not
+available on iOS): skipped when APPLE_EMBEDDED. ObjectFileMachO's on-device shared
+cache local-symbol reader uses dyld SPI the SDK lacks: disabled, as Procursus does
+(its llvm.mk seds "if TARGET_OS_IPHONE" to "if 0").
+
+diff -urN a/lldb/source/Plugins/ObjectFile/Mach-O/ObjectFileMachO.cpp b/lldb/source/Plugins/ObjectFile/Mach-O/ObjectFileMachO.cpp
+--- a/lldb/source/Plugins/ObjectFile/Mach-O/ObjectFileMachO.cpp	2026-11-26 20:51:20.228270047 +0100
++++ b/lldb/source/Plugins/ObjectFile/Mach-O/ObjectFileMachO.cpp	2026-11-26 20:51:20.242087857 +0100
+@@ -2661,7 +2661,10 @@
+   typedef std::set<ConstString> IndirectSymbols;
+   IndirectSymbols indirect_symbol_names;
+ 
+-#if TARGET_OS_IPHONE
++// Xios: this block reads local symbols from the running device's shared cache through
++// dyld SPI (dyld_for_each_installed_shared_cache) that the public SDK does not declare,
++// and has not been built for iOS upstream in a while. Procursus disables it the same way.
++#if 0
+ 
+   // Some recent builds of the dyld_shared_cache (hereafter: DSC) have been
+   // optimized by moving LOCAL symbols out of the memory mapped portion of
+diff -urN a/lldb/tools/CMakeLists.txt b/lldb/tools/CMakeLists.txt
+--- a/lldb/tools/CMakeLists.txt	2026-11-26 20:51:20.223673431 +0100
++++ b/lldb/tools/CMakeLists.txt	2026-11-26 20:51:20.241286856 +0100
+@@ -19,7 +19,10 @@
+ endif()
+ 
+ if (CMAKE_SYSTEM_NAME MATCHES "Darwin")
+-  add_lldb_tool_subdirectory(darwin-debug)
++  # Xios: darwin-debug launches programs in a macOS Terminal (system(), not on iOS).
++  if(NOT APPLE_EMBEDDED)
++    add_lldb_tool_subdirectory(darwin-debug)
++  endif()
+   if(NOT LLDB_USE_SYSTEM_DEBUGSERVER)
+     add_lldb_tool_subdirectory(debugserver)
+   endif()

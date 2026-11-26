@@ -1,0 +1,6 @@
+llvm-21 (21.1.6+ios2) iphoneos-arm64-rootless; urgency=medium
+
+  * New package, split from swift-6.4.3 6.4.3+ios3: LLVM 21.1.6 (swiftlang),
+    built to run on the iPad for iOS 16 and up.
+
+ -- Xios <root@localhost>  Thu, 26 Nov 2026 23:30:00 +0100

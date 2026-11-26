@@ -1,0 +1,13 @@
+clang (21.1.6+ios2) iphoneos-arm64-rootless; urgency=medium
+
+  * Depends on clang-21 instead of swift-6.4.3, which was split up.
+
+ -- Xios <root@localhost>  Thu, 26 Nov 2026 23:30:00 +0100
+
+clang (21.1.6+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * The unversioned clang command is now an alternative (update-alternatives)
+    between LLVM 21 (swift-6.4.3) and Procursus's LLVM 16. LLVM 21 is the
+    default. Before: a plain link to version 16.
+
+ -- Xios <root@localhost>  Thu, 26 Nov 2026 21:00:00 +0100

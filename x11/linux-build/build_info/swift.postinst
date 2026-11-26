@@ -1,0 +1,14 @@
+#!/bin/sh
+# swift and swiftc as alternatives: Swift 6.4.3 (swift-6.4.3) and, when installed,
+# Procursus's 5.9.2. The highest version is the default; `update-alternatives --config swift`.
+set -e
+B=@MEMO_PREFIX@@MEMO_SUB_PREFIX@/bin
+if [ "$1" = configure ]; then
+  for v in 6.4.3:643 5.9.2:592; do
+    ver=${v%:*}; prio=${v#*:}
+    [ -e "$B/swift-$ver" ] || continue
+    update-alternatives --install "$B/swift" swift "$B/swift-$ver" "$prio" \
+      --slave "$B/swiftc" swiftc "$B/swiftc-$ver"
+  done
+fi
+exit 0

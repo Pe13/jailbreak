@@ -1,0 +1,6 @@
+clang-format (21.1.6+ios2) iphoneos-arm64-rootless; urgency=medium
+
+  * New package: clang-format as an alternative between LLVM 21 and 16 (was
+    registered by the clang package in 21.1.6+ios1).
+
+ -- Xios <root@localhost>  Thu, 26 Nov 2026 23:30:00 +0100

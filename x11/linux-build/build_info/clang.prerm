@@ -1,0 +1,7 @@
+#!/bin/sh
+set -e
+B=@MEMO_PREFIX@@MEMO_SUB_PREFIX@/bin
+if [ "$1" = remove ] || [ "$1" = deconfigure ]; then
+  for v in 21 16; do update-alternatives --remove clang "$B/clang-$v" 2>/dev/null || true; done
+fi
+exit 0

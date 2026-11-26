@@ -1,0 +1,13 @@
+Package: lldb-21
+Version: @DEB_SWIFT_TOOLCHAIN_LLVM_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Depends: liblldb-21 (= @DEB_SWIFT_TOOLCHAIN_LLVM_V@), debugserver-16
+Replaces: swift-6.4.3 (<< 6.4.3+ios4)
+Breaks: swift-6.4.3 (<< 6.4.3+ios4)
+Section: Development
+Priority: optional
+Homepage: https://llvm.org/
+Description: LLVM 21 debugger
+ lldb and lldb-dap 21.1.6, with Swift support, as lldb-21. Uses Procursus's
+ debugserver-16 for now; install the lldb package for the unversioned command.

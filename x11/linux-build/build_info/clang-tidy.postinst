@@ -1,0 +1,11 @@
+#!/bin/sh
+# clang-tidy as an alternative: clang-tidy-21 and, when installed, Procursus's clang-tidy-16. The highest
+# version is the default; switch with `update-alternatives --config clang-tidy`.
+set -e
+B=@MEMO_PREFIX@@MEMO_SUB_PREFIX@/bin
+if [ "$1" = configure ]; then
+  for v in 21 16; do
+    [ -e "$B/clang-tidy-$v" ] && update-alternatives --install "$B/clang-tidy" clang-tidy "$B/clang-tidy-$v" "$v"
+  done
+fi
+exit 0

@@ -1,0 +1,11 @@
+#!/bin/sh
+# lldb as an alternative: lldb 21 (swift-6.4.3) and, when installed, Procursus's
+# lldb 16. The highest version is the default; `update-alternatives --config lldb`.
+set -e
+B=@MEMO_PREFIX@@MEMO_SUB_PREFIX@/bin
+L16=@MEMO_PREFIX@@MEMO_SUB_PREFIX@/lib/llvm-16/bin/lldb
+if [ "$1" = configure ]; then
+  [ -e "$B/lldb-21" ] && update-alternatives --install "$B/lldb" lldb "$B/lldb-21" 21
+  [ -e "$L16" ] && update-alternatives --install "$B/lldb" lldb "$L16" 16
+fi
+exit 0

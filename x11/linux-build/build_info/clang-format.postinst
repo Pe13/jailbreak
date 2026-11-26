@@ -1,0 +1,11 @@
+#!/bin/sh
+# clang-format as an alternative: clang-format-21 and, when installed, Procursus's clang-format-16. The highest
+# version is the default; switch with `update-alternatives --config clang-format`.
+set -e
+B=@MEMO_PREFIX@@MEMO_SUB_PREFIX@/bin
+if [ "$1" = configure ]; then
+  for v in 21 16; do
+    [ -e "$B/clang-format-$v" ] && update-alternatives --install "$B/clang-format" clang-format "$B/clang-format-$v" "$v"
+  done
+fi
+exit 0

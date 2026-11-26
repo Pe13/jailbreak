@@ -1,0 +1,14 @@
+Package: swift
+Version: @DEB_SWIFT_TOOLCHAIN_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Depends: swift-6.4.3 (= @DEB_SWIFT_TOOLCHAIN_V@)
+Conflicts: com.kabiroberai.swift-toolchain
+Replaces: com.kabiroberai.swift-toolchain
+Section: Development
+Priority: optional
+Homepage: https://swift.org/
+Description: Unversioned swift and swiftc, chosen with update-alternatives
+ Makes swift and swiftc an alternative between the installed versions: Swift
+ 6.4.3 and, when installed, Procursus's 5.9.2. The highest version is the
+ default; switch with update-alternatives --config swift.

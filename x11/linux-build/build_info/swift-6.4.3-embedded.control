@@ -1,0 +1,13 @@
+Package: swift-6.4.3-embedded
+Version: @DEB_SWIFT_TOOLCHAIN_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Depends: swift-6.4.3 (= @DEB_SWIFT_TOOLCHAIN_V@)
+Replaces: swift-6.4.3 (<< 6.4.3+ios4)
+Breaks: swift-6.4.3 (<< 6.4.3+ios4)
+Section: Development
+Priority: optional
+Homepage: https://swift.org/
+Description: Embedded Swift standard library for Swift 6.4.3
+ The Embedded Swift standard library for bare-metal and microcontroller targets
+ (ARM, RISC-V, AVR, WebAssembly, ...), from swift.org's toolchain. About 900 MB.

@@ -1,0 +1,12 @@
+Package: clang-format
+Version: @DEB_SWIFT_TOOLCHAIN_LLVM_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Depends: clang-format-21
+Section: Development
+Priority: optional
+Homepage: https://llvm.org/
+Description: Unversioned clang-format command, chosen with update-alternatives
+ Makes clang-format an alternative between the installed versions: LLVM 21 and, when
+ installed, Procursus's LLVM 16. The highest version is the default; switch with
+ update-alternatives --config clang-format.
