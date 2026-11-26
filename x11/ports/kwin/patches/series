@@ -1,3 +1,4 @@
 0001-xios-compat-cxx23-expected.patch
 0002-xios-compat-cxx23-ranges.patch
 0003-xios-wayland-backend-tablet.patch
+0004-xios-nested-physical-size.patch
