@@ -1,0 +1,13 @@
+libwebkit2gtk-4.1-0 (2.54.0+ios6) iphoneos-arm64-rootless; urgency=medium
+
+  * IPC messages over 2048 bytes were refused by Darwin's datagram sockets
+    and dropped, so nothing that needs the network process loaded. The
+    socket buffers are now 256 KiB, and a full socket is retried (0037).
+  * The page scale is computed after the display is known; it came from the
+    monitor's size and could reach 358x, a white page (0041).
+  * Darwin does not wake a poll when a datagram peer closes: helpers now
+    exit when the browser does, and a crashed web process is noticed (0042).
+  * Tested with Epiphany: Wikipedia over HTTPS, images, links, scrolling; no
+    helper left about 13 s after the browser exits.
+
+ -- Xios <root@localhost>  Wed, 25 Nov 2026 22:00:00 +0100

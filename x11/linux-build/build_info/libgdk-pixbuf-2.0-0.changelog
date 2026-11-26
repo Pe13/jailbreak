@@ -1,0 +1,6 @@
+libgdk-pixbuf-2.0-0 (2.42.12+ios4) iphoneos-arm64-rootless; urgency=medium
+
+  * Depends on shared-mime-info. Without the MIME database, WebKit could not
+    tell what a page was and showed nothing.
+
+ -- Xios <root@localhost>  Wed, 25 Nov 2026 22:00:00 +0100

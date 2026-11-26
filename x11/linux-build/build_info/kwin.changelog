@@ -1,0 +1,8 @@
+kwin (6.7.5+ios13) iphoneos-arm64-rootless; urgency=medium
+
+  * Nested in iosc, the output now has a physical size, taken from the host
+    output's pixel density (port patch 0004). It was -1 x -1 mm, which gave
+    WebKit a 358x page zoom. kscreen-doctor reports 312 x 217 mm for the
+    2360x1640 screen. KDE sessions start normally on it.
+
+ -- Xios <root@localhost>  Wed, 25 Nov 2026 22:00:00 +0100

@@ -1,0 +1,10 @@
+epiphany (43.1+ios6) iphoneos-arm64-rootless; urgency=medium
+
+  * Patch 0001 only includes <xlocale.h> on Darwin, which declares the
+    locale functions; the iOS-only fallback code is gone.
+  * Patch 0004 creates the desktop portal only when a session bus exists,
+    instead of never on iOS.
+  * Loads pages with libwebkit2gtk-4.1-0 2.54.0+ios6 (Wikipedia over HTTPS,
+    links, scrolling tested). Not tested: sign-ins, downloads, video.
+
+ -- Xios <root@localhost>  Wed, 25 Nov 2026 22:00:00 +0100

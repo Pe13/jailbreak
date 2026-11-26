@@ -1,0 +1,9 @@
+libsdl3-0 (3.2.30+ios3) iphoneos-arm64-rootless; urgency=medium
+
+  * Builds the Wayland video and PulseAudio audio backends again: the recipe
+    did not list their libraries, and SDL drops a backend it cannot find
+    without an error. The build now fails if either is missing.
+  * Tested on the iPad: a window draws through Wayland and ANGLE, and a tone
+    recorded from xios.monitor is clean.
+
+ -- Xios <root@localhost>  Wed, 25 Nov 2026 22:00:00 +0100

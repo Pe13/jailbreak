@@ -1,3 +1,12 @@
+ladybird (0.1.0~git20261125.492ad9f1+ios6) iphoneos-arm64-rootless; urgency=medium
+
+  * Tabs opened later asked for the screen's pixel ratio, which Wayland rounds
+    up to 2, instead of the window's 1.5, so clicks landed off the pointer.
+    Tested: clicks land under the pointer, small and maximised.
+  * +ios2 to +ios5 have no entry here.
+
+ -- Xios <root@localhost>  Wed, 25 Nov 2026 22:00:00 +0100
+
 ladybird (0.1.0~git20261125.492ad9f1+ios1) iphoneos-arm64-rootless; urgency=medium
 
   * Upstream release branch 2026.48 (9,269 commits newer). JavaScript now has an optimizing JIT, built in.
