@@ -750,6 +750,12 @@ cd /home/pi/repos/Procursus-roothide && make rebuild-<pkg>-package
 - **Strategy**:
   For a recipe on another SDK, keep `build_base/.../include` off the include path: empty `CMAKE_C_FLAGS`/`CMAKE_CXX_FLAGS` instead of `$(CFLAGS)`, `CMAKE_FIND_ROOT_PATH` set to that SDK alone (zlib then comes from the SDK), and only the headers of the dependencies it really uses, copied into a private directory under its work tree (`deps-include` for zstd) and passed explicitly (`-Dzstd_INCLUDE_DIR=...`, `-Dzstd_LIBRARY=...`). Libraries can still come from `build_base/.../lib` (`-L`), which shadows nothing. Headers the SDK lacks altogether may be added as a private system include directory, as `swift-toolchain` patch 0002 does for lldb.
 
+### 8.76 A Program Cannot Start a Shell Script (`#!`) on the iPad
+- **Symptoms**: A program that starts a script fails although the script runs fine from a shell: the child exits 127, or the caller reports `posix_spawn failed: No such file or directory` (`ENOENT`) or `Operation not permitted` (`EPERM`). Seen with `ioscd` launching `.desktop` targets that are scripts (crispy-doom, openttd, imv, systemsettings) and with clang running a linker wrapper script (`swift-toolchain`, `clang: error: unable to execute command: posix_spawn failed`).
+- **Root Cause**: The kernel resolves a script's interpreter literally. Rootless has no `/bin/sh`, only `/var/jb/bin/sh`, so `#!/bin/sh` gives `ENOENT`; and even `#!/var/jb/bin/sh` gives `EPERM` when the caller spawns the script directly. Procursus's shells and tools never see this because they link `libiosexec`, which reads the shebang itself and runs the interpreter from the prefix (`SHEBANG_REDIRECT_PATH=/var/jb`). Programs built with the stock SDK, or with their own toolchain (clang, swiftc, anything not linked with `-liosexec`), call the kernel directly.
+- **Strategy**:
+  If the caller is ours, start children through libiosexec's exec entry points (`x11/apps/iosc-desktop/src/xios-iosexec.h`, used by `ioscd` and `xios-launcher-sync`; link `-liosexec` with the rpath of 8.44). If the caller is someone else's, as when clang runs `ld`, make the helper a compiled program instead of a script (`swift-toolchain` patch 0001: `xios/ld-wrapper.c` and `xios/tool-wrapper.c`, built in the stage with `ios-clang`). Don't test this from an interactive shell: the shell's own libiosexec hides the failure; start the helper from the real caller, or from a small program that calls `posix_spawn`.
+
 ---
 
 ## 9. The Device and How to Test on It
