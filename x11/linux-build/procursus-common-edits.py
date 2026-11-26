@@ -217,6 +217,23 @@ def apply_all(
         return s
     edit("Makefile", patch_rootless_include)
 
+    # The host Swift toolchain for iOS (x11/tools/install-swift-toolchain.sh). Swift
+    # recipes use these instead of `xcrun --find swiftc`, which only exists on macOS.
+    def patch_swift_toolchain(s):
+        if "XIOS_SWIFT_TOOLCHAIN" in s:
+            return s
+        anchor = "MACOSX_SYSROOT  ?= $(HOME)/cctools/SDK/MacOSX.sdk\n"
+        if anchor not in s:
+            raise SystemExit("patch_swift_toolchain: Linux MACOSX_SYSROOT line not found in Makefile")
+        block = (
+            "XIOS_SWIFT_TOOLCHAIN ?= $(HOME)/xios-toolchains/swift-6.4.3\n"
+            "XIOS_SWIFTC          ?= $(XIOS_SWIFT_TOOLCHAIN)/bin/ios-swiftc\n"
+            "XIOS_SWIFT_SDK       ?= $(XIOS_SWIFT_TOOLCHAIN)/sdk/iPhoneOS27.2.sdk\n"
+            "XIOS_SWIFT_HOST_BIN  ?= $(XIOS_SWIFT_TOOLCHAIN)/usr/bin\n"
+        )
+        return s.replace(anchor, anchor + block, 1)
+    edit("Makefile", patch_swift_toolchain)
+
     # Prevent CMake from leaking host libraries and cmake packages when cross-compiling.
     # Set root path to rootless prefix, restrict search modes, and support older cmake projects.
     def patch_cmake_flags(s):

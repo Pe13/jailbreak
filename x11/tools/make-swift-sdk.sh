@@ -14,6 +14,10 @@
 #      ships only inside Xcode. The three `macro State` declarations are
 #      removed, so `@State` resolves to the `State` property wrapper, which
 #      the SDK still has (and which iOS 16 runs).
+#   3. The .tbd stubs list a new architecture, `arm64e.x1-ios`, which older ld64/tapi
+#      reject as "unknown architecture" and then ignore the whole stub (libSystem
+#      included): the iPad's ld64 951.9 does. It is removed from the target lists;
+#      nothing here builds for it, and every list also names arm64-ios.
 #
 # Usage: x11/tools/make-swift-sdk.sh [OUT_DIR]   (default ~/.cache/xios-sdks)
 # Prints the SDK path on success.
@@ -29,7 +33,7 @@ URL="https://github.com/xybp888/iOS-SDKs/releases/download/iOS$VER-SDKs/iPhoneOS
 SHA=5423a4ea3bf33a215380cd9bab1819df2ddd6a0c522b3afeb0b86647934f4349
 OUT=${1:-$HOME/.cache/xios-sdks}
 SDK=$OUT/iPhoneOS$VER.sdk
-STAMP=$SDK/.xios-patched-1
+STAMP=$SDK/.xios-patched-2
 
 if [ -e "$STAMP" ]; then echo "$SDK"; exit 0; fi
 mkdir -p "$OUT"
@@ -73,6 +77,12 @@ if n != 3:
 open(p, 'w').write(s)
 EOF
 done
+
+# 3. arm64e.x1 out of the .tbd target lists (always the last item of a [ ... ] list)
+find "$TMP/iPhoneOS$VER.sdk" -name '*.tbd' -print0 | xargs -0 sed -i 's/, arm64e\.x1-ios \]/ ]/'
+if grep -rq 'arm64e\.x1' --include='*.tbd' "$TMP/iPhoneOS$VER.sdk"; then
+  echo "arm64e.x1 left in a .tbd file" >&2; exit 1
+fi
 
 rm -rf "$SDK"
 mv "$TMP/iPhoneOS$VER.sdk" "$SDK"
