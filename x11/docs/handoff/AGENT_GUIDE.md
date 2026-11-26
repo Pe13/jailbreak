@@ -744,6 +744,12 @@ cd /home/pi/repos/Procursus-roothide && make rebuild-<pkg>-package
 - **Strategy**:
   Replace the line in the package step: `sed -i 's|^Exec=.*|Exec=<app> %F|' $(BUILD_DIST)/<pkg>/.../share/applications/<id>.desktop`. Check the `Exec` lines of any audio application's desktop file before packaging it.
 
+### 8.75 `build_base` Headers Break a Build Against a Newer SDK (`swift-toolchain`)
+- **Symptoms**: A recipe that compiles against another SDK than `~/cctools/SDK/iPhoneOS.sdk` (the iPhoneOS27.2 SDK of `swift-toolchain`) fails in system headers, e.g. `build_base/.../usr/include/time.h:198: error: a type specifier is required for all declarations` (`__API_AVAILABLE(macosx(...))` not understood), `sys/_types/_fd_def.h: expected function body` after `zlib.h`, or CMake reports `Host compiler appears to require libatomic` because its test program failed the same way.
+- **Root Cause**: Procursus's `setup` copies macOS libc headers (`time.h`, `unistd.h`, `spawn.h`, `sys/*`, `mach/*`, ...) into `build_base/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/include` to fill gaps in the 16.4 SDK, and the default `CFLAGS` put that directory before the SDK. Against a newer SDK they shadow its own headers and the two sets disagree. CMake finds dependencies there too: `zlib`'s `find_package` returned `build_base`'s include dir and so brought the whole directory back.
+- **Strategy**:
+  For a recipe on another SDK, keep `build_base/.../include` off the include path: empty `CMAKE_C_FLAGS`/`CMAKE_CXX_FLAGS` instead of `$(CFLAGS)`, `CMAKE_FIND_ROOT_PATH` set to that SDK alone (zlib then comes from the SDK), and only the headers of the dependencies it really uses, copied into a private directory under its work tree (`deps-include` for zstd) and passed explicitly (`-Dzstd_INCLUDE_DIR=...`, `-Dzstd_LIBRARY=...`). Libraries can still come from `build_base/.../lib` (`-L`), which shadows nothing. Headers the SDK lacks altogether may be added as a private system include directory, as `swift-toolchain` patch 0002 does for lldb.
+
 ---
 
 ## 9. The Device and How to Test on It
