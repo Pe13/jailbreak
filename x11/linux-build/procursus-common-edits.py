@@ -123,20 +123,29 @@ def apply_all(
     # A package ships its changelog when build_info/<pkg>.changelog exists: PACK installs it as
     # share/doc/<pkg>/changelog.Debian.gz (the place `apt changelog` and dpkg tools look). It has to
     # happen inside PACK, right after the share/{info,doc} wipe, or that wipe would delete it.
-    # A top entry that does not match the deb's version only warns: the file is written by hand.
+    # A top entry that does not match the deb's version fails the package: the entry for this
+    # version was not written (guide section 10). A missing file only warns (most packages have
+    # none yet); -dev, -dbg and -doc debs never get one, so they stay quiet.
+    changelog_block = (
+        "\tif [ -f \"$(BUILD_INFO)/$(1).changelog\" ]; then \\\n"
+        "\t\tmkdir -p $(BUILD_DIST)/$(1)/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share/doc/$(1); \\\n"
+        "\t\tgzip -9n -c $(BUILD_INFO)/$(1).changelog > $(BUILD_DIST)/$(1)/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share/doc/$(1)/changelog.Debian.gz; \\\n"
+        "\t\ttop=$$(sed -n '1s/^[^(]*(\\([^)]*\\)).*/\\1/p' $(BUILD_INFO)/$(1).changelog); \\\n"
+        "\t\t[ \"$$top\" = \"$($(2))\" ] || { echo \"ERROR: $(1).changelog starts at $$top but the deb is $($(2)): add its entry (guide section 10)\"; exit 1; }; \\\n"
+        "\telse \\\n"
+        "\t\tcase \"$(1)\" in *-dev|*-dbg|*-doc) ;; *) echo \"WARNING: no build_info/$(1).changelog for $(1) $($(2)) (guide section 10)\";; esac; \\\n"
+        "\tfi; \\\n"
+    )
+
     def patch_changelog(s):
-        if "changelog.Debian.gz" in s:
+        if "add its entry (guide section 10)" in s:
             return s
+        start = s.find("\tif [ -f \"$(BUILD_INFO)/$(1).changelog\" ]; then \\\n")
+        if start >= 0:  # the older, warning-only block
+            end = s.index("\tfi; \\\n", start) + len("\tfi; \\\n")
+            return s[:start] + changelog_block + s[end:]
         wipe = "\trm -rf $(BUILD_DIST)/$(1)/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share/{info,doc}; \\\n"
-        block = (
-            "\tif [ -f \"$(BUILD_INFO)/$(1).changelog\" ]; then \\\n"
-            "\t\tmkdir -p $(BUILD_DIST)/$(1)/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share/doc/$(1); \\\n"
-            "\t\tgzip -9n -c $(BUILD_INFO)/$(1).changelog > $(BUILD_DIST)/$(1)/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share/doc/$(1)/changelog.Debian.gz; \\\n"
-            "\t\ttop=$$(sed -n '1s/^[^(]*(\\([^)]*\\)).*/\\1/p' $(BUILD_INFO)/$(1).changelog); \\\n"
-            "\t\t[ \"$$top\" = \"$($(2))\" ] || echo \"WARNING: $(1).changelog starts at $$top but the deb is $($(2))\"; \\\n"
-            "\tfi; \\\n"
-        )
-        return s.replace(wipe, wipe + block, 1) if wipe in s else s
+        return s.replace(wipe, wipe + changelog_block, 1) if wipe in s else s
     edit("Makefile", patch_changelog)
 
     # DO_PATCH was a loop whose status is the last patch's, so a patch that failed in the

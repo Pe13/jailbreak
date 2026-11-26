@@ -1,3 +1,16 @@
+btop (1.4.8+ios5) iphoneos-arm64-rootless; urgency=medium
+
+  * Keys tapped quickly were lost: the drawing thread often starts later than
+    the 10 ms btop waits for it here, and its old selection then overwrote
+    the new one. It now waits until the thread has taken the job (patch 0002).
+    In a pty, 30 of 30 Down keys arrive at 300, 150, 80 and 40 ms apart.
+  * The kill confirmation drew its buttons at the far left: two cursor
+    escape strings were built before the codes they copy (order of
+    initialisation between files). They are literals now (patch 0003).
+  * Verified on the iPad.
+
+ -- Xios <root@localhost>  Wed, 25 Nov 2026 15:00:00 +0100
+
 btop (1.4.8+ios4) iphoneos-arm64-rootless; urgency=medium
 
   * Ships this changelog. No code change from +ios3.
