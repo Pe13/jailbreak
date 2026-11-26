@@ -178,7 +178,7 @@ class ProcursusSyncBridge:
         # 1b. Companion fixup scripts and sources: x11/linux-build/recipes/* (non-.mk) -> build_fixes/*
         if recipes_dir.is_dir():
             for p in sorted(recipes_dir.rglob("*")):
-                if p.is_file() and not p.name.endswith(".mk"):
+                if p.is_file() and not p.name.endswith(".mk") and "__pycache__" not in p.parts:
                     rel = p.relative_to(recipes_dir)
                     if rel.parts[0] == "build_info":
                         continue
