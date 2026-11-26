@@ -21,9 +21,9 @@ Trimmed 2026-11-13: finished work was removed and lives in the git history. The 
      - No MIME database: nothing depended on `shared-mime-info` (`gdk-pixbuf +ios4` does now). `webkitgtk-modern +ios6` is installed; it was built incrementally, not from a clean tree.
      - Not tested: sign-ins, video (off in this build), downloads, long sessions, geary (same WebKit).
   5. portmidi `+ios2` is still unverified.
-- **KWin nested in iosc reported no physical screen size: fixed (`kwin +ios13`, port patch 0004), installed, uncommitted.** It forwards the host's pixel density. Measured with `kscreen-doctor -j`: the old one says -1 x -1 mm, a second instance of the new one 312 x 217 mm. The running desktop keeps the old one until its next start. Not tested: rotation, a real session on it.
-- **The full `sync-procursus.py` works again.** Both copies of `libprotobuf.mk` build 3.31.1, so our controls were right and replaced the tree's stale upstream ones (32); the script now skips `__pycache__` (uncommitted).
-- **Addresses (change with the network):** iPad 192.168.1.128, host 192.168.1.238. Probe pages are in `~/.cache/xios-ladybird` (`mouse.html`, `probe.html`); serve them with `python3 -m http.server 8099` there.
+- **KWin nested in iosc reported no physical screen size: fixed (`kwin +ios13`, port patch 0004), installed and committed; the owner ran a KDE session on it (2026-11-26).** It forwards the host's pixel density. Measured with `kscreen-doctor -j`: the old one says -1 x -1 mm, a second instance of the new one 312 x 217 mm. The running desktop keeps the old one until its next start. Not tested: rotation, a real session on it.
+- **The full `sync-procursus.py` works again.** Both copies of `libprotobuf.mk` build 3.31.1, so our controls were right and replaced the tree's stale upstream ones (32); the script now skips `__pycache__`.
+- **Addresses (change with the network):** iPad 192.168.1.8, host 192.168.1.238. Probe pages are in `~/.cache/xios-ladybird` (`mouse.html`, `probe.html`); serve them with `python3 -m http.server 8099` there.
 - Before installing anything: confirm the iPad's and host's addresses (they change with the network), start the LAN server, and rerun `--device` if the host's IP changed (guide, section 10). A KDE or iosc session may be running: check `ps` before stopping anything, the owner may be using it.
 - The Metal shader compiler now runs under wine (guide, section 13), so `default.metallib` and `angle` are candidates for local builds (see L3).
 
