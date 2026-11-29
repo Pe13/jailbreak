@@ -1,0 +1,13 @@
+Package: libsfml-audio3.1
+Version: @DEB_SFML_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Depends: libsfml-system3.1 (= @DEB_SFML_V@), libflac8, libvorbis0a, libvorbisenc2, libogg0, libpulse0
+Section: Libraries
+Priority: optional
+Homepage: https://www.sfml-dev.org/
+Description: Simple and Fast Multimedia Library - audio module
+ SFML 3.1 for the Xios desktop: X11 windows (in the iosc desktop's Xwayland),
+ desktop OpenGL through Mesa, sound through PulseAudio.
+ .
+ This package has the audio module: sound and music playback and recording.

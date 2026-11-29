@@ -1,0 +1,14 @@
+libsfml-network3.1 (3.1.0+ios2) iphoneos-arm64-rootless; urgency=medium
+
+  * Rebuilt with libsfml-window3.1 3.1.0+ios2 (GLX loader fix).
+
+ -- Xios <root@localhost>  Sun, 29 Nov 2026 20:50:00 +0100
+
+libsfml-network3.1 (3.1.0+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * SFML 3.1.0 for the Xios desktop (ROADMAP R25, step 1): the X11 backend
+    under the iosc desktop's Xwayland, OpenGL through Mesa's GLX (software),
+    sound through PulseAudio. An iOS target builds the Unix desktop code,
+    not UIKit (SFML_SYSTEM_XIOS).
+
+ -- Xios <root@localhost>  Fri, 27 Nov 2026 21:30:00 +0100

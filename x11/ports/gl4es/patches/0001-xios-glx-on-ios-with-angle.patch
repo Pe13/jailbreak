@@ -1,0 +1,142 @@
+gl4es for the Xios X11 desktop (ROADMAP R25, step 2): its GLX on jailbroken iOS, with
+GLES 2 from ANGLE (Metal), for X11 programs under the iosc desktop's Xwayland.
+  - -DXIOS_X11=ON builds the GLX sources and links libX11 on a Darwin target (upstream
+    builds GLX only on Linux), with USE_X11 for the EGL native types and no GBM.
+  - The library is libGL.1.dylib with an @rpath install name, like Mesa's, so a program
+    linked to Mesa's libGL takes gl4es through DYLD_LIBRARY_PATH.
+  - Keep the dlopen loader (DEFAULT_EGL/DEFAULT_GLES name ANGLE's libraries). On Apple,
+    upstream disables it and expects GLES linked in, as PojavLauncher did with MetalANGLE.
+  - ANGLE creates its Metal display only through eglGetPlatformDisplayEXT with the Metal
+    type, as iosc's xios_egl.c and the iosc EGL shim do; eglGetDisplay(EGL_DEFAULT_DISPLAY)
+    doesn't. The process needs the GPU entitlements (iosc-gpu-client-ent.xml).
+  - Exports: Mach-O has no __attribute__((alias)), and upstream's Apple build only declares
+    the gl*/glX* names (Pojav reached gl4es_* through GetProcAddress). On Xios each alias
+    is an arm64 branch to its gl4es_* function (as Amethyst's tinygl4angle does), and the
+    exports have default visibility.
+ANGLE has no X11 window surfaces, so the frames go through LIBGL_FB=3 (EGL PBuffer,
+glReadPixels, XPutImage), which the recipe makes the default.
+
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -149,6 +149,12 @@ if(AMIGAOS4)
+     set(CMAKE_C_FLAGS_RELWITHDEBINFO "-O2 -gstabs")
+ endif()
+ 
++# Xios: X11/GLX on jailbroken iOS, GLES 2 from ANGLE (dlopen'd), no GBM
++if(XIOS_X11)
++    add_definitions(-DXIOS_X11 -DUSE_X11)
++    set(NO_GBM ON)
++endif()
++
+ #NOX11
+ if(NOX11)
+     add_definitions(-DEGL_NO_X11)
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -139,7 +139,7 @@ SET(GL_H
+     ${CMAKE_CURRENT_SOURCE_DIR}/gl/wrap/stub.h
+ )
+ 
+-if(${CMAKE_SYSTEM_NAME} MATCHES "Linux" AND NOT NO_LOADER)
++if((${CMAKE_SYSTEM_NAME} MATCHES "Linux" OR XIOS_X11) AND NOT NO_LOADER)
+     include_directories(glx)
+ #    aux_source_directory(glx GLX_SOURCES)
+ #    list(APPEND GL_SOURCES ${GLX_SOURCES})
+@@ -222,6 +222,11 @@ else()
+         target_link_libraries(GL ${log-lib})
+     endif()
+     
++    if(XIOS_X11)
++        target_link_libraries(GL X11 m dl)
++        # same name as Mesa's libGL.1.dylib, so a program picks gl4es with DYLD_LIBRARY_PATH
++        set_target_properties(GL PROPERTIES VERSION 1 SOVERSION 1 INSTALL_NAME_DIR "@rpath")
++    endif()
+     if(CMAKE_SHARED_LIBRARY_SUFFIX MATCHES ".so")
+         set_target_properties(GL PROPERTIES SUFFIX ".so.1")
+     endif()
+--- a/src/gl/attributes.h
++++ b/src/gl/attributes.h
+@@ -1,6 +1,9 @@
+ #ifndef _GL4ES_ATTRIBUTES_H_
+ #define _GL4ES_ATTRIBUTES_H_
+ 
++#if defined(XIOS_X11) && !defined(EXPORT)
++ #define EXPORT __attribute__((visibility("default")))
++#endif
+ #ifndef EXPORT
+  #if defined(__EMSCRIPTEN__) || defined(__APPLE__)
+    #define EXPORT
+@@ -53,7 +56,11 @@
+ #endif
+ 
+ #ifndef AliasDecl
+- #ifdef __GNUC__
++ #if defined(XIOS_X11)
++  #define AliasDecl(RET,NAME,DEF,OLD) \
++   RET APIENTRY_GL4ES NAME DEF; \
++   __asm__(".text\n.globl _" #NAME "\n.p2align 2\n_" #NAME ":\n\tb _" #OLD "\n")
++ #elif defined(__GNUC__)
+   #define AliasDecl(RET,NAME,DEF,OLD) \
+    RET APIENTRY_GL4ES NAME DEF __attribute__((alias(_STM(OLD,DEF))))
+  #elif defined(_MSC_VER)
+@@ -67,8 +74,14 @@
+ #endif // AliasDecl
+ 
+ #ifndef AliasExport
+- #if !defined(__EMSCRIPTEN__) && !defined(__APPLE__)
+-  #ifdef __GNUC__
++ #if !defined(__EMSCRIPTEN__) && (!defined(__APPLE__) || defined(XIOS_X11))
++  #if defined(XIOS_X11)
++   #define _AliasExport_(RET,ENM,DEF,INM,SUF) EXPORT \
++      RET APIENTRY_GL4ES ENM DEF; \
++      __asm__(".text\n.globl _" #ENM "\n.p2align 2\n_" #ENM ":\n\tb _gl4es_" #INM "\n")
++   #define NonAliasExportDecl(RET,NAME,DEF) EXPORT \
++      RET APIENTRY_GL4ES NAME DEF
++  #elif defined(__GNUC__)
+    #define _AliasExport_(RET,ENM,DEF,INM,SUF) EXPORT \
+       RET APIENTRY_GL4ES ENM DEF __attribute__((alias(_MNG(gl4es_##INM,SUF))))
+    #define NonAliasExportDecl(RET,NAME,DEF) EXPORT \
+--- a/src/gl/loader.c
++++ b/src/gl/loader.c
+@@ -213,7 +213,7 @@ void* APIENTRY_GL4ES proc_address(void *lib, const char *name) {
+ #elif defined __EMSCRIPTEN__
+     void *emscripten_GetProcAddress(const char *name);
+     return emscripten_GetProcAddress(name);
+-#elif defined __APPLE__
++#elif defined __APPLE__ && !defined XIOS_X11
+     // apple code seems to use RTLD_NEXT which is usually ((void*)-1)
+     // remove if it not needed
+     return dlsym((void*)(~(uintptr_t)0), name);
+--- a/src/gl/loader.h
++++ b/src/gl/loader.h
+@@ -108,7 +108,7 @@ NonAliasExportDecl(void*,proc_address,(void *lib, const char *name));
+ // will become references to dlopen'd gles and egl
+ extern void *gles, *bcm_host, *vcos, *gbm, *drm;
+ EXPORT extern void *egl;
+-#if defined __APPLE__ || defined __EMSCRIPTEN__
++#if (defined __APPLE__ && !defined XIOS_X11) || defined __EMSCRIPTEN__
+ #define NO_LOADER
+ #endif
+ 
+--- a/src/glx/glx.c
++++ b/src/glx/glx.c
+@@ -393,6 +393,19 @@ static void init_display(Display *display) {
+     eglDisplay = egl_eglGetPlatformDisplay(EGL_PLATFORM_ANDROID_KHR, EGL_DEFAULT_DISPLAY, attribs);
+ #endif
+ 
++#ifdef XIOS_X11
++    if(!eglDisplay) {
++        LOAD_EGL(eglGetProcAddress);
++        typedef EGLDisplay (*getpd_ext_fn)(EGLenum, void *, const EGLint *);
++        getpd_ext_fn getpd = (getpd_ext_fn)egl_eglGetProcAddress("eglGetPlatformDisplayEXT");
++        const EGLint metal[] = { 0x3203 /* EGL_PLATFORM_ANGLE_TYPE_ANGLE */,
++                                 0x3489 /* EGL_PLATFORM_ANGLE_TYPE_METAL_ANGLE */, EGL_NONE };
++        if (getpd)
++            eglDisplay = getpd(0x3202 /* EGL_PLATFORM_ANGLE_ANGLE */, EGL_DEFAULT_DISPLAY, metal);
++        if (!eglDisplay || eglDisplay == EGL_NO_DISPLAY)
++            LOGE("Unable to get ANGLE's Metal EGL display (GPU entitlements?)\n");
++    }
++#endif
+     if(!eglDisplay) {
+         if (globals4es.usefb || globals4es.usepbuffer) {
+             eglDisplay = egl_eglGetDisplay(EGL_DEFAULT_DISPLAY);

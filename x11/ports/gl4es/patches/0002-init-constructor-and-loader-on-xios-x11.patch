@@ -1,0 +1,27 @@
+The Xios X11 libGL initialises itself, as on Linux. On every Apple build init.c turns off
+the initialize_gl4es() constructor and the load_libs() call (Apple apps link gl4es
+statically and initialise it themselves), so the shared libGL never loaded ANGLE's EGL
+and GLES libraries, and glXChooseVisual crashed with SIGSEGV at address 0 in InitEGL.
+With XIOS_X11 both run.
+
+--- a/src/gl/init.c
++++ b/src/gl/init.c
+@@ -21,7 +21,8 @@
+ 
+ extern char* gl4es_original_renderer;
+ 
+-#if defined(__EMSCRIPTEN__) || defined(__APPLE__)
++/* Xios: the X11 build is a shared libGL with nothing to call initialize_gl4es(), as on Linux. */
++#if defined(__EMSCRIPTEN__) || (defined(__APPLE__) && !defined(XIOS_X11))
+ #define NO_INIT_CONSTRUCTOR
+ #endif
+ 
+@@ -231,7 +232,7 @@
+ #endif
+     }
+ 
+-#if !defined(__EMSCRIPTEN__) && !defined(__APPLE__)
++#if !defined(__EMSCRIPTEN__) && (!defined(__APPLE__) || defined(XIOS_X11))
+     load_libs();
+ #endif
+ 

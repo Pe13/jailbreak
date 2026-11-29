@@ -1,0 +1,13 @@
+Package: libsfml-dev
+Version: @DEB_SFML_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Depends: libsfml-system3.1 (= @DEB_SFML_V@), libsfml-window3.1 (= @DEB_SFML_V@), libsfml-graphics3.1 (= @DEB_SFML_V@), libsfml-audio3.1 (= @DEB_SFML_V@), libsfml-network3.1 (= @DEB_SFML_V@)
+Section: Libraries
+Priority: optional
+Homepage: https://www.sfml-dev.org/
+Description: Simple and Fast Multimedia Library - development files
+ SFML 3.1 for the Xios desktop: X11 windows (in the iosc desktop's Xwayland),
+ desktop OpenGL through Mesa, sound through PulseAudio.
+ .
+ This package has the headers, the CMake and pkg-config files and the unversioned library links.

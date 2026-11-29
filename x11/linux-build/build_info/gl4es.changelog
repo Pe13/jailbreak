@@ -1,0 +1,16 @@
+gl4es (1.1.6+git20261111.8b1a3da+ios2) iphoneos-arm64-rootless; urgency=medium
+
+  * The library initialises itself and loads ANGLE (patch 0002): upstream
+    turns both off on Apple, so +ios1 crashed in the first glX call
+    (SIGSEGV at address 0 in InitEGL). Checked on the iPad: the gl4es
+    command's DYLD_LIBRARY_PATH does put this libGL in place of Mesa's.
+
+ -- Xios <root@localhost>  Sun, 29 Nov 2026 21:05:00 +0100
+
+gl4es (1.1.6+git20261111.8b1a3da+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * gl4es for the Xios X11 desktop (ROADMAP R25, step 2): its GLX on iOS
+    with GLES 2 from ANGLE through the iosc EGL shim, frames copied to the
+    X window (LIBGL_FB=3). Opt-in through the gl4es command.
+
+ -- Xios <root@localhost>  Fri, 27 Nov 2026 22:00:00 +0100

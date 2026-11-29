@@ -1,0 +1,314 @@
+Build SFML for the Xios desktop (X11 under Xwayland, PulseAudio) on an iOS target, not
+for UIKit. With a Darwin target CMake picks macOS (Cocoa) and Config.hpp picks iOS (UIKit)
+from TARGET_OS_IPHONE; guide 8.73.
+  - Config.hpp: an iOS target defines SFML_SYSTEM_XIOS (not SFML_SYSTEM_IOS), so programs
+    built against this SFML don't take its iOS paths either (sfml-main, UIKit handles).
+  - Window, OpenGL.hpp, WindowHandle.hpp: XIOS joins the Unix list (X11, GLX, Xcursor,
+    the Unix sensor stub); joysticks use the iOS stub (none).
+  - Shader.cpp: GLhandleARB is a pointer on __APPLE__ (glad), as on macOS.
+  - Network: Darwin sockets (SO_NOSIGPIPE, sin_len, kqueue) and CA certificates from
+    SFML_CA_PATH, which the recipe sets to the prefix's etc/ssl/certs. Procursus has no
+    mbedTLS package, so the Network module takes SFML's bundled static mbedTLS and libssh2.
+  - Audio: miniaudio plays through PulseAudio, linked directly (MA_NO_RUNTIME_LINKING),
+    with CoreAudio off (its iOS path needs AVAudioSession).
+  - CMake: -DSFML_XIOS=ON with CMAKE_SYSTEM_NAME=Darwin sets SFML_OS_XIOS, which takes
+    the Unix branches.
+
+
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -80,7 +80,7 @@ endif()
+ # For miscellaneous files
+ if(SFML_OS_WINDOWS OR SFML_OS_IOS)
+     set(DEFAULT_INSTALL_MISC_DIR .)
+-elseif(SFML_OS_LINUX OR SFML_OS_FREEBSD OR SFML_OS_OPENBSD OR SFML_OS_NETBSD)
++elseif(SFML_OS_LINUX OR SFML_OS_FREEBSD OR SFML_OS_OPENBSD OR SFML_OS_NETBSD OR SFML_OS_XIOS)
+     set(DEFAULT_INSTALL_MISC_DIR share/SFML)
+ elseif(SFML_OS_MACOS)
+     set(DEFAULT_INSTALL_MISC_DIR /usr/local/share/SFML)
+@@ -186,7 +186,7 @@ set_property(GLOBAL PROPERTY PREDEFINED_TARGETS_FOLDER "CMake")
+ # on Linux and BSD-like OS, install pkg-config files by default
+ set(SFML_INSTALL_PKGCONFIG_DEFAULT OFF)
+ 
+-if(SFML_OS_LINUX OR SFML_OS_FREEBSD OR SFML_OS_OPENBSD OR SFML_OS_NETBSD)
++if(SFML_OS_LINUX OR SFML_OS_FREEBSD OR SFML_OS_OPENBSD OR SFML_OS_NETBSD OR SFML_OS_XIOS)
+     set(SFML_INSTALL_PKGCONFIG_DEFAULT ON)
+ endif()
+ 
+--- a/cmake/Config.cmake
++++ b/cmake/Config.cmake
+@@ -44,6 +44,11 @@ elseif(CMAKE_SYSTEM_NAME MATCHES "^NetBSD$")
+     set(SFML_OS_NETBSD 1)
+ 
+     # don't use the OpenGL ES implementation on NetBSD
++    set(OPENGL_ES 0)
++elseif(${CMAKE_SYSTEM_NAME} STREQUAL "Darwin" AND SFML_XIOS)
++    # Xios: X11 desktop on jailbroken iOS (Unix window code, desktop OpenGL from Mesa)
++    set(SFML_OS_XIOS 1)
++
+     set(OPENGL_ES 0)
+ elseif(${CMAKE_SYSTEM_NAME} STREQUAL "iOS")
+     set(SFML_OS_IOS 1)
+--- a/extlibs/headers/miniaudio/miniaudio.h
++++ b/extlibs/headers/miniaudio/miniaudio.h
+@@ -6638,6 +6638,9 @@ This section contains the APIs for device playback and capture. Here is where yo
+ #if defined(MA_APPLE)
+     #define MA_SUPPORT_COREAUDIO
+ #endif
++#if defined(MA_APPLE) && defined(MA_XIOS_PULSEAUDIO)   /* Xios: PulseAudio on iOS */
++    #define MA_SUPPORT_PULSEAUDIO
++#endif
+ #if defined(MA_EMSCRIPTEN)
+     #define MA_SUPPORT_WEBAUDIO
+ #endif
+--- a/include/SFML/Config.hpp
++++ b/include/SFML/Config.hpp
+@@ -53,8 +53,9 @@
+ 
+ #if TARGET_OS_IPHONE || TARGET_IPHONE_SIMULATOR
+ 
+-// iOS
+-#define SFML_SYSTEM_IOS
++// Xios: this SFML is built for the X11/Wayland desktop on jailbroken iOS, not for UIKit.
++// It takes the Unix (X11) window code and the Darwin libc and socket code.
++#define SFML_SYSTEM_XIOS
+ 
+ #elif TARGET_OS_MAC
+ 
+--- a/include/SFML/OpenGL.hpp
++++ b/include/SFML/OpenGL.hpp
+@@ -48,7 +48,7 @@
+ #include <GL/gl.h>
+ 
+ #elif defined(SFML_SYSTEM_LINUX) || defined(SFML_SYSTEM_FREEBSD) || defined(SFML_SYSTEM_OPENBSD) || \
+-    defined(SFML_SYSTEM_NETBSD)
++    defined(SFML_SYSTEM_NETBSD) || defined(SFML_SYSTEM_XIOS)
+ 
+ #if defined(SFML_OPENGL_ES)
+ #include <GLES/gl.h>
+--- a/include/SFML/Window/WindowHandle.hpp
++++ b/include/SFML/Window/WindowHandle.hpp
+@@ -42,7 +42,7 @@ namespace sf
+ using WindowHandle = HWND__*;
+ 
+ #elif defined(SFML_SYSTEM_LINUX) || defined(SFML_SYSTEM_FREEBSD) || defined(SFML_SYSTEM_OPENBSD) || \
+-    defined(SFML_SYSTEM_NETBSD)
++    defined(SFML_SYSTEM_NETBSD) || defined(SFML_SYSTEM_XIOS)
+ 
+ // Window handle is Window (unsigned long) on Unix - X11
+ using WindowHandle = unsigned long;
+--- a/src/SFML/Audio/CMakeLists.txt
++++ b/src/SFML/Audio/CMakeLists.txt
+@@ -202,6 +202,12 @@ target_compile_definitions(sfml-audio PRIVATE MA_NO_MP3 MA_NO_FLAC MA_NO_ENCODIN
+ # use standard fixed-width integer types
+ target_compile_definitions(sfml-audio PRIVATE MA_USE_STDINT)
+ 
++# Xios: the desktop session plays through PulseAudio; CoreAudio's iOS path wants AVAudioSession
++if(SFML_OS_XIOS)
++    target_compile_definitions(sfml-audio PRIVATE MA_NO_COREAUDIO MA_XIOS_PULSEAUDIO MA_NO_RUNTIME_LINKING)
++    target_link_libraries(sfml-audio PRIVATE pulse)
++endif()
++
+ # detect the endianness as required by Ogg
+ target_compile_definitions(sfml-audio PRIVATE SFML_IS_BIG_ENDIAN=$<STREQUAL:${CMAKE_CXX_BYTE_ORDER},BIG_ENDIAN>)
+ 
+--- a/src/SFML/Graphics/Shader.cpp
++++ b/src/SFML/Graphics/Shader.cpp
+@@ -51,7 +51,7 @@
+ 
+ #ifndef SFML_OPENGL_ES
+ 
+-#if defined(SFML_SYSTEM_MACOS) || defined(SFML_SYSTEM_IOS)
++#if defined(SFML_SYSTEM_MACOS) || defined(SFML_SYSTEM_IOS) || defined(SFML_SYSTEM_XIOS)
+ 
+ #define castToGlHandle(x)   reinterpret_cast<GLEXT_GLhandle>(std::ptrdiff_t{x})
+ #define castFromGlHandle(x) static_cast<unsigned int>(reinterpret_cast<std::ptrdiff_t>(x))
+--- a/src/SFML/Network/CMakeLists.txt
++++ b/src/SFML/Network/CMakeLists.txt
+@@ -52,11 +52,11 @@ sfml_add_library(Network
+ target_link_libraries(sfml-network PUBLIC SFML::System)
+ if(SFML_OS_WINDOWS)
+     target_link_libraries(sfml-network PRIVATE Crypt32 ws2_32 Dnsapi)
+-elseif(SFML_OS_LINUX OR SFML_OS_IOS OR SFML_OS_MACOS)
++elseif(SFML_OS_LINUX OR SFML_OS_IOS OR SFML_OS_MACOS OR SFML_OS_XIOS)
+     target_link_libraries(sfml-network PRIVATE resolv)
+ endif()
+ 
+-if(SFML_USE_SYSTEM_DEPS)
++if(SFML_USE_SYSTEM_DEPS AND NOT SFML_OS_XIOS)
+     find_package(MbedTLS REQUIRED)
+     find_package(Libssh2 REQUIRED)
+ else()
+@@ -140,7 +140,7 @@ if(SFML_OS_MACOS)
+     target_link_libraries(sfml-network PRIVATE "-framework Security" "-framework CoreFoundation")
+ endif()
+ 
+-if(SFML_OS_LINUX OR SFML_OS_ANDROID OR SFML_OS_FREEBSD OR SFML_OS_OPENBSD OR SFML_OS_NETBSD)
++if(SFML_OS_LINUX OR SFML_OS_ANDROID OR SFML_OS_FREEBSD OR SFML_OS_OPENBSD OR SFML_OS_NETBSD OR SFML_OS_XIOS)
+     sfml_set_option(SFML_CA_PATH "" PATH "Path to a CA bundle file or directory that should be used instead of the default directories to verify certificates.")
+     if(NOT (SFML_CA_PATH STREQUAL ""))
+         target_compile_definitions(sfml-network PRIVATE SFML_CA_PATH="${SFML_CA_PATH}")
+--- a/src/SFML/Network/Socket.cpp
++++ b/src/SFML/Network/Socket.cpp
+@@ -143,7 +143,7 @@ void Socket::create(SocketHandle handle)
+             }
+ 
+ // On macOS, disable the SIGPIPE signal on disconnection
+-#ifdef SFML_SYSTEM_MACOS
++#if defined(SFML_SYSTEM_MACOS) || defined(SFML_SYSTEM_XIOS)
+             if (setsockopt(m_socket, SOL_SOCKET, SO_NOSIGPIPE, reinterpret_cast<char*>(&yes), sizeof(yes)) == -1)
+             {
+                 err() << "Failed to set socket option \"SO_NOSIGPIPE\"" << std::endl;
+--- a/src/SFML/Network/SocketSelector.cpp
++++ b/src/SFML/Network/SocketSelector.cpp
+@@ -45,7 +45,7 @@ using epoll_t = HANDLE;
+ #include <sys/epoll.h>
+ using epoll_t = int;
+ #define epoll_close close
+-#elif defined(SFML_SYSTEM_MACOS) || defined(SFML_SYSTEM_IOS) || defined(SFML_SYSTEM_FREEBSD) || \
++#elif defined(SFML_SYSTEM_MACOS) || defined(SFML_SYSTEM_IOS) || defined(SFML_SYSTEM_XIOS) || defined(SFML_SYSTEM_FREEBSD) || \
+     defined(SFML_SYSTEM_OPENBSD) || defined(SFML_SYSTEM_NETBSD)
+ #define SFML_USE_KQUEUE
+ #include <sys/event.h>
+--- a/src/SFML/Network/TcpSocket.cpp
++++ b/src/SFML/Network/TcpSocket.cpp
+@@ -154,7 +154,7 @@ bool loadSystemCertificates([[maybe_unused]] mbedtls_x509_crt* x509crt, [[maybe_
+ 
+     return loadStore("ROOT") && loadStore("CA");
+ #elif (defined(SFML_SYSTEM_LINUX) || defined(SFML_SYSTEM_ANDROID) || defined(SFML_SYSTEM_FREEBSD) || \
+-       defined(SFML_SYSTEM_OPENBSD) || defined(SFML_SYSTEM_NETBSD))
++       defined(SFML_SYSTEM_OPENBSD) || defined(SFML_SYSTEM_NETBSD) || defined(SFML_SYSTEM_XIOS))
+ #if defined(SFML_CA_PATH)
+     if (!std::filesystem::exists(SFML_CA_PATH))
+     {
+--- a/src/SFML/Network/Unix/SocketImpl.cpp
++++ b/src/SFML/Network/Unix/SocketImpl.cpp
+@@ -46,7 +46,7 @@ sockaddr_in SocketImpl::createAddress(std::uint32_t address, unsigned short port
+     addr.sin_family      = AF_INET;
+     addr.sin_port        = htons(port);
+ 
+-#if defined(SFML_SYSTEM_MACOS)
++#if defined(SFML_SYSTEM_MACOS) || defined(SFML_SYSTEM_XIOS)
+     addr.sin_len = sizeof(addr);
+ #endif
+ 
+@@ -63,7 +63,7 @@ sockaddr_in6 SocketImpl::createAddress(std::array<std::uint8_t, 16> address, uns
+     addr.sin6_family = AF_INET6;
+     addr.sin6_port   = htons(port);
+ 
+-#if defined(SFML_SYSTEM_MACOS)
++#if defined(SFML_SYSTEM_MACOS) || defined(SFML_SYSTEM_XIOS)
+     addr.sin6_len = sizeof(addr);
+ #endif
+ 
+--- a/src/SFML/Window/CMakeLists.txt
++++ b/src/SFML/Window/CMakeLists.txt
+@@ -86,7 +86,7 @@ if(SFML_OS_WINDOWS)
+         )
+     endif()
+     source_group("windows" FILES ${PLATFORM_SRC})
+-elseif(SFML_OS_LINUX OR SFML_OS_FREEBSD OR SFML_OS_OPENBSD OR SFML_OS_NETBSD)
++elseif(SFML_OS_LINUX OR SFML_OS_FREEBSD OR SFML_OS_OPENBSD OR SFML_OS_NETBSD OR SFML_OS_XIOS)
+     if(SFML_USE_DRM)
+         add_definitions(-DSFML_USE_DRM)
+         set(PLATFORM_SRC
+@@ -162,6 +162,13 @@ elseif(SFML_OS_LINUX OR SFML_OS_FREEBSD OR SFML_OS_OPENBSD OR SFML_OS_NETBSD)
+             ${SRCROOT}/NetBSD/JoystickImpl.cpp
+             ${SRCROOT}/NetBSD/JoystickImpl.hpp
+         )
++    elseif(SFML_OS_XIOS)
++        # the iOS joystick code is a stub (plain C++)
++        set_source_files_properties(${SRCROOT}/iOS/JoystickImpl.mm PROPERTIES LANGUAGE CXX COMPILE_OPTIONS "-xc++")
++        list(APPEND PLATFORM_SRC
++            ${SRCROOT}/iOS/JoystickImpl.mm
++            ${SRCROOT}/iOS/JoystickImpl.hpp
++        )
+     endif()
+     source_group("unix" FILES ${PLATFORM_SRC})
+ elseif(SFML_OS_MACOS)
+@@ -272,7 +279,7 @@ sfml_add_library(Window
+                  SOURCES ${SRC} ${PLATFORM_SRC}
+                  DEPENDENCIES "Dependencies.cmake.in")
+ # DRM libraries
+-if(SFML_OS_LINUX OR SFML_OS_FREEBSD OR SFML_OS_OPENBSD OR SFML_OS_NETBSD)
++if(SFML_OS_LINUX OR SFML_OS_FREEBSD OR SFML_OS_OPENBSD OR SFML_OS_NETBSD OR SFML_OS_XIOS)
+     if(SFML_USE_DRM)
+         find_package(DRM REQUIRED)
+         find_package(GBM REQUIRED)
+--- a/src/SFML/Window/ClipboardImpl.hpp
++++ b/src/SFML/Window/ClipboardImpl.hpp
+@@ -32,7 +32,7 @@
+ #if defined(SFML_SYSTEM_WINDOWS)
+ #include <SFML/Window/Win32/ClipboardImpl.hpp>
+ #elif defined(SFML_SYSTEM_LINUX) || defined(SFML_SYSTEM_FREEBSD) || defined(SFML_SYSTEM_OPENBSD) || \
+-    defined(SFML_SYSTEM_NETBSD)
++    defined(SFML_SYSTEM_NETBSD) || defined(SFML_SYSTEM_XIOS)
+ #if defined(SFML_USE_DRM)
+ #include <SFML/Window/DRM/ClipboardImpl.hpp>
+ #else
+--- a/src/SFML/Window/CursorImpl.hpp
++++ b/src/SFML/Window/CursorImpl.hpp
+@@ -32,7 +32,7 @@
+ #if defined(SFML_SYSTEM_WINDOWS)
+ #include <SFML/Window/Win32/CursorImpl.hpp>
+ #elif defined(SFML_SYSTEM_LINUX) || defined(SFML_SYSTEM_FREEBSD) || defined(SFML_SYSTEM_OPENBSD) || \
+-    defined(SFML_SYSTEM_NETBSD)
++    defined(SFML_SYSTEM_NETBSD) || defined(SFML_SYSTEM_XIOS)
+ #if defined(SFML_USE_DRM)
+ #include <SFML/Window/DRM/CursorImpl.hpp>
+ #else
+--- a/src/SFML/Window/GlContext.cpp
++++ b/src/SFML/Window/GlContext.cpp
+@@ -66,7 +66,7 @@ using ContextType = sf::priv::WglContext;
+ #endif
+ 
+ #elif defined(SFML_SYSTEM_LINUX) || defined(SFML_SYSTEM_FREEBSD) || defined(SFML_SYSTEM_OPENBSD) || \
+-    defined(SFML_SYSTEM_NETBSD)
++    defined(SFML_SYSTEM_NETBSD) || defined(SFML_SYSTEM_XIOS)
+ 
+ #if defined(SFML_USE_DRM)
+ 
+--- a/src/SFML/Window/JoystickImpl.hpp
++++ b/src/SFML/Window/JoystickImpl.hpp
+@@ -85,7 +85,7 @@ struct JoystickState
+ 
+ #include <SFML/Window/macOS/JoystickImpl.hpp>
+ 
+-#elif defined(SFML_SYSTEM_IOS)
++#elif defined(SFML_SYSTEM_IOS) || defined(SFML_SYSTEM_XIOS)
+ 
+ #include <SFML/Window/iOS/JoystickImpl.hpp>
+ 
+--- a/src/SFML/Window/SensorImpl.hpp
++++ b/src/SFML/Window/SensorImpl.hpp
+@@ -36,7 +36,7 @@
+ #include <SFML/Window/Win32/SensorImpl.hpp>
+ 
+ #elif defined(SFML_SYSTEM_LINUX) || defined(SFML_SYSTEM_FREEBSD) || defined(SFML_SYSTEM_OPENBSD) || \
+-    defined(SFML_SYSTEM_NETBSD)
++    defined(SFML_SYSTEM_NETBSD) || defined(SFML_SYSTEM_XIOS)
+ 
+ #include <SFML/Window/Unix/SensorImpl.hpp>
+ 
+--- a/src/SFML/Window/Vulkan.cpp
++++ b/src/SFML/Window/Vulkan.cpp
+@@ -34,7 +34,7 @@
+ #include <SFML/Window/VulkanImpl.hpp>
+ 
+ #elif defined(SFML_SYSTEM_LINUX) || defined(SFML_SYSTEM_FREEBSD) || defined(SFML_SYSTEM_OPENBSD) || \
+-    defined(SFML_SYSTEM_NETBSD)
++    defined(SFML_SYSTEM_NETBSD) || defined(SFML_SYSTEM_XIOS)
+ 
+ #if defined(SFML_USE_DRM)
+ 
+--- a/src/SFML/Window/WindowImpl.cpp
++++ b/src/SFML/Window/WindowImpl.cpp
+@@ -50,7 +50,7 @@ using WindowImplType = sf::priv::WindowImplWin32;
+ #include <SFML/Window/VulkanImpl.hpp>
+ 
+ #elif defined(SFML_SYSTEM_LINUX) || defined(SFML_SYSTEM_FREEBSD) || defined(SFML_SYSTEM_OPENBSD) || \
+-    defined(SFML_SYSTEM_NETBSD)
++    defined(SFML_SYSTEM_NETBSD) || defined(SFML_SYSTEM_XIOS)
+ 
+ #if defined(SFML_USE_DRM)
+ 

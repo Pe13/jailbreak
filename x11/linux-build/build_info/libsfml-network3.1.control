@@ -1,0 +1,13 @@
+Package: libsfml-network3.1
+Version: @DEB_SFML_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Depends: libsfml-system3.1 (= @DEB_SFML_V@)
+Section: Libraries
+Priority: optional
+Homepage: https://www.sfml-dev.org/
+Description: Simple and Fast Multimedia Library - network module
+ SFML 3.1 for the Xios desktop: X11 windows (in the iosc desktop's Xwayland),
+ desktop OpenGL through Mesa, sound through PulseAudio.
+ .
+ This package has the network module: sockets, HTTP(S), FTP and SFTP (with its own static mbedTLS and libssh2).

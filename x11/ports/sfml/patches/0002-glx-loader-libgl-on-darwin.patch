@@ -1,0 +1,20 @@
+The GLX loader finds libGL on Darwin. glad loads every GLX function (glXGetProcAddress
+included) by dlopen()ing "libGL.so.1" or "libGL.so", which dyld does not find: Mesa's X11
+libGL is libGL.1.dylib in the prefix. All the pointers stayed NULL, and the first window
+crashed with SIGSEGV at address 0 in GlxContext's constructor. On Apple it tries
+@rpath/libGL.1.dylib first: the library libsfml-window links (its rpath has the prefix),
+and DYLD_LIBRARY_PATH (the gl4es command) still swaps it.
+
+--- a/extlibs/headers/glad/include/glad/glx.h
++++ b/extlibs/headers/glad/include/glad/glx.h
+@@ -1921,6 +1921,10 @@
+ #if defined __CYGWIN__
+         "libGL-1.so",
+ #endif
++#if defined __APPLE__
++        /* Xios: the X11 libGL that libsfml-window links, by its install name. */
++        "@rpath/libGL.1.dylib",
++#endif
+         "libGL.so.1",
+         "libGL.so"
+     };

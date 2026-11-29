@@ -1,0 +1,12 @@
+Package: libsfml-system3.1
+Version: @DEB_SFML_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Section: Libraries
+Priority: optional
+Homepage: https://www.sfml-dev.org/
+Description: Simple and Fast Multimedia Library - system module
+ SFML 3.1 for the Xios desktop: X11 windows (in the iosc desktop's Xwayland),
+ desktop OpenGL through Mesa, sound through PulseAudio.
+ .
+ This package has the system module: threads, clocks, strings and files.
