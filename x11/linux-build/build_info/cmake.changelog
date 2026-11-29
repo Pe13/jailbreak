@@ -1,0 +1,8 @@
+cmake (4.5.1+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * CMake 4.5.1 (was Procursus's 3.30.2), for building projects on the iPad
+    (ROADMAP R24). CMake 4 refuses cmake_minimum_required below 3.5: pass
+    -DCMAKE_POLICY_VERSION_MINIMUM=3.5 for those. No man pages (they need
+    Sphinx); cmake --help-full has the same text.
+
+ -- Xios <root@localhost>  Fri, 27 Nov 2026 13:21:00 +0100

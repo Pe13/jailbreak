@@ -1,0 +1,15 @@
+ninja (1.13.2+ios2) iphoneos-arm64-rootless; urgency=medium
+
+  * Build commands run through the prefix's shell, /var/jb/bin/sh
+    (patch 0001). There is no /bin/sh on a rootless jailbreak, so +ios1 died
+    on its first command: "ninja: fatal: posix_spawn: No such file or
+    directory" (found by CMake's compiler check on the iPad).
+
+ -- Xios <root@localhost>  Sun, 29 Nov 2026 18:55:00 +0100
+
+ninja (1.13.2+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * ninja 1.13.2 (was Procursus's 1.11.1), for building projects on the
+    iPad (ROADMAP R24). Tests are not built.
+
+ -- Xios <root@localhost>  Fri, 27 Nov 2026 11:54:00 +0100

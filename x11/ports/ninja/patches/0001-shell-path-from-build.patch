@@ -1,0 +1,32 @@
+Build commands run through a shell named at build time (NINJA_SHELL, default /bin/sh).
+A rootless jailbreak has no /bin/sh, so ninja on the iPad died on its first command
+with "ninja: fatal: posix_spawn: No such file or directory" (libiosexec only rewrites
+#! interpreters, not the program posix_spawn is given). The recipe passes
+$(MEMO_PREFIX)/bin/sh.
+
+--- a/src/subprocess-posix.cc
++++ b/src/subprocess-posix.cc
+@@ -35,6 +35,12 @@
+ 
+ #include "util.h"
+ 
++// The shell that runs build commands. A rootless jailbreak has no /bin/sh: the build
++// passes the prefix's shell (-DNINJA_SHELL='"<prefix>/bin/sh"').
++#ifndef NINJA_SHELL
++#define NINJA_SHELL "/bin/sh"
++#endif
++
+ using namespace std;
+ 
+ namespace {
+@@ -129,8 +135,8 @@
+   if (err != 0)
+     Fatal("posix_spawnattr_setflags: %s", strerror(err));
+ 
+-  const char* spawned_args[] = { "/bin/sh", "-c", command.c_str(), NULL };
+-  err = posix_spawn(&pid_, "/bin/sh", &action, &attr,
++  const char* spawned_args[] = { NINJA_SHELL, "-c", command.c_str(), NULL };
++  err = posix_spawn(&pid_, NINJA_SHELL, &action, &attr,
+         const_cast<char**>(spawned_args), environ);
+   if (err != 0)
+     Fatal("posix_spawn: %s", strerror(err));

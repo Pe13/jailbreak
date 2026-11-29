@@ -1,0 +1,37 @@
+kwsys: the iOS SDK doesn't define MAC_OS_X_VERSION_MAX_ALLOWED, so DynamicLoader took the
+Mac OS X 10.2 NSModule path (no such API on iOS). Use dlopen there, as on macOS. The
+kwsys part of Procursus's target-conditionals.diff, redone for 4.5.1 (its cmlibuv hunks
+are not needed: the recipe uses the system libuv).
+
+--- a/Source/kwsys/DynamicLoader.hxx.in
++++ b/Source/kwsys/DynamicLoader.hxx.in
+@@ -13,7 +13,8 @@
+ #  include <windows.h>
+ #elif defined(__APPLE__)
+ #  include <AvailabilityMacros.h>
+-#  if MAC_OS_X_VERSION_MAX_ALLOWED < 1030
++#  include <TargetConditionals.h>
++#  if MAC_OS_X_VERSION_MAX_ALLOWED < 1030 && !TARGET_OS_IPHONE
+ #    include <mach-o/dyld.h>
+ #  endif
+ #elif defined(__BEOS__)
+@@ -53,7 +54,7 @@
+ #elif defined(_WIN32) && !defined(__CYGWIN__)
+   typedef HMODULE LibraryHandle;
+   static constexpr LibraryHandle InvalidLibrary = nullptr;
+-#elif defined(__APPLE__) && (MAC_OS_X_VERSION_MAX_ALLOWED < 1030)
++#elif defined(__APPLE__) && (MAC_OS_X_VERSION_MAX_ALLOWED < 1030) && !TARGET_OS_IPHONE
+   typedef NSModule LibraryHandle;
+   static constexpr LibraryHandle InvalidLibrary = 0;
+ #elif defined(__BEOS__)
+--- a/Source/kwsys/DynamicLoader.cxx
++++ b/Source/kwsys/DynamicLoader.cxx
+@@ -151,7 +151,7 @@
+ 
+ } // namespace KWSYS_NAMESPACE
+ 
+-#elif defined(__APPLE__) && (MAC_OS_X_VERSION_MAX_ALLOWED < 1030)
++#elif defined(__APPLE__) && (MAC_OS_X_VERSION_MAX_ALLOWED < 1030) && !TARGET_OS_IPHONE
+ // Implementation for Mac OS X 10.2.x and earlier
+ #  include <mach-o/dyld.h>
+ #  include <string.h> // for strlen

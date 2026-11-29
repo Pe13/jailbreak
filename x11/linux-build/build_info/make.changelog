@@ -1,0 +1,11 @@
+make (4.4.1+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * Built here from Procursus's recipe, plus patch 0001: recipes run through
+    /var/jb/bin/sh. GNU make's default shell is /bin/sh, which rootless does
+    not have, so any recipe line that needed a shell (";", "&&", pipes) failed
+    with "make: /bin/sh: No such file or directory"; CMake's Makefile
+    generator failed its compiler check the same way. A Makefile that sets
+    SHELL = /bin/sh gets the prefix's shell too. Earlier versions are
+    Procursus's 4.4.1, with no entry here.
+
+ -- Xios <root@localhost>  Sun, 29 Nov 2026 19:45:00 +0100

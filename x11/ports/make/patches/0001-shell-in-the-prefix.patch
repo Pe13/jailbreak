@@ -1,0 +1,39 @@
+Recipes run through the prefix's shell. GNU make's default shell is /bin/sh, which a
+rootless jailbreak does not have, so every recipe line that needs a shell (";", "&&",
+pipes, redirections) failed with "make: /bin/sh: No such file or directory" (Error 127);
+only simple lines worked, because make runs those itself. The default is now
+MAKE_DEFAULT_SHELL (the recipe passes $(MEMO_PREFIX)/bin/sh), and a Makefile that
+sets SHELL = /bin/sh, as every CMake-generated one does, gets that shell too.
+
+--- a/src/job.c
++++ b/src/job.c
+@@ -76,7 +76,12 @@
+ 
+ #else
+ 
+-const char *default_shell = "/bin/sh";
++/* Xios: the shell is named at build time. A rootless jailbreak has no /bin/sh; the
++   build passes -DMAKE_DEFAULT_SHELL='"<prefix>/bin/sh"'.  */
++#ifndef MAKE_DEFAULT_SHELL
++# define MAKE_DEFAULT_SHELL "/bin/sh"
++#endif
++const char *default_shell = MAKE_DEFAULT_SHELL;
+ int batch_mode_shell = 0;
+ 
+ #endif
+@@ -3723,6 +3728,15 @@
+     warn_undefined_variables_flag = 0;
+ 
+     shell = allocated_variable_expand_for_file ("$(SHELL)", file);
++#if !defined(WINDOWS32) && !defined(__MSDOS__) && !defined(VMS) && !defined(__EMX__)
++    /* Xios: "SHELL = /bin/sh" (CMake's Makefiles, many hand-written ones) means the
++       system shell, which lives in the prefix here.  */
++    if (shell && streq (shell, "/bin/sh") && !streq (default_shell, "/bin/sh"))
++      {
++        free (shell);
++        shell = xstrdup (default_shell);
++      }
++#endif
+ #ifdef WINDOWS32
+     /*
+      * Convert to forward slashes so that construct_command_argv_internal()
