@@ -1,0 +1,19 @@
+WebContent: ask the linker for an 8 MiB main-thread stack on iOS (ld64 -stack_size).
+JavaScript runs on WebContent's main thread and needs JS::VM::MINIMUM_THREAD_STACK_SIZE;
+iOS gives a main thread 1 MiB. Replaces the recipe's post-link LC_MAIN edit
+(build_tools/macho-stack-size.py), which was needed while ladybird linked with lld.
+
+--- a/Services/WebContent/CMakeLists.txt
++++ b/Services/WebContent/CMakeLists.txt
+@@ -42,6 +42,11 @@
+ endif()
+ 
+ target_link_libraries(WebContent PRIVATE webcontentservice LibSandbox LibURL)
++if (IOS)
++    # JavaScript runs on the main thread and needs JS::VM::MINIMUM_THREAD_STACK_SIZE (8 MiB);
++    # an iOS process gets 1 MiB unless the executable asks for more.
++    target_link_options(WebContent PRIVATE "LINKER:-stack_size,0x800000")
++endif()
+ target_compile_options(WebContent PRIVATE $<$<COMPILE_LANG_AND_ID:CXX,Clang,AppleClang>:-Wexit-time-destructors>)
+ 
+ if(WIN32)

@@ -11,7 +11,7 @@ endif
 SUBPROJECTS      += ladybird
 LADYBIRD_COMMIT  := 492ad9f11cd1a53c61cfb76aac9104a37843c5f3
 LADYBIRD_VERSION := 0.1.0~git20261125.492ad9f1
-DEB_LADYBIRD_V   ?= $(LADYBIRD_VERSION)+ios6
+DEB_LADYBIRD_V   ?= $(LADYBIRD_VERSION)+ios7
 
 # The PDF viewer: the version and patch of upstream's vcpkg port (Meta/CMake/vcpkg/overlay-ports/pdfjs), laid out as it does.
 # It is JavaScript, with nothing to compile.
@@ -19,12 +19,14 @@ LADYBIRD_PDFJS_V      := 6.5.438
 LADYBIRD_PDFJS_SHA512 := 708da0d1e90058bfb974991c39fa46dbd81fa1882003d05964071be753866dc2502ff21c135170b42a915ad4704f9969863f2d0ce78f55658adc4a67b776779e
 LADYBIRD_PDFJS_DIR    = $(BUILD_WORK)/ladybird/xios-pdfjs
 
-# Optimised for the M1 (the code needs an A14 or newer; use apple-a10 for older iPads). C++ is link-time optimised, which
-# needs lld: our cctools ld was built without LTO. Rust gets one codegen unit but no LTO: that puts a copy of std in every staticlib.
+# Optimised for the M1 (the code needs an A14 or newer; use apple-a10 for older iPads). C++ is link-time optimised (ThinLTO),
+# linked by ld64 with libLTO (x11/tools/install-cctools-lto.sh), which also honours WebContent's -stack_size (patch 0010;
+# ld64.lld accepts it but writes 0). LAGOM_USE_LINKER=SYSTEM: left empty, Lagom picks lld itself (use_linker.cmake). Rust gets one codegen unit but no LTO: that puts a copy of std in every staticlib.
 LADYBIRD_CPU   ?= apple-m1
 LADYBIRD_CARGO  = CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1 RUSTFLAGS="-Ctarget-cpu=$(LADYBIRD_CPU)"
 
 ladybird-setup: setup
+	@$(GNU_HOST_TRIPLE)-ld -v 2>&1 | grep -q 'LTO support' || { echo "$(GNU_HOST_TRIPLE)-ld has no LTO support: run x11/tools/install-cctools-lto.sh"; exit 1; }
 	$(call QT6_WRITE_IOSEXEC_FIXUP)
 	$(call QT6_RM_SHADOW_HEADERS)
 	# A git tree, because the build reads its own HEAD.
@@ -59,7 +61,7 @@ ladybird: ladybird-setup skia qtbase qtpositioning qtwayland brotli curl fast-fl
 			-DCMAKE_OBJCXX_FLAGS="$(CXXFLAGS) -include $(QT6_IOSEXEC_FIXUP_H) -D__IOS__ -mcpu=$(LADYBIRD_CPU)" \
 			-DCMAKE_AR=/usr/bin/llvm-ar \
 			-DCMAKE_RANLIB=/usr/bin/llvm-ranlib \
-			-DLAGOM_USE_LINKER=LLD \
+			-DLAGOM_USE_LINKER=SYSTEM \
 			-DIOS=ON \
 			-DBUILD_SHARED_LIBS=OFF \
 			-DCMAKE_INSTALL_LIBEXECDIR=libexec/ladybird \
@@ -88,9 +90,6 @@ ladybird-package: ladybird-stage
 	rm -rf $(BUILD_DIST)/ladybird
 	mkdir -p $(BUILD_DIST)/ladybird
 	cp -a $(BUILD_STAGE)/ladybird/. $(BUILD_DIST)/ladybird
-
-	# JavaScript runs on WebContent's main thread and expects 8 MiB of stack (JS::VM::MINIMUM_THREAD_STACK_SIZE).
-	python3 $(BUILD_TOOLS)/macho-stack-size.py $(BUILD_DIST)/ladybird/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/libexec/ladybird/WebContent 0x800000
 
 	# ladybird.mk Wrapper. The real binary stays in bin/ (it finds ../libexec/ladybird and ../share/Lagom from its own
 	# path); bin/Ladybird sets what a Qt Wayland client needs here, as bin/mixxx does. ANGLE comes after the

@@ -1,3 +1,15 @@
+ladybird (0.1.0~git20261125.492ad9f1+ios7) iphoneos-arm64-rootless; urgency=medium
+
+  * Linked by ld64 with libLTO instead of lld (LAGOM_USE_LINKER=SYSTEM; left
+    empty, Lagom picks lld itself): WebContent's 8 MiB main-thread stack is
+    set at link time (-stack_size, patch 0010) instead of by editing LC_MAIN
+    after the link, which lld needed because ld64.lld writes 0 for
+    -stack_size. Checked in the deb: stacksize 8388608. Linking takes longer
+    (the executables' links 369 s vs 260 s in a clean build; ld64's ThinLTO
+    generates code it strips later).
+
+ -- Xios <root@localhost>  Fri, 27 Nov 2026 13:32:00 +0100
+
 ladybird (0.1.0~git20261125.492ad9f1+ios6) iphoneos-arm64-rootless; urgency=medium
 
   * Tabs opened later asked for the screen's pixel ratio, which Wayland rounds
