@@ -1,0 +1,21 @@
+xios-session (1.0.86-36) iphoneos-arm64-rootless; urgency=medium
+
+  * xios-tmp-link: the "Oldest entries" list no longer shows ls's "total"
+    line. -35 tested on the iPad: --check, the refusal without a terminal,
+    --yes --keep, --yes, and the postinst on a full, an empty and a missing
+    directory (against a test prefix; the real /var/jb/tmp was already linked).
+
+ -- Xios <root@localhost>  Sun, 29 Nov 2026 21:40:00 +0100
+
+xios-session (1.0.86-35) iphoneos-arm64-rootless; urgency=medium
+
+  * New command xios-tmp-link: makes /var/jb/tmp a symlink to
+    /private/var/tmp, which iOS empties at boot (the bootstrap's directory
+    is never cleaned; on the owner's iPad it held 264 MB from October). It
+    lists the contents and asks first, stops the desktops, restarts ioscd,
+    and deletes the old contents unless --keep is given.
+  * postinst links an empty or missing /var/jb/tmp itself; a directory
+    with contents is left alone with a warning pointing to xios-tmp-link.
+  * Earlier versions have no entry here.
+
+ -- Xios <root@localhost>  Sun, 29 Nov 2026 21:30:00 +0100

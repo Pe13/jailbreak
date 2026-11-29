@@ -1,0 +1,109 @@
+#!/usr/bin/env bash
+# xios-tmp-link: make the jailbreak's tmp (<prefix>/tmp, /var/jb/tmp on Dopamine) a symlink
+# to /private/var/tmp, which iOS empties at every boot.
+#
+# A rootless bootstrap ships <prefix>/tmp as a real directory that nothing ever cleans: logs,
+# sockets, session markers and test files pile up across reboots, and a stale socket or marker
+# can confuse the next session. With the link, everything Xios keeps there starts fresh at boot.
+# Checked on iOS 16.6 / Dopamine: the Xios app, ioscd, iosc, Xwayland, PulseAudio and the
+# Settings pane all work through it. Programs signed with the GPU entitlements must not be RUN
+# from it (iOS kills them there); installed programs live in <prefix>/usr and are unaffected.
+#
+# Usage (as root):
+#   xios-tmp-link            show what is in the directory, ask, then convert
+#   xios-tmp-link --yes      convert without asking
+#   xios-tmp-link --keep     keep the old contents in <prefix>/tmp.old-<date> instead of deleting them
+#   xios-tmp-link --check    only report the current state (exit 0 linked, 1 not linked)
+set -u
+
+TARGET=/private/var/tmp
+JB="${XIOS_JB:-$(cd "$(dirname "$0")/../../.." && pwd -L)}"
+TMPDIR_JB="$JB/tmp"
+YES=0 KEEP=0 CHECK=0
+for a in "$@"; do
+    case "$a" in
+        --yes|-y) YES=1 ;;
+        --keep)   KEEP=1 ;;
+        --check)  CHECK=1 ;;
+        -h|--help) sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        *) echo "xios-tmp-link: unknown option $a" >&2; exit 2 ;;
+    esac
+done
+export PATH="$JB/usr/local/bin:$JB/usr/bin:$JB/usr/sbin:$JB/bin:$JB/sbin:$PATH"
+
+if [ -L "$TMPDIR_JB" ]; then
+    echo "$TMPDIR_JB is already a symlink to $(readlink "$TMPDIR_JB")."
+    exit 0
+fi
+if [ "$CHECK" = 1 ]; then
+    echo "$TMPDIR_JB is a real directory (not cleaned at boot)."
+    exit 1
+fi
+[ "$(id -u)" = 0 ] || { echo "xios-tmp-link: run it as root" >&2; exit 1; }
+[ -d "$TARGET" ] || { echo "xios-tmp-link: $TARGET does not exist" >&2; exit 1; }
+
+if [ -d "$TMPDIR_JB" ]; then
+    n=$(ls -A "$TMPDIR_JB" | wc -l | tr -d ' ')
+    size=$(du -sh "$TMPDIR_JB" 2>/dev/null | cut -f1)
+    echo "$TMPDIR_JB is a real directory: $n entries, $size. iOS never cleans it."
+    if [ "$n" -gt 0 ]; then
+        echo "Oldest entries:"
+        ls -lt "$TMPDIR_JB" | sed 1d | tail -n 5 | sed "s/^/  /"
+    fi
+    echo
+    echo "Converting it will:"
+    echo "  - stop every Xios desktop (xios-session stop all) and restart ioscd;"
+    echo "  - make $TMPDIR_JB a symlink to $TARGET, which iOS empties at boot;"
+    if [ "$KEEP" = 1 ]; then
+        echo "  - keep the current contents in $TMPDIR_JB.old-<date> (delete it yourself later)."
+    else
+        echo "  - DELETE the current contents (use --keep to keep them)."
+    fi
+    if [ "$YES" != 1 ]; then
+        if [ ! -t 0 ]; then
+            echo "Not a terminal: rerun with --yes to confirm." >&2
+            exit 1
+        fi
+        printf 'Type yes to continue: '
+        read -r answer
+        [ "$answer" = yes ] || { echo "Nothing changed."; exit 1; }
+    fi
+fi
+
+IOSCD_PLIST="$JB/Library/LaunchDaemons/com.max.ioscd.plist"
+BROKER_PLIST="$JB/Library/LaunchDaemons/com.max.xios.metal-event-broker.plist"
+
+# Everything that keeps sockets or logs open in the directory.
+xios-session stop all >/dev/null 2>&1 || true
+for p in "$IOSCD_PLIST" "$BROKER_PLIST"; do
+    [ -f "$p" ] && launchctl unload "$p" 2>/dev/null
+done
+for name in pulseaudio xios-audiod xios-mediad Xwayland iosc; do
+    for pid in $(ps ax -o pid=,comm= | awk -v n="$name" '{c=$2; sub(".*/", "", c); if (c == n) print $1}'); do
+        kill "$pid" 2>/dev/null
+    done
+done
+sleep 1
+
+if [ -d "$TMPDIR_JB" ]; then
+    old="$TMPDIR_JB.old-$(date +%Y%m%d-%H%M%S)"
+    mv "$TMPDIR_JB" "$old" || { echo "xios-tmp-link: could not move $TMPDIR_JB aside" >&2; exit 1; }
+fi
+if ! ln -s "$TARGET" "$TMPDIR_JB"; then
+    echo "xios-tmp-link: could not create the symlink" >&2
+    [ -n "${old:-}" ] && mv "$old" "$TMPDIR_JB"
+    exit 1
+fi
+
+for p in "$BROKER_PLIST" "$IOSCD_PLIST"; do
+    [ -f "$p" ] && launchctl load "$p" 2>/dev/null
+done
+
+if [ -n "${old:-}" ]; then
+    if [ "$KEEP" = 1 ]; then
+        echo "Old contents kept in $old."
+    else
+        rm -rf "$old"
+    fi
+fi
+echo "Done: $TMPDIR_JB -> $TARGET. Start a desktop again from the Xios app or with xios-session."

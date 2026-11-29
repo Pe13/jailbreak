@@ -5,6 +5,23 @@ case "$1" in
     if [ -x @MEMO_PREFIX@@MEMO_SUB_PREFIX@/bin/glib-compile-schemas ]; then
       @MEMO_PREFIX@@MEMO_SUB_PREFIX@/bin/glib-compile-schemas @MEMO_PREFIX@@MEMO_SUB_PREFIX@/share/glib-2.0/schemas >/dev/null 2>&1 || true
     fi
+    # The jailbreak's tmp should be a symlink to /private/var/tmp, which iOS empties at boot
+    # (xios-tmp-link). Only an empty or missing directory is converted here; one with contents
+    # is left alone with a warning, because converting it deletes them.
+    T=@MEMO_PREFIX@/tmp
+    if [ -n "@MEMO_PREFIX@" ] && [ ! -L "$T" ] && [ -d /private/var/tmp ]; then
+      if [ ! -e "$T" ] || { [ -d "$T" ] && [ -z "$(ls -A "$T" 2>/dev/null)" ]; }; then
+        rmdir "$T" 2>/dev/null || true
+        ln -s /private/var/tmp "$T" && echo "xios-session: $T now links to /private/var/tmp (emptied at every boot)."
+      else
+        n=$(ls -A "$T" | wc -l | tr -d ' ')
+        size=$(du -sh "$T" 2>/dev/null | cut -f1)
+        echo "xios-session: WARNING: $T is a real directory ($n entries, $size) that iOS never cleans."
+        echo "xios-session: Xios works best with it linked to /private/var/tmp, which iOS empties at boot."
+        echo "xios-session: Nothing was changed. To convert it (this deletes its current contents),"
+        echo "xios-session: run as root: xios-tmp-link   (it shows the contents and asks first; --keep keeps them)"
+      fi
+    fi
     ;;
 esac
 exit 0

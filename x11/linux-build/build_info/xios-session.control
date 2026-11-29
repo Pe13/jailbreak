@@ -33,6 +33,10 @@ Description: pick-a-desktop session launcher for the Xios stack
  only the process groups it recorded, and a non-slot start leaves every slot
  alone. "xios-session stop all" stops everything.
  .
+ xios-tmp-link (as root) makes /var/jb/tmp a symlink to /private/var/tmp, which
+ iOS empties at boot; it shows what is there and asks first. The postinst
+ converts an empty /var/jb/tmp by itself and only warns about a full one.
+ .
  In-app session picks use the ioscd control socket; this package does not ship
  a request-file watcher or legacy fallback path.
  .

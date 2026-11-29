@@ -7,7 +7,7 @@ endif
 
 SUBPROJECTS          += xios-session
 XIOS_SESSION_VERSION := 1.0.86
-DEB_XIOS_SESSION_V   ?= $(XIOS_SESSION_VERSION)-34
+DEB_XIOS_SESSION_V   ?= $(XIOS_SESSION_VERSION)-36
 
 ifneq ($(wildcard $(BUILD_WORK)/xios-session/.build_complete),)
 xios-session:
@@ -17,7 +17,7 @@ xios-session:
 	rm -rf $(BUILD_STAGE)/xios-session
 	mkdir -p $(BUILD_WORK)/xios-session
 	mkdir -p $(BUILD_STAGE)/xios-session/$(MEMO_PREFIX)/usr/local/bin $(BUILD_STAGE)/xios-session/$(MEMO_PREFIX)/libexec/xios-session
-	for f in xios-session xios-status xios-start-a11y xios-ios-apps; do \
+	for f in xios-session xios-status xios-start-a11y xios-ios-apps xios-tmp-link; do \
 		install -m 0755 $(XIOS_X11_DIR)/apps/iosc-desktop/$$f $(BUILD_STAGE)/xios-session/$(MEMO_PREFIX)/usr/local/bin/$$f; \
 	done
 	install -m 0755 $(XIOS_X11_DIR)/apps/iosc-desktop/xios-open-ios-app $(BUILD_STAGE)/xios-session/$(MEMO_PREFIX)/libexec/xios-session/xios-open-ios-app
