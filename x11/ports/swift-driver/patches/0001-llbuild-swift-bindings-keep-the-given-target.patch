@@ -1,0 +1,18 @@
+llbuild sets -target <arch>-apple-macosx10.10 for its Swift bindings on any Darwin system,
+which overrides the iOS target of a cross build ("unable to load standard library for
+target arm64-apple-macosx10.10"). Keep it only when no target is given.
+
+--- a/llbuild/products/llbuildSwift/CMakeLists.txt
++++ b/llbuild/products/llbuildSwift/CMakeLists.txt
+@@ -6,7 +6,10 @@
+ 
+ # TODO(compnerd) move both of these outside of the CMake into the invocation
+ if(CMAKE_SYSTEM_NAME STREQUAL Darwin)
+-  add_compile_options(-target ${CMAKE_OSX_ARCHITECTURES}-apple-macosx10.10)
++  # Xios: only when no target is given (macOS); a build for iOS sets CMAKE_Swift_COMPILER_TARGET.
++  if(NOT CMAKE_Swift_COMPILER_TARGET)
++    add_compile_options(-target ${CMAKE_OSX_ARCHITECTURES}-apple-macosx10.10)
++  endif()
+   if(NOT CMAKE_OSX_SYSROOT STREQUAL "")
+     add_compile_options(-sdk ${CMAKE_OSX_SYSROOT})
+   endif()

@@ -1,0 +1,15 @@
+swift-driver-6.4.3 (6.4.3+ios2) iphoneos-arm64-rootless; urgency=medium
+
+  * swiftc can start its jobs (patch 0002): swift-tools-support-core left out
+    its posix_spawn and execv code on iOS, so +ios1 stopped with SIGTRAP
+    (exit 133, no message) before running swift-frontend.
+
+ -- Xios <root@localhost>  Sun, 29 Nov 2026 19:20:00 +0100
+
+swift-driver-6.4.3 (6.4.3+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * swift-driver 6.4.3 for the iPad, with llbuild, swift-tools-support-core
+    and swift-argument-parser 1.6.1 built in. Before: swiftc warned "using
+    (deprecated) legacy driver".
+
+ -- Xios <root@localhost>  Fri, 27 Nov 2026 11:52:00 +0100
