@@ -1,0 +1,28 @@
+Subject: [PATCH] porttime: return microseconds per host tick as a double
+
+A host tick is a fraction of a microsecond on every Apple device (1/24 on the A10:
+timebase 125/3), so the integer result was 0 and host_ticks_per_byte divided by it.
+Upstream's series (0001) has the same fault.
+
+--- a/porttime/ptmacosx_mach.c
++++ b/porttime/ptmacosx_mach.c
+@@ -242,7 +242,7 @@
+ #endif
+ }
+ 
+-uint64_t Pt_MicrosPerHostTick(void)
++double Pt_MicrosPerHostTick(void)
+ {
+ #if TARGET_OS_OSX
+     return 1000000.0 / AudioGetHostClockFrequency();
+--- a/porttime/ptmacosx.h
++++ b/porttime/ptmacosx.h
+@@ -12,7 +12,7 @@
+ 
+ uint64_t Pt_HostTimeToNanos(uint64_t host_time);
+ 
+-uint64_t Pt_MicrosPerHostTick(void);
++double Pt_MicrosPerHostTick(void);
+ 
+ /** @} */
+ 

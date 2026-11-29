@@ -1,2 +1,3 @@
 0001-ios-coremidi.patch
 0002-coremidi-framework-name.patch
+0003-micros-per-host-tick-double.patch
