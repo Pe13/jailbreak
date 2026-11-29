@@ -1,0 +1,12 @@
+Package: golang-all
+Version: @DEB_GO_TOOLCHAIN_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Depends: golang-1.27-go (= @DEB_GO_TOOLCHAIN_V@)
+Section: Development
+Priority: optional
+Homepage: https://go.dev/
+Description: Go compiler and tools (current version)
+ Pulls in Go 1.27. The plain commands go and gofmt are update-alternatives
+ links to the newest installed version; switch with update-alternatives
+ --config go.

@@ -1,0 +1,3 @@
+0001-exec-through-libiosexec-on-ios.patch
+0002-keep-ldid-signature-on-ios-hosts.patch
+0003-ios-executable-path-from-apple-argument.patch

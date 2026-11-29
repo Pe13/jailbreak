@@ -1,0 +1,14 @@
+#!/bin/sh
+# go and gofmt as alternatives (group go), one entry per installed version; the highest is
+# the default (priority 1000 + minor). `update-alternatives --config go`.
+set -e
+B=@MEMO_PREFIX@@MEMO_SUB_PREFIX@/bin
+if [ "$1" = configure ]; then
+  for p in "$B"/go-1.*; do
+    [ -e "$p" ] || continue
+    v=${p##*/go-}
+    update-alternatives --install "$B/go" go "$p" $((1000 + ${v#1.})) \
+      --slave "$B/gofmt" gofmt "$B/gofmt-$v"
+  done
+fi
+exit 0

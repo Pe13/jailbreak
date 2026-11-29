@@ -1,0 +1,19 @@
+golang-all (1.27.4+ios3) iphoneos-arm64-rootless; urgency=medium
+
+  * Rebuilt with golang-1.27-go 1.27.4+ios3 (libiosexec-dev dependency).
+
+ -- Xios <root@localhost>  Sun, 29 Nov 2026 19:30:00 +0100
+
+golang-all (1.27.4+ios2) iphoneos-arm64-rootless; urgency=medium
+
+  * Rebuilt with golang-1.27-go 1.27.4+ios2 (os.Executable fix in the
+    runtime sources, patch 0003).
+
+ -- Xios <root@localhost>  Sun, 29 Nov 2026 18:45:00 +0100
+
+golang-all (1.27.4+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * Go 1.27.4, cross-built to run on the iPad (iOS 16 and up), linking
+    through clang-21. Before: Procursus's golang 1.22 recipe, not built here.
+
+ -- Xios <root@localhost>  Fri, 27 Nov 2026 09:25:00 +0100

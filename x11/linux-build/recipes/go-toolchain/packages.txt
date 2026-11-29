@@ -1,0 +1,23 @@
+# Which package each staged file of go-toolchain goes to (swift-toolchain/split-packages.sh).
+# <package> <pattern>: shell case patterns relative to $(MEMO_PREFIX)$(MEMO_SUB_PREFIX), with
+# T/ meaning lib/go-1.27/ (GOROOT). The first matching line wins; every staged file must
+# match one line, or the split fails. Package "-" leaves the file out.
+
+# The commands, the tools they run (compile, link, asm, cgo, vet, ...) and the runtime
+# headers the assembler includes
+golang-1.27-go          T/bin/go
+golang-1.27-go          T/bin/gofmt
+golang-1.27-go          T/pkg/tool/ios_arm64/*
+golang-1.27-go          T/pkg/include/*
+golang-1.27-go          T/VERSION
+golang-1.27-go          T/go.env
+golang-1.27-go          T/LICENSE
+golang-1.27-go          T/PATENTS
+
+# Everything go compiles from (std is built from source into GOCACHE), the time zone
+# database and misc/
+golang-1.27-src         T/src/*
+golang-1.27-src         T/lib/*
+golang-1.27-src         T/misc/*
+golang-1.27-src         T/api/*
+golang-1.27-src         T/doc/*

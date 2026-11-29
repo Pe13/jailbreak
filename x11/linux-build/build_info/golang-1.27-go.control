@@ -1,0 +1,14 @@
+Package: golang-1.27-go
+Version: @DEB_GO_TOOLCHAIN_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Depends: golang-1.27-src (= @DEB_GO_TOOLCHAIN_V@), clang-21 (>= 21.1.6+ios2), libclang-common-21-dev (>= 21.1.6+ios2), libiosexec-dev, ldid
+Section: Development
+Priority: optional
+Homepage: https://go.dev/
+Description: Go 1.27 compiler and tools
+ go and gofmt 1.27.4 (compiler, assembler, linker, cgo, vet), for iOS 16 and
+ up, as go-1.27 and gofmt-1.27. Programs link through clang-21, whose linker
+ signs them with ldid; the SDK is Theos's iPhoneOS27.2.sdk (~/theos/sdks, not
+ included). os/exec goes through libiosexec, so programs can run #! scripts.
+ Install golang-all for the plain commands.

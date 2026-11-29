@@ -1,0 +1,27 @@
+golang-1.27-go (1.27.4+ios3) iphoneos-arm64-rootless; urgency=medium
+
+  * Depends on libiosexec-dev: every program links -liosexec (patch 0001),
+    and without the library's development file each link failed with
+    "ld: library not found for -liosexec". Tested on the iPad with it
+    installed: hello world, cgo, a module from proxy.golang.org, go test,
+    go vet, gofmt, go run, a #! script through os/exec, and the ldid
+    signature kept (193 entitlements).
+
+ -- Xios <root@localhost>  Sun, 29 Nov 2026 19:30:00 +0100
+
+golang-1.27-go (1.27.4+ios2) iphoneos-arm64-rootless; urgency=medium
+
+  * os.Executable works on the iPad (patch 0003): the runtime now reads
+    executable_path= from apple[], main's fourth argument, when it isn't after
+    envp. Before, `go` failed at start with "'go' binary is trimmed and GOROOT
+    is not set", and every program built with it got the same os.Executable
+    error.
+
+ -- Xios <root@localhost>  Sun, 29 Nov 2026 18:45:00 +0100
+
+golang-1.27-go (1.27.4+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * Go 1.27.4, cross-built to run on the iPad (iOS 16 and up), linking
+    through clang-21. Before: Procursus's golang 1.22 recipe, not built here.
+
+ -- Xios <root@localhost>  Fri, 27 Nov 2026 09:25:00 +0100

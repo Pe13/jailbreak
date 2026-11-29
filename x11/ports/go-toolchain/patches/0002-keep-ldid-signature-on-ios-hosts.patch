@@ -1,0 +1,146 @@
+Keep the ldid signature and entitlements of programs linked on the iPad. The toolchain's
+ld wrapper (swift-toolchain) signs with ldid and general.xml; cmd/link's Mach-O UUID
+rewrite and cmd/go's build ID rewrite would re-sign ad hoc and drop the entitlements, or
+leave a signature that no longer matches. On an iOS host both now read the entitlements
+first and sign again with ldid after the edit.
+
+--- a/src/cmd/internal/codesign/ldid.go
++++ b/src/cmd/internal/codesign/ldid.go
+@@ -0,0 +1,63 @@
++// Xios: on the iPad (an iOS host), the C linker is the toolchain's ld wrapper, which signs
++// what it links with ldid and Procursus's entitlements (general.xml, or debug.xml with
++// XIOS_SIGN_DEBUG=1). cmd/link then rewrites the Mach-O UUID and cmd/go the Go build ID,
++// and both re-sign ad hoc, which drops the entitlements (or, when the signature size
++// differs, leaves a signature iOS rejects). ReadLdid records the entitlements before such
++// an edit and Ldid.Sign signs again with ldid after it. Elsewhere it does nothing.
++
++package codesign
++
++import (
++	"bytes"
++	"fmt"
++	"os"
++	"os/exec"
++	"runtime"
++)
++
++const ldidPath = "@MEMO_PREFIX@@MEMO_SUB_PREFIX@/bin/ldid"
++
++// Ldid holds the entitlements of a file signed with ldid.
++type Ldid struct {
++	ents []byte
++}
++
++// ReadLdid returns the entitlements of the Mach-O file name when running on iOS with
++// ldid installed, or nil.
++func ReadLdid(name string) *Ldid {
++	if runtime.GOOS != "ios" {
++		return nil
++	}
++	if _, err := os.Stat(ldidPath); err != nil {
++		return nil
++	}
++	out, err := exec.Command(ldidPath, "-e", name).Output()
++	if err != nil {
++		return nil
++	}
++	return &Ldid{ents: bytes.TrimSpace(out)}
++}
++
++// Sign signs name again with ldid and the entitlements ReadLdid found.
++func (l *Ldid) Sign(name string) error {
++	flag := "-S"
++	if len(l.ents) > 0 {
++		f, err := os.CreateTemp("", "go-ldid-*.xml")
++		if err != nil {
++			return err
++		}
++		defer os.Remove(f.Name())
++		_, err = f.Write(l.ents)
++		if cerr := f.Close(); err == nil {
++			err = cerr
++		}
++		if err != nil {
++			return err
++		}
++		flag += f.Name()
++	}
++	if out, err := exec.Command(ldidPath, flag, name).CombinedOutput(); err != nil {
++		return fmt.Errorf("%s %s %s: %v\n%s", ldidPath, flag, name, err, out)
++	}
++	return nil
++}
+--- a/src/cmd/internal/buildid/rewrite.go
++++ b/src/cmd/internal/buildid/rewrite.go
+@@ -13,6 +13,7 @@
+ 	"debug/macho"
+ 	"fmt"
+ 	"io"
++	"os"
+ )
+ 
+ // FindAndHash reads all of r and returns the offsets of occurrences of id.
+@@ -100,6 +101,15 @@
+ }
+ 
+ func Rewrite(w io.WriterAt, pos []int64, id string) error {
++	// Xios: keep an ldid signature and its entitlements on the iPad (codesign/ldid.go).
++	var ldid *codesign.Ldid
++	f, isFile := w.(*os.File)
++	if isFile {
++		if _, _, ok := findMachoCodeSignature(w); ok {
++			ldid = codesign.ReadLdid(f.Name())
++		}
++	}
++
+ 	b := []byte(id)
+ 	for _, p := range pos {
+ 		if _, err := w.WriteAt(b, p); err != nil {
+@@ -107,6 +117,10 @@
+ 		}
+ 	}
+ 
++	if ldid != nil {
++		return ldid.Sign(f.Name())
++	}
++
+ 	// Update Mach-O code signature, if any.
+ 	if f, cmd, ok := findMachoCodeSignature(w); ok {
+ 		if codesign.Size(int64(cmd.Dataoff), "a.out") == int64(cmd.Datasize) {
+--- a/src/cmd/link/internal/ld/lib.go
++++ b/src/cmd/link/internal/ld/lib.go
+@@ -53,6 +53,7 @@
+ 	"time"
+ 
+ 	"cmd/internal/bio"
++	"cmd/internal/codesign"
+ 	"cmd/internal/goobj"
+ 	"cmd/internal/hash"
+ 	"cmd/internal/objabi"
+@@ -2104,6 +2105,13 @@
+ 		}
+ 	}
+ 
++	// Xios: on the iPad the C linker signed the output with ldid and entitlements; the
++	// edits below would leave it with Go's ad-hoc signature and none (see ldid.go).
++	var ldid *codesign.Ldid
++	if ctxt.IsDarwin() {
++		ldid = codesign.ReadLdid(*flagOutfile)
++	}
++
+ 	uuidUpdated := false
+ 	if combineDwarf {
+ 		// Find "dsymutils" and "strip" tools using CC --print-prog-name.
+@@ -2170,7 +2178,11 @@
+ 			})
+ 	}
+ 	hostlinkfips(ctxt, *flagOutfile, *flagFipso)
+-	if ctxt.NeedCodeSign() {
++	if ldid != nil {
++		if err := ldid.Sign(*flagOutfile); err != nil {
++			Exitf("%s: code signing failed: %v", os.Args[0], err)
++		}
++	} else if ctxt.NeedCodeSign() {
+ 		err := machoCodeSign(ctxt, *flagOutfile)
+ 		if err != nil {
+ 			Exitf("%s: code signing failed: %v", os.Args[0], err)

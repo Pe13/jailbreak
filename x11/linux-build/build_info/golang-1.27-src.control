@@ -1,0 +1,10 @@
+Package: golang-1.27-src
+Version: @DEB_GO_TOOLCHAIN_V@
+Architecture: all
+Maintainer: @DEB_MAINTAINER@
+Section: Development
+Priority: optional
+Homepage: https://go.dev/
+Description: Go 1.27 standard library source
+ The source of the standard library and commands, which go compiles programs
+ against, with the time zone database and misc/ (wasm_exec.js and others).

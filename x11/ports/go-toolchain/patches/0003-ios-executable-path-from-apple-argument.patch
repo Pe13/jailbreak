@@ -1,0 +1,47 @@
+os.Executable on the iPad: the runtime finds executable_path= by scanning past envp's
+NULL, where Darwin puts apple[]. On the jailbroken iPad the environment main receives is
+a rebuilt array that apple[] does not follow (the slot after envp's NULL is NULL), so
+os.Executable failed with "cannot find executable path" and the go command could not
+find GOROOT ("'go' binary is trimmed and GOROOT is not set"). dyld still passes apple[]
+as main's fourth argument: on ios, main saves it and sysargs reads executable_path=
+from it when the scan finds nothing.
+
+--- a/src/runtime/asm_arm64.s
++++ b/src/runtime/asm_arm64.s
+@@ -22,6 +22,10 @@
+ // external linking. The C startup code will call the symbol "main"
+ // passing argc and argv in the usual C ABI registers R0 and R1.
+ TEXT main(SB),NOSPLIT,$0
++#ifdef GOOS_ios
++	// dyld passes apple[] as main's fourth argument (see sysargs in os_darwin.go).
++	MOVD	R3, runtime·iosApple(SB)
++#endif
+ 	JMP	runtime·rt0_go(SB)
+ 
+ // _rt0_arm64_lib is common startup code for most arm64 systems when
+--- a/src/runtime/os_darwin.go
++++ b/src/runtime/os_darwin.go
+@@ -479,8 +479,23 @@
+ 
+ 	// strip "executable_path=" prefix if available, it's added after OS X 10.11.
+ 	executablePath = stringslite.TrimPrefix(executablePath, "executable_path=")
++
++	// On a jailbroken iOS device the environment can be a rebuilt array that apple[]
++	// does not follow, so the scan above finds nothing. main saves apple[] from its
++	// fourth argument (asm_arm64.s); take executable_path= from there.
++	if executablePath == "" && iosApple != nil {
++		for i := int32(0); argv_index(iosApple, i) != nil; i++ {
++			if s := gostringnocopy(argv_index(iosApple, i)); stringslite.HasPrefix(s, "executable_path=") {
++				executablePath = s[len("executable_path="):]
++				break
++			}
++		}
++	}
+ }
+ 
++// iosApple is apple[], main's fourth argument, saved by main on ios (asm_arm64.s).
++var iosApple **byte
++
+ func signalM(mp *m, sig int) {
+ 	pthread_kill(pthread(mp.procid), uint32(sig))
+ }
