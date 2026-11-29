@@ -1,0 +1,42 @@
+python3.14 (3.14.10+ios4) iphoneos-arm64-rootless; urgency=medium
+
+  * MACOSX_DEPLOYMENT_TARGET is empty instead of ".": configure guessed it
+    from the build machine's sw_vers, which a Linux host lacks. "." made
+    every source build of a C extension fail in setuptools ("invalid literal
+    for int()"), and any real value would make the iPad's clang build the
+    extension for macOS. Tested with the change on the iPad: markupsafe built
+    from source, its extension is iOS (minos 16.0) and loads.
+  * The pip that ensurepip (and so every venv) installs is patched for iOS
+    devices: it accepts no macOS wheels (their binaries don't load on iOS;
+    universal2 ones matched before), only pure-Python wheels, wheels built
+    here and source builds; and it reads /var/jb/etc/pip.conf, shipped with
+    disable-pip-version-check, since upgrading pip from PyPI drops the patch.
+
+ -- Xios <root@localhost>  Sun, 29 Nov 2026 21:40:00 +0100
+
+python3.14 (3.14.10+ios3) iphoneos-arm64-rootless; urgency=medium
+
+  * urllib.request loads without _scproxy (patch 0004), which iOS can't
+    build (SystemConfiguration's proxy API is macOS-only): in +ios2
+    "import urllib.request" failed, and with it pip, ensurepip and
+    python3.14 -m venv. Proxies now come from the environment. Tested on
+    the iPad with the patched module: HTTPS to pypi.org, ensurepip.
+
+ -- Xios <root@localhost>  Sun, 29 Nov 2026 20:05:00 +0100
+
+python3.14 (3.14.10+ios2) iphoneos-arm64-rootless; urgency=medium
+
+  * stdout and stderr are the terminal again (patch 0003). Upstream sends
+    them to the Apple system log on iOS, which is meant for apps that embed
+    Python; in +ios1 print() and tracebacks printed nothing from a shell and
+    the exit status was still 0.
+
+ -- Xios <root@localhost>  Sun, 29 Nov 2026 19:05:00 +0100
+
+python3.14 (3.14.10+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * Python 3.14.10 beside Procursus's 3.9.9 (owner's request to bump it).
+    lib/python3/dist-packages is on sys.path; expat and libmpdec are the
+    bundled copies.
+
+ -- Xios <root@localhost>  Fri, 27 Nov 2026 12:37:00 +0100

@@ -1,0 +1,13 @@
+ctypes.util.find_library: also look in the jailbreak prefix's lib (Procursus's
+library-fallback.patch).
+
+--- a/Lib/ctypes/macholib/dyld.py
++++ b/Lib/ctypes/macholib/dyld.py
+@@ -31,6 +31,7 @@
+     "/usr/local/lib",
+     "/lib",
+     "/usr/lib",
++    "@MEMO_PREFIX@@MEMO_SUB_PREFIX@/lib",
+ ]
+ 
+ def dyld_env(env, var):

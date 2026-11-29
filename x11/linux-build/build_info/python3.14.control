@@ -1,0 +1,12 @@
+Package: python3.14
+Version: @DEB_PYTHON314_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Depends: libpython3.14 (= @DEB_PYTHON314_V@)
+Section: Scripting
+Priority: optional
+Homepage: https://www.python.org/
+Description: Python 3.14 interpreter
+ python3.14, pydoc3.14 and python3.14-config. Installs beside Procursus's
+ Python 3.9; the plain python3 command stays with the python3 package.
+ Modules installed with dpkg in lib/python3/dist-packages are on sys.path.

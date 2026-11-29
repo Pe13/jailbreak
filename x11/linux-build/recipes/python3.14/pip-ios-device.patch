@@ -1,0 +1,35 @@
+pip on a jailbroken iOS device (applied to the pip wheel that ensurepip bundles).
+
+- packaging's tags: Python here is a darwin build, so pip offered macOS wheel tags,
+  universal2 included on any non-Intel machine; those wheels hold macOS binaries, which
+  iOS won't load (charset-normalizer resolved to macosx_10_15_universal2). On an
+  iPhone/iPad/iPod machine it uses the generic tag, sysconfig.get_platform() normalised
+  (darwin_<kernel>_<machine>), which is what setuptools names the wheels it builds here.
+- appdirs: the global config directory is <prefix>/etc (/var/jb/etc) beside
+  <prefix>/usr, instead of /Library/Application Support/pip outside the jailbreak.
+
+--- a/pip/_vendor/packaging/tags.py
++++ b/pip/_vendor/packaging/tags.py
+@@ -799,6 +799,10 @@
+     """
+     Yields the :attr:`~Tag.platform` tags for the running interpreter.
+     """
++    if platform.system() == "Darwin" and platform.machine().startswith(("iPhone", "iPad", "iPod")):
++        # Xios: a darwin Python on a jailbroken iOS device. macOS wheels (universal2 included)
++        # hold macOS binaries, which iOS won't load: accept only the tag of wheels built here.
++        return _generic_platforms()
+     if platform.system() == "Darwin":
+         return mac_platforms()
+     elif platform.system() == "iOS":
+--- a/pip/_internal/utils/appdirs.py
++++ b/pip/_internal/utils/appdirs.py
+@@ -40,6 +40,9 @@
+ # for the discussion regarding site_config_dir locations
+ # see <https://github.com/pypa/pip/issues/1733>
+ def site_config_dirs(appname: str) -> list[str]:
++    if sys.platform == "darwin" and os.uname().machine.startswith(("iPhone", "iPad", "iPod")):
++        # Xios: the jailbreak's etc (<prefix>/etc, beside <prefix>/usr), as /etc on Linux.
++        return [os.path.normpath(os.path.join(sys.base_prefix, os.pardir, "etc"))]
+     if sys.platform == "darwin":
+         dirval = _appdirs.site_data_dir(appname, appauthor=False, multipath=True)
+         return dirval.split(os.pathsep)

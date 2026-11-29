@@ -1,0 +1,11 @@
+Package: libpython3.14
+Version: @DEB_PYTHON314_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Depends: libncursesw6 (>= 6.0), libreadline8 (>= 8.0), libssl3, libffi8, liblzma5 (>= 5.2.5), libgdbm6, libintl8, libzstd1, libsqlite3-1, libuuid16, libz1
+Section: Libraries
+Priority: optional
+Homepage: https://www.python.org/
+Description: Python 3.14 shared library and standard library
+ libpython3.14.dylib and lib/python3.14 (the standard library and its C
+ extension modules).

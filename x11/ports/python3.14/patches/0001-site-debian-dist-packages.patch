@@ -1,0 +1,15 @@
+Also look in lib/python3/dist-packages, where Procursus packages (dpkg, Debian layout)
+install pure-Python modules for every 3.x. pip keeps installing to
+lib/python3.14/site-packages.
+
+--- a/Lib/site.py
++++ b/Lib/site.py
+@@ -415,6 +415,8 @@
+                                     f"{implementation}{ver[0]}.{ver[1]}{abi_thread}",
+                                     "site-packages")
+                 sitepackages.append(path)
++            # Xios: packages installed with dpkg (Debian layout, shared by every 3.x).
++            sitepackages.append(os.path.join(prefix, "lib", "python3", "dist-packages"))
+         else:
+             sitepackages.append(prefix)
+             sitepackages.append(os.path.join(prefix, "Lib", "site-packages"))

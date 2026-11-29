@@ -1,0 +1,24 @@
+stdout and stderr are the terminal, not the Apple system log. Upstream defaults
+use_system_logger to 1 on iOS, where Python lives inside an app with no console; on the
+iPad python3.14 runs from a shell, and with the default print() and every traceback
+went to os_log: python3.14 -c "print(1)" printed nothing and exited 0.
+
+--- a/Python/initconfig.c
++++ b/Python/initconfig.c
+@@ -27,12 +27,11 @@
+ #endif
+ 
+ #ifdef __APPLE__
+-/* Enable system log by default on non-macOS Apple platforms */
+-#  if defined(TARGET_OS_IPHONE) && TARGET_OS_IPHONE
+-#define USE_SYSTEM_LOGGER_DEFAULT 1;
+-#  else
++/* Xios: python3 on a jailbroken iPad is a command-line program with a terminal, as on
++   macOS, so stdout and stderr stay the file descriptors. Upstream enables the system log
++   on iOS, where Python is embedded in an app; an embedding app can still set
++   PyConfig.use_system_logger. */
+ #define USE_SYSTEM_LOGGER_DEFAULT 0;
+-#  endif
+ #endif
+ 
+ #include "config_common.h"

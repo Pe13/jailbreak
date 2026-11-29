@@ -1,0 +1,24 @@
+urllib.request loads without _scproxy. On Darwin it imported _scproxy at module load,
+but _scproxy wraps SystemConfiguration's proxy API, which iOS lacks, so the iOS build
+has no _scproxy and "import urllib.request" failed with ModuleNotFoundError; pip and
+ensurepip (python3.14 -m venv) failed with it. Without _scproxy, proxies come from the
+environment, as on other Unix systems.
+
+--- a/Lib/urllib/request.py
++++ b/Lib/urllib/request.py
+@@ -2043,8 +2043,14 @@
+     return False
+ 
+ 
+-if sys.platform == 'darwin':
++# Xios: _scproxy wraps SystemConfiguration's proxy API, which is macOS-only, so an iOS
++# build has no _scproxy and uses the environment's proxies (the default branch below).
++try:
+     from _scproxy import _get_proxy_settings, _get_proxies
++except ImportError:
++    _get_proxy_settings = _get_proxies = None
++
++if sys.platform == 'darwin' and _get_proxies is not None:
+ 
+     def proxy_bypass_macosx_sysconf(host):
+         proxy_settings = _get_proxy_settings()

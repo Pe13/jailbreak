@@ -1,0 +1,10 @@
+Package: libpython3.14-dev
+Version: @DEB_PYTHON314_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Depends: libpython3.14 (= @DEB_PYTHON314_V@)
+Section: Development
+Priority: optional
+Homepage: https://www.python.org/
+Description: Python 3.14 headers and pkg-config files
+ For building C extensions and programs that embed Python 3.14.
