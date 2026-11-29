@@ -764,6 +764,7 @@ cd /home/pi/repos/Procursus-roothide && make rebuild-<pkg>-package
 - iPad13,16 (iPad Air 5, M1), iOS 16.6, Dopamine rootless, display 2360x1640 at 60 Hz (logical 1180x820).
 - SSH by key, no password: `root@<ip>` and `mobile@<ip>`. Use `-o BatchMode=yes -o ConnectTimeout=8`.
 - **The IP changes with the network.** At home it's 192.168.1.8. If you get `No route to host`, ask the owner for the current address, and update `THEOS_DEVICE_IP` in the gitignored `device.env`, which `x11/bin/xios-device` reads.
+- `/var/jb/tmp` is a symlink to `/private/var/tmp` (`xios-tmp-link`, from `xios-session`), which iOS empties at every boot: logs and test files there don't survive a reboot. A program signed with the GPU entitlements (`iosc-gpu-client-ent.xml`) is killed when run from it, so test binaries go in `/var/jb/var/mobile/tmp` (owner, 2026-11-29). Nothing cleans that directory: delete each binary as soon as it is no longer needed.
 - The device has no `pkill`, `pgrep`, `ping` or `gapplication`. Use `ps ax | grep` and `kill`. It does have `grim`, `otool`, `ldid`, `dpkg` and `apt`.
 - **Restarting things on the iPad is always safe while working on this repo** (owner, 2026-11-14): stopping or restarting sessions, the Xios app, `iosc`, Krita and other apps, and installing packages that restart daemons need no permission. Still look at `ps` first so you know what you are ending, and say what you restarted. Several desktops can run side by side as slots, which affects both behaviour and performance results.
 
