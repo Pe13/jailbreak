@@ -1,0 +1,17 @@
+xwayland (24.1.14+ios3) iphoneos-arm64-rootless; urgency=medium
+
+  * Depends on xkbcomp and xkeyboard-config: Xwayland runs xkbcomp to build
+    its keymap, and without it +ios2 stopped at start ("Failed to activate
+    virtual core keyboard").
+
+ -- Xios <root@localhost>  Sun, 29 Nov 2026 20:35:00 +0100
+
+xwayland (24.1.14+ios2) iphoneos-arm64-rootless; urgency=medium
+
+  * Links ANGLE's libGLESv2 (/var/jb/lib/angle) instead of Mesa's
+    (@rpath/libGLESv2.2.dylib, from libgles2-mesa, which the package does not
+    depend on): +ios1 died at launch on an iPad without libgles2-mesa
+    ("Library not loaded: @rpath/libGLESv2.2.dylib"), so the iosc desktop
+    had no X server. Earlier versions have no entry here.
+
+ -- Xios <root@localhost>  Sun, 29 Nov 2026 20:20:00 +0100

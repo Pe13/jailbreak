@@ -19,7 +19,7 @@ endif
 
 SUBPROJECTS      += xwayland
 XWAYLAND_VERSION := 24.1.14
-DEB_XWAYLAND_V   ?= $(XWAYLAND_VERSION)+ios1
+DEB_XWAYLAND_V   ?= $(XWAYLAND_VERSION)+ios3
 
 # libdrm is a links-only build shim: xwayland-window.h
 # includes <xf86drm.h> unconditionally (xwl_window / xwl_dmabuf_feedback carry
@@ -81,8 +81,10 @@ xwayland: xwayland-setup libpixman xorgproto xtrans libxkbfile libxfont2 libfont
 	#                gates it on build_glx). iOS has no client-side DRI drivers, so
 	#                GLX apps stay software regardless. GLX-on-EGL (needs a mesa
 	#                dri.pc) is a X1 follow-up; not needed for xterm/hitori/fluxbox.
+	# ANGLE's lib directory first (guide 8.45): -lGLESv2 otherwise finds Mesa's
+	# usr/lib/libGLESv2 (@rpath/libGLESv2.2.dylib), which isn't installed with ANGLE.
 	cd $(BUILD_WORK)/xwayland/build && \
-		OBJC="$(CC)" meson \
+		OBJC="$(CC)" LDFLAGS="-L$(BUILD_BASE)$(MEMO_PREFIX)/lib/angle $(LDFLAGS)" meson \
 		--cross-file cross.txt \
 		-Dglamor=true \
 		-Ddri3=false \
