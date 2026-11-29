@@ -1,0 +1,13 @@
+rust-src-1.100 (1.100.0+ios2) iphoneos-arm64-rootless; urgency=medium
+
+  * Rebuilt with rustc-1.100 1.100.0+ios2 (stripping in ld64, iOS 16.0 default
+    deployment target); no change in this package.
+
+ -- Xios <root@localhost>  Fri, 27 Nov 2026 01:20:00 +0100
+
+rust-src-1.100 (1.100.0+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * Rust 1.100.0 with its own LLVM 23.1.5, cross-built to run on the
+    iPad (iOS 16 and up). Before: no Rust package for the iPad.
+
+ -- Xios <root@localhost>  Thu, 26 Nov 2026 22:55:00 +0100

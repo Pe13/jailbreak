@@ -1,0 +1,15 @@
+rustc_llvm links LLVM's C++ library as libc++ only for *darwin* targets, so a compiler
+built to run on aarch64-apple-ios asked for -lstdc++ ("library not found"). Every
+Apple target uses libc++.
+
+--- a/compiler/rustc_llvm/build.rs	2026-11-27 00:23:08.502198653 +0100
++++ b/compiler/rustc_llvm/build.rs	2026-11-27 00:23:08.502277677 +0100
+@@ -485,7 +485,7 @@
+     let llvm_use_libcxx = tracked_env_var_os("LLVM_USE_LIBCXX");
+ 
+     let stdcppname = if target.contains("openbsd")
+-        || target.contains("darwin")
++        || target.contains("apple")
+         || target.contains("freebsd")
+         || target.contains("windows-gnullvm")
+         || target.contains("aix")

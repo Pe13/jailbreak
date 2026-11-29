@@ -1,0 +1,14 @@
+Package: rustc-1.100
+Version: @DEB_RUSTC_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Depends: libstd-rust-dev-1.100 (= @DEB_RUSTC_V@), clang-21 (>= 21.1.6+ios2), libclang-common-21-dev (>= 21.1.6+ios2)
+Suggests: cargo-1.100, rust-src-1.100
+Section: Development
+Priority: optional
+Homepage: https://www.rust-lang.org/
+Description: Rust 1.100 compiler
+ rustc and rustdoc 1.100.0 with Rust's own LLVM 23, for iOS 16 and up, as
+ rustc-1.100 and rustdoc-1.100. Programs, build scripts and proc macros are linked
+ by clang-21, whose linker signs them; the SDK is Theos's iPhoneOS27.2.sdk
+ (~/theos/sdks, not included). Install rust-all for the plain commands.

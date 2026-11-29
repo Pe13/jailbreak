@@ -1,0 +1,11 @@
+Package: rustfmt-1.100
+Version: @DEB_RUSTC_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Depends: rustc-1.100 (= @DEB_RUSTC_V@)
+Suggests: cargo-1.100
+Section: Development
+Priority: optional
+Homepage: https://www.rust-lang.org/
+Description: Rust 1.100 code formatter
+ rustfmt and cargo-fmt for Rust 1.100.

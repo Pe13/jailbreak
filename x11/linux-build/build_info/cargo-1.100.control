@@ -1,0 +1,12 @@
+Package: cargo-1.100
+Version: @DEB_RUSTC_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Depends: rustc-1.100 (= @DEB_RUSTC_V@), libssl3, libcurl4, libz1
+Suggests: rust-clippy-1.100, rustfmt-1.100
+Section: Development
+Priority: optional
+Homepage: https://www.rust-lang.org/
+Description: Rust 1.100 package manager
+ cargo 1.100.0 as cargo-1.100. Fetches with the system's libcurl and OpenSSL;
+ git dependencies use its own libgit2.

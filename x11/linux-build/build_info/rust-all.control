@@ -1,0 +1,13 @@
+Package: rust-all
+Version: @DEB_RUSTC_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Depends: rustc-1.100 (= @DEB_RUSTC_V@), cargo-1.100 (= @DEB_RUSTC_V@)
+Suggests: rust-clippy-1.100, rustfmt-1.100, rust-analyzer-1.100
+Section: Development
+Priority: optional
+Homepage: https://www.rust-lang.org/
+Description: Rust compiler and cargo (current version)
+ Pulls in rustc and cargo 1.100. The plain commands (rustc, cargo, rustdoc,
+ rustfmt, cargo-clippy, rust-analyzer, ...) are update-alternatives links to
+ the newest installed version; switch with update-alternatives --config rustc.

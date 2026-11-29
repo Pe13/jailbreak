@@ -1,0 +1,30 @@
+rustc on the iPad finds the SDK without xcrun: $THEOS, ~/theos, then the prefix's
+mobile home (iPhoneOS27.2.sdk), as the swift-toolchain clang does.
+
+--- a/compiler/rustc_codegen_ssa/src/back/link.rs	2026-11-26 22:38:13.781407421 +0100
++++ b/compiler/rustc_codegen_ssa/src/back/link.rs	2026-11-26 22:38:13.794076783 +0100
+@@ -4101,6 +4101,24 @@
+         }
+     }
+ 
++    // xios: rustc running on the iPad has no xcrun. Use Theos's SDK, the one the toolchain's
++    // clang defaults to: $THEOS, ~/theos, then the prefix's mobile home.
++    #[cfg(target_os = "ios")]
++    if apple::sdk_name(&sess.target) == "iPhoneOS" {
++        const SDK: &str = "sdks/iPhoneOS27.2.sdk";
++        let mut candidates = Vec::new();
++        if let Some(theos) = env::var_os("THEOS").filter(|t| !t.is_empty()) {
++            candidates.push(PathBuf::from(theos).join(SDK));
++        }
++        if let Some(home) = env::var_os("HOME").filter(|h| !h.is_empty()) {
++            candidates.push(PathBuf::from(home).join("theos").join(SDK));
++        }
++        candidates.push(PathBuf::from("@MEMO_PREFIX@/var/mobile/theos").join(SDK));
++        if let Some(p) = candidates.into_iter().find(|p| p.is_dir()) {
++            return Some(p);
++        }
++    }
++
+     apple::get_sdk_root(sess)
+ }
+ 

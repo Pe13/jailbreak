@@ -1,0 +1,19 @@
+rustc's default iOS deployment target is 10.0, but the standard library shipped for the
+iPad is built for 16.0 (the toolchain's target), so every link on the iPad warned
+"object file ... was built for newer iOS version (16.0) than being linked (10.0)".
+When rustc runs on iOS, aarch64-apple-ios defaults to (and starts at) 16.0.
+
+--- a/compiler/rustc_target/src/spec/base/apple/mod.rs	2026-11-27 01:00:01.528254488 +0100
++++ b/compiler/rustc_target/src/spec/base/apple/mod.rs	2026-11-27 01:00:01.541332503 +0100
+@@ -335,6 +335,11 @@
+             (Os::IOs, _, _) if target.llvm_target.starts_with("arm64e") => (14, 0, 0),
+             // Mac Catalyst defaults to 13.1 in Clang.
+             (Os::IOs, _, Env::MacAbi) => (13, 1, 0),
++            // xios: rustc on the iPad ships a standard library built for iOS 16.0, the
++            // toolchain's deployment target; linking for less warns on every object.
++            (Os::IOs, crate::spec::Arch::AArch64, Env::Unspecified) if cfg!(target_os = "ios") => {
++                (16, 0, 0)
++            }
+             (Os::TvOs, crate::spec::Arch::AArch64, Env::Sim) => (14, 0, 0),
+             (Os::WatchOs, crate::spec::Arch::AArch64, Env::Sim) => (7, 0, 0),
+             // True Aarch64 on watchOS (instead of their Aarch64 Ilp32 called `arm64_32`) has been

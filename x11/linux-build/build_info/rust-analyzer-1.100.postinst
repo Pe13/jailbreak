@@ -1,0 +1,18 @@
+#!/bin/sh
+# The plain Rust commands as alternatives (group rustc), one entry per installed version;
+# the highest is the default (priority 1000 + minor). Every rust tool package runs this, so
+# a tool installed later is added to the group. `update-alternatives --config rustc`.
+set -e
+B=@MEMO_PREFIX@@MEMO_SUB_PREFIX@/bin
+if [ "$1" = configure ]; then
+  for p in "$B"/rustc-1.*; do
+    [ -e "$p" ] || continue
+    v=${p##*/rustc-}
+    set -- --install "$B/rustc" rustc "$p" $((1000 + ${v#1.}))
+    for s in rustdoc cargo rustfmt cargo-fmt cargo-clippy clippy-driver rust-analyzer rust-gdb rust-gdbgui rust-lldb; do
+      [ -e "$B/$s-$v" ] && set -- "$@" --slave "$B/$s" "$s" "$B/$s-$v"
+    done
+    update-alternatives "$@"
+  done
+fi
+exit 0

@@ -1,0 +1,35 @@
+# Which package each staged file of rustc goes to (swift-toolchain/split-packages.sh).
+# <package> <pattern>: shell case patterns relative to $(MEMO_PREFIX)$(MEMO_SUB_PREFIX), with
+# T/ meaning lib/rust-1.100/. The first matching line wins; every staged file must match one
+# line, or the split fails. Package "-" leaves the file out.
+
+# The compiler (std is linked into librustc_driver; every tool loads this one dylib)
+rustc-1.100             T/lib/librustc_driver-*.dylib
+# Left out: proc macros rustc itself was built with (serde_derive, ...), linked by nothing.
+-                       T/lib/lib*.dylib
+# Left out: gdb isn't on the iPad, and lldb-21 has no Python for these formatters.
+-                       T/bin/rust-gdb
+-                       T/bin/rust-gdbgui
+-                       T/bin/rust-lldb
+-                       T/lib/rustlib/etc/*
+rustc-1.100             T/bin/rustc
+rustc-1.100             T/bin/rustdoc
+rustc-1.100             T/share/man/man1/rustc.1*
+rustc-1.100             T/share/man/man1/rustdoc.1*
+rustc-1.100             T/etc/target-spec-json-schema.json
+
+# The precompiled standard library for the iPad, and its source
+libstd-rust-dev-1.100   T/lib/rustlib/aarch64-apple-ios/*
+rust-src-1.100          T/lib/rustlib/src/*
+
+cargo-1.100             T/bin/cargo
+cargo-1.100             T/share/man/man1/cargo*
+cargo-1.100             T/share/zsh/*
+cargo-1.100             T/etc/bash_completion.d/cargo
+
+rust-clippy-1.100       T/bin/cargo-clippy
+rust-clippy-1.100       T/bin/clippy-driver
+rustfmt-1.100           T/bin/rustfmt
+rustfmt-1.100           T/bin/cargo-fmt
+rust-analyzer-1.100     T/bin/rust-analyzer
+rust-analyzer-1.100     T/libexec/rust-analyzer-proc-macro-srv

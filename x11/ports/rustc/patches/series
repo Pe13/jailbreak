@@ -1,0 +1,5 @@
+0001-xios-theos-sdk-without-xcrun.patch
+0002-xios-bootstrap-config.patch
+0003-rustc-llvm-libcxx-on-all-apple-targets.patch
+0004-strip-in-ld64-on-ios-hosts.patch
+0005-ios-16-default-deployment-target-on-ios-hosts.patch

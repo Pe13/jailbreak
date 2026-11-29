@@ -1,0 +1,10 @@
+Package: libstd-rust-dev-1.100
+Version: @DEB_RUSTC_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Section: Development
+Priority: optional
+Homepage: https://www.rust-lang.org/
+Description: Rust 1.100 standard library for aarch64-apple-ios
+ The precompiled core, alloc, std, proc_macro and test crates that rustc-1.100
+ links into programs for the iPad.

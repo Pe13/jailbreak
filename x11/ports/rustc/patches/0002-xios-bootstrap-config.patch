@@ -1,0 +1,67 @@
+The bootstrap config for the iPad build, filled by recipes/rustc.mk.
+
+--- a/xios/bootstrap.toml	1970-01-01 01:00:00.000000000 +0100
++++ b/xios/bootstrap.toml	1970-01-01 01:00:00.000000000 +0100
+@@ -0,0 +1,62 @@
++# Rust for the iPad (x11/linux-build/recipes/rustc.mk): cross-built on Linux, with its
++# own LLVM, as a host compiler for aarch64-apple-ios. @XIOS_*@ are filled by the recipe.
++change-id = "ignore"
++
++[llvm]
++download-ci-llvm = false
++optimize = true
++ninja = true
++# Linked statically into librustc_driver. AArch64 for the iPad, X86 because the stage1
++# compiler on this machine builds build scripts and proc macros for Linux with the same
++# LLVM, WebAssembly so wasm targets can be added without rebuilding LLVM.
++link-shared = false
++targets = "AArch64;WebAssembly;X86"
++experimental-targets = ""
++libzstd = false
++static-libstdcpp = false
++
++[build]
++build = "x86_64-unknown-linux-gnu"
++host = ["aarch64-apple-ios"]
++target = ["aarch64-apple-ios"]
++build-dir = "@XIOS_BUILD_DIR@"
++docs = false
++extended = true
++tools = ["cargo", "clippy", "rustdoc", "rustfmt", "rust-analyzer", "rust-analyzer-proc-macro-srv", "rust-src"]
++vendor = true
++locked-deps = true
++ccache = true
++sanitizers = false
++profiler = false
++description = "Xios"
++
++[install]
++# Versioned, like swift-toolchain: lib/rust-<major.minor>, with rustc-<v>, cargo-<v>, ...
++# linked into /usr/bin by the recipe and update-alternatives for the plain names.
++prefix = "@XIOS_RUST_PREFIX@"
++sysconfdir = "etc"
++
++[rust]
++channel = "stable"
++optimize = true
++debuginfo-level = 0
++# The compiler links programs on the iPad with the toolchain's clang 21, whose ld signs
++# them and adds the prefix's rpath (swift-toolchain).
++default-linker = "@MEMO_PREFIX@@MEMO_SUB_PREFIX@/bin/clang-21"
++llvm-tools = false
++lld = false
++jemalloc = false
++rpath = true
++
++[target.x86_64-unknown-linux-gnu]
++cc = "clang"
++cxx = "clang++"
++linker = "clang"
++
++[target.aarch64-apple-ios]
++cc = "@XIOS_SWIFT_TOOLCHAIN@/bin/ios-clang"
++cxx = "@XIOS_SWIFT_TOOLCHAIN@/bin/ios-clang++"
++linker = "@XIOS_SWIFT_TOOLCHAIN@/bin/ios-clang"
++# cctools ar cannot read response files.
++ar = "/usr/bin/llvm-ar"
++ranlib = "/usr/bin/llvm-ranlib"

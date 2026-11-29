@@ -1,0 +1,19 @@
+rustc-1.100 (1.100.0+ios2) iphoneos-arm64-rootless; urgency=medium
+
+  * Strip in ld64 (-S, -x) instead of rust-objcopy afterwards: rust-objcopy is not
+    shipped, and stripping after the signing linker broke the signature (cargo
+    --release failed on every build script: "unable to run rust-objcopy").
+  * aarch64-apple-ios defaults to iOS 16.0, the standard library's target; 10.0
+    made every link warn "built for newer iOS version (16.0)".
+  * 1.100.0+ios1 tested on the iPad as mobile: hello world, a serde/serde_json
+    project (build scripts, proc macros) in debug, cargo test, cargo doc, a git
+    dependency, rustfmt, clippy, rust-analyzer analysis-stats.
+
+ -- Xios <root@localhost>  Fri, 27 Nov 2026 01:20:00 +0100
+
+rustc-1.100 (1.100.0+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * Rust 1.100.0 with its own LLVM 23.1.5, cross-built to run on the
+    iPad (iOS 16 and up). Before: no Rust package for the iPad.
+
+ -- Xios <root@localhost>  Thu, 26 Nov 2026 22:55:00 +0100
