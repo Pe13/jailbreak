@@ -1,0 +1,171 @@
+ld64: generate code for full LTO on several threads.
+
+libLTO generates the merged module on one thread, so a full-LTO link used one core. After
+lto_codegen_optimize, lto_parallel.cpp has LLVM split the module into one partition per
+hardware thread ($XIOS_LTO_PARTITIONS, 1 = the old path) and ld64 loads each object as it
+already does for ThinLTO. Partition i > 0 is named <object path>.<i>.
+
+--- a/ld64/src/ld/parsers/lto_file.cpp
++++ b/ld64/src/ld/parsers/lto_file.cpp
+@@ -66,6 +66,28 @@
+ 
+ #include "llvm-c/lto.h"
+ 
++// Xios: parallel full-LTO code generation (x11/tools/cctools-lto/lto_parallel.cpp).
++extern "C" int xios_lto_codegen_compile_parallel(lto_code_gen_t cg, unsigned partitions,
++                                                 void (*emit)(void *ctx, void *buf, size_t len), void *ctx);
++
++// Partitions for full-LTO code generation: $XIOS_LTO_PARTITIONS, else one per hardware
++// thread (at most 16). 1 is libLTO's single-threaded code generation.
++static unsigned xiosLTOPartitions()
++{
++	if ( const char* e = getenv("XIOS_LTO_PARTITIONS") ) {
++		long n = strtol(e, NULL, 10);
++		return n < 1 ? 1 : (unsigned)n;
++	}
++	long n = sysconf(_SC_NPROCESSORS_ONLN);
++	return n < 1 ? 1 : (n > 16 ? 16 : (unsigned)n);
++}
++
++// The path that names partition i (in the debug map and for -object_path_lto).
++static std::string xiosPartitionPath(const std::string& path, size_t i)
++{
++	return ( i == 0 || path.empty() ) ? path : path + "." + std::to_string(i);
++}
++
+ 
+ namespace lto {
+ 
+@@ -282,7 +304,7 @@
+ 														CStringToAtom &llvmAtoms,
+ 														lto_code_gen_t generator);
+ 
+-	static std::tuple<uint8_t *, size_t> codegen(const OptimizeOptions& options,
++	static std::vector<std::tuple<uint8_t *, size_t>> codegen(const OptimizeOptions& options,
+ 												 ld::Internal&			state,
+ 												 lto_code_gen_t			generator,
+ 											     std::string&           object_path);
+@@ -854,12 +876,13 @@
+ 
+ }
+ 
+-std::tuple<uint8_t *, size_t> Parser::codegen(const OptimizeOptions& options,
++std::vector<std::tuple<uint8_t *, size_t>> Parser::codegen(const OptimizeOptions& options,
+ 											  ld::Internal&			 state,
+ 											  lto_code_gen_t		 generator,
+ 											  std::string&           object_path) {
+ 	uint8_t *machOFile = NULL; // ld64-port: = NULL
+ 	size_t machOFileLen;
++	std::vector<std::tuple<uint8_t *, size_t>> objects;
+ 
+ 	if ( ::lto_codegen_set_pic_model(generator, getCodeModel(options)) )
+ 		throwf("could not create set codegen model: %s", lto_get_error_message());
+@@ -935,9 +958,21 @@
+ 		}
+ 
+ 		// run code generator
+-		machOFile = (uint8_t*)::lto_codegen_compile_optimized(generator, &machOFileLen);
++		// Xios: on several threads, unless asked for one partition or only code generation
++		// (then lto_codegen_optimize, which parses the -mllvm options, did not run).
++		unsigned partitions = xiosLTOPartitions();
++		if ( partitions > 1 && !options.ltoCodegenOnly ) {
++			int n = xios_lto_codegen_compile_parallel(generator, partitions,
++				[](void* ctx, void* buf, size_t len) {
++					((std::vector<std::tuple<uint8_t *, size_t>>*)ctx)->emplace_back((uint8_t*)buf, len);
++				}, &objects);
++			if ( n <= 0 )
++				throwf("could not do LTO codegen in %u partitions: '%s', using libLTO version '%s'", partitions, ::lto_get_error_message(), ::lto_get_version());
++		}
++		else
++			machOFile = (uint8_t*)::lto_codegen_compile_optimized(generator, &machOFileLen);
+ #endif
+-		if ( machOFile == NULL )
++		if ( machOFile == NULL && objects.empty() )
+ 			throwf("could not do LTO codegen: '%s', using libLTO version '%s'", ::lto_get_error_message(), ::lto_get_version());
+ 	}
+ 	else {
+@@ -957,30 +992,35 @@
+ 		}
+ 	}
+ 
+-	// if requested, save off temp mach-o file
+-	if ( options.saveTemps ) {
+-		char tempMachoPath[MAXPATHLEN];
+-		strcpy(tempMachoPath, options.outputFilePath);
+-		strcat(tempMachoPath, ".lto.o");
+-		int fd = ::open(tempMachoPath, O_CREAT | O_WRONLY | O_TRUNC, 0666);
+-		if ( fd != -1) {
+-			ld::utils::write64(fd, machOFile, machOFileLen);
+-			::close(fd);
+-		}
+-	}
++	if ( objects.empty() )
++		objects.emplace_back(machOFile, machOFileLen);
+ 
+-	// if needed, save temp mach-o file to specific location
+-	if ( !object_path.empty() ) {
+-		int fd = ::open(object_path.c_str(), O_CREAT | O_WRONLY | O_TRUNC, 0666);
+-		if ( fd != -1) {
+-			ld::utils::write64(fd, machOFile, machOFileLen);
+-			::close(fd);
++	for (size_t i = 0; i < objects.size(); ++i) {
++		std::tie(machOFile, machOFileLen) = objects[i];
++		// if requested, save off temp mach-o file
++		if ( options.saveTemps ) {
++			std::string tempMachoPath = xiosPartitionPath(std::string(options.outputFilePath) + ".lto.o", i);
++			int fd = ::open(tempMachoPath.c_str(), O_CREAT | O_WRONLY | O_TRUNC, 0666);
++			if ( fd != -1) {
++				ld::utils::write64(fd, machOFile, machOFileLen);
++				::close(fd);
++			}
+ 		}
+-		else {
+-			warning("could not write LTO temp file '%s', errno=%d", object_path.c_str(), errno);
++
++		// if needed, save temp mach-o file to specific location
++		if ( !object_path.empty() ) {
++			std::string path = xiosPartitionPath(object_path, i);
++			int fd = ::open(path.c_str(), O_CREAT | O_WRONLY | O_TRUNC, 0666);
++			if ( fd != -1) {
++				ld::utils::write64(fd, machOFile, machOFileLen);
++				::close(fd);
++			}
++			else {
++				warning("could not write LTO temp file '%s', errno=%d", path.c_str(), errno);
++			}
+ 		}
+ 	}
+-	return std::make_tuple(machOFile, machOFileLen);
++	return objects;
+ }
+ 
+ /// Load the MachO located in buffer \p machOFile with size \p machOFileLen.
+@@ -1103,13 +1143,22 @@
+ 	}
+ 
+ 	// Codegen Now
+-	std::tie(machOFile, machOFileLen) = codegen(options, state, generator, object_path);
++	std::vector<std::tuple<uint8_t *, size_t>> objects = codegen(options, state, generator, object_path);
+ 
+-	// parse generated mach-o file into a MachOReader
+-	ld::relocatable::File* machoFile = parseMachOFile(machOFile, machOFileLen, object_path, options, ld::File::Ordinal::LTOOrdinal());
+-
+-	// Load the generated MachO file
+-	loadMachO(machoFile, options, handler, newAtoms, additionalUndefines, llvmAtoms, deadllvmAtoms);
++	// Xios: one object per code generation partition, loaded like ThinLTO's objects.
++	ld::relocatable::File* machoFile = NULL;
++	ld::File::Ordinal ordinal = ld::File::Ordinal::LTOOrdinal();
++	for (size_t i = 0; i < objects.size(); ++i) {
++		std::tie(machOFile, machOFileLen) = objects[i];
++		// parse generated mach-o file into a MachOReader
++		ld::relocatable::File* partFile = parseMachOFile(machOFile, machOFileLen, xiosPartitionPath(object_path, i), options, ordinal);
++		ordinal = ordinal.nextFileListOrdinal();
++
++		// Load the generated MachO file
++		loadMachO(partFile, options, handler, newAtoms, additionalUndefines, llvmAtoms, deadllvmAtoms);
++		if ( machoFile == NULL )
++			machoFile = partFile;
++	}
+ 
+ 	// Remove Atoms from ld if code generator optimized them away
+ 	for (CStringToAtom::iterator li = llvmAtoms.begin(), le = llvmAtoms.end(); li != le; ++li) {
