@@ -1,0 +1,8 @@
+libxcb-cursor0 (0.1.3+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * Built with the cursor theme path under the prefix (--with-cursorpath:
+    ~/.local/share/icons, ~/.icons, /var/jb/usr/share/icons and pixmaps). The
+    default was /usr/share/icons, so KWin's X11 root cursor and Qt's xcb cursors
+    found no theme and X11 windows without their own cursor showed no pointer.
+
+ -- Xios <root@localhost>  Mon, 30 Nov 2026 12:00:00 +0100
