@@ -1,3 +1,11 @@
+libllvm21 (21.1.6+ios3) iphoneos-arm64-rootless; urgency=medium
+
+  * xios-tool-wrapper: clang, clang++, clang-cpp and clangd get /var/jb/usr's
+    include and lib directories (CPATH, LIBRARY_PATH) unless the command sets
+    its own system root or include paths.
+
+ -- Xios <root@localhost>  Mon, 30 Nov 2026 12:00:00 +0100
+
 libllvm21 (21.1.6+ios2) iphoneos-arm64-rootless; urgency=medium
 
   * New package, split from swift-6.4.3 6.4.3+ios3: LLVM 21.1.6 (swiftlang),

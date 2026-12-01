@@ -36,7 +36,7 @@ SWIFT_TOOLCHAIN_VERSION     := 6.4.3
 SWIFT_TOOLCHAIN_TAG         := swift-$(SWIFT_TOOLCHAIN_VERSION)-RELEASE
 SWIFT_TOOLCHAIN_LLVM_MAJOR  := 21
 DEB_SWIFT_TOOLCHAIN_V       ?= $(SWIFT_TOOLCHAIN_VERSION)+ios4
-DEB_SWIFT_TOOLCHAIN_LLVM_V  ?= 21.1.6+ios2
+DEB_SWIFT_TOOLCHAIN_LLVM_V  ?= 21.1.6+ios3
 SWIFT_TOOLCHAIN_STAGE       := $(BUILD_STAGE)/swift-toolchain$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/swift-$(SWIFT_TOOLCHAIN_VERSION)
 # Commands put in /usr/bin as <tool>-21 (LLVM) and <tool>-6.4.3 (Swift). The unversioned
 # names are update-alternatives links (build_info/{clang,lldb,swift}.postinst).
@@ -92,6 +92,8 @@ swift-toolchain:
 else
 swift-toolchain: swift-toolchain-setup zstd
 	# 1. Native tools, run on this machine during the build (host clang, no Swift).
+	# llvm-config too: without a native one the cross build configures a second native
+	# LLVM of its own (build/NATIVE, Swift included), which fails on this host.
 ifeq ($(wildcard $(SWIFT_TOOLCHAIN_NATIVE)/.build_complete),)
 	cd $(SWIFT_TOOLCHAIN_NATIVE) && unset CC CXX LD CFLAGS CPPFLAGS CXXFLAGS LDFLAGS && cmake -G Ninja \
 		-DCMAKE_BUILD_TYPE=Release \
@@ -126,7 +128,7 @@ ifeq ($(wildcard $(SWIFT_TOOLCHAIN_NATIVE)/.build_complete),)
 		-DSWIFT_ENABLE_DISPATCH=OFF \
 		$(SWIFT_TOOLCHAIN_WORK)/llvm
 	ninja -C $(SWIFT_TOOLCHAIN_NATIVE) llvm-tblgen clang-tblgen swift-def-to-strings-converter swift-serialize-diagnostics swift-compatibility-symbols \
-		lldb-tblgen clang-tidy-confusable-chars-gen
+		lldb-tblgen clang-tidy-confusable-chars-gen llvm-config
 	touch $(SWIFT_TOOLCHAIN_NATIVE)/.build_complete
 endif
 	# 2. The compiler for iOS. build_base's usr/include also holds macOS libc headers
@@ -185,6 +187,7 @@ ifeq ($(wildcard $(SWIFT_TOOLCHAIN_BUILD)/.build_complete),)
 		-DLLDB_INCLUDE_TESTS=OFF \
 		-DLLDB_SKIP_STRIP=ON \
 		-DLLVM_NATIVE_TOOL_DIR="$(SWIFT_TOOLCHAIN_NATIVE)/bin" \
+		-DLLVM_CONFIG_PATH="$(SWIFT_TOOLCHAIN_NATIVE)/bin/llvm-config" \
 		-DLLVM_TABLEGEN="$(SWIFT_TOOLCHAIN_NATIVE)/bin/llvm-tblgen" \
 		-DCLANG_TABLEGEN="$(SWIFT_TOOLCHAIN_NATIVE)/bin/clang-tblgen" \
 		-DLLDB_TABLEGEN="$(SWIFT_TOOLCHAIN_NATIVE)/bin/lldb-tblgen" \
@@ -277,6 +280,9 @@ endif
 	mkdir -p $(BUILD_STAGE)/swift-toolchain$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/bin
 	$(SWIFT_TOOLCHAIN_CC) -O2 -Wall -Wno-fuse-ld-path $(SWIFT_TOOLCHAIN_WRAPPER_DEFS) \
 		$(SWIFT_TOOLCHAIN_WORK)/xios/tool-wrapper.c -o $(SWIFT_TOOLCHAIN_STAGE)/bin/xios-tool-wrapper
+	$(SWIFT_TOOLCHAIN_CC) -O2 -Wall $(SWIFT_TOOLCHAIN_WRAPPER_DEFS) \
+		$(SWIFT_TOOLCHAIN_WORK)/xios/xcrun.c -o $(SWIFT_TOOLCHAIN_STAGE)/bin/xcrun
+	ln -sf ../lib/swift-$(SWIFT_TOOLCHAIN_VERSION)/bin/xcrun $(BUILD_STAGE)/swift-toolchain$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/bin/xcrun
 	cd $(BUILD_STAGE)/swift-toolchain$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/bin && \
 	for t in $(SWIFT_TOOLCHAIN_LLVM_CMDS); do \
 		[ -e $(SWIFT_TOOLCHAIN_STAGE)/bin/$$t ] || { echo "missing $$t"; exit 1; }; \

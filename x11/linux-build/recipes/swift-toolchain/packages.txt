@@ -55,6 +55,8 @@ clang-21                T/share/clang/bash-autocomplete.sh
 clang-21                bin/clang-21
 clang-21                bin/clang++-21
 clang-21                bin/clang-cpp-21
+clang-21                T/bin/xcrun
+clang-21                bin/xcrun
 
 clangd-21               T/bin/clangd
 clangd-21               bin/clangd-21

@@ -1,13 +1,15 @@
-Xios: two small programs the swift-toolchain recipe compiles and installs (not used by
-the build): xios/tool-wrapper.c, the /var/jb/usr/bin entry points (clang-21, swiftc-6.4.3,
-...) that default SDKROOT to Theos's iPhoneOS27.2 SDK, and xios/ld-wrapper.c, the linker
-that adds the /var/jb/usr/lib rpath and signs programs built on the iPad. Programs, not
-scripts: iOS refuses to posix_spawn a #! script for callers without libiosexec, clang
-among them.
+Xios: small programs the swift-toolchain recipe compiles and installs (not used by the
+build): xios/tool-wrapper.c, the /var/jb/usr/bin entry points (clang-21, swiftc-6.4.3,
+...) that default SDKROOT to Theos's iPhoneOS27.2 SDK and, for clang, add /var/jb/usr's
+include and lib directories as Procursus's clang wrapper does; xios/xcrun.c, an xcrun
+for scripts written for Apple hosts (SDK path and version, finding and running tools);
+xios/sdk.h, the SDK lookup both share; and xios/ld-wrapper.c, the linker that adds the
+/var/jb/usr/lib rpath and signs programs built on the iPad. Programs, not scripts: iOS
+refuses to posix_spawn a #! script for callers without libiosexec, clang among them.
 
 diff -urN a/xios/ld-wrapper.c b/xios/ld-wrapper.c
 --- a/xios/ld-wrapper.c	1970-01-01 01:00:00.000000000 +0100
-+++ b/xios/ld-wrapper.c	2026-11-26 21:39:21.661631838 +0100
++++ b/xios/ld-wrapper.c	2026-11-30 15:42:41.655881327 +0100
 @@ -0,0 +1,75 @@
 +/*
 + * Xios: the linker clang and swiftc of this toolchain run (clang looks for `ld` next to
@@ -84,15 +86,73 @@ diff -urN a/xios/ld-wrapper.c b/xios/ld-wrapper.c
 +	char *ldid[] = { XIOS_PREFIX "/usr/bin/ldid", flag, (char *)out, NULL };
 +	return run(ldid);
 +}
+diff -urN a/xios/sdk.h b/xios/sdk.h
+--- a/xios/sdk.h	1970-01-01 01:00:00.000000000 +0100
++++ b/xios/sdk.h	2026-11-30 15:44:13.017399381 +0100
+@@ -0,0 +1,48 @@
++/*
++ * Xios: where this toolchain finds the iOS SDK, shared by tool-wrapper.c and xcrun.c.
++ * $SDKROOT when set, else Theos's iPhoneOS27.2 SDK in $THEOS/sdks, ~/theos/sdks or
++ * <XIOS_PREFIX>/var/mobile/theos/sdks.
++ */
++#ifndef XIOS_SDK_H
++#define XIOS_SDK_H
++
++#include <limits.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include <sys/stat.h>
++
++#define XIOS_SDK_NAME "iPhoneOS27.2.sdk"
++#define XIOS_SDK_VERSION "27.2"
++
++static inline int xios_is_dir(const char *path)
++{
++	struct stat st;
++	return stat(path, &st) == 0 && S_ISDIR(st.st_mode);
++}
++
++/* Theos's SDK, or NULL when none is installed. The result is static. */
++static inline const char *xios_find_sdk(void)
++{
++	static char cand[3][PATH_MAX];
++	const char *theos = getenv("THEOS"), *home = getenv("HOME");
++	int n = 0;
++	if (theos && *theos)
++		snprintf(cand[n++], PATH_MAX, "%s/sdks/" XIOS_SDK_NAME, theos);
++	if (home && *home)
++		snprintf(cand[n++], PATH_MAX, "%s/theos/sdks/" XIOS_SDK_NAME, home);
++	snprintf(cand[n++], PATH_MAX, XIOS_PREFIX "/var/mobile/theos/sdks/" XIOS_SDK_NAME);
++	for (int i = 0; i < n; i++)
++		if (xios_is_dir(cand[i]))
++			return cand[i];
++	return NULL;
++}
++
++/* $SDKROOT when set, else xios_find_sdk(). */
++static inline const char *xios_sdk(void)
++{
++	const char *env = getenv("SDKROOT");
++	return (env && *env) ? env : xios_find_sdk();
++}
++
++#endif
 diff -urN a/xios/tool-wrapper.c b/xios/tool-wrapper.c
 --- a/xios/tool-wrapper.c	1970-01-01 01:00:00.000000000 +0100
-+++ b/xios/tool-wrapper.c	2026-11-26 21:39:21.702632106 +0100
-@@ -0,0 +1,66 @@
++++ b/xios/tool-wrapper.c	2026-11-30 15:43:24.883917989 +0100
+@@ -0,0 +1,88 @@
 +/*
 + * Xios: the /usr/bin entry points of this toolchain (clang-21, swiftc-6.4.3, ...). Runs
 + * <XIOS_TC>/bin/<name>, where <name> is this link's name without the -<LLVM major> or
 + * -<Swift version> suffix, and defaults SDKROOT, which swiftc and clang read when no
-+ * -sdk/-isysroot is given, to Theos's iPhoneOS27.2 SDK.
++ * -sdk/-isysroot is given, to Theos's iPhoneOS27.2 SDK (sdk.h).
++ *
++ * For clang, clang++, clang-cpp and clangd it also adds <XIOS_PREFIX>/usr/include and
++ * /usr/local/include to CPATH and the matching lib directories to LIBRARY_PATH, as
++ * Procursus's clang wrapper does, so headers and libraries installed with apt are found
++ * without -I/-L. Not when the command picks its own system root or include paths
++ * (-isysroot, --sysroot, -nostdinc, ...).
 + *
 + * A compiled program, not a script: iOS refuses to exec a #! script for programs that
 + * do not use libiosexec (build tools starting clang-21 directly, for instance).
@@ -103,10 +163,9 @@ diff -urN a/xios/tool-wrapper.c b/xios/tool-wrapper.c
 +#include <stdio.h>
 +#include <stdlib.h>
 +#include <string.h>
-+#include <sys/stat.h>
 +#include <unistd.h>
 +
-+#define SDK_NAME "iPhoneOS27.2.sdk"
++#include "sdk.h"
 +
 +static void strip_suffix(char *name, const char *suffix)
 +{
@@ -115,15 +174,38 @@ diff -urN a/xios/tool-wrapper.c b/xios/tool-wrapper.c
 +		name[n - s] = '\0';
 +}
 +
-+static int is_dir(const char *path)
++static void append_env(const char *name, const char *value)
 +{
-+	struct stat st;
-+	return stat(path, &st) == 0 && S_ISDIR(st.st_mode);
++	const char *cur = getenv(name);
++	char *out = NULL;
++	if (!cur)
++		cur = "";
++	if (asprintf(&out, "%s%s%s", cur, *cur ? ":" : "", value) < 0)
++		return;
++	setenv(name, out, 1);
++	free(out);
++}
++
++static int is_clang(const char *name)
++{
++	return !strcmp(name, "clang") || !strcmp(name, "clang++") || !strcmp(name, "clang-cpp") ||
++	       !strcmp(name, "clangd");
++}
++
++/* The command sets its own system root or include paths: leave the environment alone. */
++static int own_paths(int argc, char **argv)
++{
++	static const char *const own[] = { "-isysroot", "--sysroot", "-syslibroot", "-Wl,-syslibroot",
++					   "-nostdinc", "-nostdsysteminc" };
++	for (int i = 1; i < argc; i++)
++		for (size_t j = 0; j < sizeof own / sizeof *own; j++)
++			if (!strncmp(argv[i], own[j], strlen(own[j])))
++				return 1;
++	return 0;
 +}
 +
 +int main(int argc, char **argv)
 +{
-+	(void)argc;
 +	const char *base = strrchr(argv[0], '/');
 +	char name[NAME_MAX + 1];
 +	snprintf(name, sizeof name, "%s", base ? base + 1 : argv[0]);
@@ -131,19 +213,13 @@ diff -urN a/xios/tool-wrapper.c b/xios/tool-wrapper.c
 +	strip_suffix(name, "-" XIOS_SWIFT_V);
 +
 +	if (!getenv("SDKROOT")) {
-+		const char *theos = getenv("THEOS"), *home = getenv("HOME");
-+		char cand[3][PATH_MAX];
-+		int n = 0;
-+		if (theos && *theos)
-+			snprintf(cand[n++], PATH_MAX, "%s/sdks/" SDK_NAME, theos);
-+		if (home && *home)
-+			snprintf(cand[n++], PATH_MAX, "%s/theos/sdks/" SDK_NAME, home);
-+		snprintf(cand[n++], PATH_MAX, XIOS_PREFIX "/var/mobile/theos/sdks/" SDK_NAME);
-+		for (int i = 0; i < n; i++)
-+			if (is_dir(cand[i])) {
-+				setenv("SDKROOT", cand[i], 1);
-+				break;
-+			}
++		const char *sdk = xios_find_sdk();
++		if (sdk)
++			setenv("SDKROOT", sdk, 1);
++	}
++	if (is_clang(name) && !own_paths(argc, argv)) {
++		append_env("CPATH", XIOS_PREFIX "/usr/include:" XIOS_PREFIX "/usr/local/include");
++		append_env("LIBRARY_PATH", XIOS_PREFIX "/usr/lib:" XIOS_PREFIX "/usr/local/lib");
 +	}
 +
 +	char path[PATH_MAX];
@@ -153,4 +229,163 @@ diff -urN a/xios/tool-wrapper.c b/xios/tool-wrapper.c
 +	fprintf(stderr, "xios: %s: ", path);
 +	perror(NULL);
 +	return 127;
++}
+diff -urN a/xios/xcrun.c b/xios/xcrun.c
+--- a/xios/xcrun.c	1970-01-01 01:00:00.000000000 +0100
++++ b/xios/xcrun.c	2026-11-30 15:43:44.730966921 +0100
+@@ -0,0 +1,155 @@
++/*
++ * Xios: a small xcrun for the iPad, so scripts and tools written for Apple hosts (zsh's
++ * gcc/clang completion, CMake, Rust's cc crate, ...) find the SDK and the compilers.
++ * There is one SDK, Theos's iPhoneOS27.2 (sdk.h), and the tools are whatever PATH has,
++ * then this toolchain's <XIOS_TC>/bin.
++ *
++ *   xcrun [--sdk <name|path>] --show-sdk-path | --show-sdk-version
++ *   xcrun [--sdk <name|path>] --find <tool>
++ *   xcrun [--sdk <name|path>] [--run] <tool> [args...]   (runs it with SDKROOT set)
++ *
++ * --sdk takes iphoneos (or an empty name) or the path of an SDK; any other SDK name
++ * (macosx, iphonesimulator, ...) is not here and fails like Apple's xcrun. -v, -l, -n,
++ * -k and --toolchain are accepted and ignored.
++ *
++ * Built with -DXIOS_PREFIX="/var/jb" -DXIOS_TC="...".
++ */
++#include <errno.h>
++#include <limits.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include <unistd.h>
++
++#include "sdk.h"
++
++static void usage(FILE *f)
++{
++	fprintf(f, "usage: xcrun [--sdk <name|path>] --show-sdk-path | --show-sdk-version\n"
++		   "       xcrun [--sdk <name|path>] --find <tool>\n"
++		   "       xcrun [--sdk <name|path>] [--run] <tool> [args...]\n");
++}
++
++/* <tool> in PATH, else in <XIOS_TC>/bin; NULL when neither has it. The result is static. */
++static const char *find_tool(const char *tool)
++{
++	static char path[PATH_MAX];
++	if (strchr(tool, '/'))
++		return access(tool, X_OK) == 0 ? tool : NULL;
++	const char *env = getenv("PATH");
++	char *dirs = strdup(env && *env ? env : XIOS_PREFIX "/usr/bin:/usr/bin:/bin");
++	for (char *save = NULL, *d = strtok_r(dirs, ":", &save); d; d = strtok_r(NULL, ":", &save)) {
++		snprintf(path, sizeof path, "%s/%s", *d ? d : ".", tool);
++		if (access(path, X_OK) == 0 && !xios_is_dir(path)) {
++			free(dirs);
++			return path;
++		}
++	}
++	free(dirs);
++	snprintf(path, sizeof path, XIOS_TC "/bin/%s", tool);
++	return access(path, X_OK) == 0 ? path : NULL;
++}
++
++static int sdk_missing(const char *name)
++{
++	fprintf(stderr, "xcrun: error: SDK \"%s\" cannot be located\n", name);
++	return 1;
++}
++
++int main(int argc, char **argv)
++{
++	const char *sdk_arg = NULL, *find = NULL;
++	int show_path = 0, show_version = 0, i = 1;
++
++	for (; i < argc && argv[i][0] == '-'; i++) {
++		const char *a = argv[i];
++		if (!strcmp(a, "--sdk") || !strcmp(a, "-sdk")) {
++			if (++i >= argc)
++				return usage(stderr), 64;
++			sdk_arg = argv[i];
++		} else if (!strncmp(a, "--sdk=", 6)) {
++			sdk_arg = a + 6;
++		} else if (!strcmp(a, "--toolchain") || !strcmp(a, "-toolchain")) {
++			if (++i >= argc)
++				return usage(stderr), 64;
++		} else if (!strcmp(a, "-f") || !strcmp(a, "--find") || !strcmp(a, "-find")) {
++			if (++i >= argc)
++				return usage(stderr), 64;
++			find = argv[i];
++		} else if (!strcmp(a, "--show-sdk-path") || !strcmp(a, "-show-sdk-path")) {
++			show_path = 1;
++		} else if (!strcmp(a, "--show-sdk-version") || !strcmp(a, "-show-sdk-version") ||
++			   !strcmp(a, "--show-sdk-platform-version") ||
++			   !strcmp(a, "-show-sdk-platform-version")) {
++			show_version = 1;
++		} else if (!strcmp(a, "-r") || !strcmp(a, "--run") || !strcmp(a, "-run")) {
++			i++;
++			break;
++		} else if (!strcmp(a, "-h") || !strcmp(a, "--help")) {
++			usage(stdout);
++			return 0;
++		} else if (!strcmp(a, "--version") || !strcmp(a, "-version")) {
++			printf("xcrun version 70 (Xios, SDK " XIOS_SDK_NAME ")\n");
++			return 0;
++		} else if (!strcmp(a, "-v") || !strcmp(a, "--verbose") || !strcmp(a, "-l") ||
++			   !strcmp(a, "--log") || !strcmp(a, "-n") || !strcmp(a, "--no-cache") ||
++			   !strcmp(a, "-k") || !strcmp(a, "--kill-cache")) {
++			/* accepted, nothing to do */
++		} else if (!strcmp(a, "--")) {
++			i++;
++			break;
++		} else {
++			fprintf(stderr, "xcrun: error: unrecognized option: %s\n", a);
++			usage(stderr);
++			return 64;
++		}
++	}
++
++	/* The SDK: a path as given, iphoneos (any version) or empty = ours, anything else is absent. */
++	const char *sdk;
++	if (sdk_arg && strchr(sdk_arg, '/')) {
++		if (!xios_is_dir(sdk_arg))
++			return sdk_missing(sdk_arg);
++		sdk = sdk_arg;
++	} else if (sdk_arg && *sdk_arg && strncmp(sdk_arg, "iphoneos", 8)) {
++		return sdk_missing(sdk_arg);
++	} else {
++		sdk = (sdk_arg && *sdk_arg) ? xios_find_sdk() : xios_sdk();
++		if (!sdk && (show_path || show_version))
++			return sdk_missing(sdk_arg && *sdk_arg ? sdk_arg : "iphoneos");
++	}
++
++	if (show_path || show_version) {
++		if (show_path)
++			printf("%s\n", sdk);
++		if (show_version)
++			printf("%s\n", XIOS_SDK_VERSION);
++		return 0;
++	}
++	if (find) {
++		const char *p = find_tool(find);
++		if (!p) {
++			fprintf(stderr, "xcrun: error: unable to find utility \"%s\", not a developer tool or in PATH\n", find);
++			return 72;
++		}
++		printf("%s\n", p);
++		return 0;
++	}
++	if (i >= argc) {
++		usage(stderr);
++		return 64;
++	}
++
++	const char *p = find_tool(argv[i]);
++	if (!p) {
++		fprintf(stderr, "xcrun: error: unable to find utility \"%s\", not a developer tool or in PATH\n", argv[i]);
++		return 72;
++	}
++	if (sdk)
++		setenv("SDKROOT", sdk, 1);
++	char tool[PATH_MAX];
++	snprintf(tool, sizeof tool, "%s", p);
++	execv(tool, argv + i);
++	fprintf(stderr, "xcrun: error: %s: %s\n", tool, strerror(errno));
++	return 72;
 +}

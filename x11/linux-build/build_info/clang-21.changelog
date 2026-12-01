@@ -1,3 +1,14 @@
+clang-21 (21.1.6+ios3) iphoneos-arm64-rootless; urgency=medium
+
+  * clang-21, clang++-21, clang-cpp-21: when no -isysroot, --sysroot or -nostdinc
+    is given, add /var/jb/usr/include and /var/jb/usr/local/include to CPATH and
+    the matching lib directories to LIBRARY_PATH, as Procursus's clang wrapper does.
+  * New /var/jb/usr/bin/xcrun: --show-sdk-path, --show-sdk-version, --find and
+    running a tool with SDKROOT set, for scripts written for Apple hosts (zsh's
+    clang completion of -l failed with "command not found: xcrun").
+
+ -- Xios <root@localhost>  Mon, 30 Nov 2026 12:00:00 +0100
+
 clang-21 (21.1.6+ios2) iphoneos-arm64-rootless; urgency=medium
 
   * New package, split from swift-6.4.3 6.4.3+ios3: LLVM 21.1.6 (swiftlang),
