@@ -90,6 +90,12 @@ __attribute__((visibility("default"))) int drmSyncobjTimelineWait(int, uint32_t 
 {
     return -ENOSYS;
 }
+// The X11 windowed backend (KWin nested in an X server, built with KWIN_BUILD_X11 for
+// Xwayland) asks for a DRM render node through DRI3; there is none, so: no device.
+__attribute__((visibility("default"))) char *drmGetDeviceNameFromFd2(int)
+{
+    return nullptr;
+}
 __attribute__((visibility("default"))) VKAPI_ATTR void VKAPI_CALL vkGetPhysicalDeviceFormatProperties2(VkPhysicalDevice, VkFormat, VkFormatProperties2 *properties)
 {
     if (properties) {
@@ -285,6 +291,14 @@ cat > "$src/src/wayland/ioscclientbuffer.cpp" <<'EOF'
 
 #include "ioscclientbuffer.h"
 #include "display.h"
+#include "config-kwin.h"
+#if KWIN_BUILD_X11
+#include "wayland/clientconnection.h"
+#include "wayland_server.h"
+#include <QCoreApplication>
+#include <QVariant>
+#include <unistd.h>
+#endif
 
 #include "qwayland-server-iosc-iosurface.h"
 
@@ -367,6 +381,20 @@ protected:
 
         pid_t pid = 0;
         wl_client_get_credentials(resource->client(), &pid, nullptr, nullptr);
+#if KWIN_BUILD_X11
+        // Xwayland talks to us over a socketpair we made, whose peer pid is our own:
+        // the import would reach into KWin itself. Use the Xwayland process instead
+        // (the same bug was found in Mutter, 2026-11-30).
+        // The launcher lives in kwin_wayland, not libkwin, so it leaves the pid on the
+        // application object (ios-bringup-xwayland-pid in xwaylandlauncher.cpp).
+        if (pid == getpid() && waylandServer() && QCoreApplication::instance()) {
+            ClientConnection *xwaylandConnection = waylandServer()->xWaylandConnection();
+            const qint64 xwaylandPid = QCoreApplication::instance()->property("xios-xwayland-pid").toLongLong();
+            if (xwaylandConnection && xwaylandConnection->client() == resource->client() && xwaylandPid > 0) {
+                pid = static_cast<pid_t>(xwaylandPid);
+            }
+        }
+#endif
 
         int importedWidth = 0;
         int importedHeight = 0;
@@ -696,6 +724,61 @@ if ! grep -q 'ios-bringup-no-drm-lease' "$src/src/wayland/CMakeLists.txt"; then
     pperl 's/    drmlease_v1\.cpp\n/    # ios-bringup-no-drm-lease: disabled with the DRM backend on Apple\n/g' "$src/src/wayland/CMakeLists.txt"
     pperl 's/    drmlease_v1\.h\n/    # ios-bringup-no-drm-lease-header: disabled with the DRM backend on Apple\n/g' "$src/src/wayland/CMakeLists.txt"
 fi
+# Xwayland's X11 listening sockets: Darwin's socket() has no SOCK_CLOEXEC (the compat header's
+# stand-in value only works through its socketpair/accept4 wrappers), so socket() failed with
+# EINVAL for every display ("Failed to find free X11 connection socket"). Set FD_CLOEXEC after.
+if ! grep -q 'ios-bringup-xwayland-socket' "$src/src/xwayland/lib/xwaylandsocket.cpp"; then
+    pperl 's/    int socketFlags = SOCK_STREAM;\n    if \(mode == XwaylandSocket::OperationMode::CloseFdsOnExec\) \{\n        socketFlags \|= SOCK_CLOEXEC;\n    \}\n    int fileDescriptor = socket\(AF_UNIX, socketFlags, 0\);\n    if \(fileDescriptor == -1\) \{\n        return -1;\n    \}\n/    \/\/ ios-bringup-xwayland-socket: no SOCK_CLOEXEC on Darwin, set FD_CLOEXEC after\n    int fileDescriptor = socket(AF_UNIX, SOCK_STREAM, 0);\n    if (fileDescriptor == -1) {\n        return -1;\n    }\n    if (mode == XwaylandSocket::OperationMode::CloseFdsOnExec \&\& fcntl(fileDescriptor, F_SETFD, FD_CLOEXEC) == -1) {\n        close(fileDescriptor);\n        return -1;\n    }\n/g' "$src/src/xwayland/lib/xwaylandsocket.cpp"
+fi
+# No SysV shared memory on iOS: an X client that sees MIT-SHM calls shmget and is killed (SIGSYS).
+# iosc and Mutter start Xwayland with -extension MIT-SHM too.
+if ! grep -q 'ios-bringup-xwayland-no-shm' "$src/src/xwayland/xwaylandlauncher.cpp"; then
+    pperl 's/    arguments << QStringLiteral\("-rootless"\);\n/    arguments << QStringLiteral("-rootless");\n    arguments << QStringLiteral("-extension") << QStringLiteral("MIT-SHM"); \/\/ ios-bringup-xwayland-no-shm\n/g' "$src/src/xwayland/xwaylandlauncher.cpp"
+fi
+# Xwayland's pid for the iosc_iosurface import (ioscclientbuffer.cpp, in libkwin, which can't
+# reach the launcher's QProcess in kwin_wayland).
+if ! grep -q 'ios-bringup-xwayland-pid' "$src/src/xwayland/xwaylandlauncher.cpp"; then
+    pperl 's/    m_xwaylandProcess->start\(\);\n/    m_xwaylandProcess->start();\n    QCoreApplication::instance()->setProperty("xios-xwayland-pid", qint64(m_xwaylandProcess->processId())); \/\/ ios-bringup-xwayland-pid\n/g' "$src/src/xwayland/xwaylandlauncher.cpp"
+    pperl 's/#include <QAbstractEventDispatcher>\n/#include <QAbstractEventDispatcher>\n#include <QCoreApplication>\n/g' "$src/src/xwayland/xwaylandlauncher.cpp"
+fi
+# X11 programs started from the Xios app (xios-session's app launcher) don't inherit KWin's
+# process environment, where Xwayland::init leaves DISPLAY (and XAUTHORITY under kwin_wrapper).
+# Publish both as $XDG_RUNTIME_DIR/xios-x11.env for the launcher; it is removed when Xwayland
+# support goes away, and the launcher also checks that the X socket exists.
+python3 - "$src/src/xwayland/xwayland.cpp" <<'PY'
+import sys
+p = sys.argv[1]
+s = open(p).read()
+if "ios-bringup-xwayland-env-file" not in s:
+    inc = "#include <QRandomGenerator>\n"
+    init = "    m_app->setProcessStartupEnvironment(env);\n}\n"
+    dtor = "Xwayland::~Xwayland()\n{\n"
+    for a in (inc, init, dtor):
+        if s.count(a) != 1:
+            raise SystemExit(f"xwayland.cpp: anchor for ios-bringup-xwayland-env-file: {a!r}")
+    s = s.replace(inc, inc + "#include <QSaveFile> // ios-bringup-xwayland-env-file\n", 1)
+    s = s.replace(init,
+        "    m_app->setProcessStartupEnvironment(env);\n"
+        "#if defined(__APPLE__) // ios-bringup-xwayland-env-file\n"
+        "    if (const QString runtime = qEnvironmentVariable(\"XDG_RUNTIME_DIR\"); !runtime.isEmpty()) {\n"
+        "        QSaveFile file(runtime + QStringLiteral(\"/xios-x11.env\"));\n"
+        "        if (file.open(QIODevice::WriteOnly)) {\n"
+        "            file.write(\"DISPLAY=\" + m_launcher->displayName().toLocal8Bit() + \"\\n\"\n"
+        "                       \"XAUTHORITY=\" + m_launcher->xauthority().toLocal8Bit() + \"\\n\");\n"
+        "            file.commit();\n"
+        "        }\n"
+        "    }\n"
+        "#endif\n"
+        "}\n", 1)
+    s = s.replace(dtor,
+        dtor +
+        "#if defined(__APPLE__) // ios-bringup-xwayland-env-file\n"
+        "    if (const QString runtime = qEnvironmentVariable(\"XDG_RUNTIME_DIR\"); !runtime.isEmpty()) {\n"
+        "        QFile::remove(runtime + QStringLiteral(\"/xios-x11.env\"));\n"
+        "    }\n"
+        "#endif\n", 1)
+    open(p, "w").write(s)
+PY
 if ! grep -q 'ios-bringup-no-drm-lease' "$src/src/wayland_server.cpp"; then
     pperl 's/#include "wayland\/drmlease_v1\.h"/#if !defined(__APPLE__)\n#include "wayland\/drmlease_v1.h"\n#endif \/\/ ios-bringup-no-drm-lease/g' "$src/src/wayland_server.cpp"
     pperl 's/    if \(auto backend = qobject_cast<DrmBackend \*>\(kwinApp\(\)->outputBackend\(\)\)\) {\n        m_leaseManager = new DrmLeaseManagerV1\(backend, m_display, m_display\);\n    }/#if !defined(__APPLE__)\n    if (auto backend = qobject_cast<DrmBackend *>(kwinApp()->outputBackend())) {\n        m_leaseManager = new DrmLeaseManagerV1(backend, m_display, m_display);\n    }\n#endif/g' "$src/src/wayland_server.cpp"

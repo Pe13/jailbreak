@@ -1,3 +1,43 @@
+kwin (6.7.5+ios17) iphoneos-arm64-rootless; urgency=medium
+
+  * Nested frames are complete at iosc's frame callback, which iosc
+    0.9.54-24 sends once it has composited the frame, instead of at the
+    presented event, which waits for the Xios app (~50 ms). KWin kept 3-4
+    frames in flight, hit the limit of 4 every few frames and ran at ~52 fps
+    with vsync; KWIN_IOS_PACE_ON_PRESENTED=1 restores the old pacing.
+  * Xwayland's DISPLAY and XAUTHORITY are left in
+    $XDG_RUNTIME_DIR/xios-x11.env for X11 programs started from the Xios app.
+
+ -- Xios <root@localhost>  Mon, 30 Nov 2026 08:00:00 +0100
+
+kwin (6.7.5+ios16) iphoneos-arm64-rootless; urgency=medium
+
+  * Built against Qt's own QX11Info (qt6-base 6.10.3-2+ios6 has xcb) and
+    kf6-windowsystem 6.30.0+ios3, instead of +ios15's stand-in header.
+
+ -- Xios <root@localhost>  Mon, 30 Nov 2026 02:40:00 +0100
+
+kwin (6.7.5+ios15) iphoneos-arm64-rootless; urgency=medium
+
+  * Xwayland starts: the X11 listening sockets are created without
+    SOCK_CLOEXEC, which Darwin's socket() rejects (+ios14 logged "Failed to
+    find free X11 connection socket"), and Xwayland runs with -extension
+    MIT-SHM (no SysV shared memory on iOS).
+  * Xwayland's IOSurfaces are imported from the Xwayland process: it talks
+    to KWin over a socketpair KWin made, whose peer pid is KWin's own.
+
+ -- Xios <root@localhost>  Mon, 30 Nov 2026 01:45:00 +0100
+
+kwin (6.7.5+ios14) iphoneos-arm64-rootless; urgency=medium
+
+  * Built with Xwayland support (KWIN_BUILD_X11, APPLE_FORCE_X11): X11
+    programs run in the KDE session. Needs kf6-windowsystem 6.30.0+ios2
+    (built with X11) and a stand-in for Qt's private QX11Info header (Qt
+    has no xcb here; x11/ports/qtx11extras-stub). drmGetDeviceNameFromFd2
+    is a link stub for the nested-X11 backend, which has no DRM device.
+
+ -- Xios <root@localhost>  Mon, 30 Nov 2026 01:20:00 +0100
+
 kwin (6.7.5+ios13) iphoneos-arm64-rootless; urgency=medium
 
   * Nested in iosc, the output now has a physical size, taken from the host

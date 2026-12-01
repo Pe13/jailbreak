@@ -1,3 +1,16 @@
+qt6-base (6.10.3-2+ios6) iphoneos-arm64-rootless; urgency=medium
+
+  * Built with X11: the xcb platform plugin (libqxcb, libQt6XcbQpa) and
+    QtGui's X11 parts (QX11Info, private/qtx11extras_p.h), which
+    KWindowSystem and KWin need for Xwayland. Qt allows X11 only on Linux
+    and the BSDs; the recipe counts this Darwin build as X11-capable and
+    forces FEATURE_xcb (step 17). No GLX or EGL-on-X11 integration (ANGLE
+    has no X11 platform). Apps keep the Wayland plugin; QT_QPA_PLATFORM=xcb
+    runs one under Xwayland. QtGui links no X11 library itself; the new
+    dependencies are for the xcb plugin.
+
+ -- Xios <root@localhost>  Mon, 30 Nov 2026 02:30:00 +0100
+
 qt6-base (6.10.3-2+ios5) iphoneos-arm64-rootless; urgency=medium
 
   * Built with FEATURE_glib=ON: GUI applications (Wayland platform plugin) now

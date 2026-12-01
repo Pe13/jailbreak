@@ -1,0 +1,16 @@
+kf6-windowsystem (6.30.0+ios3) iphoneos-arm64-rootless; urgency=medium
+
+  * Built against Qt's own QX11Info (qt6-base 6.10.3-2+ios6 has xcb)
+    instead of +ios2's stand-in header.
+
+ -- Xios <root@localhost>  Mon, 30 Nov 2026 02:40:00 +0100
+
+kf6-windowsystem (6.30.0+ios2) iphoneos-arm64-rootless; urgency=medium
+
+  * Built with X11 support (KWINDOWSYSTEM_X11, APPLE_FORCE_X11) for KWin's
+    Xwayland: NETWM, KSelectionOwner and the other X11 classes KWin drives
+    with its own xcb connection. Qt has no xcb here, so Qt's private
+    QX11Info header is a stand-in that reports no X11 app connection
+    (x11/ports/qtx11extras-stub); apps still use the Wayland plugin.
+
+ -- Xios <root@localhost>  Mon, 30 Nov 2026 01:20:00 +0100

@@ -556,6 +556,45 @@ replace("src/backends/wayland/wayland_output.cpp",
         "    m_renderLoop->setMaxPendingFrameCount(2);\n"
         "#endif\n",
         "ios-nested-pending-frames")
+# ---- a nested frame is complete at iosc's frame callback, not at its presented event ---------------------------------
+# Since iosc 0.9.54-24 the frame callback goes out once iosc has composited the frame, while wp_presentation "presented"
+# still waits for the Xios app's presented handler (iosc -> app -> panel, ~50 ms on the M1). Completing frames on
+# "presented" kept 3-4 KWin frames in flight; every few frames the pending limit was hit and a vblank was skipped:
+# KWin and everything in it (Xwayland's Present flips too) ran at ~52 fps with vsync. Completing them at the frame
+# callback keeps one or two in flight at 60 fps. The timestamp is the callback's arrival, one constant app latency
+# before the panel shows it, which is all RenderLoop needs for its vblank phase. iosc only sends frame callbacks after a
+# repaint or from its 60 Hz frame clock, so this can't run KWin faster than iosc. Completing a frame destroys its
+# feedback proxy, so its late presented event is dropped. KWIN_IOS_PACE_ON_PRESENTED=1 restores the old pacing.
+replace("src/backends/wayland/wayland_output.cpp",
+        "void WaylandOutput::handleFrame(void *data, wl_callback *callback, uint32_t time)\n{\n",
+        "#if defined(__APPLE__) // ios-nested-pace-on-frame-callback-env\n"
+        "static bool xiosPaceOnFrameCallback()\n"
+        "{\n"
+        "    static const bool on = qEnvironmentVariableIntValue(\"KWIN_IOS_PACE_ON_PRESENTED\") == 0;\n"
+        "    return on;\n"
+        "}\n"
+        "#endif\n\n"
+        "void WaylandOutput::handleFrame(void *data, wl_callback *callback, uint32_t time)\n{\n",
+        "ios-nested-pace-on-frame-callback-env")
+replace("src/backends/wayland/wayland_output.cpp",
+        "        it->frameCallbackTime = std::chrono::steady_clock::now();\n    }\n}\n",
+        "        it->frameCallbackTime = std::chrono::steady_clock::now();\n"
+        "#if defined(__APPLE__) // ios-nested-pace-frame-done\n"
+        "        if (xiosPaceOnFrameCallback()) {\n"
+        "            const auto timestamp = it->frameCallbackTime->time_since_epoch();\n"
+        "            const uint32_t rate = output->refreshRate();\n"
+        "            // Frames before this one are done too: iosc composites the latest commit.\n"
+        "            while (!output->m_frames.empty()) {\n"
+        "                const bool last = output->m_frames.front().frameCallback == callback;\n"
+        "                output->framePresented(timestamp, rate);\n"
+        "                if (last) {\n"
+        "                    break;\n"
+        "                }\n"
+        "            }\n"
+        "        }\n"
+        "#endif\n"
+        "    }\n}\n",
+        "ios-nested-pace-frame-done")
 # A host present time earlier than the frame callback (a stale presentedTime) made the margin negative, the expected
 # compositing time negative, and the next composite land that far in the future. A margin is never below zero.
 replace("src/backends/wayland/wayland_output.cpp",

@@ -966,6 +966,8 @@ nohup "$SETSID" ${KDE_AS_USER:+"$KDE_AS_USER"} env \
   KWIN_XIOS_HOST_OUTPUT_SCALE="$KWIN_XIOS_HOST_OUTPUT_SCALE" \
   KDE_KWIN_OUTPUT_SCALE="$KDE_KWIN_OUTPUT_SCALE" \
   IOS_INPUTD_BIN="$IOS_INPUTD_BIN" \
+  XWAYLAND_BIN="$XS_PREFIX/bin/Xwayland" \
+  KDE_XWAYLAND="${KDE_XWAYLAND:-1}" \
   CLIPBOARD_BRIDGE_BIN="$CLIPBOARD_BRIDGE_BIN" \
   IOSC_INPUT_SOCK="$IOSC_INPUT_SOCK" \
   KDE_AUTO_KEYBOARD="${KDE_AUTO_KEYBOARD:-1}" \
@@ -1154,9 +1156,15 @@ nohup "$SETSID" ${KDE_AS_USER:+"$KDE_AS_USER"} env \
 	    elif [ "${KDE_AUTO_KEYBOARD:-1}" = 1 ]; then
 	      echo "launch kwin: no ios-inputd at $IOS_INPUTD_BIN; iOS keyboard will not auto-pop"
 	    fi
+	    # X11 programs: KWin starts Xwayland on demand with --xwayland (kwin 6.7.5+ios14
+	    # is built with it). KDE_XWAYLAND=0 leaves it off.
+	    kwin_x_args=""
+	    if [ "${KDE_XWAYLAND:-1}" = 1 ] && [ -x "$XWAYLAND_BIN" ]; then
+	      kwin_x_args="--xwayland"
+	    fi
 	    "$KWIN_BIN" --wayland-display "$WAYLAND_DISPLAY" --socket "$KWIN_SOCKET" \
 	      --width "$KWIN_W" --height "$KWIN_H" --scale "$KDE_KWIN_OUTPUT_SCALE" \
-	      ${kwin_im_args:+$kwin_im_args "$kwin_im_cmd"} &
+	      $kwin_x_args ${kwin_im_args:+$kwin_im_args "$kwin_im_cmd"} &
     kwin_pid=$!
     for _ in $(seq 1 60); do
       [ -S "$XDG_RUNTIME_DIR/$KWIN_SOCKET" ] && break

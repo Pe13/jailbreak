@@ -5,7 +5,7 @@ Maintainer: @DEB_MAINTAINER@
 Section: Libraries
 Priority: optional
 Homepage: https://kde.org/
-Depends: qt6-base, qt6-declarative, qt6-wayland
+Depends: qt6-base (>= 6.10.3-2+ios6), qt6-declarative, qt6-wayland, libx11-6, libxfixes3, libxcb1, libxcb-res0, libxcb-keysyms1, libxcb-icccm4
 Description: KWindowSystem for the Xios desktop
  Access to window manager properties and protocols.
  .

@@ -1650,6 +1650,28 @@ xs_iosc_x11_display() {
     printf '%s\n' "$d"
 }
 
+# Mutter (patch 0004) and KWin (kwin-ios-fixes.sh) start Xwayland themselves and
+# leave DISPLAY and XAUTHORITY in <their runtime dir>/xios-x11.env: no app
+# launched from here inherits their environment. Prints DISPLAY=... and, when
+# there is an auth file, XAUTHORITY=..., one per line; fails when the file is
+# missing or names an X socket that no longer exists.
+xs_compositor_x11_env() {
+    local f="$1/xios-x11.env" line d="" a=""
+    [ -r "$f" ] || return 1
+    while IFS= read -r line || [ -n "$line" ]; do
+        case "$line" in
+            DISPLAY=*) d="${line#DISPLAY=}" ;;
+            XAUTHORITY=*) a="${line#XAUTHORITY=}" ;;
+        esac
+    done < "$f"
+    case "$d" in
+        :*[!0-9]*|:|"") return 1 ;;
+    esac
+    [ -S "${XS_X11_UNIX_DIR:-/tmp/.X11-unix}/X${d#:}" ] || return 1
+    printf 'DISPLAY=%s\n' "$d"
+    [ -z "$a" ] || [ ! -r "$a" ] || printf 'XAUTHORITY=%s\n' "$a"
+}
+
 xios_session_app() {
     local name="$1"
     [ -n "$name" ] || {
@@ -1776,14 +1798,24 @@ xios_session_app() {
         xs_start_native_helpers "$busdir" "$addr"
     fi
     # X11 apps: an iosc desktop running Xwayland publishes its X display (per
-    # slot). GTK stays Wayland-first and only falls back to X11 for an X11-only
-    # build; everything else just needs DISPLAY.
-    local x11_env=() x11_display
+    # slot); GNOME and KDE publish theirs in the compositor's runtime dir. GTK
+    # stays Wayland-first and only falls back to X11 for an X11-only build;
+    # everything else just needs DISPLAY (and XAUTHORITY under Mutter).
+    local x11_env=() x11_display x11_pairs
     case "$owner" in
         ""|iosc)
             if x11_display="$(xs_iosc_x11_display)"; then
                 x11_env=(DISPLAY="$x11_display" "GDK_BACKEND=wayland,x11")
                 xs_log "app: X11 display $x11_display available"
+            fi
+            ;;
+        gnome|kde|kde-desktop|kde-nano|kde-mobile|plasma|plasma-desktop|plasma-nano|plasma-mobile)
+            if x11_pairs="$(xs_compositor_x11_env "$app_runtime")"; then
+                while IFS= read -r kv; do
+                    [ -n "$kv" ] && x11_env+=("$kv")
+                done <<<"$x11_pairs"
+                x11_env+=("GDK_BACKEND=wayland,x11")
+                xs_log "app: X11 $(printf '%s ' $x11_pairs)available"
             fi
             ;;
     esac

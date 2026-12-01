@@ -7,7 +7,7 @@ endif
 
 SUBPROJECTS += kwin
 KWIN_VERSION = $(PLASMA_VERSION)
-DEB_KWIN_V ?= $(KWIN_VERSION)+ios13
+DEB_KWIN_V ?= $(KWIN_VERSION)+ios17
 # The epoxy vs QtGui-iOS-GLES header collision once forced -DKWIN_IOS_QT_NO_OPENGL=1 here.
 # The gl-coexist shim in kwin-ios-compat.h fixed the collision (epoxy included first, then
 # OpenGLES.framework guards pre-defined so Qt's qopengl.h defers to epoxy's Khronos
@@ -43,7 +43,7 @@ ifneq ($(wildcard $(BUILD_WORK)/kwin/.build_complete),)
 kwin:
 	@echo "Using previously built kwin."
 else
-kwin: kwin-setup host-qtbase host-kf6 epoll-shim gbm kcmutils kdecoration kglobalaccel kglobalacceld knighttime kpackage ksvg kwayland lcms2 libdisplay-info libdrm libepoxy libxcvt qttools
+kwin: kwin-setup host-qtbase host-kf6 epoll-shim gbm xcb-util-wm xcb-util-keysyms xcb-util-cursor libxkbcommon kcmutils kdecoration kglobalaccel kglobalacceld knighttime kpackage ksvg kwayland lcms2 libdisplay-info libdrm libepoxy libxcvt qttools
 	rm -rf $(BUILD_WORK)/kwin/host-tools-build
 	env -u CC -u CXX -u CFLAGS -u CXXFLAGS -u CPPFLAGS -u LDFLAGS \
 	cmake -S $(BUILD_WORK)/kwin/src/wayland/tools -B $(BUILD_WORK)/kwin/host-tools-build \
@@ -64,7 +64,9 @@ kwin: kwin-setup host-qtbase host-kf6 epoll-shim gbm kcmutils kdecoration kgloba
 		-DCMAKE_SHARED_LINKER_FLAGS="$(LDFLAGS) $(QT6_IOS_FRAMEWORKS) -framework IOSurface -framework CoreFoundation -lepoll-shim" \
 		-DCMAKE_MODULE_LINKER_FLAGS="$(LDFLAGS) $(QT6_IOS_FRAMEWORKS) -framework IOSurface -framework CoreFoundation -lepoll-shim" \
 		-DCMAKE_EXE_LINKER_FLAGS="$(LDFLAGS) $(QT6_IOS_FRAMEWORKS) -framework IOSurface -framework CoreFoundation -lepoll-shim" \
-		-DKWIN_BUILD_X11=OFF \
+		-DKWIN_BUILD_X11=ON \
+		-DAPPLE_FORCE_X11=ON \
+		-DAPPLE_SUPPRESS_X11_WARNING=ON \
 		-DKWIN_BUILD_KCMS=ON \
 		-DKWIN_BUILD_SCREENLOCKER=OFF \
 		-DKWIN_BUILD_RUNNERS=OFF \

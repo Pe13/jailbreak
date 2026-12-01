@@ -1,3 +1,19 @@
+xios-session (1.0.86-38) iphoneos-arm64-rootless; urgency=medium
+
+  * Programs started with "xios-session app" in GNOME and KDE get DISPLAY
+    (and XAUTHORITY under Mutter) from the compositor's xios-x11.env, so X11
+    programs run there too (libmutter-14-0 46.0+ios22, kwin 6.7.5+ios17).
+
+ -- Xios <root@localhost>  Mon, 30 Nov 2026 08:00:00 +0100
+
+xios-session (1.0.86-37) iphoneos-arm64-rootless; urgency=medium
+
+  * KDE sessions start KWin with --xwayland when Xwayland is installed, so
+    X11 programs run there (kwin 6.7.5+ios14 is built with it).
+    KDE_XWAYLAND=0 leaves it off.
+
+ -- Xios <root@localhost>  Mon, 30 Nov 2026 01:30:00 +0100
+
 xios-session (1.0.86-36) iphoneos-arm64-rootless; urgency=medium
 
   * xios-tmp-link: the "Oldest entries" list no longer shows ls's "total"

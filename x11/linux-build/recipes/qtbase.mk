@@ -30,7 +30,7 @@ QT_MINOR       := 6.10
 # (qprintdialog_unix.cpp needs CUPS, qprintdialog_mac.mm needs AppKit), so the feature turns
 # on but links dead — force printdialog + printpreviewdialog OFF. kxmlgui only wants the
 # module for QPrinter, not the picker UI.
-DEB_QTBASE_V   ?= $(QTBASE_VERSION)-2+ios5
+DEB_QTBASE_V   ?= $(QTBASE_VERSION)-2+ios6
 QTBASE_NINJA_JOBS ?= 12
 
 # Host Qt (QT_HOST_PATH) — built by build-qt.sh stage 1 from the same source tarball.
@@ -214,6 +214,25 @@ qtbase-setup: setup
 	# 12) Wayland client source edits carried over from the old qtwayland-ios-fixes.sh (popup attach order,
 	#     surfaceRole RTTI across dylibs, qgenericunixthemes hookup nulled), re-homed to the new paths.
 	bash $(XIOS_X11_DIR)/linux-build/recipes/qtbase-wayland-ios-fixes.sh $(BUILD_WORK)/qtbase
+	# 17) X11 (since +ios6, 2026-11-30): the xcb QPA plugin and QtGui's X11 parts (QX11Info,
+	#     qtx11extras_p.h), which KWindowSystem and KWin need for Xwayland. Qt allows X11 only on
+	#     Linux and the BSDs (X11_SUPPORTED), and xcb is AUTODETECT NOT APPLE, so: count the Darwin
+	#     masquerade as X11-capable here and force FEATURE_xcb below. ECM's FindXCB/FindX11_XCB and
+	#     CMake's FindX11 fall back to find_library; Qt's FindXKB_COMMON_X11 is pkg-config-only (OFF
+	#     cross), so it is synthesised like FindXKB in step 7. Apps keep the Wayland QPA; xcb is
+	#     there for X11 code paths and for QT_QPA_PLATFORM=xcb under Xwayland.
+	sed -i 's/^if(LINUX OR HPUX OR FREEBSD OR NETBSD OR OPENBSD OR SOLARIS OR HURD)$$/if(LINUX OR HPUX OR FREEBSD OR NETBSD OR OPENBSD OR SOLARIS OR HURD OR APPLE) # xios: X11 for the xcb QPA/' \
+		$(BUILD_WORK)/qtbase/src/gui/configure.cmake
+	grep -q 'OR APPLE) # xios: X11 for the xcb QPA' $(BUILD_WORK)/qtbase/src/gui/configure.cmake
+	printf '%s\n' \
+		'if(NOT TARGET PkgConfig::XKB_COMMON_X11)' \
+		'  add_library(PkgConfig::XKB_COMMON_X11 UNKNOWN IMPORTED)' \
+		'  set_target_properties(PkgConfig::XKB_COMMON_X11 PROPERTIES IMPORTED_LOCATION "$(QT_SYSROOT)/lib/libxkbcommon-x11.dylib"' \
+		'    INTERFACE_INCLUDE_DIRECTORIES "$(QT_SYSROOT)/include")' \
+		'endif()' \
+		'set(XKB_COMMON_X11_FOUND 1)' \
+		'set(XKB_COMMON_X11_VERSION 1.7.0)' \
+		> $(BUILD_WORK)/qtbase/cmake/FindXKB_COMMON_X11.cmake
 
 ifneq ($(wildcard $(BUILD_WORK)/qtbase/.build_complete),)
 qtbase:
@@ -238,7 +257,8 @@ else
 #   - FEATURE_brotli=OFF: libbrotli1 is built only on the separate Ladybird volume, not staged
 #     into this build's sysroot.
 qtbase: qtbase-setup host-qtbase $(QT6_CC_NOUNUSED) mesa wayland glib2.0 \
-	zlib libpng16 libjpeg-turbo freetype fontconfig harfbuzz pcre2 sqlite3 dbus libxkbcommon at-spi2-core icu4c
+	zlib libpng16 libjpeg-turbo freetype fontconfig harfbuzz pcre2 sqlite3 dbus libxkbcommon at-spi2-core icu4c \
+	xcb-util-wm xcb-util-keysyms xcb-util-cursor xcb-util-renderutil
 	mkdir -p $(BUILD_WORK)/qtbase/build
 	cd $(BUILD_WORK)/qtbase/build && cmake .. \
 		-G Ninja \
@@ -292,6 +312,14 @@ qtbase: qtbase-setup host-qtbase $(QT6_CC_NOUNUSED) mesa wayland glib2.0 \
 		-DINPUT_openssl=no \
 		-DFEATURE_dbus=ON \
 		-DFEATURE_xkbcommon=ON \
+		-DFEATURE_xkbcommon_x11=ON \
+		-DFEATURE_xlib=ON \
+		-DFEATURE_xcb=ON \
+		-DFEATURE_xcb_xlib=ON \
+		-DFEATURE_xcb_glx_plugin=OFF \
+		-DFEATURE_xcb_egl_plugin=OFF \
+		-DFEATURE_xcb_sm=OFF \
+		-DFEATURE_xcb_native_painting=OFF \
 		-DFEATURE_accessibility=ON \
 		-DFEATURE_accessibility_atspi_bridge=ON \
 		-DFEATURE_glib=ON \
