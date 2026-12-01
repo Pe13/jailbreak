@@ -8,3 +8,4 @@
 0008-input-method-focus.patch
 0009-observer-index.patch
 0010-webcontent-8m-main-stack-on-ios.patch
+0011-qt-page-cards-take-clicks-on-ios.patch

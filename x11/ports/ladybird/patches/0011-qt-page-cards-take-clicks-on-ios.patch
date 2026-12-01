@@ -1,0 +1,110 @@
+From: Xios Project <xios@localhost>
+Subject: [PATCH] UI/Qt: page cards take clicks over the iOS page view
+
+On iOS the page is a native QRhiWidget (LADYBIRD_QT_USE_IOSURFACE_RHI_WIDGET): a Wayland
+subsurface above the browser window, into which Qt composites the floating surfaces
+(page cards such as "Ladybird quit unexpectedly"). The pointer entered the page's
+subsurface over a card, so the card's buttons got no clicks and the cursor was the
+page's. Leave the visible floating surfaces out of the page window's input region
+(QWindow::setMask), updated when they show, hide, move or resize and when the view
+resizes; clicks there reach the browser window, which routes them to the card.
+
+--- a/UI/Qt/WebContentView.cpp
++++ b/UI/Qt/WebContentView.cpp
+@@ -1858,6 +1858,11 @@
+     {
+         if (event->type() == QEvent::Show || event->type() == QEvent::Hide)
+             m_on_shown_or_hidden();
++#ifdef LADYBIRD_QT_USE_IOSURFACE_RHI_WIDGET
++        // Where a floating surface sits decides the page's input region.
++        else if (event->type() == QEvent::Move || event->type() == QEvent::Resize)
++            m_on_shown_or_hidden();
++#endif
+         return false;
+     }
+ 
+@@ -1871,10 +1876,17 @@
+     if (any_of(m_floating_surfaces, [&](auto const& floating) { return floating.surface == &surface; }))
+         return;
+     auto* watcher = new FloatingSurfaceWatcher(surface, [view = QPointer { this }] {
+-        if (view)
+-            view->schedule_repaint();
++        if (!view)
++            return;
++#ifdef LADYBIRD_QT_USE_IOSURFACE_RHI_WIDGET
++        view->update_input_region_for_floating_surfaces();
++#endif
++        view->schedule_repaint();
+     });
+     m_floating_surfaces.append({ .surface = &surface, .watcher = watcher });
++#ifdef LADYBIRD_QT_USE_IOSURFACE_RHI_WIDGET
++    update_input_region_for_floating_surfaces();
++#endif
+ 
+     // A surface that already shows gets no event of being shown over this view.
+     if (surface.isVisible())
+@@ -1889,10 +1901,41 @@
+         delete floating.watcher.data();
+         return true;
+     });
+-    if (removed)
++    if (removed) {
++#ifdef LADYBIRD_QT_USE_IOSURFACE_RHI_WIDGET
++        update_input_region_for_floating_surfaces();
++#endif
+         schedule_repaint();
++    }
+ }
+ 
++#ifdef LADYBIRD_QT_USE_IOSURFACE_RHI_WIDGET
++// The page is a native window of its own, above the browser window's surface, and Qt composites the floating surfaces
++// (page cards) into it. Clicks over a card would reach the page, so the cards are left out of the page window's input
++// region: there they fall through to the browser window, which routes them to the card.
++void WebContentView::update_input_region_for_floating_surfaces()
++{
++    auto* native_window = windowHandle();
++    if (!native_window)
++        return;
++
++    QRegion covered;
++    auto page_origin = mapTo(window(), QPoint(0, 0));
++    for (auto const& floating : m_floating_surfaces) {
++        if (!floating.surface || !floating.surface->isVisible())
++            continue;
++        auto top_left = floating.surface->mapTo(window(), QPoint(0, 0)) - page_origin;
++        covered += QRect(top_left, floating.surface->size());
++    }
++
++    // An empty mask is the whole window.
++    QRegion input_region;
++    if (!covered.isEmpty())
++        input_region = QRegion(rect()).subtracted(covered);
++    native_window->setMask(input_region);
++}
++#endif
++
+ void WebContentView::set_suggestions_over_page(bool suggestions_over_page)
+ {
+     if (m_suggestions_over_page == suggestions_over_page)
+@@ -1971,6 +2014,9 @@
+ #ifdef LADYBIRD_QT_USE_RHI_WIDGET
+     m_force_full_repaint = true;
+ #endif
++#ifdef LADYBIRD_QT_USE_IOSURFACE_RHI_WIDGET
++    update_input_region_for_floating_surfaces();
++#endif
+ #ifdef LADYBIRD_QT_USE_VULKAN_WINDOW
+     update_vulkan_window_geometry();
+ #endif
+--- a/UI/Qt/WebContentView.h
++++ b/UI/Qt/WebContentView.h
+@@ -291,6 +291,9 @@
+     Array<QWidget*, 4> overlays() const;
+     bool is_page_covered_by_overlay() const;
+     bool has_floating_surface_over_page() const;
++#ifdef LADYBIRD_QT_USE_IOSURFACE_RHI_WIDGET
++    void update_input_region_for_floating_surfaces();
++#endif
+ 
+ #if !defined(Q_OS_WIN)
+     virtual void accessibilityActiveChanged(bool active) override;

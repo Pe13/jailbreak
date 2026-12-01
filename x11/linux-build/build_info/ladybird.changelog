@@ -1,3 +1,12 @@
+ladybird (0.1.0~git20261125.492ad9f1+ios8) iphoneos-arm64-rootless; urgency=medium
+
+  * Page cards take clicks (patch 0011): the "Ladybird quit unexpectedly" card
+    and the others float over the page, which on iOS is a native window above
+    the browser window, so the page got their clicks. The cards are now left
+    out of the page's input region.
+
+ -- Xios <root@localhost>  Tue, 01 Dec 2026 16:00:00 +0100
+
 ladybird (0.1.0~git20261125.492ad9f1+ios7) iphoneos-arm64-rootless; urgency=medium
 
   * Linked by ld64 with libLTO instead of lld (LAGOM_USE_LINKER=SYSTEM; left
