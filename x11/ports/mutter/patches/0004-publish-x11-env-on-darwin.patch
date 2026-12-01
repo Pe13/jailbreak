@@ -1,0 +1,48 @@
+Publish the Xwayland display for the Xios app launcher: Mutter hands DISPLAY and
+XAUTHORITY to gnome-session (Setenv), which xios-session's app launcher doesn't
+go through, so X11 programs started from the Xios app had neither. Write both
+to $XDG_RUNTIME_DIR/xios-x11.env, which the launcher reads (it checks that the
+X socket still exists).
+
+diff -ruN a/src/wayland/meta-wayland.c b/src/wayland/meta-wayland.c
+--- a/src/wayland/meta-wayland.c
++++ b/src/wayland/meta-wayland.c
+@@ -648,6 +648,28 @@
+   return TRUE;
+ }
+ 
++#ifdef HAVE_XWAYLAND
++#ifdef __APPLE__
++/* xios: X11 programs started from the Xios app (xios-session's app launcher)
++ * don't get gnome-session's environment, so the Setenv calls don't reach them.
++ * Leave DISPLAY and XAUTHORITY in the runtime directory as xios-x11.env. */
++static void
++xios_publish_x11_env (MetaXWaylandManager *manager)
++{
++  g_autofree char *path = NULL;
++  g_autofree char *contents = NULL;
++  g_autoptr (GError) error = NULL;
++
++  path = g_build_filename (g_get_user_runtime_dir (), "xios-x11.env", NULL);
++  contents = g_strdup_printf ("DISPLAY=%s\nXAUTHORITY=%s\n",
++                              manager->public_connection.name,
++                              manager->auth_file ? manager->auth_file : "");
++  if (!g_file_set_contents (path, contents, -1, &error))
++    meta_warning ("Failed to write %s: %s", path, error->message);
++}
++#endif
++#endif
++
+ static void meta_wayland_log_func (const char *, va_list) G_GNUC_PRINTF (1, 0);
+ 
+ static void
+@@ -941,6 +963,9 @@
+         set_gnome_env ("DISPLAY", compositor->xwayland_manager.public_connection.name);
+       status &=
+         set_gnome_env ("XAUTHORITY", compositor->xwayland_manager.auth_file);
++#ifdef __APPLE__
++      xios_publish_x11_env (&compositor->xwayland_manager);
++#endif
+ 
+       meta_xwayland_set_should_enable_ei_portal (&compositor->xwayland_manager, status);
+     }

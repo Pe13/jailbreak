@@ -1,0 +1,22 @@
+Don't crash when the X11 frames client can't start: meta_frame_launch_client()
+returns NULL after a warning, and g_subprocess_wait_async(NULL) then crashed
+gnome-shell with SIGSEGV as soon as Xwayland came up (seen on iOS while
+mutter-x11-frames wasn't packaged). X11 windows go without frames instead.
+
+diff -ruN a/src/x11/meta-x11-display.c b/src/x11/meta-x11-display.c
+--- a/src/x11/meta-x11-display.c
++++ b/src/x11/meta-x11-display.c
+@@ -1191,6 +1191,13 @@
+   x11_display->frames_client_cancellable = g_cancellable_new ();
+   x11_display->frames_client = meta_frame_launch_client (x11_display,
+                                                          display_name);
++  /* meta_frame_launch_client() warns and returns NULL when the client can't
++   * start; waiting on NULL crashed the compositor. */
++  if (!x11_display->frames_client)
++    {
++      g_clear_object (&x11_display->frames_client_cancellable);
++      return;
++    }
+   g_subprocess_wait_async (x11_display->frames_client,
+                            x11_display->frames_client_cancellable,
+                            on_frames_client_died, x11_display);

@@ -149,6 +149,42 @@ meta_wayland_iosurface_buffer_from_buffer (MetaWaylandBuffer *buffer)
   return NULL;
 }
 
+/* A buffer whose IOSurface could not be imported (see iosurface_create_buffer):
+ * a transparent texture of the requested size, made once. Nothing is sampled
+ * from the client, so its acquire fence is not waited on. */
+static gboolean
+iosurface_buffer_attach_empty (MetaWaylandIosurfaceBuffer  *self,
+                               MetaWaylandBuffer           *buffer,
+                               MetaMultiTexture           **texture,
+                               GError                     **error)
+{
+  self->acquire_value = 0;
+
+  if (!self->texture)
+    {
+      MetaContext *context = meta_wayland_compositor_get_context (buffer->compositor);
+      MetaBackend *backend = meta_context_get_backend (context);
+      ClutterBackend *clutter_backend = meta_backend_get_clutter_backend (backend);
+      CoglContext *cogl_context = clutter_backend_get_cogl_context (clutter_backend);
+      int rowstride = self->width * 4;
+      g_autofree uint8_t *pixels = g_malloc0 ((gsize) rowstride * self->height);
+      CoglTexture *texture_2d;
+
+      texture_2d = cogl_texture_2d_new_from_data (cogl_context,
+                                                  self->width, self->height,
+                                                  COGL_PIXEL_FORMAT_BGRA_8888_PRE,
+                                                  rowstride, pixels, error);
+      if (!texture_2d)
+        return FALSE;
+      self->texture = meta_multi_texture_new_simple (texture_2d);
+    }
+
+  buffer->is_y_inverted = TRUE;
+  g_clear_object (texture);
+  *texture = g_object_ref (self->texture);
+  return TRUE;
+}
+
 gboolean
 meta_wayland_iosurface_buffer_attach (MetaWaylandBuffer  *buffer,
                                       MetaMultiTexture  **texture,
@@ -173,6 +209,9 @@ meta_wayland_iosurface_buffer_attach (MetaWaylandBuffer  *buffer,
                    "Not an IOSurface buffer");
       return FALSE;
     }
+
+  if (!self->iosurface)
+    return iosurface_buffer_attach_empty (self, buffer, texture, error);
 
   if (!self->acquire_event || self->acquire_value == 0)
     {
@@ -320,6 +359,23 @@ iosurface_create_buffer (struct wl_client   *client,
   /* pid comes from the Wayland socket peer credentials, not the client; a client
    * cannot forge which task the compositor reaches into. */
   wl_client_get_credentials (client, &pid, NULL, NULL);
+#ifdef HAVE_XWAYLAND
+  {
+    /* Except Xwayland: it talks over a socketpair we made, whose peer pid is our
+     * own, so the import reached into gnome-shell and found no IOSurface
+     * (2026-11-30). Its pid is the subprocess we started. */
+    MetaWaylandCompositor *compositor = wl_resource_get_user_data (resource);
+    MetaXWaylandManager *manager = compositor ? &compositor->xwayland_manager : NULL;
+
+    if (manager && manager->client == client && manager->proc)
+      {
+        const char *identifier = g_subprocess_get_identifier (manager->proc);
+
+        if (identifier)
+          pid = (pid_t) g_ascii_strtoll (identifier, NULL, 10);
+      }
+  }
+#endif
   iosurface = xios_import_client_iosurface ((int) pid, mach_port_name, &w, &h);
 
   buffer_resource = wl_resource_create (client, &wl_buffer_interface, 1, id);
@@ -331,21 +387,29 @@ iosurface_create_buffer (struct wl_client   *client,
       return;
     }
 
+  self = g_object_new (META_TYPE_WAYLAND_IOSURFACE_BUFFER, NULL);
+  self->top_left = (flags & IOSC_IOSURFACE_FORMAT_FLAG_TOP_LEFT) != 0;
+
   if (!iosurface)
     {
-      /* Per protocol: create the buffer, then flag the import failure. */
-      wl_resource_set_implementation (buffer_resource, &buffer_impl, NULL, NULL);
-      wl_resource_post_error (resource, IOSC_IOSURFACE_ERROR_IMPORT_FAILED,
-                              "could not import IOSurface from mach port %u",
-                              mach_port_name);
+      /* Deliberately not the protocol's import_failed error, as in iosc: posting
+       * it ends the client's connection, and for Xwayland that is every X11
+       * window and gnome-shell with it (2026-11-30). The buffer stays alive with
+       * no IOSurface; attaching it shows a transparent texture of the requested
+       * size, so the client loses those frames and keeps running.
+       * xios_import_client_iosurface has already logged the step that failed. */
+      g_warning ("iosurface: could not import IOSurface from mach port %u (pid %d); "
+                 "buffer kept empty", mach_port_name, (int) pid);
+      self->width = CLAMP (width, 1, 16384);
+      self->height = CLAMP (height, 1, 16384);
+      wl_resource_set_implementation (buffer_resource, &buffer_impl, self,
+                                      buffer_resource_destroy);
       return;
     }
 
-  self = g_object_new (META_TYPE_WAYLAND_IOSURFACE_BUFFER, NULL);
   self->iosurface = iosurface;
   self->width = w;
   self->height = h;
-  self->top_left = (flags & IOSC_IOSURFACE_FORMAT_FLAG_TOP_LEFT) != 0;
 
   wl_resource_set_implementation (buffer_resource, &buffer_impl, self,
                                   buffer_resource_destroy);

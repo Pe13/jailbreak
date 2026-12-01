@@ -2,8 +2,9 @@ ifneq ($(PROCURSUS),1)
 $(error Use the main Makefile)
 endif
 
-# Built as a Wayland compositor — X11-WM compositing can't be GPU-accelerated on a software
-# Xios. Native (KMS/DRM/GBM/logind) backend off; GL via ANGLE EGL/GLES2. Introspection is off
+# Built as a Wayland compositor, with Xwayland for X11 programs (2026-11-30; GPU X11 programs
+# hand their frames over with Xwayland's XIOS-IOSURFACE, patch 0002 makes its sockets work on
+# Darwin). Not as an X11 window manager. Native (KMS/DRM/GBM/logind) backend off; GL via ANGLE EGL/GLES2. Introspection is off
 # here because cross can't run the gir dumper; the Meta/Clutter/Cogl typelibs are scanned
 # on-device afterward (gir-build-ondevice.sh).
 
@@ -13,15 +14,7 @@ MUTTER_MAJOR_V := 46
 # release number — the cogl/clutter/mtk dylibs + plugins install to lib/mutter-14/.
 MUTTER_API_V   := 14
 MUTTER_VERSION := $(MUTTER_MAJOR_V).0
-DEB_MUTTER_V   ?= $(MUTTER_VERSION)+ios16
-
-# The dead X11/xcb closure to weak-link in mutter-package (see the mutter-package weaken step).
-# EVERYTHING X11/xcb that libmutter/cogl/mtk pull in — EXCEPT libxkbcommon.0, which the Wayland
-# keymap path uses for real and must stay a strong (present-on-device) dependency.
-MUTTER_X11_WEAK := libX11.6.dylib libX11-xcb.1.dylib libXext.6.dylib libXfixes.3.dylib \
-	libXdamage.1.dylib libXcomposite.1.dylib libXrandr.2.dylib libXtst.6.dylib libXi.6.dylib \
-	libXinerama.1.dylib libXcursor.1.dylib libxkbfile.1.dylib libxkbcommon-x11.0.dylib \
-	libxcb.1.dylib libxcb-randr.0.dylib libxcb-res.0.dylib
+DEB_MUTTER_V   ?= $(MUTTER_VERSION)+ios22
 
 mutter-setup: setup xios-glue
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://download.gnome.org/sources/mutter/$(MUTTER_MAJOR_V)/mutter-$(MUTTER_VERSION).tar.xz)
@@ -64,7 +57,8 @@ mutter: mutter-setup glib2.0 gtk4 graphene gdk-pixbuf pango cairo fribidi harfbu
 	cd $(BUILD_WORK)/mutter/build && meson \
 		--cross-file cross.txt \
 		-Dwayland=true \
-		-Dxwayland=false \
+		-Dxwayland=true \
+		-Dxwayland_path=$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/bin/Xwayland \
 		-Dsystemd=false \
 		-Dnative_backend=false \
 		-Dudev=false \
@@ -148,6 +142,12 @@ mutter-package: mutter-stage
 		fi; \
 	done
 
+	# libexec: mutter-x11-frames draws X11 window frames (a GTK4 X11 client Mutter starts with
+	# Xwayland; +ios18 lacked it and gnome-shell crashed, patch 0003) and mutter-restart-helper.
+	mkdir -p $(BUILD_DIST)/libmutter-14-0/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/libexec
+	cp -a $(BUILD_STAGE)/mutter/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/libexec/{mutter-x11-frames,mutter-restart-helper} \
+		$(BUILD_DIST)/libmutter-14-0/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/libexec/
+
 	# dev: headers + .pc (needed for the on-device introspection scan)
 	cp -a $(BUILD_STAGE)/mutter/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/include $(BUILD_DIST)/libmutter-14-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX) 2>/dev/null || true
 	cp -a $(BUILD_STAGE)/mutter/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/pkgconfig $(BUILD_DIST)/libmutter-14-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib 2>/dev/null || true
@@ -161,14 +161,8 @@ mutter-package: mutter-stage
 		$(I_N_T) -add_rpath $(MEMO_PREFIX)/lib/angle $$f 2>/dev/null || true; \
 	done
 
-	# Weak-link the dead X11/xcb closure: mutter 46 hardcodes have_x11=true and links symbols
-	# that don't exist on-device (Wayland-only backend, never called) — flipping to
-	# LC_LOAD_WEAK_DYLIB lets dyld tolerate their absence. libxkbcommon.0 stays strong (real Wayland keymap code).
-	@test -f $(BUILD_TOOLS)/macho-weaken.py || { echo "ERROR: $(BUILD_TOOLS)/macho-weaken.py missing — mount tools/ into the build (see build-mutter.sh header) so the X11/xcb weaken can run"; exit 1; }
-	for f in $$(find $(BUILD_DIST)/libmutter-14-0/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib -type f -name '*.dylib'); do \
-		python3 $(BUILD_TOOLS)/macho-weaken.py $$f $(MUTTER_X11_WEAK); \
-	done
-
+	# No weak-linking of the X11/xcb libraries any more: with Xwayland that code runs, and
+	# libmutter-14-0 depends on the libraries (+ios16 and earlier weak-linked them as dead).
 	$(call SIGN,libmutter-14-0,general.xml)
 	$(call PACK,libmutter-14-0,DEB_MUTTER_V)
 	$(call PACK,libmutter-14-dev,DEB_MUTTER_V)

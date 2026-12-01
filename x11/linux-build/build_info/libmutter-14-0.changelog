@@ -1,0 +1,11 @@
+libmutter-14-0 (46.0+ios22) iphoneos-arm64-rootless; urgency=medium
+
+  * A client IOSurface that can't be imported is no longer a protocol error,
+    which ended Xwayland and gnome-shell with it: the buffer stays, shown
+    transparent, as iosc does.
+  * Xwayland's DISPLAY and XAUTHORITY are left in
+    $XDG_RUNTIME_DIR/xios-x11.env for X11 programs started from the Xios app
+    (patch 0004).
+
+ -- Xios <root@localhost>  Mon, 30 Nov 2026 08:00:00 +0100
+
