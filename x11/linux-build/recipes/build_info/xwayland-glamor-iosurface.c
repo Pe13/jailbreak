@@ -92,6 +92,14 @@ struct xwl_pixmap {
     mach_port_t port;       /* IOSurfaceCreateMachPort send right (our IPC space) */
     EGLSurface pbuffer;     /* EGL_IOSURFACE_ANGLE pbuffer over iosurface */
     unsigned int texture;   /* GL texture the pbuffer is bound to (glamor's) */
+    /* XIOS-IOSURFACE: a client's IOSurface (xwayland-xios-iosurface.c). The
+     * client's GPU signals acquire_value on its brokered event when the frame
+     * it presents is rendered; acquire_pending until a present consumed it. */
+    Bool imported;
+    Bool acquire_pending;
+    unsigned char acquire_token[XIOS_GPU_FENCE_TOKEN_SIZE];
+    uint64_t acquire_value;
+    void *acquire_event;    /* imported MTLSharedEvent for acquire_token */
 };
 
 static DevPrivateKeyRec xwl_iosurface_private_key;
@@ -173,14 +181,50 @@ xwl_iosurface_create(int width, int height)
 
 /* ---- pixmaps -------------------------------------------------------------- */
 
+/* The compositor takes the IOSurface's send right out of our task when it
+ * handles create_buffer, which can be after we have destroyed the buffer (a
+ * client that resizes right away). Keep the right until the compositor has
+ * answered a sync sent after the destroy, so the import has run by then: under
+ * Mutter a dead name was a protocol error that ended Xwayland. */
+static void
+xwl_iosurface_port_release_done(void *data, struct wl_callback *callback,
+                                uint32_t time)
+{
+    mach_port_deallocate(mach_task_self(), (mach_port_t) (uintptr_t) data);
+    wl_callback_destroy(callback);
+}
+
+static const struct wl_callback_listener xwl_iosurface_port_release_listener = {
+    xwl_iosurface_port_release_done,
+};
+
+static void
+xwl_iosurface_release_port_later(struct xwl_screen *xwl_screen, mach_port_t port)
+{
+    struct wl_callback *callback = NULL;
+
+    if (xwl_screen->display)
+        callback = wl_display_sync(xwl_screen->display);
+    if (!callback) {
+        mach_port_deallocate(mach_task_self(), port);
+        return;
+    }
+    wl_callback_add_listener(callback, &xwl_iosurface_port_release_listener,
+                             (void *) (uintptr_t) port);
+}
+
 static void
 xwl_iosurface_destroy_pixmap_storage(struct xwl_screen *xwl_screen,
                                      struct xwl_pixmap *xwl_pixmap)
 {
     if (xwl_pixmap->buffer)
         wl_buffer_destroy(xwl_pixmap->buffer);
-    if (xwl_pixmap->port != MACH_PORT_NULL)
-        mach_port_deallocate(mach_task_self(), xwl_pixmap->port);
+    if (xwl_pixmap->port != MACH_PORT_NULL) {
+        if (xwl_pixmap->buffer)
+            xwl_iosurface_release_port_later(xwl_screen, xwl_pixmap->port);
+        else
+            mach_port_deallocate(mach_task_self(), xwl_pixmap->port);
+    }
     /* The texture belongs to glamor once glamor_set_pixmap_texture has run
      * (glamor_destroy_pixmap deletes it — same ownership as the gbm backend);
      * only unbind + destroy the pbuffer here. */
@@ -193,12 +237,17 @@ xwl_iosurface_destroy_pixmap_storage(struct xwl_screen *xwl_screen,
     }
     if (xwl_pixmap->iosurface)
         CFRelease(xwl_pixmap->iosurface);
+    if (xwl_pixmap->acquire_event)
+        xios_metal_sync_release_event(xwl_pixmap->acquire_event);
     free(xwl_pixmap);
 }
 
+/* Wrap an IOSurface as a glamor pixmap: an ANGLE pbuffer over the surface,
+ * bound to the texture glamor draws with. Takes over the caller's reference
+ * to the surface, also on failure. */
 static PixmapPtr
-xwl_glamor_iosurface_create_backed_pixmap(ScreenPtr screen,
-                                          int width, int height, int depth)
+xwl_glamor_iosurface_wrap(ScreenPtr screen, IOSurfaceRef surface,
+                          int width, int height, int depth)
 {
     struct xwl_screen *xwl_screen = xwl_screen_get(screen);
     struct xwl_iosurface_private *xwl_iosurface = xwl_iosurface_get(xwl_screen);
@@ -219,24 +268,27 @@ xwl_glamor_iosurface_create_backed_pixmap(ScreenPtr screen,
         EGL_NONE
     };
 
-    xwl_pixmap = calloc(1, sizeof(*xwl_pixmap));
-    if (xwl_pixmap == NULL)
+    if (!surface)
         return NULL;
+
+    xwl_pixmap = calloc(1, sizeof(*xwl_pixmap));
+    if (xwl_pixmap == NULL) {
+        CFRelease(surface);
+        return NULL;
+    }
     xwl_pixmap->pbuffer = EGL_NO_SURFACE;
     xwl_pixmap->port = MACH_PORT_NULL;
+    xwl_pixmap->iosurface = surface;
 
     pixmap = glamor_create_pixmap(screen, width, height, depth,
                                   GLAMOR_CREATE_PIXMAP_NO_TEXTURE);
     if (!pixmap) {
+        CFRelease(surface);
         free(xwl_pixmap);
         return NULL;
     }
 
     xwl_glamor_egl_make_current(xwl_screen);
-
-    xwl_pixmap->iosurface = xwl_iosurface_create(width, height);
-    if (!xwl_pixmap->iosurface)
-        goto error;
 
     xwl_pixmap->pbuffer =
         eglCreatePbufferFromClientBuffer(xwl_screen->egl_display,
@@ -279,6 +331,15 @@ error:
     xwl_iosurface_destroy_pixmap_storage(xwl_screen, xwl_pixmap);
     glamor_destroy_pixmap(pixmap);
     return NULL;
+}
+
+static PixmapPtr
+xwl_glamor_iosurface_create_backed_pixmap(ScreenPtr screen,
+                                          int width, int height, int depth)
+{
+    xwl_glamor_egl_make_current(xwl_screen_get(screen));
+    return xwl_glamor_iosurface_wrap(screen, xwl_iosurface_create(width, height),
+                                     width, height, depth);
 }
 
 static PixmapPtr
@@ -433,6 +494,143 @@ xwl_glamor_iosurface_signal_acquire(struct xwl_window *xwl_window,
         &token_array,
         (uint32_t)(value & 0xffffffffu),
         (uint32_t)(value >> 32));
+}
+
+/* ---- XIOS-IOSURFACE: client IOSurfaces (xwayland-xios-iosurface.c) -------- */
+
+/* Wrap a client's IOSurface (already looked up from its task) as a pixmap.
+ * Takes over the reference to surface. The surface must be BGRA8 and exactly
+ * width x height. */
+PixmapPtr
+xwl_glamor_iosurface_import(ScreenPtr screen, IOSurfaceRef surface,
+                            int width, int height, int depth)
+{
+    struct xwl_screen *xwl_screen = xwl_screen_get(screen);
+    PixmapPtr pixmap;
+
+    if (!surface)
+        return NULL;
+    if (!xwl_screen->glamor || !xwl_screen->glamor_ctx ||
+        (depth != 24 && depth != 32) ||
+        (int) IOSurfaceGetWidth(surface) != width ||
+        (int) IOSurfaceGetHeight(surface) != height ||
+        IOSurfaceGetPixelFormat(surface) != 0x42475241 /* 'BGRA' */ ||
+        IOSurfaceGetBytesPerElement(surface) != 4) {
+        ErrorF("glamor/iosurface: client IOSurface %zux%zu format 0x%x does not "
+               "match %dx%d depth %d BGRA\n",
+               IOSurfaceGetWidth(surface), IOSurfaceGetHeight(surface),
+               (unsigned) IOSurfaceGetPixelFormat(surface), width, height, depth);
+        CFRelease(surface);
+        return NULL;
+    }
+
+    xwl_glamor_egl_make_current(xwl_screen);
+    pixmap = xwl_glamor_iosurface_wrap(screen, surface, width, height, depth);
+    if (pixmap)
+        xwl_pixmap_get(pixmap)->imported = TRUE;
+    return pixmap;
+}
+
+Bool
+xwl_glamor_iosurface_is_imported(PixmapPtr pixmap)
+{
+    struct xwl_pixmap *xwl_pixmap = xwl_pixmap_get(pixmap);
+
+    return xwl_pixmap && xwl_pixmap->imported;
+}
+
+/* The client's fence for the next present of pixmap. The event behind a token
+ * is fetched from the broker once per pixmap (the client reuses one token). */
+Bool
+xwl_glamor_iosurface_set_acquire(PixmapPtr pixmap, const void *token,
+                                 uint64_t value)
+{
+    struct xwl_pixmap *xwl_pixmap = xwl_pixmap_get(pixmap);
+
+    if (!xwl_pixmap || !xwl_pixmap->imported || value == 0)
+        return FALSE;
+
+    if (!xwl_pixmap->acquire_event ||
+        memcmp(xwl_pixmap->acquire_token, token, XIOS_GPU_FENCE_TOKEN_SIZE) != 0) {
+        void *event = xios_metal_sync_import_event(token, XIOS_GPU_FENCE_TOKEN_SIZE);
+        if (!event) {
+            ErrorF("glamor/iosurface: client fence token import failed\n");
+            return FALSE;
+        }
+        if (xwl_pixmap->acquire_event)
+            xios_metal_sync_release_event(xwl_pixmap->acquire_event);
+        xwl_pixmap->acquire_event = event;
+        memcpy(xwl_pixmap->acquire_token, token, XIOS_GPU_FENCE_TOKEN_SIZE);
+    }
+
+    xwl_pixmap->acquire_value = value;
+    xwl_pixmap->acquire_pending = TRUE;
+    return TRUE;
+}
+
+/* Present is about to copy pixmap into a window: make our GPU wait for the
+ * client's frame first. The CPU does not block. */
+void
+xwl_glamor_iosurface_present_copy_wait(PixmapPtr pixmap)
+{
+    struct xwl_screen *xwl_screen;
+    struct xwl_pixmap *xwl_pixmap = pixmap ? xwl_pixmap_get(pixmap) : NULL;
+
+    if (!xwl_pixmap || !xwl_pixmap->imported || !xwl_pixmap->acquire_pending)
+        return;
+
+    xwl_screen = xwl_screen_get(pixmap->drawable.pScreen);
+    xwl_glamor_egl_make_current(xwl_screen);
+    if (!xios_metal_sync_wait(xwl_screen->egl_display, xwl_pixmap->acquire_event,
+                              xwl_pixmap->acquire_value))
+        ErrorF("glamor/iosurface: GPU wait on the client fence failed\n");
+    xwl_pixmap->acquire_pending = FALSE;
+}
+
+/* Present flips pixmap to the window's wl_surface: the compositor waits on the
+ * client's own fence (no work of ours in between). A pixmap with no client
+ * fence (or one of our own) gets our fence, as the window buffers do. Called
+ * after wl_surface_attach and before the commit. */
+void
+xwl_glamor_iosurface_present_flip_fence(struct xwl_window *xwl_window,
+                                        PixmapPtr pixmap)
+{
+    struct xwl_screen *xwl_screen = xwl_window->xwl_screen;
+    struct xwl_pixmap *xwl_pixmap = xwl_pixmap_get(pixmap);
+    struct wl_array token_array;
+
+    if (!xwl_pixmap)
+        return;
+    if (!xwl_pixmap->imported || !xwl_pixmap->acquire_pending ||
+        (!xwl_pixmap->buffer && !xwl_glamor_pixmap_get_wl_buffer(pixmap))) {
+        xwl_glamor_iosurface_signal_acquire(xwl_window, pixmap);
+        return;
+    }
+
+    token_array.size = XIOS_GPU_FENCE_TOKEN_SIZE;
+    token_array.alloc = XIOS_GPU_FENCE_TOKEN_SIZE;
+    token_array.data = xwl_pixmap->acquire_token;
+    iosc_iosurface_set_acquire_fence(
+        xwl_iosurface_get(xwl_screen)->iosc_iosurface,
+        xwl_pixmap->buffer, &token_array,
+        (uint32_t)(xwl_pixmap->acquire_value & 0xffffffffu),
+        (uint32_t)(xwl_pixmap->acquire_value >> 32));
+    xwl_pixmap->acquire_pending = FALSE;
+}
+
+/* A point on our GPU timeline after all work submitted so far, which includes
+ * every read of a pixmap Present has reported idle. */
+Bool
+xwl_glamor_iosurface_idle_fence(ScreenPtr screen, const void **token,
+                                size_t *token_size, uint64_t *value)
+{
+    struct xwl_screen *xwl_screen = xwl_screen_get(screen);
+
+    if (!xwl_screen->glamor || !xwl_screen->glamor_ctx)
+        return FALSE;
+    xwl_glamor_egl_make_current(xwl_screen);
+    return xios_metal_sync_signal(xwl_screen->egl_display, token, token_size,
+                                  value);
 }
 
 /* ---- registry ------------------------------------------------------------- */

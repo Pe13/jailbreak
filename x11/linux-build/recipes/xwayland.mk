@@ -14,12 +14,14 @@ endif
 # upstream touches the hw/xwayland glamor/window-buffer hooks again; a bump to
 # 25/26 needs the file re-audited against that tree's glamor.c/gbm.c.
 #
-# GLX-on-EGL builds but desktop-GL apps stay on llvmpipe/SHM (no client DRI
-# on iOS); glamor only accelerates the 2D X path.
+# No client DRI on iOS: GLX programs on Mesa stay on llvmpipe. GPU X clients
+# (gl4es on ANGLE) render into IOSurfaces and hand them over with the
+# XIOS-IOSURFACE extension (xwayland-xios-iosurface.c, patch 0006), the
+# iOS stand-in for DRI3; they are shown with the standard Present.
 
 SUBPROJECTS      += xwayland
 XWAYLAND_VERSION := 24.1.14
-DEB_XWAYLAND_V   ?= $(XWAYLAND_VERSION)+ios3
+DEB_XWAYLAND_V   ?= $(XWAYLAND_VERSION)+ios10
 
 # libdrm is a links-only build shim: xwayland-window.h
 # includes <xf86drm.h> unconditionally (xwl_window / xwl_dmabuf_feedback carry
@@ -35,6 +37,9 @@ xwayland-setup: setup
 	# Local backend implementation and private iosc protocol XML are build
 	# inputs, not upstream source patches.
 	cp -v $(BUILD_INFO)/xwayland-glamor-iosurface.c $(BUILD_WORK)/xwayland/hw/xwayland/
+	# XIOS-IOSURFACE (patch 0006): GPU X clients' IOSurfaces shown with Present.
+	cp -v $(BUILD_INFO)/xwayland-xios-iosurface.c $(BUILD_WORK)/xwayland/hw/xwayland/
+	cp -v $(XIOS_X11_DIR)/apps/shared/XiosIOSurfaceProto.h $(BUILD_WORK)/xwayland/hw/xwayland/
 	cp -v $(XIOS_X11_DIR)/wayland/iosc-iosurface.xml $(BUILD_WORK)/xwayland/hw/xwayland/
 	cp -v $(XIOS_X11_DIR)/wayland/xios_metal_sync.{m,h} $(BUILD_WORK)/xwayland/hw/xwayland/
 	cp -v $(XIOS_X11_DIR)/apps/shared/XiosMetalEventBroker.{m,h} $(BUILD_WORK)/xwayland/hw/xwayland/

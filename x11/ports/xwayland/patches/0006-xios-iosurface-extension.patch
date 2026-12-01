@@ -1,0 +1,106 @@
+Subject: [PATCH] xwayland: XIOS-IOSURFACE, client IOSurfaces shown with Present
+
+The iOS stand-in for DRI3's buffer and fence requests (protocol in
+x11/apps/shared/XiosIOSurfaceProto.h, server in xwayland-xios-iosurface.c,
+staged by the recipe like the IOSurface backend). Present stays upstream's:
+before a copy our GPU waits on the client's brokered Metal fence, and a
+flip passes that fence to the compositor with the buffer (iosc_iosurface
+has no unfenced commits, so a flip of any other pixmap gets ours).
+xwl_window_dispose also unlinks Present's frame callbacks in this build:
+upstream does it only with GBM, and a window destroyed while a flip waited
+for its frame callback was freed with the entry still linked (Xwayland
+crashed under GNOME, 2026-11-30).
+
+diff -ruN a/hw/xwayland/meson.build b/hw/xwayland/meson.build
+--- a/hw/xwayland/meson.build
++++ b/hw/xwayland/meson.build
+@@ -118,6 +118,7 @@
+                   'xwayland-dmabuf.c',
+                   'xwayland-glamor-gbm.h',
+                   'xwayland-glamor-iosurface.c',
++                  'xwayland-xios-iosurface.c',
+                   'xios_metal_sync.m',
+                   'XiosMetalEventBroker.m',
+                 ]
+diff -ruN a/hw/xwayland/xwayland.c b/hw/xwayland/xwayland.c
+--- a/hw/xwayland/xwayland.c
++++ b/hw/xwayland/xwayland.c
+@@ -423,6 +423,9 @@
+ #ifdef XWL_HAS_XWAYLAND_EXTENSION
+     { xwlExtensionInit, XWAYLAND_EXTENSION_NAME, &noXwaylandExtension },
+ #endif
++#ifdef XWL_HAS_IOSURFACE
++    { xwl_xios_iosurface_extension_init, "XIOS-IOSURFACE", NULL },
++#endif
+ };
+ 
+ void
+diff -ruN a/hw/xwayland/xwayland-glamor.h b/hw/xwayland/xwayland-glamor.h
+--- a/hw/xwayland/xwayland-glamor.h
++++ b/hw/xwayland/xwayland-glamor.h
+@@ -54,6 +54,20 @@
+ #define xwl_glamor_init_gbm xwl_glamor_init_iosurface
+ void xwl_glamor_iosurface_signal_acquire(struct xwl_window *xwl_window,
+                                          PixmapPtr pixmap);
++/* XIOS-IOSURFACE (xwayland-xios-iosurface.c): client IOSurfaces as pixmaps,
++ * shown with Present. */
++struct __IOSurface;
++PixmapPtr xwl_glamor_iosurface_import(ScreenPtr screen, struct __IOSurface *surface,
++                                      int width, int height, int depth);
++Bool xwl_glamor_iosurface_is_imported(PixmapPtr pixmap);
++Bool xwl_glamor_iosurface_set_acquire(PixmapPtr pixmap, const void *token,
++                                      uint64_t value);
++void xwl_glamor_iosurface_present_copy_wait(PixmapPtr pixmap);
++void xwl_glamor_iosurface_present_flip_fence(struct xwl_window *xwl_window,
++                                             PixmapPtr pixmap);
++Bool xwl_glamor_iosurface_idle_fence(ScreenPtr screen, const void **token,
++                                     size_t *token_size, uint64_t *value);
++void xwl_xios_iosurface_extension_init(void);
+ #endif
+ 
+ Bool xwl_screen_set_drm_interface(struct xwl_screen *xwl_screen,
+diff -ruN a/hw/xwayland/xwayland-present.c b/hw/xwayland/xwayland-present.c
+--- a/hw/xwayland/xwayland-present.c
++++ b/hw/xwayland/xwayland-present.c
+@@ -943,6 +943,11 @@
+         wp_tearing_control_v1_set_presentation_hint(xwl_window->tearing_control, hint);
+     }
+ 
++#ifdef XWL_HAS_IOSURFACE
++    /* iosc_iosurface has no unfenced commits: the client's fence for its
++     * IOSurface (XIOS-IOSURFACE), or ours. */
++    xwl_glamor_iosurface_present_flip_fence(xwl_window, pixmap);
++#endif
+     wl_surface_commit(xwl_window->surface);
+ 
+     if (!vblank->sync_flip) {
+@@ -1163,6 +1168,10 @@
+         else if (xwl_present_window->flip_active)
+             xwl_present_flips_stop(window);
+ 
++#ifdef XWL_HAS_IOSURFACE
++        /* A client IOSurface (XIOS-IOSURFACE): our GPU waits for its frame. */
++        xwl_glamor_iosurface_present_copy_wait(vblank->pixmap);
++#endif
+         present_execute_copy(vblank, crtc_msc);
+         assert(!vblank->queued);
+ 
+diff -ruN a/hw/xwayland/xwayland-window.c b/hw/xwayland/xwayland-window.c
+--- a/hw/xwayland/xwayland-window.c
++++ b/hw/xwayland/xwayland-window.c
+@@ -1715,10 +1715,13 @@
+ #ifdef XWL_HAS_GLAMOR
+     xwl_dmabuf_feedback_destroy(&xwl_window->feedback);
+ 
+-#ifdef GLAMOR_HAS_GBM
++#if defined(GLAMOR_HAS_GBM) || defined(XWL_HAS_IOSURFACE)
++    /* Present flips happen with the IOSurface backend too (XIOS-IOSURFACE):
++     * without this, a window destroyed with a Present frame callback pending
++     * left it linked into the freed xwl_window. */
+     if (xwl_window->xwl_screen->present)
+         xwl_present_for_each_frame_callback(xwl_window, xwl_present_unrealize_window);
+-#endif /* GLAMOR_HAS_GBM */
++#endif /* GLAMOR_HAS_GBM || XWL_HAS_IOSURFACE */
+ #endif /* XWL_HAS_GLAMOR */
+ 
+     if (xwl_window->tearing_control)

@@ -909,12 +909,28 @@ static void frame_callbacks_after_present(void)
         wl_event_source_timer_update(g_frame_clock_timer, 0);
         g_frame_clock_armed = 0;
     }
+    /* Frame callbacks go out now that the frame is composited; only the
+     * wp_presentation feedback waits for the app's presented ack (its real
+     * timestamp). Holding the callbacks for the ack too made every client
+     * single-buffered across the iosc -> app -> panel round trip, 35-65 ms:
+     * es2gears_wayland and Present flips from Xwayland ran at ~16 fps with
+     * vsync (2026-11-30). Back-pressure stays: while the app holds every
+     * output buffer iosc can't repaint, so no callbacks are sent.
+     * IOSC_FRAME_CALLBACKS_ON_ACK=1 restores the old behaviour. */
+    static int callbacks_on_ack = -1;
+    if (callbacks_on_ack < 0)
+        callbacks_on_ack = iosc_env_truthy(getenv("IOSC_FRAME_CALLBACKS_ON_ACK"));
+    uint32_t t = now_ms();
     struct iosc_surface *s, *tmp;
     wl_list_for_each_safe(s, tmp, &g_surfaces, surface_link) {
         wl_list_insert_list(b->feedbacks.prev, &s->presentation_feedbacks);
         wl_list_init(&s->presentation_feedbacks);
-        wl_list_insert_list(b->frames.prev, &s->frame_callbacks);
-        wl_list_init(&s->frame_callbacks);
+        if (callbacks_on_ack) {
+            wl_list_insert_list(b->frames.prev, &s->frame_callbacks);
+            wl_list_init(&s->frame_callbacks);
+        } else {
+            surface_send_frame_callbacks(s, t);
+        }
     }
     wl_list_insert(g_present_batches.prev, &b->link);
     PRESENT_TRACE("present-wait seq=%llu (batches %d)\n", (unsigned long long)seq,

@@ -1,3 +1,64 @@
+xwayland (24.1.14+ios10) iphoneos-arm64-rootless; urgency=medium
+
+  * A window destroyed while a Present flip waits for its frame callback no
+    longer crashes Xwayland: the frame callback is unlinked as upstream does
+    in GBM builds (patch 0006). Seen under GNOME, where Xwayland died and
+    took gnome-shell with it.
+
+ -- Xios <root@localhost>  Mon, 30 Nov 2026 01:05:00 +0100
+
+xwayland (24.1.14+ios9) iphoneos-arm64-rootless; urgency=medium
+
+  * Keeps a buffer's IOSurface send right until the compositor has answered a
+    sync sent after the buffer is destroyed. A GPU client that resized right
+    away (glxgears under GNOME) had its pixmap destroyed before Mutter
+    imported the buffer; Mutter got a dead port name, posted a protocol error
+    and Xwayland and gnome-shell exited.
+
+ -- Xios <root@localhost>  Mon, 30 Nov 2026 00:45:00 +0100
+
+xwayland (24.1.14+ios8) iphoneos-arm64-rootless; urgency=medium
+
+  * Signed with task_for_pid-allow (owner, 2026-11-30): under KWin and Mutter
+    Xwayland runs as mobile, and XIOS-IOSURFACE needs task_for_pid on the GPU
+    client to take its IOSurface. Under iosc it runs as root and did not.
+
+ -- Xios <root@localhost>  Mon, 30 Nov 2026 00:15:00 +0100
+
+xwayland (24.1.14+ios7) iphoneos-arm64-rootless; urgency=medium
+
+  * XIOS-IOSURFACE's task_for_pid error names what is needed: get-task-allow
+    on the client and Xwayland running as root (no task_for_pid-allow, which
+    +ios6's message asked for). Tested on the iPad with +ios6 and gl4es:
+    flips straight to iosc, and Present's copy path at about 5% CPU.
+
+ -- Xios <root@localhost>  Mon, 30 Nov 2026 00:50:00 +0100
+
+xwayland (24.1.14+ios6) iphoneos-arm64-rootless; urgency=medium
+
+  * XIOS-IOSURFACE asks the client's socket for its pid (LOCAL_PEERPID):
+    +ios5's GetLocalClientCreds returned none under iosc either.
+
+ -- Xios <root@localhost>  Mon, 30 Nov 2026 00:25:00 +0100
+
+xwayland (24.1.14+ios5) iphoneos-arm64-rootless; urgency=medium
+
+  * XIOS-IOSURFACE reads the client's pid from the X socket itself: the
+    server keeps client pids only when built with CLIENTIDS, which is off on
+    Darwin, so +ios4 refused every IOSurface ("no pid for client").
+
+ -- Xios <root@localhost>  Mon, 30 Nov 2026 00:10:00 +0100
+
+xwayland (24.1.14+ios4) iphoneos-arm64-rootless; urgency=medium
+
+  * The XIOS-IOSURFACE extension (patch 0006), the iOS stand-in for DRI3:
+    a GPU X client (gl4es) hands over the IOSurfaces it renders into and
+    the Metal fence of each frame, and shows them with Present. Present
+    copies them on the GPU or flips them to the compositor, with no CPU
+    copy. A Present flip now always carries a fence, which iosc requires.
+
+ -- Xios <root@localhost>  Sun, 29 Nov 2026 23:45:00 +0100
+
 xwayland (24.1.14+ios3) iphoneos-arm64-rootless; urgency=medium
 
   * Depends on xkbcomp and xkeyboard-config: Xwayland runs xkbcomp to build

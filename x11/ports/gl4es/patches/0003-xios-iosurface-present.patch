@@ -1,0 +1,91 @@
+gl4es on Xios: present GLX windows through Xwayland's XIOS-IOSURFACE extension
+and Present (ROADMAP R25, the IOSurface DRI3 step), with the frame kept on the
+GPU, instead of LIBGL_FB=3's glFinish, glReadPixels and XPutImage.
+  - glx/xios (staged by the recipe): xios_iosurface.c, and the Metal fence
+    sources shared with Xwayland and iosc (xios_metal_sync.m,
+    XiosMetalEventBroker.m), whose EGL and glFlush calls xios_egl_shim.h sends
+    to ANGLE.
+  - BlitEmulatedPixmap tries the IOSurface path first for windows; the swap
+    skips its glFinish while that path is on. Off with LIBGL_XIOS=0, and off
+    for the process after any failure (the PBuffer copy takes over).
+
+diff -ruN a/src/CMakeLists.txt b/src/CMakeLists.txt
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -153,6 +153,20 @@
+ 	    ${CMAKE_CURRENT_SOURCE_DIR}/glx/streaming.c
+         ${CMAKE_CURRENT_SOURCE_DIR}/glx/utils.c
+     )
++    if(XIOS_X11)
++        # XIOS-IOSURFACE presenter (staged into glx/xios by the recipe)
++        enable_language(OBJC)
++        include_directories(glx/xios)
++        list(APPEND GL_SRC
++            ${CMAKE_CURRENT_SOURCE_DIR}/glx/xios/xios_iosurface.c
++            ${CMAKE_CURRENT_SOURCE_DIR}/glx/xios/xios_metal_sync.m
++            ${CMAKE_CURRENT_SOURCE_DIR}/glx/xios/XiosMetalEventBroker.m
++        )
++        set_source_files_properties(${CMAKE_CURRENT_SOURCE_DIR}/glx/xios/xios_metal_sync.m
++            PROPERTIES COMPILE_OPTIONS "-fno-objc-arc;-include;${CMAKE_CURRENT_SOURCE_DIR}/glx/xios/xios_egl_shim.h")
++        set_source_files_properties(${CMAKE_CURRENT_SOURCE_DIR}/glx/xios/XiosMetalEventBroker.m
++            PROPERTIES COMPILE_OPTIONS "-fno-objc-arc")
++    endif()
+     list(APPEND GL_H
+         ${CMAKE_CURRENT_SOURCE_DIR}/glx/glx_gbm.h
+         ${CMAKE_CURRENT_SOURCE_DIR}/glx/gbmfunc.h
+@@ -223,7 +237,9 @@
+     endif()
+     
+     if(XIOS_X11)
+-        target_link_libraries(GL X11 m dl)
++        target_link_libraries(GL X11 X11-xcb xcb xcb-present m dl
++            "-framework IOSurface" "-framework CoreFoundation"
++            "-framework Foundation" "-framework Metal")
+         # same name as Mesa's libGL.1.dylib, so a program picks gl4es with DYLD_LIBRARY_PATH
+         set_target_properties(GL PROPERTIES VERSION 1 SOVERSION 1 INSTALL_NAME_DIR "@rpath")
+     endif()
+diff -ruN a/src/glx/glx.c b/src/glx/glx.c
+--- a/src/glx/glx.c
++++ b/src/glx/glx.c
+@@ -37,6 +37,9 @@
+ #include "streaming.h"
+ #include "utils.h"
+ #include "../gl/envvars.h"
++#ifdef XIOS_X11
++#include "xios_iosurface.h"
++#endif
+ 
+ //#define DEBUG
+ #ifdef DEBUG
+@@ -1598,8 +1601,14 @@
+     }
+     // check emulated Pixmap
+     if(PBuffer && glstate->emulatedPixmap) {
++#ifdef XIOS_X11
++        /* the IOSurface path is fenced on the GPU: no CPU wait */
++        if(!xios_iosurface_enabled())
++#endif
++        {
+         LOAD_GLES(glFinish);
+         gles_glFinish();
++        }
+         BlitEmulatedPixmap(drawable);
+     } else
+         egl_eglSwapBuffers(eglDisplay, surface);
+@@ -2831,6 +2840,16 @@
+         }
+     }
+ 
++#ifdef XIOS_X11
++    if(reverse) {
++        if(xios_iosurface_present(dpy, (Window)drawable, eglDisplay, Width, Height,
++                                  Depth, swapinterval))
++            return;
++        /* the PBuffer copy needs the frame finished */
++        LOAD_GLES(glFinish);
++        gles_glFinish();
++    }
++#endif
+     // create things if needed
+     if(!buff->frame) {
+         int sz = Width*(Height+reverse)*(Depth==16?2:4);

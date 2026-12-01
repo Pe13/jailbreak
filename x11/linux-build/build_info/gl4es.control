@@ -2,15 +2,17 @@ Package: gl4es
 Version: @DEB_GL4ES_V@
 Architecture: @DEB_ARCH@
 Maintainer: @DEB_MAINTAINER@
-Depends: libx11-6, angle
+Depends: libx11-6, libx11-xcb1, libxcb1, libxcb-present0, angle
 Section: Graphics
 Priority: optional
 Homepage: https://github.com/ptitSeb/gl4es
 Description: OpenGL 2.1 on GLES 2 (ANGLE), for X11 programs
  gl4es turns desktop OpenGL 1.x/2.x calls (fixed function, GLSL, ARB programs)
  into OpenGL ES 2 calls on ANGLE, so X11 OpenGL programs under the iosc
- desktop's Xwayland draw on the GPU instead of Mesa's software renderer. Each
- frame is read back and copied into the X window (LIBGL_FB=3).
+ desktop's Xwayland draw on the GPU instead of Mesa's software renderer.
+ Frames stay on the GPU: they go to Xwayland as IOSurfaces (its XIOS-IOSURFACE
+ extension) and are shown with Present. With an X server that lacks the
+ extension, each frame is read back and copied into the X window (LIBGL_FB=3).
  .
  It installs beside Mesa in lib/gl4es and is opt-in: run a program with
  `gl4es <program>`. The program must be signed with the GPU entitlements

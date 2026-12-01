@@ -1,3 +1,37 @@
+gl4es (1.1.6+git20261111.8b1a3da+ios6) iphoneos-arm64-rootless; urgency=medium
+
+  * Frames of depth-24 windows are made opaque in the IOSurface (alpha 1):
+    the IOSurface is BGRA and KWin blended with it, so glxgears (which
+    clears with alpha 0) showed the desktop through its window.
+
+ -- Xios <root@localhost>  Mon, 30 Nov 2026 01:40:00 +0100
+
+gl4es (1.1.6+git20261111.8b1a3da+ios5) iphoneos-arm64-rootless; urgency=medium
+
+  * vblank_mode=0 (as with Mesa) presents without waiting for vsync, and
+    LIBGL_XIOS_DEBUG=1 logs where each swap waits. Measured on the iPad,
+    glxgears at 1100x750: about 5,500 fps without vsync (183 with +ios2's
+    read-back copy); Xwayland at about 5% CPU (96% before).
+
+ -- Xios <root@localhost>  Mon, 30 Nov 2026 00:40:00 +0100
+
+gl4es (1.1.6+git20261111.8b1a3da+ios4) iphoneos-arm64-rootless; urgency=medium
+
+  * Depends on libx11-xcb1, libxcb1 and libxcb-present0, which +ios3 links
+    for the IOSurface path: without libxcb-present0 dyld refused to load it.
+
+ -- Xios <root@localhost>  Sun, 29 Nov 2026 23:59:00 +0100
+
+gl4es (1.1.6+git20261111.8b1a3da+ios3) iphoneos-arm64-rootless; urgency=medium
+
+  * GLX windows are presented through Xwayland's XIOS-IOSURFACE extension
+    and Present (patch 0003): each frame is blitted on the GPU into an
+    IOSurface instead of read back with glReadPixels and sent with
+    XPutImage. Falls back to the old copy when the X server lacks the
+    extension; LIBGL_XIOS=0 turns it off.
+
+ -- Xios <root@localhost>  Sun, 29 Nov 2026 23:45:00 +0100
+
 gl4es (1.1.6+git20261111.8b1a3da+ios2) iphoneos-arm64-rootless; urgency=medium
 
   * The library initialises itself and loads ANGLE (patch 0002): upstream

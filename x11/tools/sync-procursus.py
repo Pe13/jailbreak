@@ -214,6 +214,10 @@ class ProcursusSyncBridge:
                 rel_key = f"build_info/{p.name}"
                 if rel_key not in mappings and p.is_file():
                     mappings[rel_key] = p
+                    # Entitlements are signed from build_misc/entitlements, as for
+                    # build_info/ above (xwayland-ent.xml was only copied to build_info/).
+                    if p.name.endswith(".xml"):
+                        mappings.setdefault(f"build_misc/entitlements/{p.name}", p)
 
         # Build Info in build_info-ladybird/* (unique)
         ladybird_build_info_dir = self.jb_root / "x11/linux-build/build_info-ladybird"
