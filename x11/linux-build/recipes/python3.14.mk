@@ -11,7 +11,8 @@ endif
 #     sysconfig Debian-layout patches are gone. What is kept: lib/python3/dist-packages on
 #     sys.path (0001, where Procursus packages put modules) and the ctypes library
 #     fallback to the prefix (0002).
-#   - expat and libmpdec are Python's bundled copies; _scproxy is macOS-only.
+#   - expat and libmpdec are Python's bundled copies; _scproxy is built (SystemConfiguration
+#     works on iOS: ios-wiki/libsystem-and-frameworks.md).
 #   - Thin LTO: needs the ld64 with libLTO that x11/tools/install-cctools-lto.sh makes the
 #     default (cctools-port's own skips bitcode objects, "unknown-unsupported file format").
 #   - build_base has a FreeBSD-style libutil.h, which posixmodule.c would include instead of
@@ -20,7 +21,7 @@ endif
 SUBPROJECTS          += python3.14
 PYTHON314_MAJOR_V    := 3.14
 PYTHON314_VERSION    := $(PYTHON314_MAJOR_V).10
-DEB_PYTHON314_V      ?= $(PYTHON314_VERSION)+ios4
+DEB_PYTHON314_V      ?= $(PYTHON314_VERSION)+ios5
 PYTHON314_WORK       := $(BUILD_WORK)/python3.14
 PYTHON314_PREFIX     := $(MEMO_PREFIX)$(MEMO_SUB_PREFIX)
 
@@ -56,8 +57,7 @@ python3.14: python3.14-setup gettext libffi ncurses readline xz openssl libgdbm 
 		ac_cv_func_sendfile=no \
 		ax_cv_c_float_words_bigendian=no \
 		ac_cv_working_tzset=yes \
-		ac_cv_header_libutil_h=no \
-		py_cv_module__scproxy=n/a
+		ac_cv_header_libutil_h=no
 	+$(MAKE) -C $(PYTHON314_WORK)
 	+$(MAKE) -C $(PYTHON314_WORK) install DESTDIR=$(BUILD_STAGE)/python3.14
 	# Only the versioned commands and man page: the plain ones belong to the python3 package.
