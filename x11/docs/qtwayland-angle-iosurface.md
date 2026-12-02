@@ -15,7 +15,7 @@ This is the accelerated Qt path for Plasma on iosc:
 - `qtbase` round 3 enables `INPUT_opengl=es2` and `FEATURE_egl=ON`, with EGL/GLES resolved from the staged ANGLE package under `/var/jb/lib/angle`.
 - `qtwayland` now keeps its stock `wayland-egl` client buffer integration. The ANGLE package installs the iosc EGL shim as `libEGL.dylib`, so Qt's normal Wayland EGL calls are intercepted and translated to ANGLE Metal plus IOSurface buffers.
 - `qt6-base` and `qt6-wayland` depend on `angle`; both recipes add `/var/jb/lib/angle` as an LC_RPATH where needed.
-- GPU entitlements still belong on the executable that creates the ANGLE Metal display, not on Qt library packages. QtGui executables also need `platform-application` on this Darwin/iOS build because they link UIKit; without it ANGLE returns `EGL_NO_DISPLAY` even though non-UIKit EGL clients work. For smoke tests that means `qt-wayland-gl-smoke`/`qml`; for Plasma that means `kwin_wayland`, `plasmashell`, and any GL-initializing helper process.
+- GPU entitlements still belong on the executable that creates the ANGLE Metal display, not on Qt library packages. QtGui executables also need `platform-application` on this Darwin/iOS build because they link UIKit; without it ANGLE returns `EGL_NO_DISPLAY` even though non-UIKit EGL clients work. (2026-12-02: not reproduced with a probe that loads UIKit, and `handoff/kde-kf6.md` and the comment in `iosc-gpu-client-ent.xml` disagree; marked Unverified in `ios-wiki/gpu-and-egl.md`, which also has what the display needs: only `iokit-user-client-class`.) For smoke tests that means `qt-wayland-gl-smoke`/`qml`; for Plasma that means `kwin_wayland`, `plasmashell`, and any GL-initializing helper process.
 
 ## Load-Bearing EGL Contract
 
@@ -27,7 +27,7 @@ The shim must continue to match the path already validated for GTK4/GSK:
 4. `eglCreate*WindowSurface` allocates an IOSurface swapchain and exposes it as pbuffers via `EGL_ANGLE_iosurface_client_buffer`.
 5. `eglSwapBuffers` fences with EGL sync, attaches the released IOSurface-backed `wl_buffer`, commits the `wl_surface`, and rotates to the next released buffer.
 
-6. One ANGLE Metal display per process. ANGLE answers a second Metal display request with `EGL_NO_DISPLAY` and leaves `eglGetError()` at `EGL_SUCCESS`, and Qt then reports `EGL not available` and drops QtQuick to software. KWin hit this because its backend and Qt's QPA each asked for one; the shim now caches the process display and hands it to both (4ef068ab).
+6. One ANGLE Metal display per process. ANGLE answers a second Metal display request with `EGL_NO_DISPLAY` and leaves `eglGetError()` at `EGL_SUCCESS`, and Qt then reports `EGL not available` and drops QtQuick to software. KWin hit this because its backend and Qt's QPA each asked for one; the shim now caches the process display and hands it to both (4ef068ab). (2026-12-02: the refusal of a second display did not reproduce in probes; see `ios-wiki/gpu-and-egl.md`.)
 
 ## Checking a Qt client on the device
 

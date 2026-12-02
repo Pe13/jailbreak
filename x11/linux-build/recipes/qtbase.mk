@@ -164,7 +164,8 @@ qtbase-setup: setup
 	# 15) In Clang on ARM64, __has_builtin(__yield) is true but requires <arm_acle.h>; prefer __builtin_arm_yield()
 	sed -i 's|#if __has_builtin(__yield)|#if __has_builtin(__builtin_arm_yield)\n    __builtin_arm_yield();\n#elif __has_builtin(__yield)|' \
 		$(BUILD_WORK)/qtbase/src/corelib/thread/qyieldcpu.h
-	# 16) On Darwin/iOS with older IOKit headers, kIOMainPortDefault is not defined; alias to kIOMasterPortDefault
+	# 16) build_base's IOKit/IOKitLib.h (an old copy, ahead of the SDK) declares only kIOMasterPortDefault, not
+	#     kIOMainPortDefault; the device exports both (ios-wiki/c-and-cxx-libraries.md, FIX_STRATEGIES 8.18).
 	find $(BUILD_WORK)/qtbase/src -name "*.cpp" -o -name "*.mm" | xargs sed -i 's|kIOMainPortDefault|kIOMasterPortDefault|g'
 	# 13) Qt 6.10's fontconfig FEATURE condition itself now says `NOT APPLE AND ...` (6.6 had it only as AUTODETECT);
 	#     forcing it ON under the masquerade then "breaks its condition". Drop the NOT APPLE from the condition.

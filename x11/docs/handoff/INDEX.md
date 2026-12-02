@@ -6,6 +6,10 @@ file. When a doc and the index disagree, the index wins; fix the doc.
 
 Last full pass: 2026-10-25.
 
+Working rules are in `AGENT_GUIDE.md`, accepted fix strategies in `FIX_STRATEGIES.md` (the
+guide's former section 8, same numbers), and facts about iOS measured on the device in the iOS
+reference wiki, `x11/docs/ios-wiki/`.
+
 ## Device
 
 - iPad7,12 (A10), iPadOS 17.6.1, Dopamine rootless (`/var/jb`), Procursus.
@@ -48,6 +52,7 @@ picks and switches them.
 | `wayland-apps.md` | First app wave all published and smoke-tested in iosc; the imv wrapper still prefers X11. |
 | `wayland-extra-apps.md` | Second wave all published and smoke-tested; waybar is a minimal build, Transmission's GTK client is not built. |
 | `geary-webkitgtk.md` | WebKitGTK 2.44.4 and Geary 46 published on an end-of-life engine, with security notices. The multiprocess WebKit smoke is still open. |
+| `firefox.md` | Desktop Firefox (GTK3, Wayland only) at the latest release, `161.0+ios2` runs on the iPad (KDE); GPU WebRender and WebGL from `+ios3`; YouTube smooth with VP9 (AV1 off from `+ios4`). |
 | `games.md` | OpenTTD, Warzone 2100 and Crispy Doom run on the device; Wesnoth has never run there; 0 A.D. dropped. Nothing published. |
 | `openjdk.md` | Headless OpenJDK 21.0.12+ios1 published and working on the device. AWT `+ios2` builds unpublished (the rootful `+rootful1` repackage was dropped). |
 | `amethyst-minecraft.md` | Host build only; unpublished; never run on the device. |

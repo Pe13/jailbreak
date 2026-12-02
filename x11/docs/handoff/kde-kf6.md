@@ -129,6 +129,10 @@ user configuration, not a missing default.
   which caches the process display in `wayland/iosc_egl_shim.c`; device-checked over five
   KDE launches on 2026-08-06. The `0x3003` (`EGL_BAD_ALLOC`) on plasmashell's surface
   that follows is downstream; do not chase it.
+  2026-12-02: the "one Metal display per process" explanation did not reproduce in
+  probes (two displays work, through real ANGLE and through the shim signed like KWin);
+  the same symptom is what a missing GPU entitlement gives. Status and probes:
+  `x11/docs/ios-wiki/gpu-and-egl.md`. Keep the cache; it's harmless.
 - `/var/jb/tmp/iosc.log` is written only by a non-slot iosc. In a slot session it holds
   leftover text from an earlier run, so confirm from `ps` which compositor you are looking
   at before reading it. A whole investigation (2026-08-02) went wrong on this.
