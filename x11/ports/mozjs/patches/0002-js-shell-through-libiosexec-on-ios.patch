@@ -1,0 +1,27 @@
+Subject: [PATCH] js: build the JS shell on iOS through libiosexec
+
+The standalone JS shell (js/src/shell) calls system() (os.system) and fork()+execvp()
+(os.spawn, the test harness). fork() is declared normally in the iOS SDK and works under
+Dopamine; system() is __IOS_PROHIBITED, and rootless has no /bin/sh, so it would return 127
+anyway (x11/docs/ios-wiki/libsystem-and-frameworks.md). On iOS the shell force-includes
+libiosexec.h, which maps system/exec*/posix_spawn to libiosexec's ie_* versions (they read
+the #! line themselves and run interpreters from the prefix), and links -liosexec. The
+library (libmozjs) is unchanged. An earlier version of this patch dropped the shell on the
+belief that iOS marks both fork() and system() unavailable.
+
+--- a/js/src/shell/moz.build
++++ b/js/src/shell/moz.build
+@@ -42,6 +42,13 @@
+ 
+ OS_LIBS += CONFIG["EDITLINE_LIBS"]
+ 
++# iOS: system() is __IOS_PROHIBITED in the SDK and rootless has no /bin/sh, and execvp of a
++# script fails without libiosexec (x11/docs/ios-wiki/filesystem-and-users.md). libiosexec's
++# header maps system, exec* and posix_spawn to its ie_* versions, which work.
++if CONFIG["TARGET_OS"] == "iOS":
++    CXXFLAGS += ["-include", "libiosexec.h"]
++    OS_LIBS += ["iosexec"]
++
+ # Place a GDB Python auto-load file next to the shell executable, both in
+ # the build directory and in the dist/bin directory.
+ FINAL_TARGET_FILES += ["js-gdb.py"]

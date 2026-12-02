@@ -1,0 +1,8 @@
+libmozjs-115-0 (115.12.0+ios4) iphoneos-arm64-rootless; urgency=medium
+
+  * Library unchanged in behaviour; rebuilt with patch 0002 replaced: the JS
+    shell is built again (js115 in libmozjs-115-dev), through libiosexec for
+    system() and exec, instead of being dropped. Wasm stays unavailable in this
+    JIT-less build (the dropped patch 0005 only matters for mozjs-jit).
+
+ -- Xios <root@localhost>  Wed, 02 Dec 2026 03:00:00 +0100

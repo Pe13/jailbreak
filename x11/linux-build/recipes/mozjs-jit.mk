@@ -21,8 +21,9 @@ mozjs-jit-setup: setup
 	# config.sub copies in the tree don't know 'ios' — replace with the host's modern one.
 	find $(MOZJSJIT_WORK) -name config.sub  -exec cp -f /usr/share/misc/config.sub  {} \; || true
 	find $(MOZJSJIT_WORK) -name config.guess -exec cp -f /usr/share/misc/config.guess {} \; || true
-	# The shared ports/mozjs series: iOS portability 0001-0004 plus 0005, the wasm signal-handler
-	# guard that keeps iOS off Mach exception ports. DO_PATCH's .done markers skip applied ones.
+	# The shared ports/mozjs series (iOS portability). Wasm keeps Darwin's Mach exception-port
+	# traps: they work on iOS 16.6 (ios-wiki/signals-and-exceptions.md; the old 0005 that turned
+	# wasm off was dropped 2026-12-02). DO_PATCH's .done markers skip applied ones.
 	$(call DO_PATCH,mozjs,mozjs-jit,-p1)
 	# moz's ld64 probe hardcodes -fuse-ld=ld: give clang an `ld` in an isolated dir.
 	mkdir -p $(MOZJSJIT_WORK)/.bin

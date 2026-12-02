@@ -8,7 +8,7 @@ endif
 
 SUBPROJECTS   += mozjs
 MOZJS_VERSION := 115.12.0
-DEB_MOZJS_V   ?= $(MOZJS_VERSION)+ios3
+DEB_MOZJS_V   ?= $(MOZJS_VERSION)+ios4
 # mozjs ships inside the firefox-esr source tarball; the standalone "mozjs" tarball mirrors it.
 MOZJS_SRC     := mozjs-$(MOZJS_VERSION)
 
@@ -75,6 +75,8 @@ mozjs: mozjs-setup readline zlib
 	# and preventing mozjs's bundled ICU 73 headers from clobbering system icu4c headers in build_base.
 	cp -aL $(BUILD_WORK)/mozjs/obj/dist/include/. $(BUILD_STAGE)/mozjs$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/include/mozjs-115/
 	-cp -a $(BUILD_WORK)/mozjs/obj/dist/bin/js-config $(BUILD_STAGE)/mozjs$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/bin/ 2>/dev/null
+	# The JS shell (patch 0002 builds it through libiosexec), as js115 like Debian's.
+	cp -aL $(BUILD_WORK)/mozjs/obj/dist/bin/js $(BUILD_STAGE)/mozjs$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/bin/js115
 	# SpiderMonkey emits the pkg-config file as obj/js/src/build/js.pc, not mozjs-115.pc.
 	# Rename it and retarget its prefix (js.pc ships prefix=/usr/local) so gjs-1.0.pc's
 	# Requires.private resolves.
@@ -104,6 +106,7 @@ mozjs-package: mozjs-stage
 			$(BUILD_DIST)/libmozjs-115-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX); fi
 
 	$(call SIGN,libmozjs-115-0,general.xml)
+	$(call SIGN,libmozjs-115-dev,general.xml)
 	$(call PACK,libmozjs-115-0,DEB_MOZJS_V)
 	$(call PACK,libmozjs-115-dev,DEB_MOZJS_V)
 	rm -rf $(BUILD_DIST)/libmozjs-115-0 $(BUILD_DIST)/libmozjs-115-dev

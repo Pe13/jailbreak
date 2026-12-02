@@ -3,8 +3,9 @@ Version: @DEB_MOZJS_V@
 Architecture: iphoneos-arm64
 MinimumOSVersion: 14.0.0
 Maintainer: Max Leiter <maxwell.leiter@gmail.com>
-Depends: libmozjs-115-0 (>= @DEB_MOZJS_V@)
+Depends: libmozjs-115-0 (>= @DEB_MOZJS_V@), libiosexec1, libreadline8
 Section: Development
 Homepage: https://spidermonkey.dev/
 Description: JavaScript engine (SpiderMonkey 115), development files
  JIT-less SpiderMonkey 115 (ESR), cross-compiled for iOS. Pairs with gjs 1.78.
+ Includes the js115 shell.

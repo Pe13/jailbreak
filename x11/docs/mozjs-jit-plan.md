@@ -62,6 +62,11 @@ A11+ target; it is not needed for correctness and not needed for our A10.
 
 ## The real patch 0005: wasm Mach exception ports (EXC_GUARD), not W^X
 
+> **2026-12-02:** the EXC_GUARD below was measured on the A10 (iPadOS 17.6.1) and does not
+> happen on the M1 / iOS 16.6 under Dopamine, where Firefox's wasm uses the same Mach route
+> (`ios-wiki/signals-and-exceptions.md`, probes `sys-exc.c`, `machtrap.c`). Patch 0005 was
+> dropped from the series; a future `mozjs-jit` build gets wasm.
+
 The first JIT dylib built and installed fine, but the benchmark harness was **SIGKILL**ed at engine
 startup. The crash report showed `EXC_GUARD` / `SET_EXCEPTION_BEHAVIOR` in
 `js::wasm::EnsureFullSignalHandlers` → `thread_set_exception_ports`. This is unrelated to W^X/codegen:
