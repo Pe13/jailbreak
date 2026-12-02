@@ -1,0 +1,127 @@
+# sys-limits (stack, nofile, sem, pty, fork, paths) as mobile; then the 8 MiB main-stack build
+# iPad13,16, iOS 16.6 (20G75), Dopamine rootless, run as mobile from /var/jb/var/mobile/tmp/sys, 2026-12-02
+# source: sys-limits.c
+
+== stack
+getpagesize=16384  PTHREAD_STACK_MIN=16384
+main: pthread_get_stacksize_np=1032192  pthread_main_np=1
+main: RLIMIT_STACK cur=1032192 max=1032192
+  thread: pthread_get_stacksize_np=536576
+setstacksize(16384, 16K) -> 0 (ok)
+  pthread_create -> 0 (ok)
+  thread: pthread_get_stacksize_np=28672
+setstacksize(16385, 16K+1) -> 22 (Invalid argument)
+setstacksize(16383, 16K-1) -> 22 (Invalid argument)
+setstacksize(12288, 16K-4K) -> 22 (Invalid argument)
+setstacksize(20480, 16K+4K) -> 22 (Invalid argument)
+setstacksize(32768, 32K) -> 0 (ok)
+  pthread_create -> 0 (ok)
+  thread: pthread_get_stacksize_np=45056
+setstacksize(49152, 48K) -> 0 (ok)
+  pthread_create -> 0 (ok)
+  thread: pthread_get_stacksize_np=61440
+setstacksize(1048576, 1M) -> 0 (ok)
+  pthread_create -> 0 (ok)
+  thread: pthread_get_stacksize_np=1060864
+setstacksize(4096, 4K) -> 22 (Invalid argument)
+setstacksize(8192, 8K) -> 22 (Invalid argument)
+setstacksize(0, 0) -> 22 (Invalid argument)
+setstacksize(1000000, 1000000 (not a multiple)) -> 22 (Invalid argument)
+setstacksize(8388608, 8M) -> 0 (ok)
+  pthread_create -> 0 (ok)
+  thread: pthread_get_stacksize_np=8400896
+  main thread pthread_get_stacksize_np=1032192
+  main stack: signal 11 after touching 924 KiB below the frame
+stackuse child: spawn=0 status=0x0
+== nofile
+RLIMIT_NOFILE cur=256 max=9223372036854775807 (RLIM_INFINITY=9223372036854775807)
+kern.maxfilesperproc=10240
+kern.maxfiles=30720
+OPEN_MAX=10240
+opened 253 more fds before open() failed: errno 24 (Too many open files); last fd 255
+setrlimit(10240, hard) -> 0 errno 0 (ok)
+  now cur=10240 max=9223372036854775807
+  opened 10237 fds, then errno 24 (Too many open files)
+setrlimit(cur=1000000, hard unchanged) -> 0 errno 0 (ok)
+setrlimit(cur=INFINITY, hard unchanged) -> 0 errno 0 (ok)
+  now cur=9223372036854775807 max=9223372036854775807
+setrlimit(20000, 20000) -> 0 errno 0 (ok)
+setrlimit(INFINITY, INFINITY) after the hard limit was lowered to 20000 -> -1 errno 1 (Operation not permitted)
+  final cur=20000 max=20000
+== sem
+sem_init -> -1 errno 78 (Function not implemented)
+sem_init(pshared=1) -> -1 errno 78 (Function not implemented)
+sem_open(/syssem43175) -> ok errno 0 (Undefined error: 0)
+  sem_wait -> 0, sem_post -> 0
+dispatch_semaphore_wait(1) -> 0; second -> 49 (nonzero = timed out, as expected)
+== pty
+pty variant 0 (TIOCSWINSZ on master before slave is opened): posix_openpt -> 3
+  grantpt 0 unlockpt 0
+  ptsname /dev/ttys001
+  ioctl(master, TIOCSWINSZ 24x80) -> -1 errno 25 (Inappropriate ioctl for device)
+  ioctl(master, TIOCGWINSZ) -> -1 0x0
+  open slave -> 4
+  after slave open: ioctl(master, TIOCSWINSZ 24x80) -> 0 errno 0 (ok)
+  ioctl(slave, TIOCGWINSZ) -> 0 24x80
+  ioctl(slave, TIOCSWINSZ 50x100) -> 0 errno 0
+pty variant 1 (slave opened first): posix_openpt -> 3
+  grantpt 0 unlockpt 0
+  ptsname /dev/ttys001
+  ioctl(master, TIOCSWINSZ 24x80) -> 0 errno 0 (ok)
+  ioctl(master, TIOCGWINSZ) -> 0 24x80
+== fork
+  child after fork: pid 43177, ppid 43175
+fork() -> 43177 errno 0 (ok); child status 0x0 (exec of true then exit 0 expected: 0x0)
+  thread: pthread_get_stacksize_np=536576
+fork() after creating a thread -> 43178; child exit status 5 (5 expected)
+== paths
+  lstat /proc                              No such file or directory
+  lstat /proc/self                         No such file or directory
+  lstat /dev/dri                           No such file or directory
+  lstat /sys                               No such file or directory
+  lstat /run                               No such file or directory
+  lstat /run/udev                          No such file or directory
+  lstat /run/systemd                       No such file or directory
+  lstat /lib/systemd                       No such file or directory
+  lstat /usr/lib/systemd                   No such file or directory
+  lstat /etc/pam.d                         No such file or directory
+  lstat /usr/lib/libudev.dylib             No such file or directory
+  lstat /usr/lib/libva.dylib               No such file or directory
+  lstat /dev/dri/card0                     No such file or directory
+  lstat /bin/sh                            No such file or directory
+  lstat /bin/bash                          No such file or directory
+  lstat /usr/bin/env                       No such file or directory
+  lstat /etc/passwd                        exists
+  lstat /etc/resolv.conf                   No such file or directory
+  lstat /etc/hosts                         exists
+  lstat /usr/bin/python3                   No such file or directory
+  lstat /tmp                               exists (symlink)
+  lstat /var/jb                            exists (symlink)
+  lstat /var/jb/tmp                        exists (symlink)
+  lstat /var/jb/bin/sh                     exists (symlink)
+  lstat /var/jb/usr/lib/libudev.dylib      No such file or directory
+  lstat /var/jb/usr/lib/libva.dylib        No such file or directory
+  lstat /var/jb/etc/pam.d                  exists
+  dlopen(/usr/lib/libudev.dylib) -> dlopen(/usr/lib/libudev.dylib, 0x0001): tried: '/usr/lib/libudev.dylib' (no such file), '/private/preboot/Cryptexes/OS/usr/lib/libudev.dylib' (no such file), '/usr/lib/libudev.dylib' (no such file, not in dyld cache)
+  dlopen(/usr/lib/libudev.1.dylib) -> dlopen(/usr/lib/libudev.1.dylib, 0x0001): tried: '/usr/lib/libudev.1.dylib' (no such file), '/private/preboot/Cryptexes/OS/usr/lib/libudev.1.dylib' (no such file), '/usr/lib/libudev.1.dylib' (no such file, not in dyld cache)
+  dlopen(/usr/lib/libva.dylib) -> dlopen(/usr/lib/libva.dylib, 0x0001): tried: '/usr/lib/libva.dylib' (no such file), '/private/preboot/Cryptexes/OS/usr/lib/libva.dylib' (no such file), '/usr/lib/libva.dylib' (no such file, not in dyld cache)
+  dlopen(/usr/lib/libpam.dylib) -> dlopen(/usr/lib/libpam.dylib, 0x0001): tried: '/usr/lib/libpam.dylib' (no such file), '/private/preboot/Cryptexes/OS/usr/lib/libpam.dylib' (no such file), '/usr/lib/libpam.dylib' (no such file, not in dyld cache)
+  dlopen(/usr/lib/libsystemd.dylib) -> dlopen(/usr/lib/libsystemd.dylib, 0x0001): tried: '/usr/lib/libsystemd.dylib' (no such file), '/private/preboot/Cryptexes/OS/usr/lib/libsystemd.dylib' (no such file), '/usr/lib/libsystemd.dylib' (no such file, not in dyld cache)
+  dlopen(/usr/lib/libgbm.dylib) -> dlopen(/usr/lib/libgbm.dylib, 0x0001): tried: '/usr/lib/libgbm.dylib' (no such file), '/private/preboot/Cryptexes/OS/usr/lib/libgbm.dylib' (no such file), '/usr/lib/libgbm.dylib' (no such file, not in dyld cache)
+  dlopen(/usr/lib/libdrm.dylib) -> dlopen(/usr/lib/libdrm.dylib, 0x0001): tried: '/usr/lib/libdrm.dylib' (no such file), '/private/preboot/Cryptexes/OS/usr/lib/libdrm.dylib' (no such file), '/usr/lib/libdrm.dylib' (no such file, not in dyld cache)
+
+zsh:1: == not found
+BIGSTACK-BUILD
+== stack
+getpagesize=16384  PTHREAD_STACK_MIN=16384
+main: pthread_get_stacksize_np=8388608  pthread_main_np=1
+main: RLIMIT_STACK cur=1032192 max=1032192
+  thread: pthread_get_stacksize_np=536576
+  thread: pthread_get_stacksize_np=28672
+  thread: pthread_get_stacksize_np=45056
+  thread: pthread_get_stacksize_np=61440
+  thread: pthread_get_stacksize_np=1060864
+  thread: pthread_get_stacksize_np=8400896
+  main thread pthread_get_stacksize_np=8388608
+  main stack: signal 10 after touching 8108 KiB below the frame
+stackuse child: spawn=0 status=0x0

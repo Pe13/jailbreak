@@ -1,0 +1,172 @@
+# iPad13,16 (M1), iOS 16.6 (Darwin 22.6.0), Dopamine rootless, 2026-12-02, run as mobile from /var/jb/var/mobile/tmp/jg unless a section says root. Host build: cctools clang, iPhoneOS 16.4/16.5 SDK, -miphoneos-version-min=16.0, signed with ldid.
+# jg-egl-plain = ldid -S; -gpu = iosc-gpu-client-ent.xml; others = jg-egl-ent-*.xml. Real ANGLE = /var/jb/lib/angle/libEGL.angle.dylib; iosc shim = /var/jb/lib/angle/libEGL.dylib. The probe source grew during the session (modes second2, JG_UIKIT were added later); earlier modes' code is unchanged.
+
+######## egl-basic.txt
+#### plain
+./jg-egl-plain mode=basic lib=/var/jb/lib/angle/libEGL.angle.dylib
+  display 1: eglGetPlatformDisplayEXT -> 0x0, eglGetError 0x3000
+exit 0
+#### gpu
+./jg-egl-gpu mode=basic lib=/var/jb/lib/angle/libEGL.angle.dylib
+  display 1: eglGetPlatformDisplayEXT -> 0x63c008800, eglGetError 0x3000
+  display 1: eglInitialize(0x63c008800) -> 1 version 1.5, eglGetError 0x3000
+  EGL_VENDOR "Google Inc. (Apple)" EGL_VERSION "1.5 (ANGLE 2.1.28223 git hash: a32d31d2f123)"
+  display 1: context 0x1 pbuffer 0x1 makeCurrent 1 err 0x3000
+  display 1: GL_RENDERER "ANGLE (Apple, ANGLE Metal Renderer: Apple M1 GPU, Version 16.6 (Build 20G75))" GL_VERSION "OpenGL ES 3.0 (ANGLE 2.1.28223 git hash: a32d31d2f123)"
+exit 0
+
+######## egl-more.txt
+#### iokit-only basic
+  display 1: eglGetPlatformDisplayEXT -> 0xb66008800, eglGetError 0x3000
+  display 1: context 0x1 pbuffer 0x1 makeCurrent 1 err 0x3000
+  display 1: GL_RENDERER "ANGLE (Apple, ANGLE Metal Renderer: Apple M1 GPU, Version 16.6 (Build 20G75))" GL_VERSION "OpenGL ES 3.0 (ANGLE 2.1.28223 git hash: a32d31d2f123)"
+exit 0
+#### iokit-gta basic
+  display 1: eglGetPlatformDisplayEXT -> 0xa2a008800, eglGetError 0x3000
+  display 1: context 0x1 pbuffer 0x1 makeCurrent 1 err 0x3000
+  display 1: GL_RENDERER "ANGLE (Apple, ANGLE Metal Renderer: Apple M1 GPU, Version 16.6 (Build 20G75))" GL_VERSION "OpenGL ES 3.0 (ANGLE 2.1.28223 git hash: a32d31d2f123)"
+exit 0
+#### no-iokit basic
+  display 1: eglGetPlatformDisplayEXT -> 0x0, eglGetError 0x3000
+exit 0
+#### iokit-platapp basic
+  display 1: eglGetPlatformDisplayEXT -> 0xcc4008800, eglGetError 0x3000
+  display 1: context 0x1 pbuffer 0x1 makeCurrent 1 err 0x3000
+  display 1: GL_RENDERER "ANGLE (Apple, ANGLE Metal Renderer: Apple M1 GPU, Version 16.6 (Build 20G75))" GL_VERSION "OpenGL ES 3.0 (ANGLE 2.1.28223 git hash: a32d31d2f123)"
+exit 0
+#### gpu twice
+./jg-egl-gpu mode=twice lib=/var/jb/lib/angle/libEGL.angle.dylib
+  display 1: eglGetPlatformDisplayEXT -> 0x632008200, eglGetError 0x3000
+  display 1: eglInitialize(0x632008200) -> 1 version 1.5, eglGetError 0x3000
+  display 2 (same attribs): eglGetPlatformDisplayEXT -> 0x632008200, eglGetError 0x3000
+  display 2: eglInitialize(0x632008200) -> 1 version 1.5, eglGetError 0x3000
+  same pointer: yes
+  eglGetDisplay(DEFAULT) #1 -> 0x632008200 err 0x3000
+  eglGetDisplay(DEFAULT) #2 -> 0x632008200 err 0x3000
+exit 0
+#### gpu second
+./jg-egl-gpu mode=second lib=/var/jb/lib/angle/libEGL.angle.dylib
+  display 1: eglGetPlatformDisplayEXT -> 0xcee008800, eglGetError 0x3000
+  display 1: eglInitialize(0xcee008800) -> 1 version 1.5, eglGetError 0x3000
+  display 1: context 0x1 pbuffer 0x1 makeCurrent 1 err 0x3000
+  display 1: GL_RENDERER "ANGLE (Apple, ANGLE Metal Renderer: Apple M1 GPU, Version 16.6 (Build 20G75))" GL_VERSION "OpenGL ES 3.0 (ANGLE 2.1.28223 git hash: a32d31d2f123)"
+  display 2 (other attribs): eglGetPlatformDisplayEXT -> 0xcee008800, eglGetError 0x3000
+  display 2: eglInitialize(0xcee008800) -> 1 version 1.5, eglGetError 0x3000
+  display 2: context 0x2 pbuffer 0x2 makeCurrent 1 err 0x3000
+  display 2: GL_RENDERER "ANGLE (Apple, ANGLE Metal Renderer: Apple M1 GPU, Version 16.6 (Build 20G75))" GL_VERSION "OpenGL ES 3.0 (ANGLE 2.1.28223 git hash: a32d31d2f123)"
+  distinct: no
+exit 0
+#### gpu termin
+./jg-egl-gpu mode=termin lib=/var/jb/lib/angle/libEGL.angle.dylib
+  display 1: eglGetPlatformDisplayEXT -> 0x9de008800, eglGetError 0x3000
+  display 1: eglInitialize(0x9de008800) -> 1 version 1.5, eglGetError 0x3000
+  eglTerminate -> 1
+  display again: eglGetPlatformDisplayEXT -> 0x9de008800, eglGetError 0x3000
+  display again: eglInitialize(0x9de008800) -> 1 version 1.5, eglGetError 0x3000
+exit 0
+#### plain twice
+./jg-egl-plain mode=twice lib=/var/jb/lib/angle/libEGL.angle.dylib
+  display 1: eglGetPlatformDisplayEXT -> 0x0, eglGetError 0x3000
+  display 2 (same attribs): eglGetPlatformDisplayEXT -> 0x0, eglGetError 0x3000
+  same pointer: yes
+  eglGetDisplay(DEFAULT) #1 -> 0x0 err 0x3000
+  eglGetDisplay(DEFAULT) #2 -> 0x0 err 0x3000
+#### root plain basic
+./jg-egl-plain mode=basic lib=/var/jb/lib/angle/libEGL.angle.dylib
+  display 1: eglGetPlatformDisplayEXT -> 0x0, eglGetError 0x3000
+
+######## egl-shim.txt
+#### shim gpu basic
+./jg-egl-gpu mode=basic lib=/var/jb/lib/angle/libEGL.dylib
+  display 1: eglGetPlatformDisplayEXT -> 0x78700d800, eglGetError 0x3000
+  display 1: eglInitialize(0x78700d800) -> 1 version 1.5, eglGetError 0x3000
+  EGL_VENDOR "Google Inc. (Apple)" EGL_VERSION "1.5 (ANGLE 2.1.28223 git hash: a32d31d2f123)"
+  display 1: context 0x1 pbuffer 0x1 makeCurrent 1 err 0x3000
+  display 1: GL_RENDERER "ANGLE (Apple, ANGLE Metal Renderer: Apple M1 GPU, Version 16.6 (Build 20G75))" GL_VERSION "OpenGL ES 3.0 (ANGLE 2.1.28223 git hash: a32d31d2f123)"
+#### shim gpu twice
+./jg-egl-gpu mode=twice lib=/var/jb/lib/angle/libEGL.dylib
+  display 1: eglGetPlatformDisplayEXT -> 0x9d100d800, eglGetError 0x3000
+  display 1: eglInitialize(0x9d100d800) -> 1 version 1.5, eglGetError 0x3000
+  display 2 (same attribs): eglGetPlatformDisplayEXT -> 0x9d100d800, eglGetError 0x3000
+  display 2: eglInitialize(0x9d100d800) -> 1 version 1.5, eglGetError 0x3000
+  same pointer: yes
+  eglGetDisplay(DEFAULT) #1 -> 0x9d100d800 err 0x3000
+  eglGetDisplay(DEFAULT) #2 -> 0x9d100d800 err 0x3000
+#### shim gpu second
+./jg-egl-gpu mode=second lib=/var/jb/lib/angle/libEGL.dylib
+  display 1: eglGetPlatformDisplayEXT -> 0xa0d00aa00, eglGetError 0x3000
+  display 1: eglInitialize(0xa0d00aa00) -> 1 version 1.5, eglGetError 0x3000
+  display 1: context 0x1 pbuffer 0x1 makeCurrent 1 err 0x3000
+  display 1: GL_RENDERER "ANGLE (Apple, ANGLE Metal Renderer: Apple M1 GPU, Version 16.6 (Build 20G75))" GL_VERSION "OpenGL ES 3.0 (ANGLE 2.1.28223 git hash: a32d31d2f123)"
+  display 2 (other attribs): eglGetPlatformDisplayEXT -> 0xa0d00aa00, eglGetError 0x3000
+  display 2: eglInitialize(0xa0d00aa00) -> 1 version 1.5, eglGetError 0x3000
+  display 2: context 0x2 pbuffer 0x2 makeCurrent 1 err 0x3000
+  display 2: GL_RENDERER "ANGLE (Apple, ANGLE Metal Renderer: Apple M1 GPU, Version 16.6 (Build 20G75))" GL_VERSION "OpenGL ES 3.0 (ANGLE 2.1.28223 git hash: a32d31d2f123)"
+  distinct: no
+#### shim gpu termin
+./jg-egl-gpu mode=termin lib=/var/jb/lib/angle/libEGL.dylib
+  display 1: eglGetPlatformDisplayEXT -> 0x6a700d800, eglGetError 0x3000
+  display 1: eglInitialize(0x6a700d800) -> 1 version 1.5, eglGetError 0x3000
+  eglTerminate -> 1
+  display again: eglGetPlatformDisplayEXT -> 0x6a700d800, eglGetError 0x3000
+  display again: eglInitialize(0x6a700d800) -> 1 version 1.5, eglGetError 0x3000
+#### shim plain basic
+./jg-egl-plain mode=basic lib=/var/jb/lib/angle/libEGL.dylib
+  display 1: eglGetPlatformDisplayEXT -> 0x0, eglGetError 0x3000
+
+######## egl-second2.txt
+### libEGL.angle.dylib
+./jg-egl-gpu mode=second2 lib=/var/jb/lib/angle/libEGL.angle.dylib
+  display 1: eglGetPlatformDisplayEXT -> 0xc50008800, eglGetError 0x3000
+  display 1: eglInitialize(0xc50008800) -> 1 version 1.5, eglGetError 0x3000
+  display 1: context 0x1 pbuffer 0x1 makeCurrent 1 err 0x3000
+  display 2 (max GLES 2.0): eglGetPlatformDisplayEXT -> 0xc50008800, eglGetError 0x3000
+  display 2: eglInitialize(0xc50008800) -> 1 version 1.5, eglGetError 0x3000
+  display 3 (native display 0x1234): -> 0xc50052200 err 0x3000
+  display 3: eglInitialize(0xc50052200) -> 1 version 1.5, eglGetError 0x3000
+  display 3: context 0x2 pbuffer 0x1 makeCurrent 1 err 0x3000
+  display 1 again: eglInitialize(0xc50008800) -> 1 version 1.5, eglGetError 0x3000
+  display 1 again: context 0x3 pbuffer 0x2 makeCurrent 1 err 0x3000
+  distinct 1/2: no, 1/3: yes
+exit 0
+### libEGL.dylib
+./jg-egl-gpu mode=second2 lib=/var/jb/lib/angle/libEGL.dylib
+  display 1: eglGetPlatformDisplayEXT -> 0x6c900d800, eglGetError 0x3000
+  display 1: eglInitialize(0x6c900d800) -> 1 version 1.5, eglGetError 0x3000
+  display 1: context 0x1 pbuffer 0x1 makeCurrent 1 err 0x3000
+  display 2 (max GLES 2.0): eglGetPlatformDisplayEXT -> 0x6c900d800, eglGetError 0x3000
+  display 2: eglInitialize(0x6c900d800) -> 1 version 1.5, eglGetError 0x3000
+  display 3 (native display 0x1234): -> 0x6c984f600 err 0x3000
+  display 3: eglInitialize(0x6c984f600) -> 1 version 1.5, eglGetError 0x3000
+  display 3: context 0x2 pbuffer 0x1 makeCurrent 1 err 0x3000
+  display 1 again: eglInitialize(0x6c900d800) -> 1 version 1.5, eglGetError 0x3000
+  display 1 again: context 0x3 pbuffer 0x2 makeCurrent 1 err 0x3000
+  distinct 1/2: no, 1/3: yes
+exit 0
+
+######## egl-uikit.txt
+### gpu JG_UIKIT=
+./jg-egl-gpu mode=basic lib=/var/jb/lib/angle/libEGL.dylib
+  dlopen UIKit: ok
+  display 1: eglGetPlatformDisplayEXT -> 0xc24008e00, eglGetError 0x3000
+  display 1: eglInitialize(0xc24008e00) -> 1 version 1.5, eglGetError 0x3000
+  display 1: context 0x1 pbuffer 0x1 makeCurrent 1 err 0x3000
+### gpu JG_UIKIT=1
+./jg-egl-gpu mode=basic lib=/var/jb/lib/angle/libEGL.dylib
+  dlopen UIKit: ok
+  display 1: eglGetPlatformDisplayEXT -> 0xbb100a000, eglGetError 0x3000
+  display 1: eglInitialize(0xbb100a000) -> 1 version 1.5, eglGetError 0x3000
+  display 1: context 0x1 pbuffer 0x1 makeCurrent 1 err 0x3000
+### gpu-platapp JG_UIKIT=
+./jg-egl-gpu-platapp mode=basic lib=/var/jb/lib/angle/libEGL.dylib
+  dlopen UIKit: ok
+  display 1: eglGetPlatformDisplayEXT -> 0xb2300a000, eglGetError 0x3000
+  display 1: eglInitialize(0xb2300a000) -> 1 version 1.5, eglGetError 0x3000
+  display 1: context 0x1 pbuffer 0x1 makeCurrent 1 err 0x3000
+### gpu-platapp JG_UIKIT=1
+./jg-egl-gpu-platapp mode=basic lib=/var/jb/lib/angle/libEGL.dylib
+  dlopen UIKit: ok
+  display 1: eglGetPlatformDisplayEXT -> 0x950008e00, eglGetError 0x3000
+  display 1: eglInitialize(0x950008e00) -> 1 version 1.5, eglGetError 0x3000
+  display 1: context 0x1 pbuffer 0x1 makeCurrent 1 err 0x3000
+# NOTE egl-uikit.txt: JG_UIKIT was passed as the empty string for the first of each pair, which still counts as set, so both runs loaded UIKit.

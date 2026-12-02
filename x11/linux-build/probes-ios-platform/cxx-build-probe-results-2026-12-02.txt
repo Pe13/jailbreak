@@ -1,0 +1,39 @@
+### cxx-build-probe.sh /home/pi/xios-toolchains/swift-6.4.3/sdk/iPhoneOS27.2.sdk 16.0 c++23 (clang 23.1.4)
+contains rc=0 
+expected rc=0 
+expected_throw rc=0 
+fold_left rc=0 
+format_double rc=1 __format/formatter_floating_point.h:75:30: error: 'to_chars' is unavailable: introduced in iOS 16.3
+format_int rc=1 __format/formatter_floating_point.h:75:30: error: 'to_chars' is unavailable: introduced in iOS 16.3
+make_unique_for_overwrite rc=0 
+pmr_monotonic rc=0 
+pmr_vector rc=0 
+sv_spaceship rc=0 
+to_chars_double rc=1 /tmp/tmp.SAHY1NQvy2/to_chars_double.cpp:20:37: error: 'to_chars' is unavailable: introduced in iOS 16.3
+views_keys rc=0 
+### cxx-build-probe.sh /home/pi/xios-toolchains/swift-6.4.3/sdk/iPhoneOS27.2.sdk 16.4 c++23 (clang 23.1.4)
+contains rc=0 
+expected rc=0 
+expected_throw rc=0 
+fold_left rc=0 
+format_double rc=0 
+format_int rc=0 
+make_unique_for_overwrite rc=0 
+pmr_monotonic rc=0 
+pmr_vector rc=0 
+sv_spaceship rc=0 
+to_chars_double rc=0 
+views_keys rc=0 
+### cxx-build-probe.sh /home/pi/cctools/SDK/iPhoneOS.sdk 16.0 c++2b (clang 23.1.4)
+contains rc=1 /tmp/tmp.DB8KOmnN3D/contains.cpp:20:60: error: no member named 'contains' in namespace 'std::ranges'
+expected rc=1 /tmp/tmp.DB8KOmnN3D/expected.cpp:20:18: error: no member named 'expected' in namespace 'std'
+expected_throw rc=1 /tmp/tmp.DB8KOmnN3D/expected_throw.cpp:20:18: error: no member named 'expected' in namespace 'std'
+fold_left rc=1 /tmp/tmp.DB8KOmnN3D/fold_left.cpp:20:60: error: no member named 'fold_left' in namespace 'std::ranges'
+format_double rc=1 /tmp/tmp.DB8KOmnN3D/format_double.cpp:20:25: error: no member named 'format' in namespace 'std'
+format_int rc=1 /tmp/tmp.DB8KOmnN3D/format_int.cpp:20:25: error: no member named 'format' in namespace 'std'
+make_unique_for_overwrite rc=1 /tmp/tmp.DB8KOmnN3D/make_unique_for_overwrite.cpp:20:25: error: no member named 'make_unique_for_overwrite' in namespace 'std'
+pmr_monotonic rc=1 /tmp/tmp.DB8KOmnN3D/pmr_monotonic.cpp:20:31: error: no member named 'pmr' in namespace 'std'
+pmr_vector rc=1 /tmp/tmp.DB8KOmnN3D/pmr_vector.cpp:20:18: error: no member named 'pmr' in namespace 'std'
+sv_spaceship rc=1 /tmp/tmp.DB8KOmnN3D/sv_spaceship.cpp:20:52: error: invalid operands to binary expression ('std::string_view' (aka 'basic_string_view<char>') and 'std::string_view')
+to_chars_double rc=1 /tmp/tmp.DB8KOmnN3D/to_chars_double.cpp:20:37: error: 'to_chars' is unavailable: introduced in iOS 16.3
+views_keys rc=1 /tmp/tmp.DB8KOmnN3D/views_keys.cpp:20:76: error: no member named 'keys' in namespace 'std::ranges::views'

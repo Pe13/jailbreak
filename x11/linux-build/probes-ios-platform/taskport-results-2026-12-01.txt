@@ -1,0 +1,153 @@
+=== parent=plain child=plain mode=handoff-bootstrap
+[parent 37255] cs flags 0x26803b09 platform-binary
+[parent 37255] setspecialport_np: 0
+[parent 37255] spawned child 37256 (handoff-bootstrap)
+[parent 37255] stray messages on the carrier: 2
+[parent 37255] FAIL parent: receive the child's task port: 0x10004003 (ipc/rcv) timed out
+[parent 37255] socket read: 0 No such file or directory
+
+=== parent=plain child=plain mode=handoff-exc
+[parent 37259] cs flags 0x26803b09 platform-binary
+[parent 37259] setexceptionports_np: 0
+[parent 37259] spawned child 37260 (handoff-exc)
+[child 37260] cs flags 0x26803b09 platform-binary
+[child 37260] PASS child: read the carrier port
+[parent 37259] stray messages on the carrier: 0
+[parent 37259] FAIL parent: receive the child's task port: 0x10004003 (ipc/rcv) timed out
+[parent 37259] socket read: 0 No such file or directory
+
+=== parent=fx child=fx mode=handoff-exc
+[parent 37262] cs flags 0x26803b0d platform-binary get-task-allow
+[parent 37262] setexceptionports_np: 0
+[parent 37262] spawned child 37263 (handoff-exc)
+[child 37263] cs flags 0x26803b0d platform-binary get-task-allow
+[child 37263] PASS child: read the carrier port
+[parent 37262] stray messages on the carrier: 0
+[parent 37262] FAIL parent: receive the child's task port: 0x10004003 (ipc/rcv) timed out
+[parent 37262] socket read: 0 No such file or directory
+
+=== parent=fx child=fx mode=tfp
+[parent 37265] cs flags 0x26803b0d platform-binary get-task-allow
+[parent 37265] spawned child 37266 (tfp)
+[child 37266] cs flags 0x26803b0d platform-binary get-task-allow
+[parent 37265] PASS parent: task_for_pid(child)
+[parent 37265] pid_for_task: 37266 (kr 0x0)
+[parent 37265] PASS parent: make a memory entry
+[parent 37265] PASS parent: transfer the memory entry into the child
+[child 37266] PASS child: receive the memory entry
+[child 37266] mapped parent memory: "hello from the parent"
+[child 37266] PASS child: map the parent's memory
+[parent 37265] parent memory now reads: "child was here"
+[parent 37265] PASS shared memory parent -> child is shared both ways
+[parent 37265] PASS parent: transfer a semaphore into the child
+[child 37266] PASS child: receive the semaphore
+[child 37266] PASS child: semaphore_signal
+[parent 37265] PASS parent: semaphore_timedwait sees the child's signal
+[child 37266] PASS child: make a memory entry
+[parent 37265] PASS parent: extract the child's memory entry
+[parent 37265] PASS parent: map the child's memory
+[parent 37265] child memory reads: "hello from the child"
+[child 37266] done
+[parent 37265] child exit status 0
+[parent 37265] RESULT tfp: PASS
+
+=== parent=tfp child=fx mode=tfp
+[parent 37267] cs flags 0x26803b0d platform-binary get-task-allow
+[parent 37267] spawned child 37268 (tfp)
+[child 37268] cs flags 0x26803b0d platform-binary get-task-allow
+[parent 37267] PASS parent: task_for_pid(child)
+[parent 37267] pid_for_task: 37268 (kr 0x0)
+[parent 37267] PASS parent: make a memory entry
+[parent 37267] PASS parent: transfer the memory entry into the child
+[child 37268] PASS child: receive the memory entry
+[child 37268] mapped parent memory: "hello from the parent"
+[child 37268] PASS child: map the parent's memory
+[parent 37267] parent memory now reads: "child was here"
+[parent 37267] PASS shared memory parent -> child is shared both ways
+[parent 37267] PASS parent: transfer a semaphore into the child
+[child 37268] PASS child: receive the semaphore
+[child 37268] PASS child: semaphore_signal
+[parent 37267] PASS parent: semaphore_timedwait sees the child's signal
+[child 37268] PASS child: make a memory entry
+[parent 37267] PASS parent: extract the child's memory entry
+[parent 37267] PASS parent: map the child's memory
+[parent 37267] child memory reads: "hello from the child"
+[child 37268] done
+[parent 37267] child exit status 0
+[parent 37267] RESULT tfp: PASS
+
+=== parent=tfp child=plain mode=tfp
+[parent 37269] cs flags 0x26803b0d platform-binary get-task-allow
+[parent 37269] spawned child 37270 (tfp)
+[child 37270] cs flags 0x26803b09 platform-binary
+[parent 37269] PASS parent: task_for_pid(child)
+[parent 37269] pid_for_task: 37270 (kr 0x0)
+[parent 37269] PASS parent: make a memory entry
+[parent 37269] PASS parent: transfer the memory entry into the child
+[child 37270] PASS child: receive the memory entry
+[child 37270] mapped parent memory: "hello from the parent"
+[child 37270] PASS child: map the parent's memory
+[parent 37269] parent memory now reads: "child was here"
+[parent 37269] PASS shared memory parent -> child is shared both ways
+[parent 37269] PASS parent: transfer a semaphore into the child
+[child 37270] PASS child: receive the semaphore
+[child 37270] PASS child: semaphore_signal
+[parent 37269] PASS parent: semaphore_timedwait sees the child's signal
+[child 37270] PASS child: make a memory entry
+[parent 37269] PASS parent: extract the child's memory entry
+[parent 37269] PASS parent: map the child's memory
+[parent 37269] child memory reads: "hello from the child"
+[child 37270] done
+[parent 37269] child exit status 0
+[parent 37269] RESULT tfp: PASS
+
+=== parent=stp child=fx mode=tfp
+[parent 37271] cs flags 0x26803b0d platform-binary get-task-allow
+[parent 37271] spawned child 37272 (tfp)
+[child 37272] cs flags 0x26803b0d platform-binary get-task-allow
+[parent 37271] PASS parent: task_for_pid(child)
+[parent 37271] pid_for_task: 37272 (kr 0x0)
+[parent 37271] PASS parent: make a memory entry
+[parent 37271] PASS parent: transfer the memory entry into the child
+[child 37272] PASS child: receive the memory entry
+[child 37272] mapped parent memory: "hello from the parent"
+[child 37272] PASS child: map the parent's memory
+[parent 37271] parent memory now reads: "child was here"
+[parent 37271] PASS shared memory parent -> child is shared both ways
+[parent 37271] PASS parent: transfer a semaphore into the child
+[child 37272] PASS child: receive the semaphore
+[child 37272] PASS child: semaphore_signal
+[parent 37271] PASS parent: semaphore_timedwait sees the child's signal
+[child 37272] PASS child: make a memory entry
+[parent 37271] PASS parent: extract the child's memory entry
+[parent 37271] PASS parent: map the child's memory
+[parent 37271] child memory reads: "hello from the child"
+[child 37272] done
+[parent 37271] child exit status 0
+[parent 37271] RESULT tfp: PASS
+
+=== parent=stp child=plain mode=tfp
+[parent 37273] cs flags 0x26803b0d platform-binary get-task-allow
+[parent 37273] spawned child 37274 (tfp)
+[child 37274] cs flags 0x26803b09 platform-binary
+[parent 37273] PASS parent: task_for_pid(child)
+[parent 37273] pid_for_task: 37274 (kr 0x0)
+[parent 37273] PASS parent: make a memory entry
+[parent 37273] PASS parent: transfer the memory entry into the child
+[child 37274] PASS child: receive the memory entry
+[child 37274] mapped parent memory: "hello from the parent"
+[child 37274] PASS child: map the parent's memory
+[parent 37273] parent memory now reads: "child was here"
+[parent 37273] PASS shared memory parent -> child is shared both ways
+[parent 37273] PASS parent: transfer a semaphore into the child
+[child 37274] PASS child: receive the semaphore
+[child 37274] PASS child: semaphore_signal
+[parent 37273] PASS parent: semaphore_timedwait sees the child's signal
+[child 37274] PASS child: make a memory entry
+[parent 37273] PASS parent: extract the child's memory entry
+[parent 37273] PASS parent: map the child's memory
+[parent 37273] child memory reads: "hello from the child"
+[child 37274] done
+[parent 37273] child exit status 0
+[parent 37273] RESULT tfp: PASS
+

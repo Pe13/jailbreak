@@ -1,0 +1,7 @@
+== libc++ 23 headers, link against iPhoneOS.sdk
+  "std::__1::pmr::get_default_resource()", referenced from:
+      std::__1::pmr::polymorphic_allocator<int>::polymorphic_allocator[abi:nqe230104]() in p-e5eaa6.o
+ld: symbol(s) not found for architecture arm64
+  link failed
+== libc++ 23 headers, link against iPhoneOS27.2.sdk
+  linked

@@ -1,0 +1,65 @@
+# sys-exc: own exception ports, thread-port moves. mobile run; then a root run (filtered); crash report excerpt for thread-send
+# iPad13,16, iOS 16.6 (20G75), Dopamine rootless, run as mobile, then root from /var/jb/var/mobile/tmp/sys, 2026-12-02
+# source: sys-exc.c
+
+-- task-get
+    task_get_exception_ports: 2 handlers
+      mask 0x7e port 0x0 behavior 0x1 flavor 6
+      mask 0x1b80 port 0x0 behavior 0x0 flavor 0
+    survived; kern_return 0 ((os/kern) successful)
+  child exited 0
+-- task-bad-access
+    survived; kern_return 0 ((os/kern) successful)
+  child exited 0
+-- task-bad-access-state
+    survived; kern_return 0 ((os/kern) successful)
+  child exited 0
+-- task-all
+    survived; kern_return 0 ((os/kern) successful)
+  child exited 0
+-- task-null
+    survived; kern_return 0 ((os/kern) successful)
+  child exited 0
+-- thread-bad-access
+    survived; kern_return 0 ((os/kern) successful)
+  child exited 0
+-- thread-bad-access-state
+    survived; kern_return 0 ((os/kern) successful)
+  child exited 0
+-- thread-breakpoint
+    survived; kern_return 0 ((os/kern) successful)
+  child exited 0
+-- thread-null
+    survived; kern_return 0 ((os/kern) successful)
+  child exited 0
+-- thread-swap
+    survived; kern_return 0 ((os/kern) successful)
+  child exited 0
+-- thread-extract
+    mach_port_extract_right(thread port, COPY_SEND) -> 0 ((os/kern) successful)
+    mach_port_extract_right(thread port, MAKE_SEND) -> 17 ((os/kern) invalid right)
+    mach_port_extract_right(task port, COPY_SEND) -> 0 ((os/kern) successful)
+    mach_port_extract_right(ordinary port, COPY_SEND) -> 0 ((os/kern) successful)   (control)
+    survived; kern_return 0 ((os/kern) successful)
+  child exited 0
+-- thread-send
+  child KILLED by signal 9 (Killed: 9)
+-- deliver
+    task_set_exception_ports -> 0 ((os/kern) successful)
+    faulting on a PROT_NONE page...
+    handler thread received a message: kr 0 ((os/kern) successful), msgh_id 2405 (2405 = mach_exception_raise, 2401 = exception_raise)
+  child exited 0
+-- exception port set for a child at spawn: setexceptionports_np -> 0
+    task_get_exception_ports: 2 handlers
+      mask 0x7e port 0x0 behavior 0x1 flavor 6
+      mask 0x1b80 port 0x0 behavior 0x0 flavor 0
+    survived; kern_return 0 ((os/kern) successful)
+  posix_spawn -> 0; child status 0x0
+
+######## thread-send crash report (sys-exc-2026-12-02-001331.ips, /var/mobile/Library/Logs/CrashReporter)
+  "exception" : {"port":259,"signal":"SIGKILL","guardId":0,"codes":"0x0000000000000103, 0x0000000000000000","violations":["ILLEGAL_MOVE"],"message":" ILLEGAL_MOVE on mach port 259 (guarded with 0x0000000000000000)","subtype":"GUARD_TYPE_MACH_PORT","type":"EXC_GUARD","rawCodes":[259,0]},
+  "termination" : {"namespace":"GUARD","flags":2,"code":2305843146652647683},
+
+######## root run and gpu-signed runs
+ROOT-RUN
+-- task-get|    survived; kern_return 0 ((os/kern) successful)|  child exited 0|-- task-bad-access|    survived; kern_return 0 ((os/kern) successful)|  child exited 0|-- task-bad-access-state|    survived; kern_return 0 ((os/kern) successful)|  child exited 0|-- task-all|    survived; kern_return 0 ((os/kern) successful)|  child exited 0|-- task-null|    survived; kern_return 0 ((os/kern) successful)|  child exited 0|-- thread-bad-access|    survived; kern_return 0 ((os/kern) successful)|  child exited 0|-- thread-bad-access-state|    survived; kern_return 0 ((os/kern) successful)|  child exited 0|-- thread-breakpoint|    survived; kern_return 0 ((os/kern) successful)|  child exited 0|-- thread-null|    survived; kern_return 0 ((os/kern) successful)|  child exited 0|-- thread-swap|    survived; kern_return 0 ((os/kern) successful)|  child exited 0|-- thread-extract|    survived; kern_return 0 ((os/kern) successful)|  child exited 0|-- thread-send|  child KILLED by signal 9 (Killed: 9)|-- deliver|    handler thread received a message: kr 0 ((os/kern) successful), msgh_id 2405 (2405 = mach_exception_raise, 2401 = exception_raise)|  child exited 0|-- exception port set for a child at spawn: setexceptionports_np -> 0|    survived; kern_return 0 ((os/kern) successful)|

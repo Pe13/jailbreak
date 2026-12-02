@@ -1,0 +1,63 @@
+# sys-link.sh: host build probe, cctools ld64 (SDK iPhoneOS.sdk 16.x) vs GNU ld 2.47 and lld, 2026-12-02
+
+== 1: main links only libB; libB links libA (main calls fa and fb)
+libB (with -lA) linked
+Undefined symbols for architecture arm64:
+  "_fa", referenced from:
+      _main in m-c5d2d4.o
+ld: symbol(s) not found for architecture arm64
+clang: error: linker command failed with exit code 1 (use -v to see invocation)
+ld64 exit status: 1
+-- main that only calls fb (no direct use of fa), links only -lB
+ld64 exit status: 0
+== 2: same as 1 with -Wl,-undefined,dynamic_lookup
+ld: warning: -undefined dynamic_lookup is deprecated on iOS
+ld64 exit status: 0
+== 3: libB without -lA: a dylib with an undefined symbol
+Undefined symbols for architecture arm64:
+  "_fa", referenced from:
+      _fb in b-6fa43c.o
+ld: symbol(s) not found for architecture arm64
+clang: error: linker command failed with exit code 1 (use -v to see invocation)
+ld64 exit status: 1
+ld: warning: -undefined dynamic_lookup is deprecated on iOS
+(with -undefined dynamic_lookup) exit status: 0
+== 4: libB with -Wl,-reexport-lA, then main links only -lB
+ld64 exit status: 0
+== 5: ELF-style alias
+alias.c:2:32: error: aliases are not supported on darwin
+    2 | int other(void) __attribute__((alias("real")));
+      |                                ^
+1 error generated.
+== 6: --version-script
+ld: unknown option: --version-script=vs.map
+clang: error: linker command failed with exit code 1 (use -v to see invocation)
+== 7: host objdump / llvm-objdump on a Mach-O arm64 dylib
+objdump: libA.dylib: file format not recognized
+
+libA.dylib:	file format mach-o arm64
+
+Disassembly of section __TEXT,__text:
+libA.dylib:
+	@rpath/libA.dylib (compatibility version 0.0.0, current version 0.0.0)
+== 8: GNU ld and lld on Linux, same shape
+-- libb.so without -la (shared lib with undefined symbol):
+exit status: 0
+-- GNU ld (bfd), executable using fa and fb, linking only -lb:
+/usr/bin/ld.bfd: /tmp/ccS6o23n.o: undefined reference to symbol 'fa'
+/usr/bin/ld.bfd: /tmp/claude-1000/-home-pi-repos-jailbreak/3b756132-8c74-44b2-9747-bb81dc5aa20d/scratchpad/audit/sys/link/./liba.so: error adding symbols: DSO missing from command line
+collect2: error: ld returned 1 exit status
+/usr/bin/ld.bfd: /tmp/ccgToMdO.o: undefined reference to symbol 'fa'
+/usr/bin/ld.bfd: /tmp/claude-1000/-home-pi-repos-jailbreak/3b756132-8c74-44b2-9747-bb81dc5aa20d/scratchpad/audit/sys/link/./liba.so: error adding symbols: DSO missing from command line
+collect2: error: ld returned 1 exit status
+exit status: 1
+-- GNU ld (bfd), executable calling only fb:
+exit status: 0
+-- lld, executable using fa and fb:
+ld.lld: error: undefined symbol: fa
+>>> referenced by m.c
+>>>               /tmp/m-4ede10.o:(main)
+>>> did you mean: fb
+exit status: 141
+-- lld, shared library with undefined symbol:
+exit status: 0

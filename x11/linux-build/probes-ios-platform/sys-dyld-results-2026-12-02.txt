@@ -1,0 +1,40 @@
+# sys-dyld: DYLD_LIBRARY_PATH / DYLD_INSERT_LIBRARIES (sys-dyld-run.sh)
+# iPad13,16, iOS 16.6 (20G75), Dopamine rootless, run as mobile from /var/jb/var/mobile/tmp/sys, 2026-12-02
+# source: sys-dyld.c, sys-dyld-run.sh
+
+== no DYLD_* at all
+-- ./main-rpath
+  foo_value() = 1
+   exit 0
+-- ./main-norpath
+dyld[43833]: Library not loaded: @rpath/libsysfoo.dylib
+  Referenced from: <B7EF1BAE-EF17-3AC1-B85B-159C6A60EEA2> /private/preboot/5CE85D252525D2EBF29AA4185BAD75E67656FDB8CCE201F1FFFE2CC86C20A44428F7410AFF1D74EDD8ECA0E12916C5D1/dopamine-hgS2HV/procursus/var/mobile/tmp/sys/dyld/main-norpath
+  Reason: tried: '/usr/local/lib/libsysfoo.dylib' (no such file), '/usr/lib/libsysfoo.dylib' (no such file, not in dyld cache)
+   exit 134
+== DYLD_LIBRARY_PATH
+-- ./main-rpath
+Abort trap: 6
+  foo_value() = 2
+   exit 0
+-- ./main-norpath
+  foo_value() = 1
+   exit 0
+-- ./main-norpath
+  foo_value() = 2
+   exit 0
+== DYLD_INSERT_LIBRARIES
+-- ./main-rpath
+  foo_value() = 99
+  [libsysins constructor ran: DYLD_INSERT_LIBRARIES honoured]
+   exit 0
+== GPU-entitled signature (as the desktops' binaries are)
+-- ./main-rpath-gpu
+  foo_value() = 2
+   exit 0
+-- ./main-rpath-gpu
+  foo_value() = 99
+  [libsysins constructor ran: DYLD_INSERT_LIBRARIES honoured]
+   exit 0
+-- ./main-norpath-gpu
+  foo_value() = 1
+   exit 0

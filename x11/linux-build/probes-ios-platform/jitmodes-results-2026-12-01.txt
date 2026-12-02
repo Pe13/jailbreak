@@ -1,0 +1,8 @@
+csops flags 0x26803b0d: debugged 0, get-task-allow 1, platform 1
+  rx-first   ran: 42
+  rw-first   ran: 42
+  none-first ran: 42
+  fixed-rw   ran: 42
+  rwx        killed by signal 10
+  map-jit    mmap MAP_JIT errno 22
+  dual       ran: 42

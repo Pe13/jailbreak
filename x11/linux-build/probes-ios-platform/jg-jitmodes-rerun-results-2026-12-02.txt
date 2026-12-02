@@ -1,0 +1,18 @@
+# iPad13,16 (M1), iOS 16.6 (Darwin 22.6.0), Dopamine rootless, 2026-12-02, run as mobile from /var/jb/var/mobile/tmp/jg unless a section says root. Host build: cctools clang, iPhoneOS 16.4/16.5 SDK, -miphoneos-version-min=16.0, signed with ldid.
+# the existing binaries probes-ios-platform/out/jitmodes-fx (firefox-ent.xml) and jitmodes-dcs (+dynamic-codesigning, an older 4-case build), re-run; the saved jitmodes-results-2026-12-01.txt only holds the fx run
+## fx
+csops flags 0x26803b0d: debugged 0, get-task-allow 1, platform 1
+  rx-first   ran: 42
+  rw-first   ran: 42
+  none-first ran: 42
+  fixed-rw   ran: 42
+  rwx        killed by signal 10
+  map-jit    mmap MAP_JIT errno 22
+  dual       ran: 42
+## dcs
+csops flags 0x26803b0d: debugged 0, get-task-allow 1, platform 1
+  rx-first  ran: 42
+  rw-first  ran: 42
+  rwx       killed by signal 10
+  map-jit   mmap MAP_JIT errno 22
+  dual      ran: 42

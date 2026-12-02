@@ -1,0 +1,108 @@
+# ent-egl-wayland, kwin_wayland entitlements (ent-kwin-wayland-ent.xml), mobile, compositor socket kwin-ios-test
+### shim wlwl
+iosc_egl: shim loaded (pid=44304)
+./eglw lib=/var/jb/lib/angle/libEGL.dylib mode=wlwl
+  wl 1: wl_display_connect -> 0xb6890e0a0 fd=3 roundtrip=2 error=0
+  wl 2: wl_display_connect -> 0xb6890e870 fd=4 roundtrip=2 error=0
+iosc_egl: GetPlatformDisplay(WAYLAND)
+iosc_egl: ANGLE Metal display = 0xb6900aa00 (err 0x3000)
+  display 1 (Wayland, wl 1): -> 0xb6900aa00 eglGetError 0x3000
+iosc_egl: GetPlatformDisplay(WAYLAND)
+  display 2 (Wayland, wl 2): -> 0xb6900aa00 eglGetError 0x3000
+  same pointer: yes
+iosc_egl: eglInitialize(0xb6900aa00) -> ok=1 ver=1.5 err=0x3000
+  display 1: eglInitialize(0xb6900aa00) -> 1 version 1.5, eglGetError 0x3000
+  display 1: context 0x1 pbuffer 0x1 makeCurrent 1 err 0x3000 GL_RENDERER "ANGLE (Apple, ANGLE Metal Renderer: Apple M1 GPU, Version 16.6 (Build 20G75))"
+iosc_egl: eglInitialize(0xb6900aa00) -> ok=1 ver=1.5 err=0x3000
+  display 2: eglInitialize(0xb6900aa00) -> 1 version 1.5, eglGetError 0x3000
+  display 2: context 0x2 pbuffer 0x2 makeCurrent 1 err 0x3000 GL_RENDERER "ANGLE (Apple, ANGLE Metal Renderer: Apple M1 GPU, Version 16.6 (Build 20G75))"
+  disconnected
+### shim wlwl-ext
+iosc_egl: shim loaded (pid=44307)
+./eglw lib=/var/jb/lib/angle/libEGL.dylib mode=wlwl-ext
+  wl 1: wl_display_connect -> 0xb749118f0 fd=3 roundtrip=2 error=0
+  wl 2: wl_display_connect -> 0xb74912070 fd=4 roundtrip=2 error=0
+iosc_egl: GetPlatformDisplayEXT(WAYLAND)
+iosc_egl: ANGLE Metal display = 0xb7500d800 (err 0x3000)
+  display 1 (Wayland, wl 1): -> 0xb7500d800 eglGetError 0x3000
+iosc_egl: GetPlatformDisplayEXT(WAYLAND)
+  display 2 (Wayland, wl 2): -> 0xb7500d800 eglGetError 0x3000
+  same pointer: yes
+iosc_egl: eglInitialize(0xb7500d800) -> ok=1 ver=1.5 err=0x3000
+  display 1: eglInitialize(0xb7500d800) -> 1 version 1.5, eglGetError 0x3000
+  display 1: context 0x1 pbuffer 0x1 makeCurrent 1 err 0x3000 GL_RENDERER "ANGLE (Apple, ANGLE Metal Renderer: Apple M1 GPU, Version 16.6 (Build 20G75))"
+iosc_egl: eglInitialize(0xb7500d800) -> ok=1 ver=1.5 err=0x3000
+  display 2: eglInitialize(0xb7500d800) -> 1 version 1.5, eglGetError 0x3000
+  display 2: context 0x2 pbuffer 0x2 makeCurrent 1 err 0x3000 GL_RENDERER "ANGLE (Apple, ANGLE Metal Renderer: Apple M1 GPU, Version 16.6 (Build 20G75))"
+  disconnected
+### shim wlangle
+iosc_egl: shim loaded (pid=44310)
+./eglw lib=/var/jb/lib/angle/libEGL.dylib mode=wlangle
+  wl 1: wl_display_connect -> 0x9c0813470 fd=3 roundtrip=2 error=0
+iosc_egl: GetPlatformDisplay(WAYLAND)
+iosc_egl: ANGLE Metal display = 0x9c0008800 (err 0x3000)
+  display 1 (Wayland): -> 0x9c0008800 eglGetError 0x3000
+iosc_egl: GetPlatformDisplay(ANGLE Metal)
+  display 2 (ANGLE/Metal): -> 0x9c0008800 eglGetError 0x3000
+  same pointer: yes
+iosc_egl: eglInitialize(0x9c0008800) -> ok=1 ver=1.5 err=0x3000
+  display 1: eglInitialize(0x9c0008800) -> 1 version 1.5, eglGetError 0x3000
+  display 1: context 0x1 pbuffer 0x1 makeCurrent 1 err 0x3000 GL_RENDERER "ANGLE (Apple, ANGLE Metal Renderer: Apple M1 GPU, Version 16.6 (Build 20G75))"
+iosc_egl: eglInitialize(0x9c0008800) -> ok=1 ver=1.5 err=0x3000
+  display 2: eglInitialize(0x9c0008800) -> 1 version 1.5, eglGetError 0x3000
+  display 2: context 0x2 pbuffer 0x2 makeCurrent 1 err 0x3000 GL_RENDERER "ANGLE (Apple, ANGLE Metal Renderer: Apple M1 GPU, Version 16.6 (Build 20G75))"
+  disconnected
+### shim wlangle-ext
+iosc_egl: shim loaded (pid=44313)
+./eglw lib=/var/jb/lib/angle/libEGL.dylib mode=wlangle-ext
+  wl 1: wl_display_connect -> 0x5e08135a0 fd=3 roundtrip=2 error=0
+iosc_egl: GetPlatformDisplayEXT(WAYLAND)
+iosc_egl: ANGLE Metal display = 0x5e0008800 (err 0x3000)
+  display 1 (Wayland): -> 0x5e0008800 eglGetError 0x3000
+iosc_egl: GetPlatformDisplayEXT(ANGLE Metal)
+  display 2 (ANGLE/Metal): -> 0x5e0008800 eglGetError 0x3000
+  same pointer: yes
+iosc_egl: eglInitialize(0x5e0008800) -> ok=1 ver=1.5 err=0x3000
+  display 1: eglInitialize(0x5e0008800) -> 1 version 1.5, eglGetError 0x3000
+  display 1: context 0x1 pbuffer 0x1 makeCurrent 1 err 0x3000 GL_RENDERER "ANGLE (Apple, ANGLE Metal Renderer: Apple M1 GPU, Version 16.6 (Build 20G75))"
+iosc_egl: eglInitialize(0x5e0008800) -> ok=1 ver=1.5 err=0x3000
+  display 2: eglInitialize(0x5e0008800) -> 1 version 1.5, eglGetError 0x3000
+  display 2: context 0x2 pbuffer 0x2 makeCurrent 1 err 0x3000 GL_RENDERER "ANGLE (Apple, ANGLE Metal Renderer: Apple M1 GPU, Version 16.6 (Build 20G75))"
+  disconnected
+### shim anglewl
+iosc_egl: shim loaded (pid=44316)
+./eglw lib=/var/jb/lib/angle/libEGL.dylib mode=anglewl
+  wl 1: wl_display_connect -> 0x6b0a0d760 fd=3 roundtrip=2 error=0
+iosc_egl: GetPlatformDisplay(ANGLE Metal)
+iosc_egl: ANGLE Metal display = 0x6b180aa00 (err 0x3000)
+  display 1 (ANGLE/Metal): -> 0x6b180aa00 eglGetError 0x3000
+iosc_egl: GetPlatformDisplay(WAYLAND)
+  display 2 (Wayland): -> 0x6b180aa00 eglGetError 0x3000
+  same pointer: yes
+iosc_egl: eglInitialize(0x6b180aa00) -> ok=1 ver=1.5 err=0x3000
+  display 1: eglInitialize(0x6b180aa00) -> 1 version 1.5, eglGetError 0x3000
+  display 1: context 0x1 pbuffer 0x1 makeCurrent 1 err 0x3000 GL_RENDERER "ANGLE (Apple, ANGLE Metal Renderer: Apple M1 GPU, Version 16.6 (Build 20G75))"
+iosc_egl: eglInitialize(0x6b180aa00) -> ok=1 ver=1.5 err=0x3000
+  display 2: eglInitialize(0x6b180aa00) -> 1 version 1.5, eglGetError 0x3000
+  display 2: context 0x2 pbuffer 0x2 makeCurrent 1 err 0x3000 GL_RENDERER "ANGLE (Apple, ANGLE Metal Renderer: Apple M1 GPU, Version 16.6 (Build 20G75))"
+  disconnected
+### real ANGLE (libEGL.angle.dylib, no shim) wlwl
+./eglw lib=/var/jb/lib/angle/libEGL.angle.dylib mode=wlwl
+  wl 1: wl_display_connect -> 0x8da911820 fd=3 roundtrip=2 error=0
+  wl 2: wl_display_connect -> 0x8da911c10 fd=4 roundtrip=2 error=0
+  display 1 (Wayland, wl 1): -> 0x0 eglGetError 0x300c
+  display 2 (Wayland, wl 2): -> 0x0 eglGetError 0x300c
+  same pointer: yes
+  display 1: no display, eglGetError 0x3000
+  display 2: no display, eglGetError 0x3000
+  disconnected
+### real ANGLE (libEGL.angle.dylib, no shim) wlangle
+./eglw lib=/var/jb/lib/angle/libEGL.angle.dylib mode=wlangle
+  wl 1: wl_display_connect -> 0x62a812ac0 fd=3 roundtrip=2 error=0
+  display 1 (Wayland): -> 0x0 eglGetError 0x300c
+  display 2 (ANGLE/Metal): -> 0x62a008800 eglGetError 0x3000
+  same pointer: no
+  display 1: no display, eglGetError 0x3000
+  display 2: eglInitialize(0x62a008800) -> 1 version 1.5, eglGetError 0x3000
+  display 2: context 0x1 pbuffer 0x1 makeCurrent 1 err 0x3000 GL_RENDERER "ANGLE (Apple, ANGLE Metal Renderer: Apple M1 GPU, Version 16.6 (Build 20G75))"
+  disconnected

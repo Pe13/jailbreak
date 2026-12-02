@@ -1,0 +1,55 @@
+== A1
+  reserve PROT_NONE                            ok
+  commit mmap FIXED RX                         ok
+  mprotect RW                                  ok
+  mprotect RX                                  ok
+  execute -> 42
+  decommit mmap FIXED NONE                     FAIL Cannot allocate memory
+  recommit mmap FIXED RX                       FAIL Cannot allocate memory
+  exit 1
+== A2
+  reserve PROT_NONE                            ok
+  commit mmap FIXED RX                         ok
+  mprotect RW                                  ok
+  mprotect RX                                  ok
+  execute -> 42
+  decommit mprotect NONE                       ok
+  decommit madvise REUSABLE                    FAIL Invalid argument
+  recommit madvise REUSE                       ok
+  mprotect RW                                  ok
+  mprotect RX                                  ok
+  execute -> 42
+  done
+  exit 0
+== B
+  reserve RX                                   ok
+  decommit mprotect NONE                       ok
+  decommit madvise REUSABLE                    FAIL Invalid argument
+  commit madvise REUSE                         ok
+  mprotect RW                                  ok
+  mprotect RX                                  ok
+  execute -> 42
+  decommit mprotect NONE                       ok
+  decommit madvise REUSABLE                    FAIL Invalid argument
+  recommit madvise REUSE                       ok
+  mprotect RW                                  ok
+  mprotect RX                                  ok
+  execute -> 42
+  done
+  exit 0
+== C
+  reserve RX                                   ok
+  decommit (fresh) mprotect NONE               ok
+  mprotect RW                                  ok
+  mprotect RX                                  ok
+  execute -> 42
+  decommit madvise REUSABLE (RX)               FAIL Invalid argument
+  decommit madvise DONTNEED (RX)               ok
+  decommit mprotect NONE                       ok
+  recommit madvise REUSE                       ok
+  mprotect RW                                  ok
+  mprotect RX                                  ok
+  execute -> 42
+  madvise REUSABLE (RW)                        ok
+  done
+  exit 0

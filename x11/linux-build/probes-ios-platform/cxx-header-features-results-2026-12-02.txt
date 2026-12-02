@@ -1,0 +1,62 @@
+# cxx-header-features on iPad13,16 iOS 16.6, as mobile, 2026-12-02 (see source header for the A/B/Apmr builds)
+### A: -miphoneos-version-min=16.4 -std=c++23, availability on, no pmr
+== A contains
+ok
+== A fold_left
+ok
+== A keys
+ok
+== A svcmp
+ok
+== A mkunique
+ok
+== A fmt_int
+'42 00007 ff'
+ok
+== A fmt_double
+'1.5 0.1'
+ok
+== A fmt_prec
+'3.14 1.234568e+04      2.5'
+ok
+== A expected
+ok
+== A expected_throw
+caught, error=3
+ok
+== A to_chars_d
+'2.5'
+ok
+== A print
+hi 1 2.5
+ok
+### B: min 16.0 + -D_LIBCPP_DISABLE_AVAILABILITY, no pmr/print/expected
+== B contains
+ok
+== B fold_left
+ok
+== B keys
+ok
+== B svcmp
+ok
+== B mkunique
+ok
+== B fmt_int
+'42 00007 ff'
+ok
+== B fmt_double
+'1.5 0.1'
+ok
+== B fmt_prec
+'3.14 1.234568e+04      2.5'
+ok
+== B to_chars_d
+'2.5'
+ok
+### Apmr: min 16.4 incl. std::pmr (compiles; is there a load error?)
+dyld[43816]: Symbol not found: __ZNSt3__13pmr15memory_resourceD2Ev
+  Referenced from: <A2C2BE1F-FF47-3506-8EA8-B74ABC1D3002> /private/preboot/5CE85D252525D2EBF29AA4185BAD75E67656FDB8CCE201F1FFFE2CC86C20A44428F7410AFF1D74EDD8ECA0E12916C5D1/dopamine-hgS2HV/procursus/var/mobile/tmp/cxx/cxxfeat-Apmr
+  Expected in:     <73D4F57E-A129-3E37-9440-8EEB0D608273> /usr/lib/libc++.1.dylib
+### absent-case check, argv=pmr_default
+dyld[43819]: Symbol not found: __ZNSt3__13pmr15memory_resourceD2Ev
+  Referenced from: <A2C2BE1F-FF47-3506-8EA8-B74ABC1D3002> /private/preboot/5CE85D252525D2EBF29AA4185BAD75E67656FDB8CCE201F1FFFE2CC86C20A44428F7410AFF1D74EDD8ECA0E12916C5D1/dopamine-hgS2HV/procursus/var/mobile/tmp/cxx/cxxfeat-Apmr

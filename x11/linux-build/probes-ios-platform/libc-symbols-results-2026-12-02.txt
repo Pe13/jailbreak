@@ -1,0 +1,106 @@
+# libc-symbols run on iPad13,16 iOS 16.6, as mobile, 2026-12-02 (built against /home/pi/cctools/SDK/iPhoneOS.sdk)
+== uchar (C11)
+dlsym mbrtoc16               absent 
+dlsym c16rtomb               absent 
+dlsym mbrtoc32               absent 
+dlsym c32rtomb               absent 
+== threads (C11)
+dlsym thrd_create            absent 
+dlsym thrd_join              absent 
+dlsym thrd_current           absent 
+dlsym thrd_sleep             absent 
+dlsym thrd_yield             absent 
+dlsym mtx_init               absent 
+dlsym mtx_lock               absent 
+dlsym mtx_unlock             absent 
+dlsym mtx_destroy            absent 
+dlsym cnd_init               absent 
+dlsym cnd_wait               absent 
+dlsym cnd_signal             absent 
+dlsym cnd_broadcast          absent 
+dlsym call_once              absent 
+dlsym tss_create             absent 
+dlsym tss_get                absent 
+dlsym tss_set                absent 
+dlsym tss_delete             absent 
+== byteswap
+dlsym bswap_16               absent 
+dlsym bswap_32               absent 
+dlsym bswap_64               absent 
+dlsym __bswap_32             absent 
+dlsym OSSwapInt32            absent 
+dlsym _OSSwapInt32           absent 
+== IOKit port constants
+dlopen IOKit: ok
+kIOMainPortDefault   FOUND value=0
+kIOMasterPortDefault FOUND value=0
+IOMainPort FOUND IOMasterPort FOUND
+IOMainPort(0) -> kr=0 port=6663
+== iconv
+dlsym iconv_open             FOUND /usr/lib/libiconv.2.dylib
+iconv_open in libSystem.B handle: absent
+dlopen libiconv.2.dylib: ok
+libiconv iconv_open=0x1f757b8c0 (iconv_open)
+iconv_open(UTF-16LE, UTF-8) -> 0xa10805b90 errno=2
+iconv -> r=0 out bytes=8: 68 00 e9 00 3d d8 00 de
+RTLD_DEFAULT iconv_open lives in /usr/lib/libiconv.2.dylib
+== locale
+dlsym newlocale              FOUND /usr/lib/system/libsystem_c.dylib
+dlsym freelocale             FOUND /usr/lib/system/libsystem_c.dylib
+dlsym uselocale              FOUND /usr/lib/system/libsystem_c.dylib
+newlocale(LC_ALL_MASK,"C") -> 0xa11009800
+uselocale(l) -> old=0xffffffffffffffff
+freelocale -> 0
+newlocale("en_US.UTF-8") -> 0x0
+== uuid
+dlsym uuid_generate          FOUND /usr/lib/system/libsystem_c.dylib
+dlsym uuid_parse             FOUND /usr/lib/system/libsystem_c.dylib
+dlsym uuid_unparse           FOUND /usr/lib/system/libsystem_c.dylib
+uuid_generate -> 7210B807-0C20-4DEC-8DB4-59EBD037CC35 ; uuid_parse(roundtrip)=0 equal=1 ; version nibble=4
+uuid_parse(garbage)=-1
+== semaphores
+sem_init(pshared=0) -> -1 errno=78 (Function not implemented)
+sem_init(pshared=1) -> -1 errno=78 (Function not implemented)
+sem_open(/libcprobe43054) -> ok errno=0 (Undefined error: 0)
+sem_wait=0 sem_post=0 sem_trywait=0
+
+# Header/compile checks (build-checks), both SDKs
+=== iPhoneOS.sdk
+-- io.c
+-- io2.c
+io2.c:2:28: error: 'kIOMasterPortDefault' is unavailable: not available on iOS
+1 error generated.
+-- loc.c
+loc.c:2:1: error: unknown type name 'locale_t'
+loc.c:2:19: error: use of undeclared identifier 'locale_t'
+loc.c:2:62: error: call to undeclared function 'uselocale'; ISO C99 and later do not support implicit function declarations [-Wimplicit-function-declaration]
+-- loc2.c
+-- uc.c
+uc.c:1:10: fatal error: 'uchar.h' file not found
+1 error generated.
+-- uc2.c
+-- sem.c
+sem.c:2:23: warning: 'sem_init' is deprecated [-Wdeprecated-declarations]
+1 warning generated.
+-- uc3.cpp
+uc3.cpp:3:34: error: unknown type name 'mbstate_t'
+uc3.cpp:3:59: error: reference to unresolved using declaration
+2 errors generated.
+=== iPhoneOS27.2.sdk
+-- io.c
+-- io2.c
+io2.c:2:28: error: 'kIOMasterPortDefault' is unavailable: not available on iOS
+1 error generated.
+-- loc.c
+-- loc2.c
+-- uc.c
+uc.c:1:10: fatal error: 'uchar.h' file not found
+1 error generated.
+-- uc2.c
+-- sem.c
+sem.c:2:23: warning: 'sem_init' is deprecated [-Wdeprecated-declarations]
+1 warning generated.
+-- uc3.cpp
+uc3.cpp:3:59: error: reference to unresolved using declaration
+uc3.cpp:3:54: error: excess elements in scalar initializer
+2 errors generated.

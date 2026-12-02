@@ -1,0 +1,25 @@
+== symbols ==
+wordexp                            absent  
+wordfree                           absent  
+system                             PRESENT /usr/lib/system/libsystem_c.dylib
+fork                               PRESENT /usr/lib/system/libsystem_c.dylib
+ppoll                              absent  
+pipe2                              absent  
+timer_create                       absent  
+shmget                             PRESENT /usr/lib/system/libsystem_kernel.dylib
+shmat                              PRESENT /usr/lib/system/libsystem_kernel.dylib
+NSLookupAndBindSymbol              absent  
+NSAddressOfSymbol                  absent  
+NSCreateObjectFileImageFromFile    absent  
+NSLinkModule                       absent  
+__muloti4                          absent  
+getutxent                          PRESENT /usr/lib/system/libsystem_c.dylib
+pututxline                         PRESENT /usr/lib/system/libsystem_c.dylib
+setutxent                          PRESENT /usr/lib/system/libsystem_c.dylib
+== use ==
+system("exit 3") -> 0x7f00 (exit 127) errno=2
+system("/var/jb/usr/bin/true") -> 0x7f00
+/bin/sh exists: no
+fork -> 43155 errno=2 child status 7
+getutxent -> 0xd54907ed8 errno=13
+shm child killed by signal 12

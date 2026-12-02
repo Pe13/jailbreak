@@ -1,0 +1,15 @@
+# iPad13,16 (M1), iOS 16.6 (Darwin 22.6.0), Dopamine rootless, 2026-12-02, run as mobile from /var/jb/var/mobile/tmp/jg unless a section says root. Host build: cctools clang, iPhoneOS 16.4/16.5 SDK, -miphoneos-version-min=16.0, signed with ldid.
+  mach_vm_map                              present
+  mach_vm_deallocate                       present
+  mach_vm_read_overwrite                   present
+  mach_vm_remap                            present
+  mach_vm_region                           present
+  mach_vm_protect                          present
+  pthread_jit_write_protect_np             ABSENT
+  pthread_jit_write_protect_supported_np   ABSENT
+  pthread_jit_write_with_callback_np       ABSENT
+  accept4                                  ABSENT
+  responsibility_spawnattrs_setdisclaim    ABSENT
+mach_vm_map -> kr=0 addr=0x102598000
+mach_vm_read_overwrite -> kr=0 got=6 "hello"
+mach_vm_deallocate -> kr=0

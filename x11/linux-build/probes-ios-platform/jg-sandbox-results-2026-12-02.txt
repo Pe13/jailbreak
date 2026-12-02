@@ -1,0 +1,170 @@
+# iPad13,16 (M1), iOS 16.6 (Darwin 22.6.0), Dopamine rootless, 2026-12-02, run as mobile from /var/jb/var/mobile/tmp/jg unless a section says root. Host build: cctools clang, iPhoneOS 16.4/16.5 SDK, -miphoneos-version-min=16.0, signed with ldid.
+# NOTE: the 'root ... confined' sections that ran with the profile glued to the mode in one argument (a quoting slip) are omitted; their correct re-runs are at the end (from sb2.txt).
+#### mobile jg-sbprobe4 none
+[sbprobe4 pid=43505 mode=none profile=com.apple.WebKit.WebContent]
+  pre-confinement: pipe ok, kqueue fd=5
+  poll() on pre-made pipe                  OK rc=1 
+  select() on pre-made pipe                OK rc=1 
+  kevent() register on pre-made kqueue     OK rc=0 
+  kevent() wait                            OK rc=1 
+  read() on pre-made pipe                  OK rc=1 
+exit 0
+#### mobile jg-sbprobe4 confined com.apple.WebKit.WebContent
+[sbprobe4 pid=43507 mode=confined profile=com.apple.WebKit.WebContent]
+  pre-confinement: pipe ok, kqueue fd=5
+  confine: rc=0 err=(none)
+  poll() on pre-made pipe                  DENIED rc=-1 Operation not permitted
+  select() on pre-made pipe                DENIED rc=-1 Operation not permitted
+  kevent() register on pre-made kqueue     DENIED rc=-1 Operation not permitted
+  read() on pre-made pipe                  OK rc=1 
+exit 0
+#### mobile jg-sbprobe4 confined container
+[sbprobe4 pid=43509 mode=confined profile=container]
+  pre-confinement: pipe ok, kqueue fd=5
+  confine: rc=0 err=(none)
+  poll() on pre-made pipe                  OK rc=1 
+  select() on pre-made pipe                OK rc=1 
+  kevent() register on pre-made kqueue     OK rc=0 
+  kevent() wait                            OK rc=1 
+  read() on pre-made pipe                  OK rc=1 
+exit 0
+#### mobile jg-sbprobe2 none
+[sbprobe2 pid=43511 mode=none profile=com.apple.WebKit.WebContent]
+  mach_port_allocate(RECEIVE) #1             OK kr=0x0
+  mach_port_insert_right(MAKE_SEND)          OK kr=0x0
+  mach_port_allocate(RECEIVE) #2             OK kr=0x0
+  mach_port_allocate(PORT_SET)               OK kr=0x0
+  mach_port_insert_member                    OK kr=0x0
+  pipe() + O_NONBLOCK/CLOEXEC (wakeup pipe)  OK
+  write() to the wakeup pipe                 OK
+  pthread_create                             OK
+  socket(AF_UNIX) [expected DENIED confined] OK
+  socket(AF_INET)  [network]                 OK
+  write /var/jb/tmp                          OK
+  read a /var/jb dylib [must stay OK]        OK
+[sbprobe2] failures=0
+exit 0
+#### mobile jg-sbprobe2 confined com.apple.WebKit.WebContent
+[sbprobe2 pid=43513 mode=confined profile=com.apple.WebKit.WebContent]
+  confine: rc=0 err=(none)
+  mach_port_allocate(RECEIVE) #1             OK kr=0x0
+  mach_port_insert_right(MAKE_SEND)          OK kr=0x0
+  mach_port_allocate(RECEIVE) #2             OK kr=0x0
+  mach_port_allocate(PORT_SET)               OK kr=0x0
+  mach_port_insert_member                    OK kr=0x0
+  pipe() + O_NONBLOCK/CLOEXEC (wakeup pipe)  DENIED Operation not permitted
+  pthread_create                             OK
+  socket(AF_UNIX) [expected DENIED confined] DENIED Operation not permitted
+  socket(AF_INET)  [network]                 DENIED Operation not permitted
+  write /var/jb/tmp                          DENIED Operation not permitted
+  read a /var/jb dylib [must stay OK]        OK
+[sbprobe2] failures=4
+exit 0
+#### mobile jg-sbprobe2 confined container
+[sbprobe2 pid=43515 mode=confined profile=container]
+  confine: rc=0 err=(none)
+  mach_port_allocate(RECEIVE) #1             OK kr=0x0
+  mach_port_insert_right(MAKE_SEND)          OK kr=0x0
+  mach_port_allocate(RECEIVE) #2             OK kr=0x0
+  mach_port_allocate(PORT_SET)               OK kr=0x0
+  mach_port_insert_member                    OK kr=0x0
+  pipe() + O_NONBLOCK/CLOEXEC (wakeup pipe)  OK
+  write() to the wakeup pipe                 OK
+  pthread_create                             OK
+  socket(AF_UNIX) [expected DENIED confined] OK
+  socket(AF_INET)  [network]                 OK
+  write /var/jb/tmp                          DENIED Operation not permitted
+  read a /var/jb dylib [must stay OK]        OK
+[sbprobe2] failures=1
+exit 0
+#### root jg-sbprobe4 none
+[sbprobe4 pid=43516 mode=none profile=com.apple.WebKit.WebContent]
+  pre-confinement: pipe ok, kqueue fd=5
+  poll() on pre-made pipe                  OK rc=1 
+  select() on pre-made pipe                OK rc=1 
+  kevent() register on pre-made kqueue     OK rc=0 
+  kevent() wait                            OK rc=1 
+  read() on pre-made pipe                  OK rc=1 
+exit 0
+#### root jg-sbprobe2 none
+[sbprobe2 pid=43519 mode=none profile=com.apple.WebKit.WebContent]
+  mach_port_allocate(RECEIVE) #1             OK kr=0x0
+  mach_port_insert_right(MAKE_SEND)          OK kr=0x0
+  mach_port_allocate(RECEIVE) #2             OK kr=0x0
+  mach_port_allocate(PORT_SET)               OK kr=0x0
+  mach_port_insert_member                    OK kr=0x0
+  pipe() + O_NONBLOCK/CLOEXEC (wakeup pipe)  OK
+  write() to the wakeup pipe                 OK
+  pthread_create                             OK
+  socket(AF_UNIX) [expected DENIED confined] OK
+  socket(AF_INET)  [network]                 OK
+  write /var/jb/tmp                          OK
+  read a /var/jb dylib [must stay OK]        OK
+[sbprobe2] failures=0
+exit 0
+
+######## correct root re-runs and the bootstrap_look_up probe
+#### mobile com.apple.WebKit.WebContent
+[child] profile=com.apple.WebKit.WebContent
+  before confinement, app service    look_up(com.max.jgsb.43635): kr=0x0 OK
+  before confinement, system service look_up(com.apple.cfprefsd.daemon): kr=0x0 OK
+  confine rc=0 err=(none)
+  after confinement, app service     look_up(com.max.jgsb.43635): kr=0x44c unknown error code
+  after confinement, system service  look_up(com.apple.cfprefsd.daemon): kr=0x44c unknown error code
+[parent] bootstrap_register(com.max.jgsb.43635) kr=0x0
+#### mobile container
+[child] profile=container
+  before confinement, app service    look_up(com.max.jgsb.43638): kr=0x0 OK
+  before confinement, system service look_up(com.apple.cfprefsd.daemon): kr=0x0 OK
+  confine rc=0 err=(none)
+  after confinement, app service     look_up(com.max.jgsb.43638): kr=0x44c unknown error code
+  after confinement, system service  look_up(com.apple.cfprefsd.daemon): kr=0x0 OK
+[parent] bootstrap_register(com.max.jgsb.43638) kr=0x0
+#### root sbprobe4 confined com.apple.WebKit.WebContent
+[sbprobe4 pid=43640 mode=confined profile=com.apple.WebKit.WebContent]
+  pre-confinement: pipe ok, kqueue fd=5
+  confine: rc=0 err=(none)
+  poll() on pre-made pipe                  DENIED rc=-1 Operation not permitted
+  select() on pre-made pipe                DENIED rc=-1 Operation not permitted
+  kevent() register on pre-made kqueue     DENIED rc=-1 Operation not permitted
+  read() on pre-made pipe                  OK rc=1 
+#### root sbprobe4 confined container
+[sbprobe4 pid=43641 mode=confined profile=container]
+  pre-confinement: pipe ok, kqueue fd=5
+  confine: rc=0 err=(none)
+  poll() on pre-made pipe                  OK rc=1 
+  select() on pre-made pipe                OK rc=1 
+  kevent() register on pre-made kqueue     OK rc=0 
+  kevent() wait                            OK rc=1 
+  read() on pre-made pipe                  OK rc=1 
+#### root sbprobe2 confined com.apple.WebKit.WebContent
+[sbprobe2 pid=43643 mode=confined profile=com.apple.WebKit.WebContent]
+  confine: rc=0 err=(none)
+  mach_port_allocate(RECEIVE) #1             OK kr=0x0
+  mach_port_insert_right(MAKE_SEND)          OK kr=0x0
+  mach_port_allocate(RECEIVE) #2             OK kr=0x0
+  mach_port_allocate(PORT_SET)               OK kr=0x0
+  mach_port_insert_member                    OK kr=0x0
+  pipe() + O_NONBLOCK/CLOEXEC (wakeup pipe)  DENIED Operation not permitted
+  pthread_create                             OK
+  socket(AF_UNIX) [expected DENIED confined] DENIED Operation not permitted
+  socket(AF_INET)  [network]                 DENIED Operation not permitted
+  write /var/jb/tmp                          DENIED Operation not permitted
+  read a /var/jb dylib [must stay OK]        OK
+[sbprobe2] failures=4
+#### root sbprobe2 confined container
+[sbprobe2 pid=43632 mode=confined profile=container]
+  confine: rc=0 err=(none)
+  mach_port_allocate(RECEIVE) #1             OK kr=0x0
+  mach_port_insert_right(MAKE_SEND)          OK kr=0x0
+  mach_port_allocate(RECEIVE) #2             OK kr=0x0
+  mach_port_allocate(PORT_SET)               OK kr=0x0
+  mach_port_insert_member                    OK kr=0x0
+  pipe() + O_NONBLOCK/CLOEXEC (wakeup pipe)  OK
+  write() to the wakeup pipe                 OK
+  pthread_create                             OK
+  socket(AF_UNIX) [expected DENIED confined] OK
+  socket(AF_INET)  [network]                 OK
+  write /var/jb/tmp                          DENIED Operation not permitted
+  read a /var/jb dylib [must stay OK]        OK
+[sbprobe2] failures=1

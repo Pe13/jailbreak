@@ -1,0 +1,17 @@
+# sys-ipc: socket flags, shm over a Unix socket
+# iPad13,16, iOS 16.6 (20G75), Dopamine rootless, run as mobile from /var/jb/var/mobile/tmp/sys, 2026-12-02
+# source: sys-ipc.c
+
+socketpair(SOCK_STREAM|0x80000 SOCK_CLOEXEC) -> -1 errno 43 (Protocol not supported)
+socketpair(SOCK_STREAM|0x800 SOCK_NONBLOCK) -> -1 errno 43 (Protocol not supported)
+socket(AF_UNIX, SOCK_STREAM|0x800) -> -1 errno 43 (Protocol not supported)
+fcntl(F_SETFD FD_CLOEXEC) -> 0, fcntl(F_SETFL O_NONBLOCK) -> 0
+recvmsg(flags=0x40000000 Linux MSG_CMSG_CLOEXEC) -> 1 errno 0 (ok)
+shm_open(/sysshm44001, O_CREAT|O_EXCL) -> 3 errno 0 (ok)
+shm_unlink right after creating -> 0 (descriptor stays usable)
+ftruncate(16384) -> 0
+shm_open(name of 46 bytes) -> -1 errno 63 (File name too long)
+spawn child -> 0
+sendmsg(SCM_RIGHTS shm fd) -> 1
+  [child] received fd 6 (size 16384), mapped it, sees "written by the parent"
+child exit status 0; parent now reads "written by the child" at offset 100

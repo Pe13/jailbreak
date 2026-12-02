@@ -1,0 +1,76 @@
+# iPad13,16 (M1), iOS 16.6 (Darwin 22.6.0), Dopamine rootless, 2026-12-02, run as mobile from /var/jb/var/mobile/tmp/jg unless a section says root. Host build: cctools clang, iPhoneOS 16.4/16.5 SDK, -miphoneos-version-min=16.0, signed with ldid.
+#### jg-vt-plain
+
+VP9 / AV1 / H.264 / HEVC VTIsHardwareDecodeSupported: 0 0 1 1
+
+bare-format decoder sessions (create result; 0 = ok): fourcc  isHWSupported  none  Enable  Require
+  mp4v  hw=0  none -12909  Enable -12909  Require -12906
+  jpeg  hw=1  none      0  Enable      0  Require      0
+  mjpa  hw=0  none -12906  Enable -12906  Require -12906
+  mjpb  hw=0  none -12906  Enable -12906  Require -12906
+  s263  hw=0  none -12906  Enable -12906  Require -12906
+  apch  hw=0  none      0  Enable      0  Require -12906
+  avc1  hw=1  none      0  Enable      0  Require  -8971
+  hvc1  hw=1  none  -8971  Enable  -8971  Require  -8971
+  vp09  hw=0  none -12906  Enable -12906  Require -12906
+  av01  hw=0  none -12906  Enable -12906  Require -12906
+  vp08  hw=0  none -12906  Enable -12906  Require -12906
+  div3  hw=0  none -12906  Enable -12906  Require -12906
+  dvc   hw=0  none -12906  Enable -12906  Require -12906
+#### jg-vt-gpu
+
+VP9 / AV1 / H.264 / HEVC VTIsHardwareDecodeSupported: 0 0 1 1
+
+bare-format decoder sessions (create result; 0 = ok): fourcc  isHWSupported  none  Enable  Require
+  mp4v  hw=0  none -12909  Enable -12909  Require -12906
+  jpeg  hw=1  none      0  Enable      0  Require      0
+  mjpa  hw=0  none -12906  Enable -12906  Require -12906
+  mjpb  hw=0  none -12906  Enable -12906  Require -12906
+  s263  hw=0  none -12906  Enable -12906  Require -12906
+  apch  hw=0  none      0  Enable      0  Require -12906
+  avc1  hw=1  none      0  Enable      0  Require  -8971
+  hvc1  hw=1  none  -8971  Enable  -8971  Require  -8971
+  vp09  hw=0  none -12906  Enable -12906  Require -12906
+  av01  hw=0  none -12906  Enable -12906  Require -12906
+  vp08  hw=0  none -12906  Enable -12906  Require -12906
+  div3  hw=0  none -12906  Enable -12906  Require -12906
+  dvc   hw=0  none -12906  Enable -12906  Require -12906
+#### jg-vt-alt
+
+VP9 / AV1 / H.264 / HEVC VTIsHardwareDecodeSupported: 1 0 1 1
+
+bare-format decoder sessions (create result; 0 = ok): fourcc  isHWSupported  none  Enable  Require
+  mp4v  hw=0  none -12909  Enable -12909  Require -12906
+  jpeg  hw=1  none      0  Enable      0  Require      0
+  mjpa  hw=0  none -12906  Enable -12906  Require -12906
+  mjpb  hw=0  none -12906  Enable -12906  Require -12906
+  s263  hw=0  none -12906  Enable -12906  Require -12906
+  apch  hw=0  none      0  Enable      0  Require -12906
+  avc1  hw=1  none      0  Enable      0  Require  -8971
+  hvc1  hw=1  none  -8971  Enable  -8971  Require  -8971
+  vp09  hw=1  none  -8971  Enable  -8971  Require  -8971
+  av01  hw=0  none -12906  Enable -12906  Require -12906
+  vp08  hw=0  none -12906  Enable -12906  Require -12906
+  div3  hw=0  none -12906  Enable -12906  Require -12906
+  dvc   hw=0  none -12906  Enable -12906  Require -12906
+#### jg-vt-gpualt
+
+VP9 / AV1 / H.264 / HEVC VTIsHardwareDecodeSupported: 1 0 1 1
+
+bare-format decoder sessions (create result; 0 = ok): fourcc  isHWSupported  none  Enable  Require
+  mp4v  hw=0  none -12909  Enable -12909  Require -12906
+  jpeg  hw=1  none      0  Enable      0  Require      0
+  mjpa  hw=0  none -12906  Enable -12906  Require -12906
+  mjpb  hw=0  none -12906  Enable -12906  Require -12906
+  s263  hw=0  none -12906  Enable -12906  Require -12906
+  apch  hw=0  none      0  Enable      0  Require -12906
+  avc1  hw=1  none      0  Enable      0  Require  -8971
+  hvc1  hw=1  none  -8971  Enable  -8971  Require  -8971
+  vp09  hw=1  none  -8971  Enable  -8971  Require  -8971
+  av01  hw=0  none -12906  Enable -12906  Require -12906
+  vp08  hw=0  none -12906  Enable -12906  Require -12906
+  div3  hw=0  none -12906  Enable -12906  Require -12906
+  dvc   hw=0  none -12906  Enable -12906  Require -12906
+
+#### jg-vt-dev: signed with jg-vt-ent-developer-altsel.xml (key spelled com.apple.developer.coremedia.allow-alternate-video-decoder-selection, as the YouTube app has it)
+VP9 / AV1 / H.264 / HEVC VTIsHardwareDecodeSupported: 1 0 1 1

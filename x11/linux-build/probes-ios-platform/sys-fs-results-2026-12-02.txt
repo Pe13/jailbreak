@@ -1,0 +1,85 @@
+# sys-fs: prefix, stat, users as mobile; users and sticky as root; then the /var/jb/tmp execution test (gpu.sh, one file named sys-gpu-probe, deleted afterwards)
+# iPad13,16, iOS 16.6 (20G75), Dopamine rootless, run as mobile and root from /var/jb/var/mobile/tmp/sys, 2026-12-02
+# source: sys-fs.c
+
+readlink(/var/jb) = /private/preboot/5CE85D252525D2EBF29AA4185BAD75E67656FDB8CCE201F1FFFE2CC86C20A44428F7410AFF1D74EDD8ECA0E12916C5D1/dopamine-hgS2HV/procursus/
+realpath(/var/jb) = /private/preboot/5CE85D252525D2EBF29AA4185BAD75E67656FDB8CCE201F1FFFE2CC86C20A44428F7410AFF1D74EDD8ECA0E12916C5D1/dopamine-hgS2HV/procursus (length 139)
+  prefixed socket path /private/preboot/5CE85D252525D2EBF29AA4185BAD75E67656FDB8CCE201F1FFFE2CC86C20A44428F7410AFF1D74EDD8ECA0E12916C5D1/dopamine-hgS2HV/procursus/var/mobile/tmp/sys/s.sock has 165 bytes; sizeof(sun_path)=104
+  bind to the /var/jb path (33 bytes): bind -> 0 errno 0 (ok)
+  bind to the resolved prefix path (165 bytes): does not fit in sun_path (104), cannot be bound
+statfs(/): fstype apfs mntfromname com.apple.os.update-5CE85D252525D2EBF29AA4185BAD75E67656FDB8CCE201F1FFFE2CC86C20A44428F7410AFF1D74EDD8ECA0E12916C5D1@/dev/disk1s1 flags 0x5480d009 (MNT_RDONLY=0x1 -> read-only)
+statfs(/var/jb): fstype apfs mntfromname /dev/disk1s5 flags 0x14809008 (writable)
+  stat /bin/sh                      No such file or directory
+  stat /bin/bash                    No such file or directory
+  stat /usr/bin/env                 No such file or directory
+  stat /usr/bin/python3             No such file or directory
+  stat /etc/passwd                  exists
+  stat /etc/hosts                   exists
+  stat /etc/resolv.conf             No such file or directory
+  stat /etc/fonts                   No such file or directory
+  stat /usr/share                   exists
+  stat /usr/lib/libz.dylib          No such file or directory
+  stat /usr/lib/libc++.1.dylib      No such file or directory
+  stat /var/jb/bin/sh               exists
+  stat /var/jb/usr/bin/env          exists
+  stat /var/jb/etc/fonts            exists
+  stat /var/jb/etc/resolv.conf      exists
+  stat /etc/ssl/certs               No such file or directory
+  stat /var/jb/etc/ssl/certs        exists
+lstat(/var/jb/tmp): symlink, mode 755
+readlink(/var/jb/tmp) = /private/var/tmp
+stat(/var/jb/tmp): mode 1777 (sticky bit set), uid 0 gid 0
+getpwnam(root): uid 0 pw_dir /var/root shell /bin/sh
+getpwnam(mobile): uid 501 pw_dir /var/mobile shell /bin/sh
+this process: uid 501, $HOME=/var/jb/var/mobile, $USER=mobile
+--- root users
+getpwnam(root): uid 0 pw_dir /var/root shell /bin/sh
+getpwnam(mobile): uid 501 pw_dir /var/mobile shell /bin/sh
+this process: uid 0, $HOME=/var/jb/var/root, $USER=root
+--- sticky as root
+created sticky dir, mode 1777
+  [as uid 501]
+  open(root-0644, O_WRONLY|O_TRUNC) -> -1 errno 13 (Permission denied)
+  open(root-0666, O_WRONLY|O_TRUNC) -> 3 ok
+  unlink(root-0666 file, mode 0666) -> errno 13 (Permission denied)
+  unlink(root-0644 file) -> errno 13 (Permission denied)
+  rename(root file away) -> errno 13 (Permission denied)
+  create sticky/mine -> 4
+  rename(mine -> root-0644) (replace) -> errno 13 (Permission denied)
+  open(root-0644, O_CREAT|O_TRUNC) -> -1 errno 13 (Permission denied)
+  unlink(own file) -> ok
+  [as root] unlink(mobile's file) -> ok
+
+######## /var/jb/tmp execution test
+=== control: GPU-entitled binary in /var/jb/var/mobile/tmp/sys, as mobile
+hello from /var/jb/var/mobile/tmp/sys/sys-fs-gpu as uid 501
+  status inside su: 0
+=== plain (ad hoc, no entitlements) binary at /var/jb/tmp/sys-gpu-probe, as mobile
+  status inside su: 137
+=== GPU-entitled binary at /var/jb/tmp/sys-gpu-probe, as mobile
+  status inside su: 137
+=== GPU-entitled binary at /var/jb/tmp/sys-gpu-probe, as root
+  status: 137
+=== plain binary at /var/jb/tmp/sys-gpu-probe, as root
+Killed: 9
+  status: 137
+Killed: 9
+ls: cannot access '/var/jb/tmp/sys-gpu-probe': No such file or directory
+
+## the gpu.sh that produced it:
+D=/var/jb/var/mobile/tmp/sys
+runm() { su mobile -c "$1 hello; echo \"  status inside su: \$?\""; }
+echo "=== control: GPU-entitled binary in $D, as mobile"
+runm $D/sys-fs-gpu
+echo "=== plain (ad hoc, no entitlements) binary at /var/jb/tmp/sys-gpu-probe, as mobile"
+cp $D/sys-fs-plain /var/jb/tmp/sys-gpu-probe && chown mobile /var/jb/tmp/sys-gpu-probe
+runm /var/jb/tmp/sys-gpu-probe
+echo "=== GPU-entitled binary at /var/jb/tmp/sys-gpu-probe, as mobile"
+cp $D/sys-fs-gpu /var/jb/tmp/sys-gpu-probe && chown mobile /var/jb/tmp/sys-gpu-probe
+runm /var/jb/tmp/sys-gpu-probe
+echo "=== GPU-entitled binary at /var/jb/tmp/sys-gpu-probe, as root"
+/var/jb/tmp/sys-gpu-probe hello; echo "  status: $?"
+echo "=== plain binary at /var/jb/tmp/sys-gpu-probe, as root"
+cp $D/sys-fs-plain /var/jb/tmp/sys-gpu-probe
+/var/jb/tmp/sys-gpu-probe hello; echo "  status: $?"
+rm -f /var/jb/tmp/sys-gpu-probe; ls -l /var/jb/tmp/sys-gpu-probe 2>&1

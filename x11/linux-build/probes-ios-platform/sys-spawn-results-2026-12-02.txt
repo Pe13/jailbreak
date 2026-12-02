@@ -1,0 +1,130 @@
+# sys-spawn: scripts via posix_spawn/execve/system. Order: plain, plain signed with iosc-gpu-client-ent.xml (script lines filtered), linked with libiosexec, libiosexec without -rpath
+# iPad13,16, iOS 16.6 (20G75), Dopamine rootless, run as mobile from /var/jb/var/mobile/tmp/sys, 2026-12-02
+# source: sys-spawn.c
+
+== NOT linked with libiosexec
+-- t-binsh.sh (#!/bin/sh)
+absolute       posix_spawn -> 2 (No such file or directory)
+absolute       execve -> -1 errno 2 (No such file or directory)
+absolute       system("/private/preboot/5CE85D252525D2EBF29AA4185BAD75E67656FDB8CCE201F1FFFE2CC86C20A44428F7410AFF1D74EDD8ECA0E12916C5D1/dopamine-hgS2HV/procursus/var/mobile/tmp/sys/t-binsh.sh a1") -> 0x7f00
+-- t-jbsh.sh (#!/var/jb/bin/sh)
+absolute       posix_spawn -> 1 (Operation not permitted)
+absolute       execve -> -1 errno 1 (Operation not permitted)
+absolute       system("/private/preboot/5CE85D252525D2EBF29AA4185BAD75E67656FDB8CCE201F1FFFE2CC86C20A44428F7410AFF1D74EDD8ECA0E12916C5D1/dopamine-hgS2HV/procursus/var/mobile/tmp/sys/t-jbsh.sh a1") -> 0x7f00
+-- t-dash.sh (#!/var/jb/usr/bin/dash)
+absolute       posix_spawn -> 1 (Operation not permitted)
+absolute       execve -> -1 errno 1 (Operation not permitted)
+absolute       system("/private/preboot/5CE85D252525D2EBF29AA4185BAD75E67656FDB8CCE201F1FFFE2CC86C20A44428F7410AFF1D74EDD8ECA0E12916C5D1/dopamine-hgS2HV/procursus/var/mobile/tmp/sys/t-dash.sh a1") -> 0x7f00
+-- t-envsh.sh (#!/usr/bin/env sh)
+absolute       posix_spawn -> 2 (No such file or directory)
+absolute       execve -> -1 errno 2 (No such file or directory)
+absolute       system("/private/preboot/5CE85D252525D2EBF29AA4185BAD75E67656FDB8CCE201F1FFFE2CC86C20A44428F7410AFF1D74EDD8ECA0E12916C5D1/dopamine-hgS2HV/procursus/var/mobile/tmp/sys/t-envsh.sh a1") -> 0x7f00
+-- t-jbenv.sh (#!/var/jb/usr/bin/env sh)
+absolute       posix_spawn -> 1 (Operation not permitted)
+absolute       execve -> -1 errno 1 (Operation not permitted)
+absolute       system("/private/preboot/5CE85D252525D2EBF29AA4185BAD75E67656FDB8CCE201F1FFFE2CC86C20A44428F7410AFF1D74EDD8ECA0E12916C5D1/dopamine-hgS2HV/procursus/var/mobile/tmp/sys/t-jbenv.sh a1") -> 0x7f00
+-- t-sysbin.sh (#!/bin/df)
+absolute       posix_spawn -> 1 (Operation not permitted)
+absolute       execve -> -1 errno 1 (Operation not permitted)
+absolute       system("/private/preboot/5CE85D252525D2EBF29AA4185BAD75E67656FDB8CCE201F1FFFE2CC86C20A44428F7410AFF1D74EDD8ECA0E12916C5D1/dopamine-hgS2HV/procursus/var/mobile/tmp/sys/t-sysbin.sh a1") -> 0x7f00
+-- t-jbbin.sh (#!/var/jb/usr/bin/true)
+absolute       posix_spawn -> 1 (Operation not permitted)
+absolute       execve -> -1 errno 1 (Operation not permitted)
+absolute       system("/private/preboot/5CE85D252525D2EBF29AA4185BAD75E67656FDB8CCE201F1FFFE2CC86C20A44428F7410AFF1D74EDD8ECA0E12916C5D1/dopamine-hgS2HV/procursus/var/mobile/tmp/sys/t-jbbin.sh a1") -> 0x7f00
+-- t-nointerp.sh (#!(none))
+absolute       posix_spawn -> 8 (Exec format error)
+absolute       execve -> -1 errno 8 (Exec format error)
+absolute       system("/private/preboot/5CE85D252525D2EBF29AA4185BAD75E67656FDB8CCE201F1FFFE2CC86C20A44428F7410AFF1D74EDD8ECA0E12916C5D1/dopamine-hgS2HV/procursus/var/mobile/tmp/sys/t-nointerp.sh a1") -> 0x7f00
+true           posix_spawn -> 0, child exit 0
+posix_spawnp(t-jbsh.sh) -> 1 (Operation not permitted)
+== NOT linked with libiosexec
+-- t-binsh.sh (#!/bin/sh)
+absolute       posix_spawn -> 2 (No such file or directory)
+absolute       execve -> -1 errno 2 (No such file or directory)
+absolute       system("/private/preboot/5CE85D252525D2EBF29AA4185BAD75E67656FDB8CCE201F1FFFE2CC86C20A44428F7410AFF1D74EDD8ECA0E12916C5D1/dopamine-hgS2HV/procursus/var/mobile/tmp/sys/t-binsh.sh a1") -> 0x7f00
+-- t-jbsh.sh (#!/var/jb/bin/sh)
+absolute       posix_spawn -> 1 (Operation not permitted)
+absolute       execve -> -1 errno 1 (Operation not permitted)
+absolute       system("/private/preboot/5CE85D252525D2EBF29AA4185BAD75E67656FDB8CCE201F1FFFE2CC86C20A44428F7410AFF1D74EDD8ECA0E12916C5D1/dopamine-hgS2HV/procursus/var/mobile/tmp/sys/t-jbsh.sh a1") -> 0x7f00
+-- t-dash.sh (#!/var/jb/usr/bin/dash)
+absolute       posix_spawn -> 1 (Operation not permitted)
+absolute       execve -> -1 errno 1 (Operation not permitted)
+absolute       system("/private/preboot/5CE85D252525D2EBF29AA4185BAD75E67656FDB8CCE201F1FFFE2CC86C20A44428F7410AFF1D74EDD8ECA0E12916C5D1/dopamine-hgS2HV/procursus/var/mobile/tmp/sys/t-dash.sh a1") -> 0x7f00
+-- t-envsh.sh (#!/usr/bin/env sh)
+absolute       posix_spawn -> 2 (No such file or directory)
+absolute       execve -> -1 errno 2 (No such file or directory)
+absolute       system("/private/preboot/5CE85D252525D2EBF29AA4185BAD75E67656FDB8CCE201F1FFFE2CC86C20A44428F7410AFF1D74EDD8ECA0E12916C5D1/dopamine-hgS2HV/procursus/var/mobile/tmp/sys/t-envsh.sh a1") -> 0x7f00
+-- t-jbenv.sh (#!/var/jb/usr/bin/env sh)
+absolute       posix_spawn -> 1 (Operation not permitted)
+absolute       execve -> -1 errno 1 (Operation not permitted)
+absolute       system("/private/preboot/5CE85D252525D2EBF29AA4185BAD75E67656FDB8CCE201F1FFFE2CC86C20A44428F7410AFF1D74EDD8ECA0E12916C5D1/dopamine-hgS2HV/procursus/var/mobile/tmp/sys/t-jbenv.sh a1") -> 0x7f00
+-- t-sysbin.sh (#!/bin/df)
+absolute       posix_spawn -> 1 (Operation not permitted)
+absolute       execve -> -1 errno 1 (Operation not permitted)
+absolute       system("/private/preboot/5CE85D252525D2EBF29AA4185BAD75E67656FDB8CCE201F1FFFE2CC86C20A44428F7410AFF1D74EDD8ECA0E12916C5D1/dopamine-hgS2HV/procursus/var/mobile/tmp/sys/t-sysbin.sh a1") -> 0x7f00
+-- t-jbbin.sh (#!/var/jb/usr/bin/true)
+absolute       posix_spawn -> 1 (Operation not permitted)
+absolute       execve -> -1 errno 1 (Operation not permitted)
+absolute       system("/private/preboot/5CE85D252525D2EBF29AA4185BAD75E67656FDB8CCE201F1FFFE2CC86C20A44428F7410AFF1D74EDD8ECA0E12916C5D1/dopamine-hgS2HV/procursus/var/mobile/tmp/sys/t-jbbin.sh a1") -> 0x7f00
+-- t-nointerp.sh (#!(none))
+absolute       posix_spawn -> 8 (Exec format error)
+absolute       execve -> -1 errno 8 (Exec format error)
+absolute       system("/private/preboot/5CE85D252525D2EBF29AA4185BAD75E67656FDB8CCE201F1FFFE2CC86C20A44428F7410AFF1D74EDD8ECA0E12916C5D1/dopamine-hgS2HV/procursus/var/mobile/tmp/sys/t-nointerp.sh a1") -> 0x7f00
+true           posix_spawn -> 0, child exit 0
+posix_spawnp(t-jbsh.sh) -> 1 (Operation not permitted)
+== linked with libiosexec (posix_spawn/execve/system are the ie_ versions)
+-- t-binsh.sh (#!/bin/sh)
+  [script t-binsh.sh ran, args: a1]
+absolute       posix_spawn -> 0, child exit 0
+  [script t-binsh.sh ran, args: a1]
+absolute       execve ran, exit 0
+  [script t-binsh.sh ran, args: a1]
+absolute       system("/private/preboot/5CE85D252525D2EBF29AA4185BAD75E67656FDB8CCE201F1FFFE2CC86C20A44428F7410AFF1D74EDD8ECA0E12916C5D1/dopamine-hgS2HV/procursus/var/mobile/tmp/sys/t-binsh.sh a1") -> 0x0
+-- t-jbsh.sh (#!/var/jb/bin/sh)
+  [script t-jbsh.sh ran, args: a1]
+absolute       posix_spawn -> 0, child exit 0
+  [script t-jbsh.sh ran, args: a1]
+absolute       execve ran, exit 0
+  [script t-jbsh.sh ran, args: a1]
+absolute       system("/private/preboot/5CE85D252525D2EBF29AA4185BAD75E67656FDB8CCE201F1FFFE2CC86C20A44428F7410AFF1D74EDD8ECA0E12916C5D1/dopamine-hgS2HV/procursus/var/mobile/tmp/sys/t-jbsh.sh a1") -> 0x0
+-- t-dash.sh (#!/var/jb/usr/bin/dash)
+  [script t-dash.sh ran, args: a1]
+absolute       posix_spawn -> 0, child exit 0
+  [script t-dash.sh ran, args: a1]
+absolute       execve ran, exit 0
+  [script t-dash.sh ran, args: a1]
+absolute       system("/private/preboot/5CE85D252525D2EBF29AA4185BAD75E67656FDB8CCE201F1FFFE2CC86C20A44428F7410AFF1D74EDD8ECA0E12916C5D1/dopamine-hgS2HV/procursus/var/mobile/tmp/sys/t-dash.sh a1") -> 0x0
+-- t-envsh.sh (#!/usr/bin/env sh)
+  [script t-envsh.sh ran, args: a1]
+absolute       posix_spawn -> 0, child exit 0
+  [script t-envsh.sh ran, args: a1]
+absolute       execve ran, exit 0
+  [script t-envsh.sh ran, args: a1]
+absolute       system("/private/preboot/5CE85D252525D2EBF29AA4185BAD75E67656FDB8CCE201F1FFFE2CC86C20A44428F7410AFF1D74EDD8ECA0E12916C5D1/dopamine-hgS2HV/procursus/var/mobile/tmp/sys/t-envsh.sh a1") -> 0x0
+-- t-jbenv.sh (#!/var/jb/usr/bin/env sh)
+  [script t-jbenv.sh ran, args: a1]
+absolute       posix_spawn -> 0, child exit 0
+  [script t-jbenv.sh ran, args: a1]
+absolute       execve ran, exit 0
+  [script t-jbenv.sh ran, args: a1]
+absolute       system("/private/preboot/5CE85D252525D2EBF29AA4185BAD75E67656FDB8CCE201F1FFFE2CC86C20A44428F7410AFF1D74EDD8ECA0E12916C5D1/dopamine-hgS2HV/procursus/var/mobile/tmp/sys/t-jbenv.sh a1") -> 0x0
+-- t-sysbin.sh (#!/bin/df)
+absolute       posix_spawn -> 2 (No such file or directory)
+absolute       execve -> -1 errno 2 (No such file or directory)
+sh: 1: /private/preboot/5CE85D252525D2EBF29AA4185BAD75E67656FDB8CCE201F1FFFE2CC86C20A44428F7410AFF1D74EDD8ECA0E12916C5D1/dopamine-hgS2HV/procursus/var/mobile/tmp/sys/t-sysbin.sh: not found
+absolute       system("/private/preboot/5CE85D252525D2EBF29AA4185BAD75E67656FDB8CCE201F1FFFE2CC86C20A44428F7410AFF1D74EDD8ECA0E12916C5D1/dopamine-hgS2HV/procursus/var/mobile/tmp/sys/t-sysbin.sh a1") -> 0x7f00
+-- t-jbbin.sh (#!/var/jb/usr/bin/true)
+absolute       posix_spawn -> 0, child exit 0
+absolute       execve ran, exit 0
+absolute       system("/private/preboot/5CE85D252525D2EBF29AA4185BAD75E67656FDB8CCE201F1FFFE2CC86C20A44428F7410AFF1D74EDD8ECA0E12916C5D1/dopamine-hgS2HV/procursus/var/mobile/tmp/sys/t-jbbin.sh a1") -> 0x0
+-- t-nointerp.sh (#!(none))
+absolute       posix_spawn -> 8 (Exec format error)
+absolute       execve -> -1 errno 8 (Exec format error)
+  [script t-nointerp.sh ran, args: a1]
+absolute       system("/private/preboot/5CE85D252525D2EBF29AA4185BAD75E67656FDB8CCE201F1FFFE2CC86C20A44428F7410AFF1D74EDD8ECA0E12916C5D1/dopamine-hgS2HV/procursus/var/mobile/tmp/sys/t-nointerp.sh a1") -> 0x0
+true           posix_spawn -> 0, child exit 0
+  [script t-jbsh.sh ran, args: ]
+posix_spawnp(t-jbsh.sh) -> 0, exit 0
+dyld[43360]: Library not loaded: @rpath/libiosexec.1.dylib
+  Referenced from: <A2D5FE3D-9219-3F2D-829E-CEBB3E030DF7> /private/preboot/5CE85D252525D2EBF29AA4185BAD75E67656FDB8CCE201F1FFFE2CC86C20A44428F7410AFF1D74EDD8ECA0E12916C5D1/dopamine-hgS2HV/procursus/var/mobile/tmp/sys/sys-spawn-ie-norpath
+  Reason: tried: '/usr/local/lib/libiosexec.1.dylib' (no such file), '/usr/lib/libiosexec.1.dylib' (no such file, not in dyld cache)

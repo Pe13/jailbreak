@@ -1,0 +1,38 @@
+# iPad13,16 (M1), iOS 16.6 (Darwin 22.6.0), Dopamine rootless, 2026-12-02, run as mobile from /var/jb/var/mobile/tmp/jg unless a section says root. Host build: cctools clang, iPhoneOS 16.4/16.5 SDK, -miphoneos-version-min=16.0, signed with ldid.
+pagesize 0x4000; jg_tramp at 0x1029a8000, image base 0x1029a4000
+  original dylib page: region 0x1029a4000 size 0x18000 prot r-x max rwx
+  original: call at 0x1029a8000 -> returned the right value (exit 0)
+__TEXT at 0x1029a4000 size 0x18000
+== single page, vm_remap copy=0
+  vm_remap kr=0 new=0x1029c4000 reported cur=5 max=7 (1=r 2=w 4=x)
+  remapped page: region 0x1029c4000 size 0x4000 prot r-- max rw-
+  remapped page: call at 0x1029c4000 -> killed by signal 10
+  vm_protect(r-x) kr=2
+  after vm_protect: region 0x1029c4000 size 0x4000 prot r-- max rw-
+  vm_protect(rw-) kr=0
+  mprotect(r-x) = -1 errno 13
+  after mprotect: region 0x1029c4000 size 0x4000 prot rw- max rw-
+  after protect calls: call at 0x1029c4000 -> killed by signal 10
+== single page, vm_remap copy=1
+  vm_remap kr=0 new=0x1029c8000 reported cur=5 max=7 (1=r 2=w 4=x)
+  remapped page: region 0x1029c8000 size 0x4000 prot r-- max rw-
+  remapped page: call at 0x1029c8000 -> killed by signal 10
+  vm_protect(r-x) kr=2
+  after vm_protect: region 0x1029c8000 size 0x4000 prot r-- max rw-
+  vm_protect(rw-) kr=0
+  mprotect(r-x) = -1 errno 13
+  after mprotect: region 0x1029c8000 size 0x4000 prot rw- max rw-
+  after protect calls: call at 0x1029c8000 -> killed by signal 10
+== whole __TEXT, vm_remap copy=0
+  vm_remap kr=0 new=0x1029cc000 cur=5 max=7
+  remapped __TEXT (first page): region 0x1029cc000 size 0x18000 prot r-x max rwx
+  remapped __TEXT (page of jg_tramp): region 0x1029cc000 size 0x18000 prot r-x max rwx
+  whole __TEXT: call at 0x1029d0000 -> returned the right value (exit 0)
+== whole __TEXT, vm_remap copy=1
+  vm_remap kr=0 new=0x1029e4000 cur=5 max=7
+  remapped __TEXT (page of jg_tramp): region 0x1029e4000 size 0x18000 prot r-x max rwx
+  whole __TEXT copy: call at 0x1029e8000 -> returned the right value (exit 0)
+== mmap of the signed file, r-x, at the page's file offset
+  mmap(r-x, MAP_PRIVATE) = 0x8ea02c000 errno 0
+  mmap'd page: region 0x8ea02c000 size 0x4000 prot r-- max rw-
+  mmap'd page: call at 0x8ea02c000 -> killed by signal 10

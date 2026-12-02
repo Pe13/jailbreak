@@ -1,0 +1,128 @@
+# cxx-runtime-symbols on iPad13,16 iOS 16.6 (Dopamine), as mobile, 2026-12-02
+# symbols.txt = every symbol exported by the Xcode 27.2 SDK's libc++.1.tbd (2310, leading underscore kept)
+dlopen libc++.1.dylib: ok
+symbols listed: 2310  present: 2209  missing: 101
+MISSING __ZNKSt3__117bad_function_call4whatEv
+MISSING __ZNKSt3__119bad_expected_accessIvE4whatEv
+MISSING __ZNKSt3__13pmr26synchronized_pool_resource11do_is_equalERKNS0_15memory_resourceE
+MISSING __ZNKSt3__13pmr28unsynchronized_pool_resource12__pool_indexEmm
+MISSING __ZNKSt3__13pmr28unsynchronized_pool_resource17__pool_block_sizeEi
+MISSING __ZNKSt3__13pmr28unsynchronized_pool_resource22__log2_pool_block_sizeEi
+MISSING __ZNKSt3__13pmr28unsynchronized_pool_resource7optionsEv
+MISSING __ZNSt13exception_ptr31__from_native_exception_pointerEPv
+MISSING __ZNSt3__113__hash_memoryEPKvm
+MISSING __ZNSt3__118__get_ostream_fileERNS_13basic_ostreamIcNS_11char_traitsIcEEEE
+MISSING __ZNSt3__119__is_posix_terminalEP7__sFILE
+MISSING __ZNSt3__120__atomic_wait_nativeILm8EEEvPKvS2_
+MISSING __ZNSt3__123__atomic_monitor_globalEPKv
+MISSING __ZNSt3__126__atomic_notify_all_nativeILm8EEEvPKv
+MISSING __ZNSt3__126__atomic_notify_one_nativeILm8EEEvPKv
+MISSING __ZNSt3__126__atomic_wait_global_tableEPKvx
+MISSING __ZNSt3__127__from_chars_floating_pointIdEENS_19__from_chars_resultIT_EEPKcS5_NS_12chars_formatE
+MISSING __ZNSt3__127__from_chars_floating_pointIfEENS_19__from_chars_resultIT_EEPKcS5_NS_12chars_formatE
+MISSING __ZNSt3__132__atomic_notify_all_global_tableEPKv
+MISSING __ZNSt3__132__atomic_notify_one_global_tableEPKv
+MISSING __ZNSt3__132__internal_log_hardening_failureEPKc
+MISSING __ZNSt3__133__atomic_wait_native_with_timeoutILm8EEEvPKvS2_y
+MISSING __ZNSt3__139__atomic_wait_global_table_with_timeoutEPKvxy
+MISSING __ZNSt3__13pmr15memory_resourceD0Ev
+MISSING __ZNSt3__13pmr15memory_resourceD1Ev
+MISSING __ZNSt3__13pmr15memory_resourceD2Ev
+MISSING __ZNSt3__13pmr19new_delete_resourceEv
+MISSING __ZNSt3__13pmr20get_default_resourceEv
+MISSING __ZNSt3__13pmr20null_memory_resourceEv
+MISSING __ZNSt3__13pmr20set_default_resourceEPNS0_15memory_resourceE
+MISSING __ZNSt3__13pmr25monotonic_buffer_resource11do_allocateEmm
+MISSING __ZNSt3__13pmr28unsynchronized_pool_resource11do_allocateEmm
+MISSING __ZNSt3__13pmr28unsynchronized_pool_resource12__adhoc_pool13__do_allocateEPNS0_15memory_resourceEmm
+MISSING __ZNSt3__13pmr28unsynchronized_pool_resource12__adhoc_pool13__release_ptrEPNS0_15memory_resourceE
+MISSING __ZNSt3__13pmr28unsynchronized_pool_resource12__adhoc_pool15__do_deallocateEPNS0_15memory_resourceEPvmm
+MISSING __ZNSt3__13pmr28unsynchronized_pool_resource13do_deallocateEPvmm
+MISSING __ZNSt3__13pmr28unsynchronized_pool_resource7releaseEv
+MISSING __ZNSt3__13pmr28unsynchronized_pool_resourceC1ERKNS0_12pool_optionsEPNS0_15memory_resourceE
+MISSING __ZNSt3__13pmr28unsynchronized_pool_resourceC2ERKNS0_12pool_optionsEPNS0_15memory_resourceE
+MISSING __ZTINSt3__119bad_expected_accessIvEE
+MISSING __ZTINSt3__13pmr15memory_resourceE
+MISSING __ZTINSt3__13pmr25monotonic_buffer_resourceE
+MISSING __ZTINSt3__13pmr26synchronized_pool_resourceE
+MISSING __ZTINSt3__13pmr28unsynchronized_pool_resourceE
+MISSING __ZTSNSt3__114__codecvt_utf8IDiEE
+MISSING __ZTSNSt3__114__codecvt_utf8IDsEE
+MISSING __ZTSNSt3__114__codecvt_utf8IwEE
+MISSING __ZTSNSt3__114__shared_countE
+MISSING __ZTSNSt3__114codecvt_bynameIDiDu11__mbstate_tEE
+MISSING __ZTSNSt3__114codecvt_bynameIDic11__mbstate_tEE
+MISSING __ZTSNSt3__114codecvt_bynameIDsDu11__mbstate_tEE
+MISSING __ZTSNSt3__114codecvt_bynameIDsc11__mbstate_tEE
+MISSING __ZTSNSt3__114codecvt_bynameIcc11__mbstate_tEE
+MISSING __ZTSNSt3__114codecvt_bynameIwc11__mbstate_tEE
+MISSING __ZTSNSt3__115__codecvt_utf16IDiLb0EEE
+MISSING __ZTSNSt3__115__codecvt_utf16IDiLb1EEE
+MISSING __ZTSNSt3__115__codecvt_utf16IDsLb0EEE
+MISSING __ZTSNSt3__115__codecvt_utf16IDsLb1EEE
+MISSING __ZTSNSt3__115__codecvt_utf16IwLb0EEE
+MISSING __ZTSNSt3__115__codecvt_utf16IwLb1EEE
+MISSING __ZTSNSt3__116__narrow_to_utf8ILm16EEE
+MISSING __ZTSNSt3__116__narrow_to_utf8ILm32EEE
+MISSING __ZTSNSt3__117__assoc_sub_stateE
+MISSING __ZTSNSt3__117__widen_from_utf8ILm16EEE
+MISSING __ZTSNSt3__117__widen_from_utf8ILm32EEE
+MISSING __ZTSNSt3__119__shared_weak_countE
+MISSING __ZTSNSt3__119bad_expected_accessIvEE
+MISSING __ZTSNSt3__120__codecvt_utf8_utf16IDiEE
+MISSING __ZTSNSt3__120__codecvt_utf8_utf16IDsEE
+MISSING __ZTSNSt3__120__codecvt_utf8_utf16IwEE
+MISSING __ZTSNSt3__13pmr15memory_resourceE
+MISSING __ZTSNSt3__13pmr25monotonic_buffer_resourceE
+MISSING __ZTSNSt3__13pmr26synchronized_pool_resourceE
+MISSING __ZTSNSt3__13pmr28unsynchronized_pool_resourceE
+MISSING __ZTVNSt3__119bad_expected_accessIvEE
+MISSING __ZTVNSt3__13pmr15memory_resourceE
+MISSING __ZTVNSt3__13pmr25monotonic_buffer_resourceE
+MISSING __ZTVNSt3__13pmr26synchronized_pool_resourceE
+MISSING __ZTVNSt3__13pmr28unsynchronized_pool_resourceE
+MISSING __ZdaPvSt19__type_descriptor_t
+MISSING __ZdaPvSt19__type_descriptor_tRKSt9nothrow_t
+MISSING __ZdaPvSt19__type_descriptor_tSt11align_val_t
+MISSING __ZdaPvSt19__type_descriptor_tSt11align_val_tRKSt9nothrow_t
+MISSING __ZdaPvSt19__type_descriptor_tm
+MISSING __ZdaPvSt19__type_descriptor_tmSt11align_val_t
+MISSING __ZdlPvSt19__type_descriptor_t
+MISSING __ZdlPvSt19__type_descriptor_tRKSt9nothrow_t
+MISSING __ZdlPvSt19__type_descriptor_tSt11align_val_t
+MISSING __ZdlPvSt19__type_descriptor_tSt11align_val_tRKSt9nothrow_t
+MISSING __ZdlPvSt19__type_descriptor_tm
+MISSING __ZdlPvSt19__type_descriptor_tmSt11align_val_t
+MISSING __ZnamSt19__type_descriptor_t
+MISSING __ZnamSt19__type_descriptor_tRKSt9nothrow_t
+MISSING __ZnamSt19__type_descriptor_tSt11align_val_t
+MISSING __ZnamSt19__type_descriptor_tSt11align_val_tRKSt9nothrow_t
+MISSING __ZnwmSt19__type_descriptor_t
+MISSING __ZnwmSt19__type_descriptor_tRKSt9nothrow_t
+MISSING __ZnwmSt19__type_descriptor_tSt11align_val_t
+MISSING __ZnwmSt19__type_descriptor_tSt11align_val_tRKSt9nothrow_t
+MISSING ___cxa_call_terminate
+MISSING ___cxa_init_primary_exception
+dlsym _ZNSt3__18to_charsEPcS0_d                                              present
+dlsym _ZNSt3__18to_charsEPcS0_f                                              present
+dlsym _ZNSt3__18to_charsEPcS0_e                                              present
+dlsym _ZNSt3__13pmr20get_default_resourceEv                                  ABSENT
+dlsym _ZNSt3__13pmr19new_delete_resourceEv                                   ABSENT
+dlsym _ZNSt3__13pmr20null_memory_resourceEv                                  ABSENT
+dlsym _ZNSt3__13pmr25monotonic_buffer_resource11do_allocateEmm               ABSENT
+dlsym _ZTVNSt3__13pmr25monotonic_buffer_resourceE                            ABSENT
+dlsym _ZTVNSt3__13pmr15memory_resourceE                                      ABSENT
+dlsym _ZNSt3__122__libcpp_verbose_abortEPKcz                                 present
+dlsym _ZTVNSt3__119bad_expected_accessIvEE                                   ABSENT
+dlsym _ZNKSt3__119bad_expected_accessIvE4whatEv                              ABSENT
+dlsym _ZNSt3__113__hash_memoryEPKvm                                          ABSENT
+dlsym _ZNSt3__127__from_chars_floating_pointIdEENS_19__from_chars_resultIT_EEPKcS5_NS_12chars_formatE ABSENT
+dlsym _ZNSt3__18to_charsEPcS0_dNS_12chars_formatE                            present
+dlsym _ZNSt3__18to_charsEPcS0_dNS_12chars_formatEi                           present
+dlsym _ZNSt3__14__fs10filesystem16filesystem_errorD1Ev                       present
+to_chars(1.5)      ec=0 text='1.5'
+to_chars(0.1)      ec=0 text='0.1'
+to_chars(1e300)    ec=0 text='1e+300'
+to_chars(small buf) ec=84 (errc::value_too_large is EOVERFLOW = 84 on Darwin)
+to_chars(2.25f)    ec=0 text='2.25'
+to_chars(3.14159, fixed, 2) ec=0 text='3.14'

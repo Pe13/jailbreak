@@ -1,0 +1,5 @@
+sigaction SEGV 0 BUS 0 TRAP 0
+load from PROT_NONE: handler ran 1 time(s), signal 10 (SEGV 11, BUS 10), addr ok 1, resumed, v=7
+brk: handler ran 1 time(s), signal 5 (TRAP 5, ILL 4), resumed
+udf: handler ran 1 time(s), signal 4 (ILL 4), resumed
+exit=0

@@ -1,0 +1,16 @@
+### machtrap (mobile)
+== load from PROT_NONE (EXC_BAD_ACCESS)
+  thread_set_exception_ports: 0
+  handled=1 exception=1 addr=0x47602c000 get_state=0 set_state=0 recovered=1 -> PASS
+== udf (EXC_BAD_INSTRUCTION)
+  thread_set_exception_ports: 0
+  handled=1 exception=2 addr=0x0 get_state=0 set_state=0 recovered=1 -> PASS
+exit 0
+### machtrap-gpu (mobile)
+== load from PROT_NONE (EXC_BAD_ACCESS)
+  thread_set_exception_ports: 0
+  handled=1 exception=1 addr=0x98802c000 get_state=0 set_state=0 recovered=1 -> PASS
+== udf (EXC_BAD_INSTRUCTION)
+  thread_set_exception_ports: 0
+  handled=1 exception=2 addr=0x0 get_state=0 set_state=0 recovered=1 -> PASS
+exit 0

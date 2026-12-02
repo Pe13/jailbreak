@@ -1,0 +1,50 @@
+=== signed fx
+VideoToolbox loaded
+
+Symbols:
+  kVTVideoDecoderSpecification_EnableHardwareAcceleratedVideoDecoder     present = "EnableHardwareAcceleratedVideoDecoder"
+  kVTVideoDecoderSpecification_RequireHardwareAcceleratedVideoDecoder    present = "RequireHardwareAcceleratedVideoDecoder"
+  kVTDecompressionPropertyKey_UsingHardwareAcceleratedVideoDecoder       present = "UsingHardwareAcceleratedVideoDecoder"
+  kVTVideoEncoderSpecification_EnableHardwareAcceleratedVideoEncoder     present = "EnableHardwareAcceleratedVideoEncoder"
+  kVTVideoEncoderSpecification_RequireHardwareAcceleratedVideoEncoder    present = "RequireHardwareAcceleratedVideoEncoder"
+  kVTCompressionPropertyKey_UsingHardwareAcceleratedVideoEncoder         present = "UsingHardwareAcceleratedVideoEncoder"
+  kVTVideoEncoderSpecification_EnableLowLatencyRateControl               present = "EnableLowLatencyRateControl"
+  VTRegisterSupplementalVideoDecoderIfAvailable (function)               ABSENT
+  VTIsHardwareDecodeSupported: VP9 1, H.264 1, HEVC 1, AV1 0
+
+Sessions (0 = ok; -12900 kVTPropertyNotSupportedErr, -12911 kVTVideoDecoderNotAvailableNowErr,
+-12906 kVTCouldNotFindVideoDecoderErr, -12908 kVTCouldNotFindVideoEncoderErr):
+  VP9   decoder, spec none                         create      0  UsingHardware query -12900 -> -
+  H.264 decoder, spec none                         create      0  UsingHardware query -12900 -> -
+  VP9   decoder, spec EnableHardware               create      0  UsingHardware query -12900 -> -
+  H.264 decoder, spec EnableHardware               create      0  UsingHardware query -12900 -> -
+  VP9   decoder, spec RequireHardware              create      0  UsingHardware query -12900 -> -
+  H.264 decoder, spec RequireHardware              create      0  UsingHardware query -12900 -> -
+  H.264 encoder, spec none                         create      0  UsingHardware query      0 -> true
+  H.264 encoder, spec EnableHardware               create      0  UsingHardware query      0 -> true
+  H.264 encoder, spec RequireHardware              create      0  UsingHardware query      0 -> true
+=== signed gpu
+VideoToolbox loaded
+
+Symbols:
+  kVTVideoDecoderSpecification_EnableHardwareAcceleratedVideoDecoder     present = "EnableHardwareAcceleratedVideoDecoder"
+  kVTVideoDecoderSpecification_RequireHardwareAcceleratedVideoDecoder    present = "RequireHardwareAcceleratedVideoDecoder"
+  kVTDecompressionPropertyKey_UsingHardwareAcceleratedVideoDecoder       present = "UsingHardwareAcceleratedVideoDecoder"
+  kVTVideoEncoderSpecification_EnableHardwareAcceleratedVideoEncoder     present = "EnableHardwareAcceleratedVideoEncoder"
+  kVTVideoEncoderSpecification_RequireHardwareAcceleratedVideoEncoder    present = "RequireHardwareAcceleratedVideoEncoder"
+  kVTCompressionPropertyKey_UsingHardwareAcceleratedVideoEncoder         present = "UsingHardwareAcceleratedVideoEncoder"
+  kVTVideoEncoderSpecification_EnableLowLatencyRateControl               present = "EnableLowLatencyRateControl"
+  VTRegisterSupplementalVideoDecoderIfAvailable (function)               ABSENT
+  VTIsHardwareDecodeSupported: VP9 0, H.264 1, HEVC 1, AV1 0
+
+Sessions (0 = ok; -12900 kVTPropertyNotSupportedErr, -12911 kVTVideoDecoderNotAvailableNowErr,
+-12906 kVTCouldNotFindVideoDecoderErr, -12908 kVTCouldNotFindVideoEncoderErr):
+  VP9   decoder, spec none                         create -12906
+  H.264 decoder, spec none                         create      0  UsingHardware query -12900 -> -
+  VP9   decoder, spec EnableHardware               create -12906
+  H.264 decoder, spec EnableHardware               create      0  UsingHardware query -12900 -> -
+  VP9   decoder, spec RequireHardware              create -12906
+  H.264 decoder, spec RequireHardware              create      0  UsingHardware query -12900 -> -
+  H.264 encoder, spec none                         create      0  UsingHardware query      0 -> true
+  H.264 encoder, spec EnableHardware               create      0  UsingHardware query      0 -> true
+  H.264 encoder, spec RequireHardware              create      0  UsingHardware query      0 -> true

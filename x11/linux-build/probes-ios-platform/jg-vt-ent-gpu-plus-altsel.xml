@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Entitlements for GPU-rendering GTK/Wayland client processes.
+     Do not merge Procursus general.xml here: its no-container entitlement prevents
+     fakesigned processes from opening the AGX/IOGPU user clients. Also do not
+     add platform-application: on-device Plasma testing showed it makes
+     QtWayland report "EGL not available" for plasmashell. -->
+<plist version="1.0">
+<dict>
+    <key>com.apple.private.amfi.can-allow-non-platform</key>
+    <true/>
+    <key>com.apple.private.skip-library-validation</key>
+    <true/>
+    <key>com.apple.coremedia.allow-alternate-video-decoder-selection</key>
+    <true/>
+    <key>get-task-allow</key>
+    <true/>
+    <key>com.apple.security.iokit-user-client-class</key>
+    <array>
+        <string>AGXDeviceUserClient</string>
+        <string>IOGPUDeviceUserClient</string>
+        <string>IOSurfaceRootUserClient</string>
+        <string>IOSurfaceSendRight</string>
+        <string>IOSurfaceAcceleratorClient</string>
+    </array>
+    <key>com.apple.security.exception.files.absolute-path.read-write</key>
+    <array>
+        <string>/var/jb/</string>
+        <string>/tmp/</string>
+        <string>/private/var/jb/</string>
+        <string>/private/tmp/</string>
+    </array>
+    <key>com.apple.security.exception.mach-lookup.global-name</key>
+    <array>
+        <string>com.max.xios.metal-event-broker</string>
+    </array>
+</dict>
+</plist>

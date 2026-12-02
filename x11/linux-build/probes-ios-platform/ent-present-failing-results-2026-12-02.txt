@@ -1,0 +1,115 @@
+# ent-present-failing, iPad13,16 iOS 16.6, 2026-12-02. Signed: unsigned = ldid -S; kwin = ent-kwin-wayland-ent.xml; sink = ent-guess-sink.xml (guessed keys incl. no-sandbox, platform-application)
+#### unsigned, mobile
+  child 0 killed by signal 12
+  child 1 killed by signal 12
+  shm_open -> 3 errno=2 (No such file or directory)
+  child 2 exit 0
+  child 3 killed by signal 12
+  child 4 killed by signal 12
+  child 5 killed by signal 12
+#### kwin ents, mobile
+  child 0 killed by signal 12
+  child 1 killed by signal 12
+  shm_open -> 3 errno=2 (No such file or directory)
+  child 2 exit 0
+  child 3 killed by signal 12
+  child 4 killed by signal 12
+  child 5 killed by signal 12
+#### sink ents, mobile
+  child 0 killed by signal 12
+  child 1 killed by signal 12
+  shm_open -> 3 errno=2 (No such file or directory)
+  child 2 exit 0
+  child 3 killed by signal 12
+  child 4 killed by signal 12
+  child 5 killed by signal 12
+#### unsigned, root
+  child 0 killed by signal 12
+  child 1 killed by signal 12
+  shm_open -> 3 errno=2 (No such file or directory)
+  child 2 exit 0
+  child 3 killed by signal 12
+  child 4 killed by signal 12
+  child 5 killed by signal 12
+#### kwin ents, root
+  child 0 killed by signal 12
+  child 1 killed by signal 12
+  shm_open -> 3 errno=2 (No such file or directory)
+  child 2 exit 0
+  child 3 killed by signal 12
+  child 4 killed by signal 12
+  child 5 killed by signal 12
+#### sink ents, root
+  child 0 killed by signal 12
+  child 1 killed by signal 12
+  shm_open -> 3 errno=2 (No such file or directory)
+  child 2 exit 0
+  child 3 killed by signal 12
+  child 4 killed by signal 12
+  child 5 killed by signal 12
+
+#### locale (mobile, ldid -S)
+uid=501 mode=locale
+  newlocale(LC_ALL_MASK,"C") -> 0xa63008200 errno=0 (Undefined error: 0)
+  newlocale(LC_CTYPE_MASK,"C") -> 0xa63008200 errno=0
+  setlocale(LC_ALL,"C") -> C
+  newlocale(LC_ALL_MASK,"POSIX") -> 0xa63008200 errno=0 (Undefined error: 0)
+  newlocale(LC_CTYPE_MASK,"POSIX") -> 0xa63008200 errno=0
+  setlocale(LC_ALL,"POSIX") -> POSIX
+  newlocale(LC_ALL_MASK,"") -> 0xa63008200 errno=0 (Undefined error: 0)
+  newlocale(LC_CTYPE_MASK,"") -> 0xa63008200 errno=0
+  setlocale(LC_ALL,"") -> C
+  newlocale(LC_ALL_MASK,"en_US.UTF-8") -> 0x0 errno=2 (No such file or directory)
+  newlocale(LC_CTYPE_MASK,"en_US.UTF-8") -> 0x0 errno=9
+  setlocale(LC_ALL,"en_US.UTF-8") -> (null)
+  newlocale(LC_ALL_MASK,"en_US") -> 0x0 errno=2 (No such file or directory)
+  newlocale(LC_CTYPE_MASK,"en_US") -> 0x0 errno=9
+  setlocale(LC_ALL,"en_US") -> (null)
+  newlocale(LC_ALL_MASK,"UTF-8") -> 0x0 errno=2 (No such file or directory)
+  newlocale(LC_CTYPE_MASK,"UTF-8") -> 0xa63008200 errno=0
+  setlocale(LC_ALL,"UTF-8") -> (null)
+  newlocale(LC_ALL_MASK,"C.UTF-8") -> 0x0 errno=2 (No such file or directory)
+  newlocale(LC_CTYPE_MASK,"C.UTF-8") -> 0x0 errno=9
+  setlocale(LC_ALL,"C.UTF-8") -> (null)
+  newlocale(LC_ALL_MASK,"en_US.utf8") -> 0x0 errno=2 (No such file or directory)
+  newlocale(LC_CTYPE_MASK,"en_US.utf8") -> 0x0 errno=9
+  setlocale(LC_ALL,"en_US.utf8") -> (null)
+  newlocale(LC_ALL_MASK,"en_GB.UTF-8") -> 0x0 errno=2 (No such file or directory)
+  newlocale(LC_CTYPE_MASK,"en_GB.UTF-8") -> 0x0 errno=9
+  setlocale(LC_ALL,"en_GB.UTF-8") -> (null)
+  newlocale(LC_ALL_MASK,"de_DE.UTF-8") -> 0x0 errno=2 (No such file or directory)
+  newlocale(LC_CTYPE_MASK,"de_DE.UTF-8") -> 0x0 errno=9
+  setlocale(LC_ALL,"de_DE.UTF-8") -> (null)
+  newlocale(LC_COLLATE_MASK,"UTF-8") -> 0x0 errno=2
+  newlocale(LC_CTYPE_MASK,"UTF-8") -> 0xa63008200 errno=0
+  newlocale(LC_MONETARY_MASK,"UTF-8") -> 0x0 errno=2
+  newlocale(LC_NUMERIC_MASK,"UTF-8") -> 0x0 errno=2
+  newlocale(LC_TIME_MASK,"UTF-8") -> 0x0 errno=2
+  newlocale(LC_MESSAGES_MASK,"UTF-8") -> 0x0 errno=2
+  stat /usr/share/locale -> exists
+  stat /usr/share/locale/UTF-8 -> exists
+  stat /usr/share/locale/en_US.UTF-8 -> No such file or directory
+  stat /var/jb/usr/share/locale/en_US -> exists
+  stat /var/jb/usr/share/locale/en_US.UTF-8 -> No such file or directory
+  stat /var/jb/usr/share/locale/UTF-8 -> No such file or directory
+  stat /usr/share/locale/C -> No such file or directory
+#### locale (root, sink ents, same result for en_US.UTF-8: see lines)
+  newlocale(LC_ALL_MASK,"en_US.UTF-8") -> 0x0 errno=2 (No such file or directory)
+  newlocale(LC_CTYPE_MASK,"en_US.UTF-8") -> 0x0 errno=9
+  setlocale(LC_ALL,"en_US.UTF-8") -> (null)
+  stat /usr/share/locale/en_US.UTF-8 -> No such file or directory
+  stat /var/jb/usr/share/locale/en_US.UTF-8 -> No such file or directory
+#### PATH_LOCALE=$PWD/loc with loc/en_US.UTF-8/LC_CTYPE (copy of /usr/share/locale/UTF-8/LC_CTYPE)
+  newlocale(LC_ALL_MASK,"en_US.UTF-8") -> 0x0 errno=2 (No such file or directory)
+  newlocale(LC_CTYPE_MASK,"en_US.UTF-8") -> 0xe74009200 errno=0
+  setlocale(LC_ALL,"en_US.UTF-8") -> (null)
+#### utmpx (mobile)
+uid=501 mode=utmpx
+  _PATH_UTMPX = /var/run/utmpx
+  stat -> exists size=1884 mode=644 uid=0
+  utmpxname(custom path inside /var/jb) -> 0 errno=0
+  getutxent -> 0x62080c218 errno=13
+  first record: user= line=ttys001 type=8
+  utmpxname(custom path inside /var/jb) -> 0 errno=0
+  getutxent -> 0xacc806788 errno=0
+  first record: user= line=ttys001 type=8

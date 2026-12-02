@@ -1,0 +1,11 @@
+# iPad13,16 (M1), iOS 16.6 (Darwin 22.6.0), Dopamine rootless, 2026-12-02, run as mobile from /var/jb/var/mobile/tmp/jg unless a section says root. Host build: cctools clang, iPhoneOS 16.4/16.5 SDK, -miphoneos-version-min=16.0, signed with ldid.
+# plain = ldid -S; eva = ldid -Sjg-addrspace-eva.xml. Three runs each, plus root plain.
+## first run
+## plain
+largest single PROT_NONE|MAP_NORESERVE reservation: 7 GiB
+1 GiB chunks reserved before failure: 11 (errno 12 Cannot allocate memory)
+1 GiB read/write NORESERVE after exhaustion: Cannot allocate memory
+## eva
+largest single PROT_NONE|MAP_NORESERVE reservation: 53 GiB
+1 GiB chunks reserved before failure: 54 (errno 12 Cannot allocate memory)
+1 GiB read/write NORESERVE after exhaustion: Cannot allocate memory
