@@ -7,7 +7,7 @@ endif
 
 SUBPROJECTS += kwin
 KWIN_VERSION = $(PLASMA_VERSION)
-DEB_KWIN_V ?= $(KWIN_VERSION)+ios17
+DEB_KWIN_V ?= $(KWIN_VERSION)+ios18
 # The epoxy vs QtGui-iOS-GLES header collision once forced -DKWIN_IOS_QT_NO_OPENGL=1 here.
 # The gl-coexist shim in kwin-ios-compat.h fixed the collision (epoxy included first, then
 # OpenGLES.framework guards pre-defined so Qt's qopengl.h defers to epoxy's Khronos
@@ -20,11 +20,12 @@ DEB_KWIN_V ?= $(KWIN_VERSION)+ios17
 # FEATURE_opengl=ON / INPUT_opengl=es2. Do not delete them as "unused" — they cost nothing
 # on this Qt and they are what keeps a no-OpenGL Qt compiling.
 KWIN_IOS_COMPAT_DEFS :=
-# KWin 6.7 uses C++23 library features the iOS 16.5 SDK libc++ (15) lacks. ports/kwin patches add
-# xios-compat/: `expected` (a real header name, #include_next's the SDK one if present) and
-# xios-cxx23.h (std::ranges::to, views::keys/values, ranges::contains; force-included).
-KWIN_CXX23_COMPAT_INC = -isystem $(BUILD_WORK)/kwin/xios-compat
-KWIN_CXX23_COMPAT_FORCE = -include $(BUILD_WORK)/kwin/xios-compat/xios-cxx23.h
+# KWin 6.7 uses C++23 library features the iOS 16.5 SDK's libc++ 15 headers lack (std::expected,
+# ranges::to, views::keys/values, ranges::contains). They are header-only and work on iOS 16, so
+# KWin compiles with WebKit's private libc++ 23 headers over the system libc++ dylib
+# (setup-webkit-libcxx.sh; ios-wiki/c-and-cxx-libraries.md) instead of patching in compat
+# copies. Those headers don't flag std::pmr, which the device lacks: the package rule checks.
+KWIN_CXX := $(WEBKIT_LIBCXX_DIR)/bin/cxx
 # core/syncobjtimeline.cpp includes <sys/eventfd.h>; epoll-shim provides it (and -lepoll-shim is
 # already on the link line). Same dir as epoll-shim.pc's Cflags.
 KWIN_EPOLL_SHIM_INC = -isystem $(BUILD_BASE)$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/include/libepoll-shim
@@ -43,7 +44,7 @@ ifneq ($(wildcard $(BUILD_WORK)/kwin/.build_complete),)
 kwin:
 	@echo "Using previously built kwin."
 else
-kwin: kwin-setup host-qtbase host-kf6 epoll-shim gbm xcb-util-wm xcb-util-keysyms xcb-util-cursor libxkbcommon kcmutils kdecoration kglobalaccel kglobalacceld knighttime kpackage ksvg kwayland lcms2 libdisplay-info libdrm libepoxy libxcvt qttools
+kwin: kwin-setup $(WEBKIT_LIBCXX_DIR)/.complete host-qtbase host-kf6 epoll-shim gbm xcb-util-wm xcb-util-keysyms xcb-util-cursor libxkbcommon kcmutils kdecoration kglobalaccel kglobalacceld knighttime kpackage ksvg kwayland lcms2 libdisplay-info libdrm libepoxy libxcvt qttools
 	rm -rf $(BUILD_WORK)/kwin/host-tools-build
 	env -u CC -u CXX -u CFLAGS -u CXXFLAGS -u CPPFLAGS -u LDFLAGS \
 	cmake -S $(BUILD_WORK)/kwin/src/wayland/tools -B $(BUILD_WORK)/kwin/host-tools-build \
@@ -59,8 +60,9 @@ kwin: kwin-setup host-qtbase host-kf6 epoll-shim gbm xcb-util-wm xcb-util-keysym
 	cd $(BUILD_WORK)/kwin/build && cmake .. \
 		-G Ninja \
 		$(KF6_CMAKE_FLAGS) \
-		-DCMAKE_CXX_FLAGS="$(KWIN_CXX23_COMPAT_INC) $(KWIN_EPOLL_SHIM_INC) $(CXXFLAGS) $(KWIN_IOS_COMPAT_DEFS) -include $(QT6_IOSEXEC_FIXUP_H) -include $(BUILD_WORK)/kwin/src/kwin-ios-compat.h $(KWIN_CXX23_COMPAT_FORCE)" \
-		-DCMAKE_OBJCXX_FLAGS="$(KWIN_CXX23_COMPAT_INC) $(KWIN_EPOLL_SHIM_INC) $(CXXFLAGS) $(KWIN_IOS_COMPAT_DEFS) -include $(QT6_IOSEXEC_FIXUP_H) -include $(BUILD_WORK)/kwin/src/kwin-ios-compat.h $(KWIN_CXX23_COMPAT_FORCE)" \
+		-DCMAKE_CXX_COMPILER=$(KWIN_CXX) -DCMAKE_OBJCXX_COMPILER=$(KWIN_CXX) \
+		-DCMAKE_CXX_FLAGS="$(KWIN_EPOLL_SHIM_INC) $(CXXFLAGS) $(KWIN_IOS_COMPAT_DEFS) -include $(QT6_IOSEXEC_FIXUP_H) -include $(BUILD_WORK)/kwin/src/kwin-ios-compat.h" \
+		-DCMAKE_OBJCXX_FLAGS="$(KWIN_EPOLL_SHIM_INC) $(CXXFLAGS) $(KWIN_IOS_COMPAT_DEFS) -include $(QT6_IOSEXEC_FIXUP_H) -include $(BUILD_WORK)/kwin/src/kwin-ios-compat.h" \
 		-DCMAKE_SHARED_LINKER_FLAGS="$(LDFLAGS) $(QT6_IOS_FRAMEWORKS) -framework IOSurface -framework CoreFoundation -lepoll-shim" \
 		-DCMAKE_MODULE_LINKER_FLAGS="$(LDFLAGS) $(QT6_IOS_FRAMEWORKS) -framework IOSurface -framework CoreFoundation -lepoll-shim" \
 		-DCMAKE_EXE_LINKER_FLAGS="$(LDFLAGS) $(QT6_IOS_FRAMEWORKS) -framework IOSurface -framework CoreFoundation -lepoll-shim" \

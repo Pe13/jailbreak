@@ -23,15 +23,7 @@ WEBKIT_NINJA_JOBS        ?= 6
 # libc++ headers, kept private to this recipe. Pinned to the host clang's release line, because
 # libc++ only supports recent compilers. The tarball is the LLVM source release, unpacked for
 # libcxx/ only.
-WEBKIT_LIBCXX_VERSION := 23.1.4
-WEBKIT_LIBCXX_SHA256  := 819ecf7351f1a66f76b2d701d8942faaf5faeb324cb90c9d5b090de142434bb2
-WEBKIT_LIBCXX_DIR     := $(BUILD_TOOLS)/webkit-libcxx-$(WEBKIT_LIBCXX_VERSION)
-
-$(WEBKIT_LIBCXX_DIR)/.complete:
-	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://github.com/llvm/llvm-project/releases/download/llvmorg-$(WEBKIT_LIBCXX_VERSION)/llvm-project-$(WEBKIT_LIBCXX_VERSION).src.tar.xz)
-	bash $(BUILD_FIXES)/setup-webkit-libcxx.sh \
-		$(BUILD_SOURCE)/llvm-project-$(WEBKIT_LIBCXX_VERSION).src.tar.xz \
-		$(WEBKIT_LIBCXX_SHA256) $(WEBKIT_LIBCXX_DIR) $(CXX)
+# WEBKIT_LIBCXX_DIR and its .complete rule live in cxx-modern-libcxx.mk (shared with kwin).
 
 # Hydration must happen BEFORE the patch stack: patches 0006 etc. edit files the tarball prunes
 # (the "silent-skip trap": DO_PATCH only reports the last patch's exit status).

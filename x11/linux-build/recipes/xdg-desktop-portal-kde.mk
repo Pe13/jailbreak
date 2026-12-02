@@ -8,6 +8,10 @@ endif
 # dispatches to backends) has no recipe in this tree, so until it's
 # packaged this backend builds and installs but nothing calls it.
 #
+# KF6WindowSystemConfig requires X11 since kf6-windowsystem +ios2 (Xwayland), and ECM skips X11
+# lookups on Apple unless APPLE_FORCE_X11 is set. C++23 ranges pieces come from the private
+# libc++ 23 headers (cxx-modern-libcxx.mk) instead of patch 0001.
+#
 # Build fixes (Qt6 Test component, autotests, cross-build hygiene): see
 # xdg-desktop-portal-kde-ios-fixes.sh.
 #
@@ -17,7 +21,7 @@ endif
 
 SUBPROJECTS += xdg-desktop-portal-kde
 XDGDESKTOPPORTALKDE_VERSION = $(PLASMA_VERSION)
-DEB_XDGDESKTOPPORTALKDE_V ?= $(XDGDESKTOPPORTALKDE_VERSION)+ios1
+DEB_XDGDESKTOPPORTALKDE_V ?= $(XDGDESKTOPPORTALKDE_VERSION)+ios2
 
 xdg-desktop-portal-kde-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),$(call PLASMA_URL,xdg-desktop-portal-kde))
@@ -31,12 +35,14 @@ ifneq ($(wildcard $(BUILD_WORK)/xdg-desktop-portal-kde/.build_complete),)
 xdg-desktop-portal-kde:
 	@echo "Using previously built xdg-desktop-portal-kde."
 else
-xdg-desktop-portal-kde: xdg-desktop-portal-kde-setup kbookmarks kcompletion kcrash kglobalaccel ki18n kiconthemes kio kstatusnotifieritem kwayland
+xdg-desktop-portal-kde: xdg-desktop-portal-kde-setup $(WEBKIT_LIBCXX_DIR)/.complete kbookmarks kcompletion kcrash kglobalaccel ki18n kiconthemes kio kstatusnotifieritem kwayland
 	rm -rf $(BUILD_WORK)/xdg-desktop-portal-kde/build
 	mkdir -p $(BUILD_WORK)/xdg-desktop-portal-kde/build
 	cd $(BUILD_WORK)/xdg-desktop-portal-kde/build && cmake .. \
 		-G Ninja \
 		$(KF6_CMAKE_FLAGS) \
+		-DCMAKE_CXX_COMPILER=$(WEBKIT_LIBCXX_DIR)/bin/cxx \
+		-DAPPLE_FORCE_X11=ON -DAPPLE_SUPPRESS_X11_WARNING=ON \
 		-DBUILD_QCH=OFF \
 		-DBUILD_TESTING=OFF \
 		-DCMAKE_DISABLE_FIND_PACKAGE_KF6DocTools=TRUE \
