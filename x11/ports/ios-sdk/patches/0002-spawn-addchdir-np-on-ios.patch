@@ -1,0 +1,21 @@
+From: Xios Project <xios@localhost>
+Subject: [PATCH] spawn.h: posix_spawn_file_actions_addchdir_np is available on iOS
+
+Both the iOS 16.4 and the Xcode 27.2 SDK mark it unavailable on iOS, but iOS 16.6
+exports it from libsystem_kernel and it works: a child spawned with it starts in the
+given directory (x11/linux-build/probes-ios-platform/sysapis.c). Declared available
+from iOS 16.0, the oldest target we build for; only 16.6 was checked.
+posix_spawn_file_actions_addfchdir_np and posix_spawn_file_actions_addchdir were not
+checked and keep their annotations.
+
+--- a/usr/include/spawn.h
++++ b/usr/include/spawn.h
+@@ -182,7 +182,7 @@
+     int) __API_AVAILABLE(macos(10.7), ios(4.3)) __API_UNAVAILABLE(watchos, tvos);
+ 
+ int     posix_spawn_file_actions_addchdir_np(posix_spawn_file_actions_t *,
+-    const char * __restrict) __API_DEPRECATED("posix_spawn_file_actions_addchdir(3) has replaced posix_spawn_file_actions_addchdir_np(3)", macos(10.15, 26.0)) __API_UNAVAILABLE(ios, tvos, watchos, visionos);
++    const char * __restrict) __API_DEPRECATED("posix_spawn_file_actions_addchdir(3) has replaced posix_spawn_file_actions_addchdir_np(3)", macos(10.15, 26.0)) __API_AVAILABLE(ios(16.0)) __API_UNAVAILABLE(tvos, watchos, visionos);
+ 
+ int     posix_spawn_file_actions_addfchdir_np(posix_spawn_file_actions_t *,
+     int) __API_DEPRECATED("posix_spawn_file_actions_addfchdir(3) has replaced posix_spawn_file_actions_addfchdir_np(3)", macos(10.15, 26.0)) __API_UNAVAILABLE(ios, tvos, watchos, visionos);

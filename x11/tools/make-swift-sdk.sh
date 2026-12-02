@@ -18,6 +18,11 @@
 #      reject as "unknown architecture" and then ignore the whole stub (libSystem
 #      included): the iPad's ld64 951.9 does. It is removed from the target lists;
 #      nothing here builds for it, and every list also names arm64-ios.
+#   4. Header fixes in x11/ports/ios-sdk/patches (series): availability annotations
+#      that are wrong for iOS 16, checked on the iPad (each patch says how).
+#
+# The SDK is a git repository: the download is the first commit, then one commit per
+# step above and per patch of step 4 (`git -C <SDK> log`, `git -C <SDK> diff HEAD~N`).
 #
 # Usage: x11/tools/make-swift-sdk.sh [OUT_DIR]   (default ~/.cache/xios-sdks)
 # Prints the SDK path on success.
@@ -33,7 +38,8 @@ URL="https://github.com/xybp888/iOS-SDKs/releases/download/iOS$VER-SDKs/iPhoneOS
 SHA=5423a4ea3bf33a215380cd9bab1819df2ddd6a0c522b3afeb0b86647934f4349
 OUT=${1:-$HOME/.cache/xios-sdks}
 SDK=$OUT/iPhoneOS$VER.sdk
-STAMP=$SDK/.xios-patched-2
+STAMP=$SDK/.xios-patched-3
+PATCHES=$(cd "$(dirname "$0")/../ports/ios-sdk/patches" && pwd)
 
 if [ -e "$STAMP" ]; then echo "$SDK"; exit 0; fi
 mkdir -p "$OUT"
@@ -50,6 +56,12 @@ trap 'rm -rf "$TMP"' EXIT
 unzip -q -d "$TMP" "$ZIP" -x '__MACOSX/*'
 [ -d "$TMP/iPhoneOS$VER.sdk" ] || { echo "unexpected zip layout" >&2; exit 1; }
 
+G() { git -C "$TMP/iPhoneOS$VER.sdk" -c user.name=xios -c user.email=xios@localhost "$@"; }
+commit() { G add -A && G commit -q -m "$1"; }
+G init -q
+echo '.xios-patched-*' >> "$TMP/iPhoneOS$VER.sdk/.git/info/exclude"
+commit "iPhoneOS$VER.sdk from xybp888/iOS-SDKs ($SHA)"
+
 # 1. arm64 Swift interfaces
 n=0
 while IFS= read -r -d '' f; do
@@ -61,6 +73,7 @@ while IFS= read -r -d '' f; do
   n=$((n + 1))
 done < <(find "$TMP/iPhoneOS$VER.sdk" -name 'arm64e-apple-ios.swiftinterface' -print0)
 echo "arm64 interfaces added: $n" >&2
+commit "arm64 Swift interfaces from the arm64e ones ($n modules)"
 
 # 2. @State macro -> property wrapper
 UI=$TMP/iPhoneOS$VER.sdk/System/Library/Frameworks/SwiftUICore.framework/Modules/SwiftUICore.swiftmodule
@@ -77,12 +90,21 @@ if n != 3:
 open(p, 'w').write(s)
 EOF
 done
+commit "SwiftUICore: @State as the property wrapper (the macro plugin ships only in Xcode)"
 
 # 3. arm64e.x1 out of the .tbd target lists (always the last item of a [ ... ] list)
 find "$TMP/iPhoneOS$VER.sdk" -name '*.tbd' -print0 | xargs -0 sed -i 's/, arm64e\.x1-ios \]/ ]/'
 if grep -rq 'arm64e\.x1' --include='*.tbd' "$TMP/iPhoneOS$VER.sdk"; then
   echo "arm64e.x1 left in a .tbd file" >&2; exit 1
 fi
+commit ".tbd: arm64e.x1-ios out of the target lists (older ld64/tapi reject it)"
+
+# 4. header fixes
+while IFS= read -r patch; do
+  [ -n "$patch" ] || continue
+  G apply -p1 "$PATCHES/$patch"
+  commit "$(sed -n 's/^Subject: \[PATCH\] //p' "$PATCHES/$patch")"
+done < "$PATCHES/series"
 
 rm -rf "$SDK"
 mv "$TMP/iPhoneOS$VER.sdk" "$SDK"

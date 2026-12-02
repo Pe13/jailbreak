@@ -1,0 +1,72 @@
+From: Xios Project <xios@localhost>
+Subject: [PATCH] VideoToolbox: hardware decoder/encoder keys are available on iOS 8 and later
+
+The Xcode 27.2 SDK declares the Enable/RequireHardwareAccelerated decoder and encoder
+specification keys and the UsingHardwareAccelerated properties as ios(17.0) (decoder)
+and ios(17.4) (encoder). The iOS 16.4 SDK declares all six as ios(8.0), and iOS 16.6
+exports and honours them (x11/linux-build/probes-ios-platform/vtkeys.c: decoder
+sessions open with RequireHardwareAcceleratedVideoDecoder; the encoder answers
+UsingHardwareAcceleratedVideoEncoder). Apple's older annotation is restored, so
+code targeting iOS 16 can use them without availability errors. On iOS 16 the
+decoder's UsingHardwareAcceleratedVideoDecoder property is not answered (-12900).
+
+diff --color -ru a/System/Library/Frameworks/VideoToolbox.framework/Headers/VTCompressionProperties.h b/System/Library/Frameworks/VideoToolbox.framework/Headers/VTCompressionProperties.h
+--- a/System/Library/Frameworks/VideoToolbox.framework/Headers/VTCompressionProperties.h
++++ b/System/Library/Frameworks/VideoToolbox.framework/Headers/VTCompressionProperties.h
+@@ -789,7 +789,7 @@
+ 		this property can be set to kCFBooleanFalse.
+  		In MacOS 10.15 and later, hardware encode is enabled in VTCompressionSessions by default.
+ */
+-VT_EXPORT const CFStringRef kVTVideoEncoderSpecification_EnableHardwareAcceleratedVideoEncoder API_AVAILABLE(macos(10.9), ios(17.4), tvos(17.4), visionos(1.1)) API_UNAVAILABLE(watchos); // CFBoolean, Optional, true by default
++VT_EXPORT const CFStringRef kVTVideoEncoderSpecification_EnableHardwareAcceleratedVideoEncoder API_AVAILABLE(macos(10.9), ios(8.0), tvos(17.4), visionos(1.1)) API_UNAVAILABLE(watchos); // CFBoolean, Optional, true by default
+ 
+ /*!
+ 	@constant	kVTVideoEncoderSpecification_RequireHardwareAcceleratedVideoEncoder
+@@ -808,7 +808,7 @@
+ 			- the requested encoding format or encoding configuration is not supported
+ 			- the hardware encoding resources on the machine are busy
+ */
+-VT_EXPORT const CFStringRef kVTVideoEncoderSpecification_RequireHardwareAcceleratedVideoEncoder API_AVAILABLE(macos(10.9), ios(17.4), tvos(17.4), visionos(1.1)) API_UNAVAILABLE(watchos); // CFBoolean, Optional
++VT_EXPORT const CFStringRef kVTVideoEncoderSpecification_RequireHardwareAcceleratedVideoEncoder API_AVAILABLE(macos(10.9), ios(8.0), tvos(17.4), visionos(1.1)) API_UNAVAILABLE(watchos); // CFBoolean, Optional
+ 
+ /*!
+ 	@constant	kVTCompressionPropertyKey_UsingHardwareAcceleratedVideoEncoder
+@@ -819,7 +819,7 @@
+ 		accelerated encode using kVTVideoEncoderSpecification_EnableHardwareAcceleratedVideoEncoder
+ 		to see if a hardware accelerated encoder was selected.
+ */
+-VT_EXPORT const CFStringRef kVTCompressionPropertyKey_UsingHardwareAcceleratedVideoEncoder API_AVAILABLE(macos(10.9), ios(17.4), tvos(17.4), visionos(1.1)) API_UNAVAILABLE(watchos); // CFBoolean, Read; assumed false by default
++VT_EXPORT const CFStringRef kVTCompressionPropertyKey_UsingHardwareAcceleratedVideoEncoder API_AVAILABLE(macos(10.9), ios(8.0), tvos(17.4), visionos(1.1)) API_UNAVAILABLE(watchos); // CFBoolean, Read; assumed false by default
+ 
+ /*!
+ 	@constant	kVTVideoEncoderSpecification_RequiredEncoderGPURegistryID
+diff --color -ru a/System/Library/Frameworks/VideoToolbox.framework/Headers/VTDecompressionProperties.h b/System/Library/Frameworks/VideoToolbox.framework/Headers/VTDecompressionProperties.h
+--- a/System/Library/Frameworks/VideoToolbox.framework/Headers/VTDecompressionProperties.h
++++ b/System/Library/Frameworks/VideoToolbox.framework/Headers/VTDecompressionProperties.h
+@@ -149,7 +149,7 @@
+ 		this property can be set to kCFBooleanFalse.
+ 		In MacOS 10.15 and later, hardware decode is enabled in VTDecompressionSessions by default.
+ */
+-VT_EXPORT const CFStringRef kVTVideoDecoderSpecification_EnableHardwareAcceleratedVideoDecoder API_AVAILABLE(macos(10.9), ios(17.0), tvos(17.0), visionos(1.0)) API_UNAVAILABLE(watchos); // CFBoolean, Optional, true by default
++VT_EXPORT const CFStringRef kVTVideoDecoderSpecification_EnableHardwareAcceleratedVideoDecoder API_AVAILABLE(macos(10.9), ios(8.0), tvos(17.0), visionos(1.0)) API_UNAVAILABLE(watchos); // CFBoolean, Optional, true by default
+ 
+ /*!
+ 	@constant	kVTVideoDecoderSpecification_RequireHardwareAcceleratedVideoDecoder
+@@ -169,7 +169,7 @@
+ 			- the requested decoding format or configuration is not supported
+ 			- the hardware decode resources on the machine are busy
+ */
+-VT_EXPORT const CFStringRef kVTVideoDecoderSpecification_RequireHardwareAcceleratedVideoDecoder API_AVAILABLE(macos(10.9), ios(17.0), tvos(17.0), visionos(1.0)) API_UNAVAILABLE(watchos); // CFBoolean, Optional
++VT_EXPORT const CFStringRef kVTVideoDecoderSpecification_RequireHardwareAcceleratedVideoDecoder API_AVAILABLE(macos(10.9), ios(8.0), tvos(17.0), visionos(1.0)) API_UNAVAILABLE(watchos); // CFBoolean, Optional
+ 
+ /*!
+ 	@constant	kVTDecompressionPropertyKey_UsingHardwareAcceleratedVideoDecoder
+@@ -180,7 +180,7 @@
+ 		accelerated decode using kVTVideoDecoderSpecification_EnableHardwareAcceleratedVideoDecoder
+ 		to see if a hardware accelerated decoder was selected.
+ */
+-VT_EXPORT const CFStringRef kVTDecompressionPropertyKey_UsingHardwareAcceleratedVideoDecoder API_AVAILABLE(macos(10.9), ios(17.0), tvos(17.0), visionos(1.0)) API_UNAVAILABLE(watchos); // CFBoolean, Read; assumed false by default
++VT_EXPORT const CFStringRef kVTDecompressionPropertyKey_UsingHardwareAcceleratedVideoDecoder API_AVAILABLE(macos(10.9), ios(8.0), tvos(17.0), visionos(1.0)) API_UNAVAILABLE(watchos); // CFBoolean, Read; assumed false by default
+ 	
+ #pragma mark Decoder behavior
+ 

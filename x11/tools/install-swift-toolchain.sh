@@ -40,6 +40,18 @@ CACHE=${XIOS_SWIFT_CACHE:-$HOME/.cache/xios-swift-dl}
 STAMP=$DEST/.xios-toolchain
 
 if [ -f "$STAMP" ] && [ "$(cat "$STAMP")" = "$STAMP_V" ]; then
+  # Refresh the SDK copy in place when make-swift-sdk.sh has new patches (its stamp
+  # file names the patch level).
+  SDK_SRC=$("$HERE/make-swift-sdk.sh" "$CACHE")
+  SDK_STAMP=$(cd "$SDK_SRC" && ls -d .xios-patched-*)
+  SDK_DEST=$DEST/sdk/$(basename "$SDK_SRC")
+  if [ ! -e "$SDK_DEST/$SDK_STAMP" ]; then
+    echo "updating $SDK_DEST ($SDK_STAMP)" >&2
+    cp -a "$SDK_SRC" "$SDK_DEST.new"
+    mv "$SDK_DEST" "$SDK_DEST.old"
+    mv "$SDK_DEST.new" "$SDK_DEST"
+    rm -r "${SDK_DEST:?}.old"
+  fi
   echo "$DEST (already installed)"; exit 0
 fi
 [ -e "$DEST" ] && { echo "$DEST exists but is not this toolchain ($STAMP_V); remove it first" >&2; exit 1; }
