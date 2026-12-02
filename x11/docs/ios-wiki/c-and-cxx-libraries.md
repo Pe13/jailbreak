@@ -90,14 +90,18 @@ library features are header-only and work on iOS 16 with newer libc++ headers; o
 
 ### `std::pmr` is absent from the device, and the 27.2 headers don't warn
 - **You see:** with the 16.x SDK, `fatal error: 'memory_resource' file not found`; with newer
-  headers, the build succeeds and the program dies at launch:
-  `dyld: Symbol not found: __ZNSt3__13pmr15memory_resourceD2Ev`.
-- **Fact:** iOS 16.6's `libc++.1.dylib` exports none of the 33 `std::pmr` symbols. The 27.2
-  headers leave `_LIBCPP_AVAILABILITY_PMR` empty, so no availability error stops the build.
+  headers, an undefined `std::__1::pmr::...` symbol at link time. Before `ios-sdk` patch 0003
+  the 27.2 SDK linked it, and the program died at launch:
+  `dyld: Symbol not found: __ZNSt3__13pmr15memory_resourceD2Ev` (`sdk-availability.md`, "A
+  stub can promise symbols the device lacks").
+- **Fact:** iOS 16.6's `libc++.1.dylib` exports none of the 33 `std::pmr` symbols. libc++
+  leaves `_LIBCPP_AVAILABILITY_PMR` empty on purpose: annotating it breaks `std::string` and
+  `std::vector` through a clang bug (llvm PR40340), so the compiler never warns.
   Also absent: the `bad_expected_access<void>` vtable, `__hash_memory`, floating-point
   `from_chars`, the `<print>` helpers (`__is_posix_terminal`).
 - **Source:** `cxx-runtime-symbols.cpp`, `cxx-runtime-symbols-results-2026-12-02.txt`.
-- **In code:** replace `std::pmr` containers with ordinary ones (FIX_STRATEGIES 8.26, `kate`).
+- **In code:** replace `std::pmr` containers with ordinary ones (FIX_STRATEGIES 8.26, `kate`);
+  check builds with `x11/tools/check-device-libcxx.sh`.
 
 ### Floating-point `to_chars` and `std::format`: on the device, blocked below target 16.3
 - **You see:** `error: 'to_chars' is unavailable: introduced in iOS 16.3`, even for

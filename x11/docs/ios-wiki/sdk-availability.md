@@ -39,6 +39,27 @@ or a declaration missing from the header altogether.
 - **In code:** FIX_STRATEGIES 8.75 (empty CMake flags, `CMAKE_FIND_ROOT_PATH` = the SDK,
   private copies of the few dependency headers needed).
 
+## A stub can promise symbols the device lacks
+
+The SDK's `.tbd` files are the link-time stand-ins for the device's libraries. A newer SDK's
+stub may list symbols that an older iOS doesn't have, and if no availability annotation
+covers them the program **links fine and dies at launch** (`dyld: Symbol not found`).
+
+- **You see:** a clean build, then `dyld: Symbol not found: __ZNSt3__13pmr15memory_resourceD2Ev`
+  (or another symbol) when the program starts on the iPad.
+- **Fact:** the 27.2 SDK's `libc++.tbd` and `libc++abi.tbd` listed 101 symbols iOS 16.6's
+  libc++ lacks (`std::pmr`, `bad_expected_access<void>`, some codecvt and typeinfo-name
+  entries); libc++ can't annotate `std::pmr` (a clang bug breaks `std::string` when it does).
+  The 16.4 SDK's stub never listed them, so there it was a link error.
+- **Source:** `cxx-tbd-symbols.py`, `cxx-tbd-check.c`, `cxx-tbd-results-2026-12-02.txt` (every
+  stub symbol looked up on the device); `cxx-pmr-link.sh`,
+  `cxx-pmr-link-results-2026-12-02.txt` (link behaviour before and after the fix).
+- **Fixed** by `ios-sdk` patch 0003: the stubs list only what iOS 16.6 has.
+- **In code:** other stubs can do the same. When code meets a newer SDK or newer headers, run
+  `x11/tools/check-device-libcxx.sh <device> <build_stage dir>` on the result: it asks the
+  device's libc++ for every `std::` symbol the binaries import. For another library, the
+  same check is `cxx-tbd-check.c` with its path changed.
+
 ## When the annotation is wrong: patch the SDK
 
 Header fixes go in `x11/ports/ios-sdk/patches` (with a `series` file); each patch header says

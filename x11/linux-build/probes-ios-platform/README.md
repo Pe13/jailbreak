@@ -14,6 +14,8 @@ raw results (`*-results-<date>.txt` next to each source).
 | `ports-libc.c`, `ports-frameworks.c` | functions and frameworks that port patches treat as missing | `libsystem-and-frameworks.md` |
 | `ent-present-failing.c` | the same failing functions rerun with candidate entitlements and as root | `libsystem-and-frameworks.md` |
 | `cxx-build-probe.sh`, `cxx-header-features.cpp`, `cxx-runtime-symbols.cpp` | libc++: header-only versus runtime, `std::pmr`, `to_chars` | `c-and-cxx-libraries.md` |
+| `cxx-tbd-symbols.py`, `cxx-tbd-check.c` | every symbol an SDK stub (`.tbd`) exports, looked up on the device | `sdk-availability.md` |
+| `cxx-pmr-link.sh` (host) | where a `std::pmr` program fails, by SDK, before and after `ios-sdk` 0003 | `sdk-availability.md`, `c-and-cxx-libraries.md` |
 | `sys-limits.c` | open files, stacks, semaphores, ptys, `fork`, absent Linux paths | `platform-basics.md`, `processes-and-ipc.md` |
 | `sys-spawn.c` | `#!` scripts with and without libiosexec, `system()`, rpath | `filesystem-and-users.md` |
 | `sys-fs.c` | prefix, read-only root, sticky `/var/jb/tmp`, binaries killed in `/var/jb/tmp` | `filesystem-and-users.md` |

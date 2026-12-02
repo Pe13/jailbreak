@@ -28,6 +28,7 @@ while porting, and says which. Read it before patching a port around a guess.
 | build_base headers break a newer SDK (`time.h:198`) | [sdk-availability.md](sdk-availability.md) |
 | `ld: undefined symbol` that a Linux link resolves transitively; `aliases are not supported on darwin`; `unknown option: --version-script` | [linking-and-dyld.md](linking-and-dyld.md) |
 | `dyld: Library not loaded: @rpath/...` | [linking-and-dyld.md](linking-and-dyld.md) |
+| `dyld: Symbol not found` for a program that linked cleanly | [sdk-availability.md](sdk-availability.md) |
 | Linux code takes the macOS branch: undefined `osx_*`, AppKit, AVAudioSession, `UIView` | [apple-target-in-upstream-code.md](apple-target-in-upstream-code.md) |
 | A KDE tool "doesn't exist" (`.app` bundle), settings apply only after restart, no `.desktop` file installed | [apple-target-in-upstream-code.md](apple-target-in-upstream-code.md) |
 | Crash in `QRhi::updateSwapChainProxyData` / `objc_msgSend` on the first frame (Qt picked Metal) | [apple-target-in-upstream-code.md](apple-target-in-upstream-code.md) |
