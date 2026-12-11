@@ -15,7 +15,8 @@
 #   kde-nano     KWin + Plasma Nano shell package      (EXPERIMENTAL)
 #   app <name>   launch a Wayland client against the RUNNING compositor (no teardown)
 #   stop         tear everything down, return to SpringBoard
-#   presets      print the installed presets (read-only; see xs_preset_check)
+#   presets      print the installed presets (read-only; see xs_preset_check);
+#                --all / --json: every preset with its state (xs_preset_list)
 #
 # A preset that is not installed is refused BEFORE the running desktop is torn
 # down (xs_preset_preflight, called first by xs_prepare_display_session).
@@ -244,7 +245,7 @@ xs_lock_dir_with_timeout() {  # xs_lock_dir_with_timeout <dir> <wait-seconds>
 
 xs_switch_request_preset() {
     case "${1:-}" in
-        iosc|gnome|kde|plasma|kde-desktop|plasma-desktop|kde-nano|plasma-nano|nano|kde-mobile|plasma-mobile|mobile|resize|display|stop|off)
+        iosc|gnome|kde|plasma|kde-desktop|plasma-desktop|kde-nano|plasma-nano|nano|kde-mobile|plasma-mobile|mobile|niri|resize|display|stop|off)
             return 0 ;;
         *)
             return 1 ;;
@@ -284,7 +285,7 @@ xs_pgid_has_live_session_process() {  # xs_pgid_has_live_session_process <pgid>
     ps axww -o pgid=,command= 2>/dev/null | awk -v want="$want" '
         $1 == want {
             $1 = ""
-            if ($0 ~ /\/bin\/iosc( |$)|\/bin\/iosc-|ioscbar|ioscdock|ioscoverview|ioscbg|run-kde-plasma\.sh|\/usr\/bin\/mutter|\/usr\/bin\/gnome-shell|gnome-session|kwin_wayland|plasmashell|plasmawindowed|kactivitymanagerd|org_kde_powerdevil|\/Applications\/KDE\/[^ ]+\.app\/[^ ]+|\/bin\/kgx|gnome-text-editor|gnome-calculator|xios-a11yd|xios-audiod|xios-mediad|xios-sysintd|dbus-daemon.*--session|dbus-run-session/) {
+            if ($0 ~ /\/bin\/iosc( |$)|\/bin\/iosc-|ioscbar|ioscdock|ioscoverview|ioscbg|run-kde-plasma\.sh|run-niri-session\.sh|\/usr\/bin\/niri( |$)|\/usr\/bin\/noctalia|\/usr\/bin\/mutter|\/usr\/bin\/gnome-shell|gnome-session|kwin_wayland|plasmashell|plasmawindowed|kactivitymanagerd|org_kde_powerdevil|\/Applications\/KDE\/[^ ]+\.app\/[^ ]+|\/bin\/kgx|gnome-text-editor|gnome-calculator|xios-a11yd|xios-audiod|xios-mediad|xios-sysintd|dbus-daemon.*--session|dbus-run-session/) {
                 found = 1
             }
         }
@@ -535,13 +536,34 @@ xs_start_native_helpers() {  # xs_start_native_helpers <busdir> <bus_addr>
 # shared across desktops, so while no non-slot session owns that path, point it at
 # a live slot's sysintd instead. A real sysintd binding the default path later
 # simply replaces the link (the server unlinks before bind).
-xs_publish_default_sysint_link() {
-    local def="$XS_TMP/xios-sysint.sock"
+# The default link $XS_TMP/xios-sysint.sock is where the shared PulseAudio (KDE, GNOME) sends
+# desktop volume requests (owner answer 25, 2026-12-09). A niri slot never publishes it: its
+# PipeWire talks to its own sysintd. Any other slot replaces it only when it is missing or names
+# a socket that no running slot owns, so a later slot no longer takes it from a running KDE.
+xs_sysint_socket_live() {  # xs_sysint_socket_live <socket>: a registered, running slot owns it
+    local e
+    [ -S "$1" ] || return 1
+    for e in "$XS_SLOT_REGISTRY_DIR"/*.json; do
+        [ -f "$e" ] || continue
+        [ "$(xs_json_get_file "$e" sysint_socket)" = "$1" ] || continue
+        case "$(xs_json_get_file "$e" state)" in up|compositor-only) return 0 ;; esac
+    done
+    return 1
+}
+
+xs_publish_default_sysint_link() {  # xs_publish_default_sysint_link [preset]
+    local def="$XS_TMP/xios-sysint.sock" tgt
     [ -n "$XS_SLOT" ] || return 0
+    [ "${1:-}" != niri ] || return 0
     [ -S "$XS_SYSINT_SOCK" ] || return 0
-    if [ -L "$def" ] || [ ! -e "$def" ]; then
-        ln -sfn "$XS_SYSINT_SOCK" "$def" 2>/dev/null || true
+    if [ -L "$def" ]; then
+        tgt="$(readlink "$def" 2>/dev/null || true)"
+        [ "$tgt" != "$XS_SYSINT_SOCK" ] || return 0
+        ! xs_sysint_socket_live "$tgt" || return 0
+    elif [ -e "$def" ]; then
+        return 0
     fi
+    ln -sfn "$XS_SYSINT_SOCK" "$def" 2>/dev/null || true
 }
 
 xs_retract_default_sysint_link() {  # xs_retract_default_sysint_link <slot-socket>
@@ -559,6 +581,7 @@ xs_relink_default_sysint() {  # xs_relink_default_sysint [except-socket]
     [ ! -e "$def" ] || return 0
     for e in "$XS_SLOT_REGISTRY_DIR"/*.json; do
         [ -f "$e" ] || continue
+        [ "$(xs_json_get_file "$e" preset)" != niri ] || continue
         sock="$(xs_json_get_file "$e" sysint_socket)"
         [ -n "$sock" ] && [ "$sock" != "${1:-}" ] && [ -S "$sock" ] || continue
         ln -sfn "$sock" "$def" 2>/dev/null && return 0
@@ -572,7 +595,7 @@ xs_write_status() {
     local preset="$1" state="$2" msg="$3"
     local at active width height stride display ddx socket input_socket meta="" extra=""
     at="$(date '+%Y-%m-%dT%H:%M:%S')"
-    case "$state" in up|compositor-only) xs_publish_default_sysint_link ;; esac
+    case "$state" in up|compositor-only) xs_publish_default_sysint_link "$preset" ;; esac
     active="$(cat "$XS_ACTIVE" 2>/dev/null || true)"
     width="$(xs_json_get_file "$XS_CONFIG_JSON" width)"
     height="$(xs_json_get_file "$XS_CONFIG_JSON" height)"
@@ -978,7 +1001,7 @@ xs_remove_slot_state() {  # xs_remove_slot_state <slot> [registry-entry]
           "$t/mutter-$slot-clipboard.sock" \
           "$t/kwin-$slot" "$t/kwin-$slot.lock" \
           "$sysint" "$t/xios-$slot-a11y.sock" "$t/xios-$slot-a11y.sock.pid" \
-          "$t/gnome-session-bus-$slot" "$t/xios-gnome-$slot.pgid" \
+          "$t/gnome-session-bus-$slot" "$t/xios-gnome-$slot.pgid" "$t/xios-niri-$slot.pgid" \
           "$t/xios-active-session-$slot" \
           "$t/xios-session-$slot.json" "$t/xios-app-launch-$slot.json" \
           "$t/xios-status.d/iosc-$slot.status" "$t/xios-status.d/iosc-native-$slot.status" \
@@ -986,7 +1009,7 @@ xs_remove_slot_state() {  # xs_remove_slot_state <slot> [registry-entry]
     xs_retract_default_sysint_link "$sysint"
     xs_stop_bus_dir "$t/xios-session-bus-$slot"
     xs_stop_bus_dir "$t/iosc-shell-bus-$wayland"
-    rm -rf "$t/xios-session-bus-$slot" "$t/iosc-shell-bus-$wayland" "$t/xios-kde-runtime-$slot" \
+    rm -rf "$t/xios-session-bus-$slot" "$t/iosc-shell-bus-$wayland" "$t/xios-kde-runtime-$slot" "$t/xios-niri-runtime-$slot" \
            "$t/xios-run-$slot" 2>/dev/null || true
     rm -f "$entry" 2>/dev/null || true
 }
@@ -1074,7 +1097,7 @@ xs_find_bringup() {
 # ioscd starts the classic iosc with a bare argv[0] ("iosc -classic ..."), and iosc's
 # XWM spawns Xwayland; neither matched, so a stop deleted wayland-0 and left that iosc
 # and its Xwayland running. Slot-owned processes are subtracted before this applies.
-xs_kill_pattern='/bin/iosc( |$)|/bin/iosc-|^iosc -classic( |$)|/bin/Xwayland .*-rootless -wm|ioscbar|ioscdock|ioscoverview|ioscbg|run-kde-plasma\.sh|/usr/bin/mutter|/usr/bin/gnome-shell|gnome-session|kwin_wayland|plasmashell|plasmawindowed|kactivitymanagerd|org_kde_powerdevil|/Applications/KDE/[^ ]+\.app\/[^ ]+|/bin/kgx|gnome-text-editor|gnome-calculator|xios-a11yd|xios-sysintd|dbus-daemon.*--session|dbus-run-session'
+xs_kill_pattern='/bin/iosc( |$)|/bin/iosc-|^iosc -classic( |$)|/bin/Xwayland .*-rootless -wm|ioscbar|ioscdock|ioscoverview|ioscbg|run-kde-plasma\.sh|run-niri-session\.sh|(^|/)niri( |$)|(^|/)noctalia( |$)|(^|/)(pipewire|pipewire-pulse|wireplumber)( |$)|/usr/bin/mutter|/usr/bin/gnome-shell|gnome-session|kwin_wayland|plasmashell|plasmawindowed|kactivitymanagerd|org_kde_powerdevil|/Applications/KDE/[^ ]+\.app\/[^ ]+|/bin/kgx|gnome-text-editor|gnome-calculator|xios-a11yd|xios-sysintd|dbus-daemon.*--session|dbus-run-session'
 # Shared desktop services (one per device, used by every desktop). Only an
 # everything-is-stopping teardown may touch these; switching or stopping one
 # desktop must leave another desktop's audio alone.
@@ -1133,9 +1156,9 @@ xios_session_teardown() {
           "$t/kde-session-bus" \
           "$t/iosc-wm.sock" \
           "$t/iosc-native.sock" \
-          "$t/xios-gnome.pgid" \
+          "$t/xios-gnome.pgid" "$t/xios-niri.pgid" \
           "$t"/*-wayland-0.pid 2>/dev/null || true
-    rm -rf "$t/xios-kde-runtime" 2>/dev/null || true
+    rm -rf "$t/xios-kde-runtime" "$t/xios-niri-runtime" 2>/dev/null || true
     rm -f "$t/xios-status.d/iosc.status" 2>/dev/null || true
     if [ "$kill_shared" = 1 ]; then
         # The native compositor was killed above; drop what it left behind.
@@ -1252,42 +1275,61 @@ xs_ensure_xios() {  # xs_ensure_xios <preset>
 # the same paths and with the same env overrides the bring-up scripts use. It has
 # no side effects. On failure it sets XS_PREFLIGHT_MESSAGE (user-facing) and
 # XS_PREFLIGHT_MISSING (the first missing script or path) and returns 1.
-XS_PRESETS="iosc gnome kde kde-desktop kde-nano kde-mobile"
+XS_PRESETS="iosc gnome kde kde-desktop kde-nano kde-mobile niri"
 XS_PREFLIGHT_RC=69   # EX_UNAVAILABLE: the flavor is not installed
 XS_PREFLIGHT_MESSAGE=""
 XS_PREFLIGHT_MISSING=""
+# Also set by xs_preset_check, for the listing (xs_preset_list): the name the
+# picker shows, the one package that installs the flavor, and where the picker
+# offers it (desktop: the New Desktop sheet; extra: Settings > Developer; alias:
+# not shown, same flavor as another preset).
+XS_PRESET_TITLE=""
+XS_PRESET_INSTALL=""
+XS_PRESET_KIND=""
 
 xs_preset_check() {  # xs_preset_check <preset>
     local preset="$1" label install script p setsid=0
     local bins=()
     local kde_apps="${XS_JB%/}/Applications/KDE"
     XS_PREFLIGHT_MESSAGE="" XS_PREFLIGHT_MISSING=""
+    XS_PRESET_TITLE="$preset" XS_PRESET_INSTALL="" XS_PRESET_KIND=desktop
     case "$preset" in
         iosc)
+            XS_PRESET_TITLE="Shell"
             label="The iosc desktop" install=xios-core script=run-shell.sh
             bins=("$XS_PREFIX/local/bin/iosc") ;;
         gnome)
             # launch-gnome-session.sh execs gnome-session by PATH and refuses to run
             # without the packaged xios-setsid.
+            XS_PRESET_TITLE="GNOME"
             label="GNOME" install=xios-gnome script=launch-gnome-session.sh
             bins=("${SHELL_BIN:-$XS_PREFIX/bin/gnome-shell}"
                   "$(command -v gnome-session 2>/dev/null || printf '%s' "$XS_PREFIX/bin/gnome-session")"
                   "$XS_PREFIX/libexec/xios-setsid") ;;
         kde|kde-desktop|kde-nano|kde-mobile)
             case "$preset" in
-                kde-nano)   label="Plasma Nano" ;;
-                kde-mobile) label="Plasma Mobile" ;;
-                *)          label="KDE Plasma" ;;
+                kde-nano)    label="Plasma Nano" XS_PRESET_KIND=extra ;;
+                kde-mobile)  label="Plasma Mobile" XS_PRESET_KIND=extra ;;
+                kde-desktop) label="KDE Plasma" XS_PRESET_KIND=alias ;;
+                *)           label="KDE Plasma" ;;
             esac
+            XS_PRESET_TITLE="$label"
             install=xios-kde script=run-kde-plasma.sh setsid=1
             bins=("${IOSC_BIN:-$XS_PREFIX/local/bin/iosc}"
                   "${KWIN_BIN:-$kde_apps/kwin_wayland.app/kwin_wayland}"
                   "${PLASMA_BIN:-$kde_apps/plasmashell.app/plasmashell}") ;;
+        niri)
+            XS_PRESET_TITLE="niri"
+            label="niri + Noctalia" install=xios-niri script=run-niri-session.sh setsid=1
+            bins=("${IOSC_BIN:-$XS_PREFIX/local/bin/iosc}" "$XS_PREFIX/bin/niri" "$XS_PREFIX/bin/noctalia"
+                  "$XS_PREFIX/bin/pipewire" "$XS_PREFIX/bin/pipewire-pulse" "$XS_PREFIX/bin/wireplumber") ;;
         *)
+            XS_PRESET_KIND=""
             XS_PREFLIGHT_MISSING="preflight for $preset"
             XS_PREFLIGHT_MESSAGE="unknown desktop: $preset"
             return 1 ;;
     esac
+    XS_PRESET_INSTALL="$install"
     if ! xs_find_bringup "$script" >/dev/null; then
         XS_PREFLIGHT_MISSING="$script"
     else
@@ -1299,6 +1341,7 @@ xs_preset_check() {  # xs_preset_check <preset>
         && [ ! -x "$XS_PREFIX/libexec/xios-setsid" ] && ! command -v setsid >/dev/null 2>&1; then
         # run-kde-plasma.sh starts iosc and the KWin session as group leaders.
         XS_PREFLIGHT_MISSING="$XS_PREFIX/libexec/xios-setsid"
+        XS_PRESET_INSTALL=xios-session-stubs
         XS_PREFLIGHT_MESSAGE="$label cannot start: install xios-session-stubs"
         return 1
     fi
@@ -1318,6 +1361,32 @@ xs_installed_presets() {
     for p in $XS_PRESETS; do
         xs_preset_check "$p" && printf '%s\n' "$p"
     done
+    return 0
+}
+
+# Every preset with its state, for the Xios app's desktop list (ioscd's
+# `PRESETS\tall` runs `xios-session presets --all`). One line per preset, tab
+# separated:
+#   <id> <installed|missing> <title> <package to install> <desktop|extra|alias>
+# The package is what provides the flavor (its meta package), or the one that is
+# missing when the flavor is otherwise there (xios-session-stubs for xios-setsid).
+# `--json` prints the same as a JSON array of objects with those field names
+# (id, state, title, install, kind). Only file tests, no dpkg: about 0.2 s.
+xs_preset_list() {  # xs_preset_list [--json]
+    local p state sep=""
+    [ "${1:-}" = --json ] && printf '['
+    for p in $XS_PRESETS; do
+        if xs_preset_check "$p"; then state=installed; else state=missing; fi
+        if [ "${1:-}" = --json ]; then
+            printf '%s{"id":"%s","state":"%s","title":"%s","install":"%s","kind":"%s"}' "$sep" \
+                "$(xs_json_escape "$p")" "$state" "$(xs_json_escape "$XS_PRESET_TITLE")" \
+                "$(xs_json_escape "$XS_PRESET_INSTALL")" "$XS_PRESET_KIND"
+            sep=","
+        else
+            printf '%s\t%s\t%s\t%s\t%s\n' "$p" "$state" "$XS_PRESET_TITLE" "$XS_PRESET_INSTALL" "$XS_PRESET_KIND"
+        fi
+    done
+    [ "${1:-}" = --json ] && printf ']\n'
     return 0
 }
 
@@ -1502,6 +1571,68 @@ xs_gnome_session_alive() {
         ""|0|1) xios_session_process_running "/usr/bin/gnome-shell|gnome-session.*--session=xios" ;;
         *)      xs_pgid_has_live_session_process "$pgid" ;;
     esac
+}
+
+# niri: EXPERIMENTAL (ROADMAP R29). iosc as the output compositor, niri nested in it as a
+# Wayland client, the Noctalia shell on niri, and PipeWire + WirePlumber + pipewire-pulse
+# (own socket in the runtime dir) as this desktop's sound server; sysintd's PULSE_SERVER
+# points at it. Bring-up: run-niri-session.sh. The mobile half runs in one process group
+# (setsid), recorded so a stop reaps it.
+xs_niri_runtime_dir() {
+    printf '%s/xios-niri-runtime%s\n' "$XS_TMP" "${XS_SLOT:+-$XS_SLOT}"
+}
+
+xios_session_niri() {
+    local preset=niri label="niri + Noctalia"
+    xs_prepare_display_session "$preset" || return $?
+    xs_write_status "$preset" starting "starting $label (experimental)"
+    local script; script="$(xs_find_bringup run-niri-session.sh)" || {
+        xs_log "ERROR: run-niri-session.sh not found"; xs_write_status "$preset" error "run-niri-session.sh missing"; return 1; }
+    local rt pgfile="$XS_TMP/xios-niri${XS_SLOT:+-$XS_SLOT}.pgid" out pgid
+    rt="$(xs_niri_runtime_dir)"
+    rm -rf "$rt" 2>/dev/null || true
+    mkdir -p "$rt" && chmod 0700 "$rt" || {
+        xs_log "ERROR: could not create $rt"; xs_write_status "$preset" error "niri runtime dir failed"; return 1; }
+    xs_log "$preset (experimental): $script, runtime $rt"
+    out="$(XDG_RUNTIME_DIR="$rt" \
+        WAYLAND_DISPLAY="$XS_WAYLAND_NAME" \
+        XIOS_JSON_PATH="$XS_CONFIG_JSON" \
+        IOSC_DDX_SOCK="$XS_IOSC_DDX_SOCK" \
+        IOSC_INPUT_SOCK="$XS_IOSC_INPUT_SOCK" \
+        IOSC_CLIPBOARD_SOCK="$XS_IOSC_CLIPBOARD_SOCK" \
+        IOSC_WM_SOCK="$XS_IOSC_WM_SOCK" \
+        IOSC_LOG="$XS_IOSC_LOG" \
+        IOSC_LOGICAL="${IOSC_LOGICAL:-1440x1080}" \
+        NIRI_LOG="$XS_TMP/niri-session${XS_SLOT:+-$XS_SLOT}.log" \
+        XIOS_SYSINT_SOCK="$XS_SYSINT_SOCK" \
+        XIOS_A11Y_SOCK="$XS_A11Y_SOCK" \
+        XIOS_SESSION_STATUS_FILE="$XS_STATUS" \
+        XIOS_SESSION_ACTIVE_FILE="$XS_ACTIVE" \
+        bash "$script" 2>&1)" || true
+    printf '%s\n' "$out" | while IFS= read -r line; do xs_log "niri: $line"; done
+    pgid="$(printf '%s\n' "$out" | sed -n 's/^==> session started (pid \([0-9]*\))$/\1/p')"
+    [ -n "$pgid" ] && printf '%s\n' "$pgid" >"$pgfile" && xs_record_pgid_once "$pgid" "$preset" "${XS_SLOT:-}"
+    xs_record_slot_process_pgroups "$preset"
+    xs_fix_ddx_perms
+    xs_ensure_xios "$preset"
+    xs_write_status "$preset" waiting "waiting for niri and Noctalia"
+    local i=0
+    while [ "$i" -lt 60 ]; do
+        if [ -s "$rt/niri-wayland-display" ] && [ -s "$rt/noctalia.pid" ] \
+            && kill -0 "$(cat "$rt/noctalia.pid")" 2>/dev/null; then
+            sleep 1
+            if kill -0 "$(cat "$rt/noctalia.pid")" 2>/dev/null; then
+                xs_log "$preset up: niri on $(cat "$rt/niri-wayland-display")"
+                xs_write_status "$preset" up "$label running"
+                return 0
+            fi
+        fi
+        sleep 0.5
+        i=$((i+1))
+    done
+    xs_log "ERROR: $label did not come up (see niri-session${XS_SLOT:+-$XS_SLOT}.log and $rt/*.log)"
+    xs_write_status "$preset" error "$label did not start; see niri-session${XS_SLOT:+-$XS_SLOT}.log"
+    return 1
 }
 
 # kde: EXPERIMENTAL. Starts iosc as the output compositor, then runs nested
@@ -1722,7 +1853,8 @@ xios_session_app() {
         client_env=(
             GDK_BACKEND=wayland
             GSK_RENDERER=ngl
-            QT_QPA_PLATFORM="${IOSC_QT_QPA_PLATFORM:-wayland-egl}"
+            QT_QPA_PLATFORM="${IOSC_QT_QPA_PLATFORM:-wayland}"
+            QT_WAYLAND_CLIENT_BUFFER_INTEGRATION="${QT_WAYLAND_CLIENT_BUFFER_INTEGRATION:-wayland-egl}"
             QSG_RHI_BACKEND="${QSG_RHI_BACKEND:-opengl}"
             QT_WAYLAND_DISABLE_WINDOWDECORATION="${QT_WAYLAND_DISABLE_WINDOWDECORATION:-1}"
             ANGLE_REAL_LIBEGL="$XS_ANGLE_LIBEGL"
@@ -1761,7 +1893,6 @@ xios_session_app() {
                     done <<<"$profile_pairs"
                 else
                     app_env+=(
-                        DYLD_LIBRARY_PATH="$XS_PREFIX/lib:$XS_JB/lib/angle"
                         XDG_DATA_DIRS="$XS_PREFIX/share"
                         XDG_CONFIG_HOME="${XDG_CONFIG_HOME:-$XS_USER_HOME/.config}"
                         XDG_CONFIG_DIRS="$XS_JB/etc/xdg:$XS_PREFIX/etc/xdg"
@@ -1774,7 +1905,7 @@ xios_session_app() {
                         QML2_IMPORT_PATH="$XS_PREFIX/lib/qt6/qml"
                         QML_IMPORT_PATH="$XS_PREFIX/lib/qt6/qml"
                         QSG_RHI_BACKEND="${QSG_RHI_BACKEND:-opengl}"
-                        QT_QPA_PLATFORM="${PLASMA_QT_QPA_PLATFORM:-wayland-egl}"
+                        QT_QPA_PLATFORM="${PLASMA_QT_QPA_PLATFORM:-wayland}"
                         QT_WAYLAND_CLIENT_BUFFER_INTEGRATION="${QT_WAYLAND_CLIENT_BUFFER_INTEGRATION:-wayland-egl}"
                         QT_QUICK_CONTROLS_STYLE="${QT_QUICK_CONTROLS_STYLE:-org.kde.desktop}"
                     )
@@ -1924,7 +2055,7 @@ xios_session_resize() {
     local owner
     owner="$(cat "$XS_ACTIVE" 2>/dev/null || true)"
     case "$owner" in
-        iosc|mutter|gnome|kde|kde-desktop|kde-nano|kde-mobile)
+        iosc|mutter|gnome|kde|kde-desktop|kde-nano|kde-mobile|niri)
             xs_log "resize: restarting active preset '$owner' with requested display settings"
             # The slot stop below runs before the preset's own preflight, so check first.
             xs_preset_preflight "$owner" || return $?
@@ -1957,10 +2088,16 @@ xios_session_run_unlocked() {
         kde-desktop|plasma-desktop)            xios_session_kde desktop ;;
         kde-nano|plasma-nano|nano)             xios_session_kde nano ;;
         kde-mobile|plasma-mobile|mobile)       xios_session_kde mobile ;;
+        niri)        xios_session_niri ;;
         app)         xios_session_app "${1:-}" ;;
         resize|display) xios_session_resize ;;
         stop|off)    xios_session_stop "${1:-}" ;;
-        presets)     xs_installed_presets ;;
+        presets)
+            case "${1:-}" in
+                --all)  xs_preset_list ;;
+                --json) xs_preset_list --json ;;
+                *)      xs_installed_presets ;;
+            esac ;;
         ""|help|-h|--help)
             cat >&2 <<EOF
 xios-session presets:
@@ -1969,6 +2106,7 @@ xios-session presets:
   kde             KWin + desktop plasmashell nested on iosc (EXPERIMENTAL)
   kde-nano        KWin + Plasma Nano shell package (EXPERIMENTAL)
   kde-mobile      KWin + Plasma Mobile shell package (EXPERIMENTAL)
+  niri            niri nested on iosc + Noctalia shell, PipeWire audio (EXPERIMENTAL)
   app <name>      launch a client (kgx|gnome-text-editor|gnome-calculator|<exec>)
                   against the running compositor
   resize          restart the active desktop with XIOS_SESSION_WIDTH/HEIGHT/DPI
@@ -1976,6 +2114,9 @@ xios-session presets:
   stop all        stop every slot and the non-slot desktop, back to SpringBoard
   --slot NAME ... run any preset as its own desktop slot; --slot NAME stop stops only it
   presets         print the presets that are installed and can start, one per line
+  presets --all   every preset, tab separated: id, installed|missing, title,
+                  package to install, desktop|extra|alias (the Xios app's list)
+  presets --json  the same as a JSON array
 EOF
             return 2 ;;
         *)

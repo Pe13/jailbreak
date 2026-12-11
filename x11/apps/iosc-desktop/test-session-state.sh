@@ -27,7 +27,7 @@ case "$profile_output" in
         ;;
 esac
 printf '%s\n' "$profile_output" |
-    grep -q "^export DYLD_LIBRARY_PATH='$TEST_TMP/var/jb/usr/lib:"
+    grep -q "^export XDG_DATA_DIRS='$TEST_TMP/var/jb/usr/share'"
 
 export XS_JB=
 export XS_TMP="$TEST_TMP/runtime"

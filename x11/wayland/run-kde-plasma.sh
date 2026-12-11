@@ -108,7 +108,10 @@ KWIN_QMLSCENE_DEVICE="${KWIN_QMLSCENE_DEVICE-${QMLSCENE_DEVICE-}}"
 PLASMA_QT_QUICK_BACKEND="${PLASMA_QT_QUICK_BACKEND-${QT_QUICK_BACKEND-}}"
 PLASMA_QSG_RHI_BACKEND="${PLASMA_QSG_RHI_BACKEND:-${QSG_RHI_BACKEND:-opengl}}"
 PLASMA_QMLSCENE_DEVICE="${PLASMA_QMLSCENE_DEVICE-${QMLSCENE_DEVICE-}}"
-PLASMA_QT_QPA_PLATFORM="${PLASMA_QT_QPA_PLATFORM:-wayland-egl}"
+# The platform must be named "wayland": KDE code tests platformName() == "wayland" (modifier keys,
+# shortcut inhibitor, the KDE platform theme, KCompletionBox, appmenu). EGL buffers come from
+# QT_WAYLAND_CLIENT_BUFFER_INTEGRATION below (port review O12, question 63).
+PLASMA_QT_QPA_PLATFORM="${PLASMA_QT_QPA_PLATFORM:-wayland}"
 PLASMA_QT_WAYLAND_CLIENT_BUFFER_INTEGRATION="${PLASMA_QT_WAYLAND_CLIENT_BUFFER_INTEGRATION:-${QT_WAYLAND_CLIENT_BUFFER_INTEGRATION:-wayland-egl}}"
 KDE_QT_QPA_PLATFORMTHEME="${KDE_QT_QPA_PLATFORMTHEME-${QT_QPA_PLATFORMTHEME-}}"
 KDE_QT_STYLE_OVERRIDE="${KDE_QT_STYLE_OVERRIDE-${QT_STYLE_OVERRIDE-}}"
@@ -976,7 +979,6 @@ nohup "$SETSID" ${KDE_AS_USER:+"$KDE_AS_USER"} env \
   XIOS_SESSION_STATUS_PRESET="${XIOS_SESSION_STATUS_PRESET:-}" \
   PLASMA_SHELL_PLUGIN="${PLASMA_SHELL_PLUGIN:-}" \
   PLASMA_NO_RESPAWN="${PLASMA_NO_RESPAWN:-1}" \
-  DYLD_LIBRARY_PATH="$XS_PREFIX/lib:$ANGLE" \
   XDG_DATA_DIRS="$XS_PREFIX/share" \
   XDG_CONFIG_DIRS="$(jb_path /etc/xdg):$XS_PREFIX/etc/xdg" \
   GSETTINGS_SCHEMA_DIR="$XS_PREFIX/share/glib-2.0/schemas" \
@@ -1056,6 +1058,8 @@ nohup "$SETSID" ${KDE_AS_USER:+"$KDE_AS_USER"} env \
 	    xios_start_session_helper "$LIBEXEC/xios-hwbridged" "$XDG_RUNTIME_DIR/xios-hwbridged.log"
 	    xios_start_session_helper "$LIBEXEC/xios-sensord" "$XDG_RUNTIME_DIR/xios-sensord.log"
 	    xios_start_session_helper "$LIBEXEC/xios-sysintd" "$XDG_RUNTIME_DIR/xios-sysintd.log"
+	    # The iPad Wi-Fi as NetworkManager (xios-session-stubs) for plasma-nm, on this bus.
+	    xios_start_session_helper "$LIBEXEC/xios-nm-bridge" "$XDG_RUNTIME_DIR/xios-nm-bridge.log"
 	    # KConfig on Darwin stores kwinrc under Library/Preferences and does not
 	    # merge the XDG_CONFIG_DIRS kwinrc on this platform. Seed the hardware
 	    # default into the resolved user config once, while preserving any

@@ -1,3 +1,171 @@
+xios-session (1.0.86-54) iphoneos-arm64-rootless; urgency=medium
+
+  * xios-user-shell sets PWD to the home it enters. The home is reached
+    through the /var/jb symlink, so without PWD bash and fish in a desktop
+    terminal showed the physical /private/preboot/... path instead of ~
+    (zsh falls back to $HOME by itself). Covers every desktop, since their
+    user processes start through xios-user-shell.
+
+ -- Xios <root@localhost>  Fri, 11 Dec 2026 19:30:00 +0100
+
+xios-session (1.0.86-53) iphoneos-arm64-rootless; urgency=medium
+
+  * niri session: niri now uses the Xios keyboard layout
+    (~/.config/xios/keyboard, default "it", the file iosc, KDE and GNOME
+    read) through XKB_DEFAULT_LAYOUT/XKB_DEFAULT_VARIANT. Before, niri's
+    empty xkb section fell back to "us" (no org.freedesktop.locale1 on
+    iOS), so it read iosc's key codes through the wrong layout. An xkb
+    layout in the user's niri config still takes precedence.
+
+ -- Xios <root@localhost>  Fri, 11 Dec 2026 12:00:00 +0100
+
+xios-session (1.0.86-52) iphoneos-arm64-rootless; urgency=medium
+
+  * Breaks: noctalia (<< 5.6.0+ios6). From -50 on, the niri session starts
+    Noctalia on KDE's Breeze icon theme, and Noctalia +ios5 and earlier
+    then abort at start (out of open files: one inotify watch, and on
+    Darwin one fd per file, for every icon directory). apt now upgrades
+    noctalia together with xios-session.
+  * Correction to -51: raising the soft open-files limit to 4096 did not
+    fix that crash. Noctalia patch 0011 (5.6.0+ios6), which drops the
+    per-icon-directory watches on Darwin, did. The limit raise stays.
+
+ -- Xios <root@localhost>  Thu, 10 Dec 2026 15:15:00 +0100
+
+xios-session (1.0.86-51) iphoneos-arm64-rootless; urgency=medium
+
+  * run-niri-session.sh raises the soft open-files limit to 4096 for the
+    session (XIOS_NIRI_NOFILE), as run-kde-plasma.sh does. With -50's Breeze
+    icon theme Noctalia's icon watches (one fd each on Darwin) went past
+    iOS's 256 and it lost D-Bus and its IPC.
+
+ -- Xios <root@localhost>  Thu, 10 Dec 2026 15:10:00 +0100
+
+xios-session (1.0.86-50) iphoneos-arm64-rootless; urgency=medium
+
+  * run-niri-session.sh starts Noctalia with NOCTALIA_ICON_THEME set to KDE's
+    icon theme (kdeglobals [Icons] Theme, else breeze), so the launcher and
+    dock show the same app icons as KDE. Before, Noctalia used GSettings'
+    unset default Adwaita and Konsole and System Settings got a generic icon.
+    Needs noctalia 5.6.0+ios5.
+
+ -- Xios <root@localhost>  Thu, 10 Dec 2026 14:40:00 +0100
+
+xios-session (1.0.86-49) iphoneos-arm64-rootless; urgency=medium
+
+  * run-niri-session.sh and run-kde-plasma.sh start xios-nm-bridge
+    (xios-session-stubs 0.2.14+ios12) on the desktop's bus, so Noctalia's
+    network panel, and plasma-nm once built, show the iPad's Wi-Fi.
+
+ -- Xios <root@localhost>  Thu, 10 Dec 2026 07:45:00 +0100
+
+xios-session (1.0.86-48) iphoneos-arm64-rootless; urgency=medium
+
+  * `resize` (the Xios app's "Restart ... to Apply" and display changes)
+    accepts a niri desktop; it failed with "cannot resize unknown active
+    session 'niri'". Found testing Settings > Desktop Scale on the iPad.
+
+ -- Xios <root@localhost>  Thu, 10 Dec 2026 02:10:00 +0100
+
+xios-session (1.0.86-47) iphoneos-arm64-rootless; urgency=medium
+
+  * run-niri-session.sh reads the Xios app's Settings > Desktop Scale
+    (/var/jb/var/mobile/.config/xios/scale, the file KDE already used) and
+    passes it to niri as XIOS_DESKTOP_SCALE; niri 26.04+ios7 uses it for the
+    "iosc" output when its config sets no scale. Auto, missing or invalid
+    leaves niri on the host's scale, 2 on the iPad (owner answer 34).
+
+ -- Xios <root@localhost>  Thu, 10 Dec 2026 02:00:00 +0100
+
+xios-session (1.0.86-46) iphoneos-arm64-rootless; urgency=medium
+
+  * The default volume link /var/jb/tmp/xios-sysint.sock (where the shared
+    PulseAudio of KDE and GNOME sends desktop volume requests) is no longer
+    taken over by every new slot (owner answer 25): a niri slot never
+    publishes it (its PipeWire uses its own sysintd), and another slot
+    replaces it only when it is missing or names a socket no running slot
+    owns. When its slot stops, the link moves to another running non-niri
+    slot. Before, a niri slot started next to KDE took the link, and KDE's
+    volume slider stopped reaching the iPad.
+
+ -- Xios <root@localhost>  Thu, 10 Dec 2026 00:05:00 +0100
+
+xios-session (1.0.86-45) iphoneos-arm64-rootless; urgency=medium
+
+  * run-niri-session.sh: a niri that exits with an error also ends the desktop
+    (it stayed "up" as a bare iosc); its log is copied to
+    /var/jb/tmp/niri-exit-<slot>.log first. A niri killed by a stop does not
+    start a second stop.
+
+ -- Xios <root@localhost>  Wed, 09 Dec 2026 15:40:00 +0100
+
+xios-session (1.0.86-44) iphoneos-arm64-rootless; urgency=medium
+
+  * run-niri-session.sh: when niri quits by itself (its quit action, Noctalia's
+    logout, shutdown or reboot), the desktop ends: `xios-session -d stop` for the
+    slot through ioscd, as KDE's logout does. XIOS_SESSION_SLOT reaches the
+    session. xios-hwbridged, xios-sensord and xios-sysintd start before PipeWire,
+    so module-xios can ask sysintd for the iPad volume at load.
+
+ -- Xios <root@localhost>  Wed, 09 Dec 2026 20:00:00 +0100
+
+xios-session (1.0.86-43) iphoneos-arm64-rootless; urgency=medium
+
+  * `xios-session presets --all`: every preset, one tab-separated line each
+    (id, installed|missing, title, package to install, desktop|extra|alias);
+    `presets --json` prints the same as a JSON array. The Xios app builds its
+    desktop list from it (through ioscd's `PRESETS\tall`), so a new preset
+    such as niri shows up without an app change. Plain `presets` is unchanged.
+  * niri's install hint is now the meta package xios-niri.
+  * Tested on the host: test-session-preflight.sh (new --all/--json cases).
+
+ -- Xios <root@localhost>  Wed, 09 Dec 2026 18:00:00 +0100
+
+xios-session (1.0.86-42) iphoneos-arm64-rootless; urgency=medium
+
+  * run-niri-session.sh: the session helpers (xios-sysintd, xios-hwbridged,
+    xios-sensord) come from /var/jb/usr/libexec; -41 looked in
+    libexec/xios-session and started none, so the slot had no sysintd.
+
+ -- Xios <root@localhost>  Wed, 09 Dec 2026 14:00:00 +0100
+
+xios-session (1.0.86-41) iphoneos-arm64-rootless; urgency=medium
+
+  * New preset `niri` (EXPERIMENTAL, ROADMAP R29): iosc, niri nested in it,
+    the Noctalia shell, and PipeWire + WirePlumber + pipewire-pulse on the
+    session's own socket ($XDG_RUNTIME_DIR/pulse/native) with xios-sysintd's
+    PULSE_SERVER pointed at it. Bring-up script run-niri-session.sh; the mobile
+    half runs in one recorded process group. Teardown patterns also match
+    niri, noctalia, pipewire, pipewire-pulse and wireplumber. KDE, GNOME and
+    iosc presets unchanged.
+
+ -- Xios <root@localhost>  Wed, 09 Dec 2026 13:30:00 +0100
+
+xios-session (1.0.86-40) iphoneos-arm64-rootless; urgency=medium
+
+  * Qt programs get QT_QPA_PLATFORM=wayland instead of wayland-egl (the
+    kde-kwin, plasma-egl and iosc-client-gpu profiles, the xios-session-lib.sh
+    fallback and run-kde-plasma.sh). Qt reports the plugin key as its
+    platform name, and KDE code that tests for exactly "wayland" had turned
+    its Wayland support off: modifier-key state, the shortcut recorder's
+    inhibitor, the KDE platform theme's Wayland integration, KCompletionBox
+    and the appmenu (port review O12, question 63).
+    QT_WAYLAND_CLIENT_BUFFER_INTEGRATION=wayland-egl keeps EGL buffers, and
+    is now also set for the iosc-client-gpu profile.
+
+ -- Xios <root@localhost>  Mon, 07 Dec 2026 19:30:00 +0100
+
+xios-session (1.0.86-39) iphoneos-arm64-rootless; urgency=medium
+
+  * The KDE session no longer exports DYLD_LIBRARY_PATH=/var/jb/usr/lib:
+    /var/jb/lib/angle (removed from the kde-kwin and plasma-egl capability
+    profiles, the xios-session-lib.sh fallback and run-kde-plasma.sh), so
+    apps and their children stop inheriting it (port review question 37).
+    A sweep of the 2219 Mach-O files on the iPad found no library that only
+    the variable resolved; KDE was restarted and apps tested on the iPad.
+
+ -- Xios <root@localhost>  Sun, 06 Dec 2026 22:30:00 +0100
+
 xios-session (1.0.86-38) iphoneos-arm64-rootless; urgency=medium
 
   * Programs started with "xios-session app" in GNOME and KDE get DISPLAY

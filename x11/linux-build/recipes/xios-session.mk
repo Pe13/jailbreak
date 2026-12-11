@@ -7,7 +7,7 @@ endif
 
 SUBPROJECTS          += xios-session
 XIOS_SESSION_VERSION := 1.0.86
-DEB_XIOS_SESSION_V   ?= $(XIOS_SESSION_VERSION)-38
+DEB_XIOS_SESSION_V   ?= $(XIOS_SESSION_VERSION)-54
 
 ifneq ($(wildcard $(BUILD_WORK)/xios-session/.build_complete),)
 xios-session:
@@ -25,6 +25,7 @@ xios-session:
 	install -m 0755 $(XIOS_X11_DIR)/apps/iosc-desktop/xios-capability-profiles.sh $(BUILD_STAGE)/xios-session/$(MEMO_PREFIX)/libexec/xios-session/xios-capability-profiles.sh
 	install -m 0755 $(XIOS_X11_DIR)/apps/iosc-shell/run-shell.sh $(BUILD_STAGE)/xios-session/$(MEMO_PREFIX)/libexec/xios-session/run-shell.sh
 	install -m 0755 $(XIOS_X11_DIR)/wayland/run-kde-plasma.sh $(BUILD_STAGE)/xios-session/$(MEMO_PREFIX)/libexec/xios-session/run-kde-plasma.sh
+	install -m 0755 $(XIOS_X11_DIR)/wayland/run-niri-session.sh $(BUILD_STAGE)/xios-session/$(MEMO_PREFIX)/libexec/xios-session/run-niri-session.sh
 	$(CC) $(CFLAGS) -Wall -Wextra $(XIOS_X11_DIR)/apps/iosc-desktop/src/xios-user-shell.c $(LDFLAGS) -Wl,-rpath,$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib \
 		-o $(BUILD_STAGE)/xios-session/$(MEMO_PREFIX)/libexec/xios-session/xios-user-shell
 	$(CC) $(CFLAGS) -Wall -Wextra $(XIOS_X11_DIR)/apps/iosc-desktop/src/xios-passwords.c $(LDFLAGS) -Wl,-rpath,$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib \

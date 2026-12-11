@@ -152,4 +152,36 @@ if command -v setsid >/dev/null 2>&1; then want="iosc kde kde-desktop kde-nano k
 kde_untouched "xios-session presets"
 echo "ok: presets lists exactly the flavors that can start"
 
+# ---- presets --all / --json: every preset, its state and what installs it -----
+TAB="$(printf '\t')"
+got="$("${CLI[@]}" presets --all)"
+[ "$(printf '%s\n' "$got" | cut -f1 | tr '\n' ' ')" = "iosc gnome kde kde-desktop kde-nano kde-mobile niri " ] \
+    || fail "presets --all ids: '$got'"
+printf '%s\n' "$got" | grep -qx "iosc${TAB}installed${TAB}Shell${TAB}xios-core${TAB}desktop" || fail "iosc line: '$got'"
+printf '%s\n' "$got" | grep -qx "niri${TAB}missing${TAB}niri${TAB}xios-niri${TAB}desktop" || fail "niri line: '$got'"
+printf '%s\n' "$got" | grep -qx "kde-desktop${TAB}[a-z]*${TAB}KDE Plasma${TAB}[a-z-]*${TAB}alias" || fail "kde-desktop alias: '$got'"
+printf '%s\n' "$got" | grep -qx "kde-nano${TAB}[a-z]*${TAB}Plasma Nano${TAB}[a-z-]*${TAB}extra" || fail "kde-nano extra: '$got'"
+if ! command -v setsid >/dev/null 2>&1; then
+    printf '%s\n' "$got" | grep -qx "kde${TAB}missing${TAB}KDE Plasma${TAB}xios-session-stubs${TAB}desktop" \
+        || fail "kde without xios-setsid names xios-session-stubs: '$got'"
+fi
+exe "$PFX/bin/gnome-session"; exe "$PFX/bin/launch-gnome-session.sh"; exe "$PFX/libexec/xios-setsid"
+exe "$LIBX/run-niri-session.sh"
+for b in niri noctalia pipewire pipewire-pulse wireplumber; do exe "$PFX/bin/$b"; done
+got="$("${CLI[@]}" presets --all | cut -f1,2 | tr '\t\n' ': ')"
+[ "$got" = "iosc:installed gnome:installed kde:installed kde-desktop:installed kde-nano:installed kde-mobile:installed niri:installed " ] \
+    || fail "presets --all with everything installed: '$got'"
+rm -f "$PFX/bin/noctalia"
+"${CLI[@]}" presets --all | grep -qx "niri${TAB}missing${TAB}niri${TAB}xios-niri${TAB}desktop" || fail "niri without noctalia"
+got="$("${CLI[@]}" presets --json)"
+case "$got" in
+    '[{"id":"iosc","state":"installed","title":"Shell","install":"xios-core","kind":"desktop"},'*'{"id":"niri","state":"missing","title":"niri","install":"xios-niri","kind":"desktop"}]') ;;
+    *) fail "presets --json: '$got'" ;;
+esac
+if command -v python3 >/dev/null 2>&1; then
+    printf '%s' "$got" | python3 -c 'import json,sys; assert len(json.load(sys.stdin)) == 7' || fail "presets --json is not JSON"
+fi
+kde_untouched "xios-session presets --all"
+echo "ok: presets --all and --json list every preset with its state"
+
 echo PASS
