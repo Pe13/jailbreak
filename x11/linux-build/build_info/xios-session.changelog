@@ -1,3 +1,13 @@
+xios-session (1.0.86-55) iphoneos-arm64-rootless; urgency=medium
+
+  * niri preset: start xios-clipboard-bridge --ios between iosc and niri,
+    as the KDE preset does with KWin. The niri launcher never started it,
+    so copy and paste did not cross between iOS and niri apps. Checked by
+    hand on the iPad before packaging: iOS copy pasted in niri, and a niri
+    copy reached iosc's selection.
+
+ -- Xios <root@localhost>  Fri, 11 Dec 2026 20:30:00 +0100
+
 xios-session (1.0.86-54) iphoneos-arm64-rootless; urgency=medium
 
   * xios-user-shell sets PWD to the home it enters. The home is reached

@@ -100,6 +100,19 @@ if [ "${1:-}" = --inner ]; then
   printf '%s\n' "$NIRI_WAYLAND" >"$RT/niri-wayland-display"
   echo "niri up: WAYLAND_DISPLAY=$NIRI_WAYLAND NIRI_SOCKET=$NIRI_SOCKET"
 
+  # Clipboard. The Xios app's clipboard link reaches iosc only, and niri nested as a
+  # Wayland client keeps its own selection, so copies never crossed between iOS and niri
+  # apps. The bridge (iosc package, the one KDE runs between iosc and KWin) mirrors the
+  # selection between iosc (wlr data-control) and niri (ext data-control), and with --ios
+  # also reads iOS copies, which the sandboxed app cannot. It exits when either goes away.
+  CLIPBOARD_BRIDGE_BIN="${CLIPBOARD_BRIDGE_BIN:-$XS_PREFIX/local/bin/xios-clipboard-bridge}"
+  if [ -x "$CLIPBOARD_BRIDGE_BIN" ]; then
+    start_bg clipboard-bridge "$CLIPBOARD_BRIDGE_BIN" --ios "$WAYLAND_DISPLAY" "$NIRI_WAYLAND"
+    echo "clipboard bridge: iOS + $WAYLAND_DISPLAY <-> $NIRI_WAYLAND (pid $(cat "$RT/clipboard-bridge.pid"))"
+  else
+    echo "clipboard bridge: none at $CLIPBOARD_BRIDGE_BIN; no clipboard between iOS and niri apps"
+  fi
+
   # The shell, on niri's socket. Its icons follow KDE's icon theme (kdeglobals [Icons] Theme,
   # breeze-dark on the iPad) rather than GSettings', which is GNOME's and unset here, so
   # "Adwaita": that has no colour icons for KDE apps (Konsole, System Settings fell back to a
@@ -128,7 +141,7 @@ if [ "${1:-}" = --inner ]; then
   wait "$NIRI_PID"
   rc=$?
   echo "niri exited ($rc)"
-  for n in noctalia pipewire-pulse wireplumber pipewire xios-nm-bridge xios-sysintd xios-sensord xios-hwbridged; do
+  for n in clipboard-bridge noctalia pipewire-pulse wireplumber pipewire xios-nm-bridge xios-sysintd xios-sensord xios-hwbridged; do
     p="$(cat "$RT/$n.pid" 2>/dev/null)"; [ -n "$p" ] && kill "$p" 2>/dev/null
   done
   case "$rc" in
