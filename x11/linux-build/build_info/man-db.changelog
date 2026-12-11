@@ -1,0 +1,10 @@
+man-db (2.9.4-4+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * Procursus's man-db 2.9.4-4, rebuilt unchanged except for Depends:
+    text-cmds. man pipes its output through `col -b -p -x` when it does
+    not go to a terminal (man foo | grep ..., man foo > file, and fish's
+    builtin --help when piped), and col is in text-cmds, which nothing
+    pulled in: "man: can't execute col". Earlier versions were
+    Procursus's own builds, with no changelog here.
+
+ -- Xios <root@localhost>  Fri, 11 Dec 2026 20:00:00 +0100
