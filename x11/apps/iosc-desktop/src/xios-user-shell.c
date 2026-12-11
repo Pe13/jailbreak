@@ -50,6 +50,12 @@ int main(int argc, char **argv)
     unsetenv("XDG_STATE_HOME");
     if (chdir(pw->pw_dir) != 0) {
         fprintf(stderr, "xios-user-shell: cannot enter %s: %s\n", pw->pw_dir, strerror(errno));
+    } else {
+        /* The home is reached through the /var/jb symlink, so getcwd() returns the
+         * physical /private/preboot/... path. bash and fish (and programs that only call
+         * getcwd) take the logical path from PWD alone; without it a shell in the
+         * desktop showed the physical path instead of ~. zsh falls back to $HOME. */
+        setenv("PWD", pw->pw_dir, 1);
     }
 
     if (argc > 1) {
