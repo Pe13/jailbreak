@@ -1,0 +1,23 @@
+zsh (5.9.2+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * New upstream release 5.9.2 (owner's request). Upstream NEWS since 5.9:
+    POSIX real-time signals in kill/trap where available (not on iOS),
+    kill -q and -L, the _as_if completion helper; no listed
+    incompatibilities. Same SHA-256 from zsh.org and SourceForge.
+  * The system zshrc (port patch 0001) is unchanged.
+  * configure is told that mmap works (ac_cv_func_mmap_fixed_mapped=yes):
+    the cross build said no, and zsh/mapfile's fallback no longer compiles
+    in 5.9.2. mapfile now uses mmap, as on Linux and macOS.
+
+ -- Xios <root@localhost>  Fri, 11 Dec 2026 17:00:00 +0100
+
+zsh (5.9+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * First Xios build of Procursus's zsh 5.9 recipe. Ships
+    /var/jb/etc/zshrc (port patch 0001), which binds Delete, Home, End,
+    Insert, Page Up/Down, Shift+Tab and Ctrl+Left/Right from terminfo and
+    turns on keypad mode while a line is edited. Before, Delete printed "~"
+    in foot and Konsole. Earlier versions were Procursus's own builds, with
+    no changelog here.
+
+ -- Xios <root@localhost>  Fri, 11 Dec 2026 16:30:00 +0100

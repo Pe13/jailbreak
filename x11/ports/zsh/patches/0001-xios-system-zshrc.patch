@@ -1,0 +1,74 @@
+Subject: [PATCH] zsh: system zshrc with key bindings (xios/zshrc)
+
+Symptom: in foot and Konsole on the iPad, Delete printed "~" and Home, End, Insert,
+Page Up/Down and Ctrl+arrows did nothing useful; Firefox handled the same keys.
+Cause: the keys arrive fine (foot's terminfo kdch1 is ESC [ 3 ~), but zsh's default
+keymap binds only ^D, ^H and ^? among them, and nothing in Procursus ships the
+<etcdir>/zshrc (here /var/jb/etc/zshrc) where Linux distributions bind these keys
+from terminfo (Debian's /etc/zsh/zshrc). Reproduced 2026-12-11 in foot: xyz, Left,
+Left, Delete gave x~yz; with these bindings xz.
+Fix: a new file, xios/zshrc, which the recipe installs as $(MEMO_PREFIX)/etc/zshrc:
+editing keys bound from terminfo in the emacs, viins and vicmd keymaps (plus the
+common raw forms), keypad mode on while a line is edited, as Debian does. Only key
+bindings: prompt, history and completion are left to ~/.zshrc. Owner's decision
+(keyboard.md item 7): fix it system-wide in the zsh package.
+--- /dev/null
++++ b/xios/zshrc
+@@ -0,0 +1,57 @@
++# /var/jb/etc/zshrc: system-wide zshrc, read by every interactive zsh before ~/.zshrc.
++#
++# Xios: zsh binds only a few keys by itself, so in a terminal Delete printed "~" (the
++# terminal sends ESC [ 3 ~ and zsh inserted the unbound tail) and Home, End, Insert,
++# Page Up/Down and Ctrl+arrows did nothing useful. Linux distributions ship a file like
++# this one (Debian's /etc/zsh/zshrc); Procursus's zsh shipped none. The bindings come
++# from terminfo, so they follow the terminal in use; ~/.zshrc can override any of them.
++
++typeset -gA key
++key=(
++  Home      "${terminfo[khome]}"
++  End       "${terminfo[kend]}"
++  Insert    "${terminfo[kich1]}"
++  Delete    "${terminfo[kdch1]}"
++  Up        "${terminfo[kcuu1]}"
++  Down      "${terminfo[kcud1]}"
++  Left      "${terminfo[kcub1]}"
++  Right     "${terminfo[kcuf1]}"
++  PageUp    "${terminfo[kpp]}"
++  PageDown  "${terminfo[knp]}"
++  BackTab   "${terminfo[kcbt]}"
++  CtrlLeft  "${terminfo[kLFT5]}"
++  CtrlRight "${terminfo[kRIT5]}"
++)
++
++() {
++  local m k
++  local -A widget=(
++    Home beginning-of-line  End end-of-line  Insert overwrite-mode  Delete delete-char
++    Up up-line-or-history  Down down-line-or-history  Left backward-char  Right forward-char
++    PageUp beginning-of-buffer-or-history  PageDown end-of-buffer-or-history
++    BackTab reverse-menu-complete  CtrlLeft backward-word  CtrlRight forward-word
++  )
++  for m in emacs viins vicmd; do
++    for k in ${(k)widget}; do
++      [[ -n ${key[$k]} ]] && bindkey -M $m -- "${key[$k]}" ${widget[$k]}
++    done
++    # The same keys in the terminal's normal (non-keypad) mode, for programs or
++    # terminals that leave it on: Delete, Home/End in both common forms, Ctrl+arrows.
++    bindkey -M $m -- '^[[3~' delete-char
++    bindkey -M $m -- '^[[H' beginning-of-line '^[[F' end-of-line
++    bindkey -M $m -- '^[[1~' beginning-of-line '^[[4~' end-of-line
++    bindkey -M $m -- '^[[1;5D' backward-word '^[[1;5C' forward-word
++  done
++  bindkey -M vicmd -- '^[[3~' vi-delete-char
++  [[ -n ${key[Delete]} ]] && bindkey -M vicmd -- "${key[Delete]}" vi-delete-char
++}
++
++# terminfo's key strings are the ones the terminal sends in keypad ("application")
++# mode, so turn that mode on while zsh edits a line and off for the programs it runs.
++if (( ${+terminfo[smkx]} && ${+terminfo[rmkx]} )); then
++  autoload -Uz add-zle-hook-widget
++  function zle_application_mode_start { echoti smkx }
++  function zle_application_mode_stop { echoti rmkx }
++  add-zle-hook-widget -Uz zle-line-init zle_application_mode_start
++  add-zle-hook-widget -Uz zle-line-finish zle_application_mode_stop
++fi
