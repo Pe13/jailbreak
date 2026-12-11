@@ -41,6 +41,7 @@ while porting, and says which. Read it before patching a port around a guess.
 | `posix_spawn failed: No such file or directory` / `Operation not permitted` for a script; child exits 127 | [processes-and-ipc.md](processes-and-ipc.md) |
 | `KERN_INVALID_CAPABILITY` moving a thread port; child dies sending its task port | [processes-and-ipc.md](processes-and-ipc.md) |
 | `socket()` gives EPROTONOSUPPORT with `SOCK_CLOEXEC`; `sem_init` gives ENOSYS | [processes-and-ipc.md](processes-and-ipc.md), [platform-basics.md](platform-basics.md) |
+| `/proc/<pid>/cwd` missing; a new terminal window opens in the home folder instead of the shell's | [processes-and-ipc.md](processes-and-ipc.md) |
 | FreeType error 1 and SQLite error 14 together (too many open files) | [platform-basics.md](platform-basics.md) |
 | `mobile` can't replace a file root left in `/var/jb/tmp`; a test binary is killed (exit 137); socket path too long | [filesystem-and-users.md](filesystem-and-users.md) |
 | `-12906` (`kVTCouldNotFindVideoDecoderErr`) for VP9; `-12900` asking whether decode is in hardware | [videotoolbox.md](videotoolbox.md) |

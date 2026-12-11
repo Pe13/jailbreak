@@ -1,0 +1,419 @@
+Subject: [PATCH] vendor: an xios_wayland cfg makes iOS a Wayland/EGL platform for winit, glutin, copypasta
+
+Symptom: for aarch64-apple-ios, winit compiles its UIKit backend (objc2-ui-kit), glutin
+has no EGL backend, copypasta is a no-op clipboard, so alacritty cannot open a Wayland
+window. At run time the dlopen loaders ask for Linux sonames (libwayland-client.so.0,
+libxkbcommon.so.0, libEGL.so.1), which do not exist here.
+Cause: these crates pick their platform by target_os, and on Apple they assume UIKit or
+CGL. Xios runs desktop programs as Wayland clients of iosc (or a compositor nested in it),
+drawing through ANGLE behind the iosc EGL shim.
+Fix: a port option, `--cfg xios_wayland` in the target RUSTFLAGS (the recipe sets it).
+Cargo evaluates [target.'cfg(...)'] tables with it and build scripts see it as
+CARGO_CFG_XIOS_WAYLAND, so with it:
+- winit, glutin: ios_platform is target_os = "ios" without xios_wayland, so iOS becomes
+  free_unix (the Wayland backend and EGL); their Linux/BSD dependencies apply to it.
+- glutin_egl_sys: compiled for it, with runtime-loaded (StructGenerator) bindings.
+- copypasta: the Wayland clipboard instead of the iOS no-op one.
+Without the cfg every crate behaves as upstream. Independently of it, on Apple the loaders
+try Darwin names first (target_vendor = "apple"): libwayland-{client,cursor,server}.0.dylib,
+libwayland-egl.1.dylib, libxkbcommon.0.dylib, libEGL.dylib. A leaf name is searched through
+the binary's LC_RPATH (probe dlopen-leaf, 2026-12-05), and the recipe gives it
+@MEMO_PREFIX@/lib/angle (the iosc EGL shim) then @MEMO_PREFIX@@MEMO_SUB_PREFIX@/lib.
+The recipe empties these crates' .cargo-checksum.json "files" so cargo accepts the edits.
+Expiry: none upstream (UIKit is right for real iOS apps); re-check the hunks at each
+alacritty bump, since the vendored crate versions change.
+
+diff --git a/vendor/copypasta/Cargo.toml b/vendor/copypasta/Cargo.toml
+index a89cfb7d..d3eb6f42 100644
+--- a/vendor/copypasta/Cargo.toml
++++ b/vendor/copypasta/Cargo.toml
+@@ -51,12 +51,12 @@ path = "examples/hello_world.rs"
+ name = "primary_selection"
+ path = "examples/primary_selection.rs"
+ 
+-[target.'cfg(all(unix, not(any(target_os="macos", target_os="android", target_os="ios", target_os="emscripten"))))'.dependencies.smithay-clipboard]
++[target.'cfg(all(unix, not(any(target_os="macos", target_os="android", all(target_os = "ios", not(xios_wayland)), target_os="emscripten"))))'.dependencies.smithay-clipboard]
+ version = "0.7.0"
+ optional = true
+ default-features = false
+ 
+-[target.'cfg(all(unix, not(any(target_os="macos", target_os="android", target_os="ios", target_os="emscripten"))))'.dependencies.x11-clipboard]
++[target.'cfg(all(unix, not(any(target_os="macos", target_os="android", all(target_os = "ios", not(xios_wayland)), target_os="emscripten"))))'.dependencies.x11-clipboard]
+ version = "0.9.1"
+ optional = true
+ 
+diff --git a/vendor/copypasta/src/lib.rs b/vendor/copypasta/src/lib.rs
+index 092a23c5..692347f2 100644
+--- a/vendor/copypasta/src/lib.rs
++++ b/vendor/copypasta/src/lib.rs
+@@ -21,7 +21,7 @@ pub use crate::common::ClipboardProvider;
+     not(any(
+         target_os = "macos",
+         target_os = "android",
+-        target_os = "ios",
++        all(target_os = "ios", not(xios_wayland)),
+         target_os = "emscripten"
+     ))
+ ))]
+@@ -32,7 +32,7 @@ pub mod wayland_clipboard;
+     not(any(
+         target_os = "macos",
+         target_os = "android",
+-        target_os = "ios",
++        all(target_os = "ios", not(xios_wayland)),
+         target_os = "emscripten"
+     ))
+ ))]
+@@ -52,7 +52,7 @@ pub mod nop_clipboard;
+     not(any(
+         target_os = "macos",
+         target_os = "android",
+-        target_os = "ios",
++        all(target_os = "ios", not(xios_wayland)),
+         target_os = "emscripten"
+     ))
+ ))]
+@@ -64,14 +64,14 @@ pub type ClipboardContext = windows_clipboard::WindowsClipboardContext;
+ pub type ClipboardContext = osx_clipboard::OSXClipboardContext;
+ #[cfg(target_os = "android")]
+ pub type ClipboardContext = nop_clipboard::NopClipboardContext; // TODO: implement AndroidClipboardContext
+-#[cfg(target_os = "ios")]
++#[cfg(all(target_os = "ios", not(xios_wayland)))]
+ pub type ClipboardContext = nop_clipboard::NopClipboardContext; // TODO: implement IOSClipboardContext
+ #[cfg(not(any(
+     unix,
+     windows,
+     target_os = "macos",
+     target_os = "android",
+-    target_os = "ios",
++    all(target_os = "ios", not(xios_wayland)),
+     target_os = "emscripten"
+ )))]
+ pub type ClipboardContext = nop_clipboard::NopClipboardContext;
+diff --git a/vendor/glutin/Cargo.toml b/vendor/glutin/Cargo.toml
+index 3027fd71..39da5e82 100644
+--- a/vendor/glutin/Cargo.toml
++++ b/vendor/glutin/Cargo.toml
+@@ -94,15 +94,15 @@ version = "0.6.2"
+ [build-dependencies.cfg_aliases]
+ version = "0.2.1"
+ 
+-[target.'cfg(any(target_os = "linux", target_os = "freebsd", target_os = "dragonfly", target_os = "netbsd", target_os = "openbsd"))'.dependencies.glutin_egl_sys]
++[target.'cfg(any(target_os = "linux", target_os = "freebsd", target_os = "dragonfly", target_os = "netbsd", target_os = "openbsd", all(target_os = "ios", xios_wayland)))'.dependencies.glutin_egl_sys]
+ version = "0.7.1"
+ optional = true
+ 
+-[target.'cfg(any(target_os = "linux", target_os = "freebsd", target_os = "dragonfly", target_os = "netbsd", target_os = "openbsd"))'.dependencies.glutin_glx_sys]
++[target.'cfg(any(target_os = "linux", target_os = "freebsd", target_os = "dragonfly", target_os = "netbsd", target_os = "openbsd", all(target_os = "ios", xios_wayland)))'.dependencies.glutin_glx_sys]
+ version = "0.6.1"
+ optional = true
+ 
+-[target.'cfg(any(target_os = "linux", target_os = "freebsd", target_os = "dragonfly", target_os = "netbsd", target_os = "openbsd"))'.dependencies.wayland-sys]
++[target.'cfg(any(target_os = "linux", target_os = "freebsd", target_os = "dragonfly", target_os = "netbsd", target_os = "openbsd", all(target_os = "ios", xios_wayland)))'.dependencies.wayland-sys]
+ version = "0.31.1"
+ features = [
+     "egl",
+@@ -112,7 +112,7 @@ features = [
+ optional = true
+ default-features = false
+ 
+-[target.'cfg(any(target_os = "linux", target_os = "freebsd", target_os = "dragonfly", target_os = "netbsd", target_os = "openbsd"))'.dependencies.x11-dl]
++[target.'cfg(any(target_os = "linux", target_os = "freebsd", target_os = "dragonfly", target_os = "netbsd", target_os = "openbsd", all(target_os = "ios", xios_wayland)))'.dependencies.x11-dl]
+ version = "2.20.0"
+ optional = true
+ 
+diff --git a/vendor/glutin/build.rs b/vendor/glutin/build.rs
+index b5f34354..78dc27b4 100644
+--- a/vendor/glutin/build.rs
++++ b/vendor/glutin/build.rs
+@@ -8,7 +8,7 @@ fn main() {
+         ohos_platform: { target_env = "ohos" },
+         wasm_platform: { target_family = "wasm" },
+         macos_platform: { target_os = "macos" },
+-        ios_platform: { target_os = "ios" },
++        ios_platform: { all(target_os = "ios", not(xios_wayland)) },
+         apple: { any(ios_platform, macos_platform) },
+         free_unix: { all(unix, not(apple), not(android_platform), not(ohos_platform)) },
+ 
+diff --git a/vendor/glutin/src/api/egl/mod.rs b/vendor/glutin/src/api/egl/mod.rs
+index 356a1a40..c6ef6e97 100644
+--- a/vendor/glutin/src/api/egl/mod.rs
++++ b/vendor/glutin/src/api/egl/mod.rs
+@@ -35,7 +35,10 @@ pub(crate) static EGL: Lazy<Option<Egl>> = Lazy::new(|| {
+     #[cfg(windows)]
+     let paths = ["libEGL.dll", "atioglxx.dll"];
+ 
+-    #[cfg(not(windows))]
++    #[cfg(target_vendor = "apple")]
++    let paths = ["libEGL.dylib"];
++
++    #[cfg(not(any(windows, target_vendor = "apple")))]
+     let paths = ["libEGL.so.1", "libEGL.so"];
+ 
+     unsafe { SymWrapper::new(&paths).map(Egl).ok() }
+diff --git a/vendor/glutin_egl_sys/build.rs b/vendor/glutin_egl_sys/build.rs
+index 39155851..a6ad35c4 100644
+--- a/vendor/glutin_egl_sys/build.rs
++++ b/vendor/glutin_egl_sys/build.rs
+@@ -51,7 +51,8 @@ fn main() {
+             "EGL_NV_context_priority_realtime",
+         ]);
+ 
+-        if target.contains("ios") {
++        // xios_wayland: iOS as a Wayland/EGL platform loads libEGL at run time, like Linux.
++        if target.contains("ios") && env::var_os("CARGO_CFG_XIOS_WAYLAND").is_none() {
+             reg.write_bindings(gl_generator::StaticStructGenerator, &mut file)
+         } else {
+             reg.write_bindings(gl_generator::StructGenerator, &mut file)
+diff --git a/vendor/glutin_egl_sys/src/lib.rs b/vendor/glutin_egl_sys/src/lib.rs
+index 9b16bcb2..cfc8c187 100644
+--- a/vendor/glutin_egl_sys/src/lib.rs
++++ b/vendor/glutin_egl_sys/src/lib.rs
+@@ -5,7 +5,8 @@
+     target_os = "dragonfly",
+     target_os = "freebsd",
+     target_os = "netbsd",
+-    target_os = "openbsd"
++    target_os = "openbsd",
++    all(target_os = "ios", xios_wayland)
+ ))]
+ #![allow(non_camel_case_types)]
+ #![allow(clippy::missing_safety_doc)]
+diff --git a/vendor/wayland-sys/src/client.rs b/vendor/wayland-sys/src/client.rs
+index 260f51c6..108f5358 100644
+--- a/vendor/wayland-sys/src/client.rs
++++ b/vendor/wayland-sys/src/client.rs
+@@ -88,6 +88,9 @@ external_library!(WaylandClient, "wayland-client",
+ #[cfg(all(feature = "client", feature = "dlopen"))]
+ pub fn wayland_client_option() -> Option<&'static WaylandClient> {
+     static WAYLAND_CLIENT_OPTION: Lazy<Option<WaylandClient>> = Lazy::new(||{
++        #[cfg(target_vendor = "apple")]
++        let versions = ["libwayland-client.0.dylib", "libwayland-client.dylib"];
++        #[cfg(not(target_vendor = "apple"))]
+         let versions = ["libwayland-client.so.0", "libwayland-client.so"];
+         for ver in &versions {
+             match unsafe { WaylandClient::open(ver) } {
+diff --git a/vendor/wayland-sys/src/cursor.rs b/vendor/wayland-sys/src/cursor.rs
+index ff4796d8..6bdefa9f 100644
+--- a/vendor/wayland-sys/src/cursor.rs
++++ b/vendor/wayland-sys/src/cursor.rs
+@@ -43,6 +43,9 @@ external_library!(WaylandCursor, "wayland-cursor",
+ #[cfg(feature = "dlopen")]
+ pub fn wayland_cursor_option() -> Option<&'static WaylandCursor> {
+     static WAYLAND_CURSOR_OPTION: Lazy<Option<WaylandCursor>> = Lazy::new(|| {
++        #[cfg(target_vendor = "apple")]
++        let versions = ["libwayland-cursor.0.dylib", "libwayland-cursor.dylib"];
++        #[cfg(not(target_vendor = "apple"))]
+         let versions = ["libwayland-cursor.so.0", "libwayland-cursor.so"];
+ 
+         for ver in &versions {
+diff --git a/vendor/wayland-sys/src/egl.rs b/vendor/wayland-sys/src/egl.rs
+index c871ad79..756c5258 100644
+--- a/vendor/wayland-sys/src/egl.rs
++++ b/vendor/wayland-sys/src/egl.rs
+@@ -22,6 +22,9 @@ external_library!(WaylandEgl, "wayland-egl",
+ #[cfg(feature = "dlopen")]
+ pub fn wayland_egl_option() -> Option<&'static WaylandEgl> {
+     static WAYLAND_EGL_OPTION: Lazy<Option<WaylandEgl>> = Lazy::new(|| {
++        #[cfg(target_vendor = "apple")]
++        let versions = ["libwayland-egl.1.dylib", "libwayland-egl.dylib"];
++        #[cfg(not(target_vendor = "apple"))]
+         let versions = ["libwayland-egl.so.1", "libwayland-egl.so"];
+ 
+         for ver in &versions {
+diff --git a/vendor/wayland-sys/src/server.rs b/vendor/wayland-sys/src/server.rs
+index fdbe75b6..be0b22bf 100644
+--- a/vendor/wayland-sys/src/server.rs
++++ b/vendor/wayland-sys/src/server.rs
+@@ -156,6 +156,9 @@ external_library!(WaylandServer, "wayland-server",
+ #[cfg(all(feature = "server", feature = "dlopen"))]
+ pub fn wayland_server_option() -> Option<&'static WaylandServer> {
+     static WAYLAND_SERVER_OPTION: Lazy<Option<WaylandServer>> = Lazy::new(||{
++        #[cfg(target_vendor = "apple")]
++        let versions = ["libwayland-server.0.dylib", "libwayland-server.dylib"];
++        #[cfg(not(target_vendor = "apple"))]
+         let versions = ["libwayland-server.so.0", "libwayland-server.so"];
+         for ver in &versions {
+             match unsafe { WaylandServer::open(ver) } {
+diff --git a/vendor/winit/Cargo.toml b/vendor/winit/Cargo.toml
+index 4bfded8a..18805050 100644
+--- a/vendor/winit/Cargo.toml
++++ b/vendor/winit/Cargo.toml
+@@ -226,31 +226,31 @@ version = "1"
+ version = "2"
+ default-features = false
+ 
+-[target.'cfg(all(unix, not(any(target_os = "redox", target_family = "wasm", target_os = "android", target_os = "ios", target_os = "macos"))))'.dependencies.ahash]
++[target.'cfg(all(unix, not(any(target_os = "redox", target_family = "wasm", target_os = "android", all(target_os = "ios", not(xios_wayland)), target_os = "macos"))))'.dependencies.ahash]
+ version = "0.8.7"
+ features = ["no-rng"]
+ optional = true
+ 
+-[target.'cfg(all(unix, not(any(target_os = "redox", target_family = "wasm", target_os = "android", target_os = "ios", target_os = "macos"))))'.dependencies.bytemuck]
++[target.'cfg(all(unix, not(any(target_os = "redox", target_family = "wasm", target_os = "android", all(target_os = "ios", not(xios_wayland)), target_os = "macos"))))'.dependencies.bytemuck]
+ version = "1.13.1"
+ optional = true
+ default-features = false
+ 
+-[target.'cfg(all(unix, not(any(target_os = "redox", target_family = "wasm", target_os = "android", target_os = "ios", target_os = "macos"))))'.dependencies.calloop]
++[target.'cfg(all(unix, not(any(target_os = "redox", target_family = "wasm", target_os = "android", all(target_os = "ios", not(xios_wayland)), target_os = "macos"))))'.dependencies.calloop]
+ version = "0.13.0"
+ 
+-[target.'cfg(all(unix, not(any(target_os = "redox", target_family = "wasm", target_os = "android", target_os = "ios", target_os = "macos"))))'.dependencies.libc]
++[target.'cfg(all(unix, not(any(target_os = "redox", target_family = "wasm", target_os = "android", all(target_os = "ios", not(xios_wayland)), target_os = "macos"))))'.dependencies.libc]
+ version = "0.2.64"
+ 
+-[target.'cfg(all(unix, not(any(target_os = "redox", target_family = "wasm", target_os = "android", target_os = "ios", target_os = "macos"))))'.dependencies.memmap2]
++[target.'cfg(all(unix, not(any(target_os = "redox", target_family = "wasm", target_os = "android", all(target_os = "ios", not(xios_wayland)), target_os = "macos"))))'.dependencies.memmap2]
+ version = "0.9.0"
+ optional = true
+ 
+-[target.'cfg(all(unix, not(any(target_os = "redox", target_family = "wasm", target_os = "android", target_os = "ios", target_os = "macos"))))'.dependencies.percent-encoding]
++[target.'cfg(all(unix, not(any(target_os = "redox", target_family = "wasm", target_os = "android", all(target_os = "ios", not(xios_wayland)), target_os = "macos"))))'.dependencies.percent-encoding]
+ version = "2.0"
+ optional = true
+ 
+-[target.'cfg(all(unix, not(any(target_os = "redox", target_family = "wasm", target_os = "android", target_os = "ios", target_os = "macos"))))'.dependencies.rustix]
++[target.'cfg(all(unix, not(any(target_os = "redox", target_family = "wasm", target_os = "android", all(target_os = "ios", not(xios_wayland)), target_os = "macos"))))'.dependencies.rustix]
+ version = "0.38.4"
+ features = [
+     "std",
+@@ -260,43 +260,43 @@ features = [
+ ]
+ default-features = false
+ 
+-[target.'cfg(all(unix, not(any(target_os = "redox", target_family = "wasm", target_os = "android", target_os = "ios", target_os = "macos"))))'.dependencies.sctk]
++[target.'cfg(all(unix, not(any(target_os = "redox", target_family = "wasm", target_os = "android", all(target_os = "ios", not(xios_wayland)), target_os = "macos"))))'.dependencies.sctk]
+ version = "0.19.2"
+ features = ["calloop"]
+ optional = true
+ default-features = false
+ package = "smithay-client-toolkit"
+ 
+-[target.'cfg(all(unix, not(any(target_os = "redox", target_family = "wasm", target_os = "android", target_os = "ios", target_os = "macos"))))'.dependencies.sctk-adwaita]
++[target.'cfg(all(unix, not(any(target_os = "redox", target_family = "wasm", target_os = "android", all(target_os = "ios", not(xios_wayland)), target_os = "macos"))))'.dependencies.sctk-adwaita]
+ version = "0.10.1"
+ optional = true
+ default-features = false
+ 
+-[target.'cfg(all(unix, not(any(target_os = "redox", target_family = "wasm", target_os = "android", target_os = "ios", target_os = "macos"))))'.dependencies.wayland-backend]
++[target.'cfg(all(unix, not(any(target_os = "redox", target_family = "wasm", target_os = "android", all(target_os = "ios", not(xios_wayland)), target_os = "macos"))))'.dependencies.wayland-backend]
+ version = "0.3.10"
+ features = ["client_system"]
+ optional = true
+ default-features = false
+ 
+-[target.'cfg(all(unix, not(any(target_os = "redox", target_family = "wasm", target_os = "android", target_os = "ios", target_os = "macos"))))'.dependencies.wayland-client]
++[target.'cfg(all(unix, not(any(target_os = "redox", target_family = "wasm", target_os = "android", all(target_os = "ios", not(xios_wayland)), target_os = "macos"))))'.dependencies.wayland-client]
+ version = "0.31.10"
+ optional = true
+ 
+-[target.'cfg(all(unix, not(any(target_os = "redox", target_family = "wasm", target_os = "android", target_os = "ios", target_os = "macos"))))'.dependencies.wayland-protocols]
++[target.'cfg(all(unix, not(any(target_os = "redox", target_family = "wasm", target_os = "android", all(target_os = "ios", not(xios_wayland)), target_os = "macos"))))'.dependencies.wayland-protocols]
+ version = "0.32.8"
+ features = ["staging"]
+ optional = true
+ 
+-[target.'cfg(all(unix, not(any(target_os = "redox", target_family = "wasm", target_os = "android", target_os = "ios", target_os = "macos"))))'.dependencies.wayland-protocols-plasma]
++[target.'cfg(all(unix, not(any(target_os = "redox", target_family = "wasm", target_os = "android", all(target_os = "ios", not(xios_wayland)), target_os = "macos"))))'.dependencies.wayland-protocols-plasma]
+ version = "0.3.8"
+ features = ["client"]
+ optional = true
+ 
+-[target.'cfg(all(unix, not(any(target_os = "redox", target_family = "wasm", target_os = "android", target_os = "ios", target_os = "macos"))))'.dependencies.x11-dl]
++[target.'cfg(all(unix, not(any(target_os = "redox", target_family = "wasm", target_os = "android", all(target_os = "ios", not(xios_wayland)), target_os = "macos"))))'.dependencies.x11-dl]
+ version = "2.19.1"
+ optional = true
+ 
+-[target.'cfg(all(unix, not(any(target_os = "redox", target_family = "wasm", target_os = "android", target_os = "ios", target_os = "macos"))))'.dependencies.x11rb]
++[target.'cfg(all(unix, not(any(target_os = "redox", target_family = "wasm", target_os = "android", all(target_os = "ios", not(xios_wayland)), target_os = "macos"))))'.dependencies.x11rb]
+ version = "0.13.0"
+ features = [
+     "allow-unsafe-code",
+@@ -309,16 +309,16 @@ features = [
+ optional = true
+ default-features = false
+ 
+-[target.'cfg(all(unix, not(any(target_os = "redox", target_family = "wasm", target_os = "android", target_os = "ios", target_os = "macos"))))'.dependencies.xkbcommon-dl]
++[target.'cfg(all(unix, not(any(target_os = "redox", target_family = "wasm", target_os = "android", all(target_os = "ios", not(xios_wayland)), target_os = "macos"))))'.dependencies.xkbcommon-dl]
+ version = "0.4.2"
+ 
+-[target.'cfg(any(target_os = "ios", target_os = "macos"))'.dependencies.block2]
++[target.'cfg(any(all(target_os = "ios", not(xios_wayland)), target_os = "macos"))'.dependencies.block2]
+ version = "0.5.1"
+ 
+-[target.'cfg(any(target_os = "ios", target_os = "macos"))'.dependencies.core-foundation]
++[target.'cfg(any(all(target_os = "ios", not(xios_wayland)), target_os = "macos"))'.dependencies.core-foundation]
+ version = "0.9.3"
+ 
+-[target.'cfg(any(target_os = "ios", target_os = "macos"))'.dependencies.objc2]
++[target.'cfg(any(all(target_os = "ios", not(xios_wayland)), target_os = "macos"))'.dependencies.objc2]
+ version = "0.5.2"
+ features = ["relax-sign-encoding"]
+ 
+@@ -415,7 +415,7 @@ version = "0.6.0"
+ version = "0.9.0"
+ default-features = false
+ 
+-[target.'cfg(target_os = "ios")'.dependencies.objc2-foundation]
++[target.'cfg(all(target_os = "ios", not(xios_wayland)))'.dependencies.objc2-foundation]
+ version = "0.2.2"
+ features = [
+     "block2",
+@@ -431,7 +431,7 @@ features = [
+     "NSSet",
+ ]
+ 
+-[target.'cfg(target_os = "ios")'.dependencies.objc2-ui-kit]
++[target.'cfg(all(target_os = "ios", not(xios_wayland)))'.dependencies.objc2-ui-kit]
+ version = "0.2.2"
+ features = [
+     "UIApplication",
+diff --git a/vendor/winit/build.rs b/vendor/winit/build.rs
+index 6a4528b3..68b89c7a 100644
+--- a/vendor/winit/build.rs
++++ b/vendor/winit/build.rs
+@@ -10,9 +10,9 @@ fn main() {
+         android_platform: { target_os = "android" },
+         web_platform: { all(target_family = "wasm", target_os = "unknown") },
+         macos_platform: { target_os = "macos" },
+-        ios_platform: { target_os = "ios" },
++        ios_platform: { all(target_os = "ios", not(xios_wayland)) },
+         windows_platform: { target_os = "windows" },
+-        apple: { any(target_os = "ios", target_os = "macos") },
++        apple: { any(ios_platform, macos_platform) },
+         free_unix: { all(unix, not(apple), not(android_platform), not(target_os = "emscripten")) },
+         redox: { target_os = "redox" },
+ 
+diff --git a/vendor/xkbcommon-dl/src/lib.rs b/vendor/xkbcommon-dl/src/lib.rs
+index 12fd13b5..5bb08e3b 100644
+--- a/vendor/xkbcommon-dl/src/lib.rs
++++ b/vendor/xkbcommon-dl/src/lib.rs
+@@ -305,12 +305,17 @@ pub fn xkbcommon_handle() -> &'static XkbCommon {
+     xkbcommon_option().expect("Library libxkbcommon.so could not be loaded.")
+ }
+ 
++#[cfg(target_vendor = "apple")]
++const XKBCOMMON_SONAMES: &[&str] = &["libxkbcommon.0.dylib", "libxkbcommon.dylib"];
++#[cfg(not(target_vendor = "apple"))]
++const XKBCOMMON_SONAMES: &[&str] = &["libxkbcommon.so.0", "libxkbcommon.so"];
++
+ pub fn xkbcommon_option() -> Option<&'static XkbCommon> {
+     static XKBCOMMON_OPTION: OnceCell<Option<XkbCommon>> = OnceCell::new();
+     XKBCOMMON_OPTION
+         .get_or_init(|| {
+             open_with_sonames(
+-                &["libxkbcommon.so.0", "libxkbcommon.so"],
++                XKBCOMMON_SONAMES,
+                 None,
+                 |name| unsafe { XkbCommon::open(name) },
+             )
+@@ -327,7 +332,7 @@ pub fn xkbcommon_compose_option() -> Option<&'static XkbCommonCompose> {
+     XKBCOMMON_COMPOSE_OPTION
+         .get_or_init(|| {
+             open_with_sonames(
+-                &["libxkbcommon.so.0", "libxkbcommon.so"],
++                XKBCOMMON_SONAMES,
+                 Some("compose"),
+                 |name| unsafe { XkbCommonCompose::open(name) },
+             )

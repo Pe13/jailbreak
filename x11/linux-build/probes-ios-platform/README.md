@@ -8,6 +8,7 @@ raw results (`*-results-<date>.txt` next to each source).
 | Probe | Measures | Wiki page |
 |---|---|---|
 | `taskport.c` (+ `build.sh`, `run-all.sh`) | getting another process's task port; moving Mach rights | `processes-and-ipc.md` |
+| `proc-pidinfo-cwd.c` | another process's working directory through `proc_pidinfo` (no `/proc`) | `processes-and-ipc.md` |
 | `vtkeys.c`, `jg-vt.c` | VideoToolbox keys, codecs, the VP9 entitlement | `videotoolbox.md`, `sdk-availability.md` |
 | `sysapis.c`, `jg-sdkapis.c` | system calls and libSystem symbols the SDK hides or omits | `sdk-availability.md`, `processes-and-ipc.md` |
 | `libc-symbols.c`, `libc-headers-checks.sh` | C11 threads/uchar, byteswap, iconv, UUID, locales, semaphores, IOKit main port | `c-and-cxx-libraries.md`, `libsystem-and-frameworks.md` |

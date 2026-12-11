@@ -1,0 +1,190 @@
+Subject: [PATCH] alacritty: IUTF8, the foreground cwd and spawning through libiosexec on iOS
+
+Symptom / cause, three places where iOS took the Linux path because alacritty's Darwin code
+says target_os = "macos":
+- The pty's IUTF8 flag (backspace over multibyte characters in cooked mode) was set only
+  on Linux and macOS.
+- foreground_process_path (the cwd for new windows and spawned programs) read
+  /proc/<pid>/cwd, which iOS does not have. The macOS code, proc_pidinfo
+  (PROC_PIDVNODEPATHINFO), works on iOS for the user's own processes
+  (x11/linux-build/probes-ios-platform/proc-pidinfo-cwd.c, results 2026-12-11).
+- Programs alacritty starts (the shell, hints such as the URL opener, `spawn` bindings) go
+  through std's Command, which execs with libc. Rootless iOS has no /bin/sh and the kernel
+  takes a `#!` interpreter literally, so a `#!/bin/sh` script fails with ENOENT
+  (ios-wiki filesystem-and-users.md, "There is no /bin/sh"; niri's port patch 0007).
+Fix: IUTF8 and the cwd lookup use target_vendor = "apple"; iOS compiles src/macos/proc.rs
+alone (the rest of that module is AppKit). On iOS the pty child and spawn_daemon's child
+get a last pre_exec hook that execs through libiosexec's ie_execvp (links libiosexec),
+the module niri's patch 0007 uses.
+Not for upstream as is (libiosexec is a jailbreak library). Expiry: drop the exec hook if
+std ever execs through an interposable posix_spawn with libiosexec in front of it.
+
+diff --git a/alacritty/src/daemon.rs b/alacritty/src/daemon.rs
+index 77607670..cb98ef77 100644
+--- a/alacritty/src/daemon.rs
++++ b/alacritty/src/daemon.rs
+@@ -3,7 +3,7 @@ use std::ffi::CStr;
+ #[cfg(not(windows))]
+ use std::ffi::CString;
+ use std::ffi::OsStr;
+-#[cfg(not(any(target_os = "macos", target_os = "openbsd", windows)))]
++#[cfg(not(any(target_vendor = "apple", target_os = "openbsd", windows)))]
+ use std::fs;
+ use std::io;
+ #[cfg(not(windows))]
+@@ -28,8 +28,10 @@ use libc::pid_t;
+ #[cfg(windows)]
+ use windows_sys::Win32::System::Threading::{CREATE_NEW_PROCESS_GROUP, CREATE_NO_WINDOW};
+ 
++#[cfg(target_os = "ios")]
++use crate::darwin_proc;
+ #[cfg(target_os = "macos")]
+-use crate::macos;
++use crate::macos::proc as darwin_proc;
+ 
+ /// Start a new process in the background.
+ #[cfg(windows)]
+@@ -105,11 +107,13 @@ where
+                 }
+ 
+                 Ok(())
+-            })
+-            .spawn()?
+-            .wait()
+-            .map(|_| ())
++            });
+     }
++
++    #[cfg(target_os = "ios")]
++    alacritty_terminal::tty::ios_exec::exec_through_libiosexec(&mut command);
++
++    command.spawn()?.wait().map(|_| ())
+ }
+ 
+ /// Get working directory of controlling process.
+@@ -123,16 +127,16 @@ pub fn foreground_process_path(
+         pid = shell_pid as pid_t;
+     }
+ 
+-    #[cfg(not(any(target_os = "macos", target_os = "freebsd")))]
++    #[cfg(not(any(target_vendor = "apple", target_os = "freebsd")))]
+     let link_path = format!("/proc/{pid}/cwd");
+     #[cfg(target_os = "freebsd")]
+     let link_path = format!("/compat/linux/proc/{}/cwd", pid);
+ 
+-    #[cfg(not(target_os = "macos"))]
++    #[cfg(not(target_vendor = "apple"))]
+     let cwd = fs::read_link(link_path)?;
+ 
+-    #[cfg(target_os = "macos")]
+-    let cwd = macos::proc::cwd(pid)?;
++    #[cfg(target_vendor = "apple")]
++    let cwd = darwin_proc::cwd(pid)?;
+ 
+     Ok(cwd)
+ }
+diff --git a/alacritty/src/main.rs b/alacritty/src/main.rs
+index a21ee862..07499282 100644
+--- a/alacritty/src/main.rs
++++ b/alacritty/src/main.rs
+@@ -37,6 +37,10 @@ mod input;
+ mod logging;
+ #[cfg(target_os = "macos")]
+ mod macos;
++/// Xios: the plain libc part of the macOS module (proc_pidinfo), which iOS has too.
++#[cfg(target_os = "ios")]
++#[path = "macos/proc.rs"]
++mod darwin_proc;
+ mod message_bar;
+ mod migrate;
+ #[cfg(windows)]
+diff --git a/alacritty_terminal/src/tty/unix.rs b/alacritty_terminal/src/tty/unix.rs
+index 766b5b24..a588f7e5 100644
+--- a/alacritty_terminal/src/tty/unix.rs
++++ b/alacritty_terminal/src/tty/unix.rs
+@@ -20,7 +20,7 @@ use log::error;
+ use polling::{Event, PollMode, Poller};
+ use rustix_openpty::openpty;
+ use rustix_openpty::rustix::termios::Winsize;
+-#[cfg(any(target_os = "linux", target_os = "macos"))]
++#[cfg(any(target_os = "linux", target_vendor = "apple"))]
+ use rustix_openpty::rustix::termios::{self, InputModes, OptionalActions};
+ use signal_hook::low_level::{pipe as signal_pipe, unregister as unregister_signal};
+ use signal_hook::{SigId, consts as sigconsts};
+@@ -203,7 +203,7 @@ pub fn from_fd(config: &Options, window_id: u64, master: OwnedFd, slave: OwnedFd
+     let master_fd = master.as_raw_fd();
+     let slave_fd = slave.as_raw_fd();
+ 
+-    #[cfg(any(target_os = "linux", target_os = "macos"))]
++    #[cfg(any(target_os = "linux", target_vendor = "apple"))]
+     if let Ok(mut termios) = termios::tcgetattr(&master) {
+         // Set character encoding to UTF-8.
+         termios.input_modes.set(InputModes::IUTF8, true);
+@@ -275,6 +275,9 @@ pub fn from_fd(config: &Options, window_id: u64, master: OwnedFd, slave: OwnedFd
+         });
+     }
+ 
++    #[cfg(target_os = "ios")]
++    ios_exec::exec_through_libiosexec(&mut builder);
++
+     // Prepare signal handling before spawning child.
+     let (signals, sig_id) = {
+         let (sender, recv) = UnixStream::pair()?;
+@@ -446,3 +449,57 @@ fn test_get_pw_entry() {
+     let mut buf: [i8; 1024] = [0; 1024];
+     let _pw = get_pw_entry(&mut buf).unwrap();
+ }
++
++/// Xios: rootless iOS has no `/bin/sh`, and the kernel resolves a script's `#!` interpreter
++/// literally, so exec'ing a `#!/bin/sh` script fails with ENOENT. libiosexec's exec functions
++/// run such scripts with the interpreter under the jailbreak prefix. std's Command calls the
++/// plain libc ones, so [`exec_through_libiosexec`] adds a last pre_exec hook that calls
++/// `ie_execvp` instead; it returns only on failure, and the error then reaches the parent as
++/// before. std has already applied the child's environment when the hooks run. Same as
++/// niri's port patch 0007.
++#[cfg(target_os = "ios")]
++pub mod ios_exec {
++    use std::ffi::{CString, OsStr};
++    use std::io;
++    use std::os::unix::ffi::OsStrExt;
++    use std::os::unix::process::CommandExt;
++    use std::process::Command;
++
++    #[link(name = "iosexec")]
++    unsafe extern "C" {
++        fn ie_execvp(file: *const libc::c_char, argv: *const *const libc::c_char) -> libc::c_int;
++    }
++
++    /// argv, built before the fork: the child must not allocate.
++    struct Argv {
++        _strings: Vec<CString>,
++        ptrs: Vec<*const libc::c_char>,
++    }
++    // The pointers point into `_strings`, which the struct owns and never changes.
++    unsafe impl Send for Argv {}
++    unsafe impl Sync for Argv {}
++
++    impl Argv {
++        /// Returns only if the exec failed.
++        fn exec(&self) -> io::Error {
++            unsafe { ie_execvp(self.ptrs[0], self.ptrs.as_ptr()) };
++            io::Error::last_os_error()
++        }
++    }
++
++    /// Call after every other pre_exec hook of `command` has been added.
++    pub fn exec_through_libiosexec(command: &mut Command) {
++        let to_c = |s: &OsStr| CString::new(s.as_bytes()).ok();
++        let strings: Option<Vec<CString>> =
++            std::iter::once(command.get_program()).chain(command.get_args()).map(to_c).collect();
++        // An argument with a NUL byte: leave it to std, which reports the error.
++        let Some(strings) = strings else { return };
++        let mut ptrs: Vec<*const libc::c_char> = strings.iter().map(|s| s.as_ptr()).collect();
++        ptrs.push(std::ptr::null());
++        let argv = Argv { _strings: strings, ptrs };
++
++        unsafe {
++            command.pre_exec(move || Err(argv.exec()));
++        }
++    }
++}

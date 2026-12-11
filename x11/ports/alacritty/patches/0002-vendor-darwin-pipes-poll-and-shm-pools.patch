@@ -1,0 +1,359 @@
+Subject: [PATCH] vendor: Darwin branches for pipes, socket flags, the main thread and shm pools
+
+Symptom: with patch 0001, for aarch64-apple-ios the Wayland client crates do not compile
+(rustix has no pipe_with/PipeFlags on Apple; winit has no is_main_thread for iOS;
+wayland-backend and calloop use MSG_NOSIGNAL/MSG_CMSG_CLOEXEC and pipe2 flags). Once they
+did, alacritty panicked at start in winit's WinitState::new: SlotPool::new failed with
+"File name too long" (os error 63).
+Cause: their Darwin branches are written as target_os = "macos", or not at all, so iOS
+takes the Linux paths. sctk's and wayland-cursor's shm pools fall back to shm_open with a
+name over Darwin's 31 bytes, and they grow the pool with ftruncate, which a Darwin POSIX
+shm object allows only once (ios-wiki processes-and-ipc.md, "Shared memory").
+Fix, all under target_vendor = "apple" so other systems are unchanged:
+- wayland-backend (socket, server poll), calloop (ping pipe): the macOS branches, as niri's
+  patch 0001 does for the same crates.
+- smithay-client-toolkit (clipboard offers) and winit (pump-events pipe): pipe, then
+  FD_CLOEXEC (and FIONBIO for winit) on both ends. Rust code cannot use xios-compat's
+  pipe2: it is static inline C, and rustix compiles pipe_with out on Apple anyway.
+- winit: is_main_thread uses pthread_main_np, as on the BSDs.
+- smithay-client-toolkit RawPool and wayland-cursor: the pool is an unlinked regular file
+  in $XDG_RUNTIME_DIR (else the temporary directory), which can grow and maps MAP_SHARED.
+  These pools hold cursors and client-side decorations only; the terminal draws with EGL.
+Lost: nothing. Expiry: drop each hunk when the crate version alacritty locks handles iOS.
+
+diff --git a/vendor/calloop/src/sources/ping/pipe.rs b/vendor/calloop/src/sources/ping/pipe.rs
+index 21591c2d..6dacd1af 100644
+--- a/vendor/calloop/src/sources/ping/pipe.rs
++++ b/vendor/calloop/src/sources/ping/pipe.rs
+@@ -12,7 +12,7 @@ use crate::{
+     generic::Generic, EventSource, Interest, Mode, Poll, PostAction, Readiness, Token, TokenFactory,
+ };
+ 
+-#[cfg(target_os = "macos")]
++#[cfg(target_vendor = "apple")]
+ #[inline]
+ fn make_ends() -> std::io::Result<(OwnedFd, OwnedFd)> {
+     use rustix::fs::{fcntl_getfl, fcntl_setfl, OFlags};
+@@ -28,7 +28,7 @@ fn make_ends() -> std::io::Result<(OwnedFd, OwnedFd)> {
+     Ok((read, write))
+ }
+ 
+-#[cfg(not(target_os = "macos"))]
++#[cfg(not(target_vendor = "apple"))]
+ #[inline]
+ fn make_ends() -> std::io::Result<(OwnedFd, OwnedFd)> {
+     use rustix::pipe::{pipe_with, PipeFlags};
+diff --git a/vendor/smithay-client-toolkit/src/data_device_manager/data_offer.rs b/vendor/smithay-client-toolkit/src/data_device_manager/data_offer.rs
+index 3614a790..bd34571f 100644
+--- a/vendor/smithay-client-toolkit/src/data_device_manager/data_offer.rs
++++ b/vendor/smithay-client-toolkit/src/data_device_manager/data_offer.rs
+@@ -436,9 +436,16 @@ impl PartialEq for UndeterminedOffer {
+ /// Fails if too many file descriptors were already open and a pipe
+ /// could not be created.
+ pub fn receive(offer: &WlDataOffer, mime_type: String) -> std::io::Result<ReadPipe> {
+-    use rustix::pipe::{pipe_with, PipeFlags};
+-    // create a pipe
+-    let (readfd, writefd) = pipe_with(PipeFlags::CLOEXEC)?;
++    // create a pipe (Darwin has no pipe2: pipe, then close-on-exec on both ends)
++    #[cfg(not(target_vendor = "apple"))]
++    let (readfd, writefd) = rustix::pipe::pipe_with(rustix::pipe::PipeFlags::CLOEXEC)?;
++    #[cfg(target_vendor = "apple")]
++    let (readfd, writefd) = {
++        let (r, w) = rustix::pipe::pipe()?;
++        rustix::io::fcntl_setfd(&r, rustix::io::FdFlags::CLOEXEC)?;
++        rustix::io::fcntl_setfd(&w, rustix::io::FdFlags::CLOEXEC)?;
++        (r, w)
++    };
+ 
+     receive_to_fd(offer, mime_type, writefd);
+ 
+diff --git a/vendor/smithay-client-toolkit/src/primary_selection/offer.rs b/vendor/smithay-client-toolkit/src/primary_selection/offer.rs
+index 546dfd45..49912461 100644
+--- a/vendor/smithay-client-toolkit/src/primary_selection/offer.rs
++++ b/vendor/smithay-client-toolkit/src/primary_selection/offer.rs
+@@ -36,9 +36,16 @@ impl PrimarySelectionOffer {
+     /// Fails if too many file descriptors were already open and a pipe
+     /// could not be created.
+     pub fn receive(&self, mime_type: String) -> std::io::Result<ReadPipe> {
+-        use rustix::pipe::{pipe_with, PipeFlags};
+-        // create a pipe
+-        let (readfd, writefd) = pipe_with(PipeFlags::CLOEXEC)?;
++        // create a pipe (Darwin has no pipe2: pipe, then close-on-exec on both ends)
++        #[cfg(not(target_vendor = "apple"))]
++        let (readfd, writefd) = rustix::pipe::pipe_with(rustix::pipe::PipeFlags::CLOEXEC)?;
++        #[cfg(target_vendor = "apple")]
++        let (readfd, writefd) = {
++            let (r, w) = rustix::pipe::pipe()?;
++            rustix::io::fcntl_setfd(&r, rustix::io::FdFlags::CLOEXEC)?;
++            rustix::io::fcntl_setfd(&w, rustix::io::FdFlags::CLOEXEC)?;
++            (r, w)
++        };
+ 
+         self.receive_to_fd(mime_type, writefd);
+ 
+diff --git a/vendor/smithay-client-toolkit/src/shm/raw.rs b/vendor/smithay-client-toolkit/src/shm/raw.rs
+index 69035264..06f10744 100644
+--- a/vendor/smithay-client-toolkit/src/shm/raw.rs
++++ b/vendor/smithay-client-toolkit/src/shm/raw.rs
+@@ -169,6 +169,15 @@ impl io::Seek for RawPool {
+ 
+ impl RawPool {
+     fn create_shm_fd() -> io::Result<OwnedFd> {
++        #[cfg(target_vendor = "apple")]
++        return darwin_unlinked_file("sctk-shm");
++
++        #[cfg(not(target_vendor = "apple"))]
++        RawPool::create_shm_fd_posix()
++    }
++
++    #[cfg(not(target_vendor = "apple"))]
++    fn create_shm_fd_posix() -> io::Result<OwnedFd> {
+         #[cfg(target_os = "linux")]
+         {
+             match RawPool::create_memfd() {
+@@ -265,3 +274,36 @@ impl ObjectData for ShmPoolData {
+ 
+     fn destroyed(&self, _: wayland_client::backend::ObjectId) {}
+ }
++
++/// Darwin: a POSIX shm object can be sized only once (a second ftruncate fails EINVAL) and
++/// its name is limited to 31 bytes, but this pool grows with ftruncate. An unlinked regular
++/// file in $XDG_RUNTIME_DIR (else the temporary directory) can be grown and mapped shared.
++#[cfg(target_vendor = "apple")]
++fn darwin_unlinked_file(prefix: &str) -> std::io::Result<std::os::fd::OwnedFd> {
++    use std::os::unix::fs::OpenOptionsExt;
++    let dir = std::env::var_os("XDG_RUNTIME_DIR")
++        .filter(|dir| !dir.is_empty())
++        .map(std::path::PathBuf::from)
++        .unwrap_or_else(std::env::temp_dir);
++    loop {
++        let nanos = std::time::SystemTime::now()
++            .duration_since(std::time::UNIX_EPOCH)
++            .unwrap()
++            .subsec_nanos();
++        let path = dir.join(format!("{prefix}-{}-{nanos}", std::process::id()));
++        match std::fs::OpenOptions::new()
++            .read(true)
++            .write(true)
++            .create_new(true)
++            .mode(0o600)
++            .open(&path)
++        {
++            Ok(file) => {
++                let _ = std::fs::remove_file(&path);
++                return Ok(file.into());
++            }
++            Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => continue,
++            Err(err) => return Err(err),
++        }
++    }
++}
+diff --git a/vendor/wayland-backend/src/rs/server_impl/common_poll.rs b/vendor/wayland-backend/src/rs/server_impl/common_poll.rs
+index 1ca37143..39a3f226 100644
+--- a/vendor/wayland-backend/src/rs/server_impl/common_poll.rs
++++ b/vendor/wayland-backend/src/rs/server_impl/common_poll.rs
+@@ -22,7 +22,7 @@ use rustix::event::{epoll, Timespec};
+     target_os = "freebsd",
+     target_os = "netbsd",
+     target_os = "openbsd",
+-    target_os = "macos"
++    target_vendor = "apple"
+ ))]
+ use rustix::event::kqueue::*;
+ use smallvec::SmallVec;
+@@ -44,7 +44,7 @@ impl<D> InnerBackend<D> {
+             target_os = "freebsd",
+             target_os = "netbsd",
+             target_os = "openbsd",
+-            target_os = "macos"
++            target_vendor = "apple"
+         ))]
+         let poll_fd = kqueue().map_err(Into::into).map_err(InitError::Io)?;
+ 
+@@ -111,7 +111,7 @@ impl<D> InnerBackend<D> {
+         target_os = "freebsd",
+         target_os = "netbsd",
+         target_os = "openbsd",
+-        target_os = "macos"
++        target_vendor = "apple"
+     ))]
+     pub fn dispatch_all_clients(&self, data: &mut D) -> std::io::Result<usize> {
+         use std::time::Duration;
+@@ -173,7 +173,7 @@ impl<D> InnerBackend<D> {
+                                 target_os = "freebsd",
+                                 target_os = "netbsd",
+                                 target_os = "openbsd",
+-                                target_os = "macos"
++                                target_vendor = "apple"
+                             ))]
+                             {
+                                 use rustix::event::kqueue::*;
+diff --git a/vendor/wayland-backend/src/rs/server_impl/handle.rs b/vendor/wayland-backend/src/rs/server_impl/handle.rs
+index d48ed189..63e6850c 100644
+--- a/vendor/wayland-backend/src/rs/server_impl/handle.rs
++++ b/vendor/wayland-backend/src/rs/server_impl/handle.rs
+@@ -334,7 +334,7 @@ impl<D> ErasedState for State<D> {
+             target_os = "freebsd",
+             target_os = "netbsd",
+             target_os = "openbsd",
+-            target_os = "macos"
++            target_vendor = "apple"
+         ))]
+         let ret = {
+             use rustix::event::kqueue::*;
+diff --git a/vendor/wayland-backend/src/rs/socket.rs b/vendor/wayland-backend/src/rs/socket.rs
+index 60cff5d1..e2dec6d4 100644
+--- a/vendor/wayland-backend/src/rs/socket.rs
++++ b/vendor/wayland-backend/src/rs/socket.rs
+@@ -41,9 +41,9 @@ impl Socket {
+     /// slice should not be longer than `MAX_BYTES_OUT` otherwise the receiving
+     /// end may lose some data.
+     pub fn send_msg(&self, bytes: &[u8], fds: &[OwnedFd]) -> IoResult<usize> {
+-        #[cfg(not(target_os = "macos"))]
++        #[cfg(not(target_vendor = "apple"))]
+         let flags = SendFlags::DONTWAIT | SendFlags::NOSIGNAL;
+-        #[cfg(target_os = "macos")]
++        #[cfg(target_vendor = "apple")]
+         let flags = SendFlags::DONTWAIT;
+ 
+         if !fds.is_empty() {
+@@ -72,9 +72,9 @@ impl Socket {
+     /// slice `MAX_FDS_OUT` long, otherwise some data of the received message may
+     /// be lost.
+     pub fn rcv_msg(&self, buffer: &mut [u8], fds: &mut VecDeque<OwnedFd>) -> IoResult<usize> {
+-        #[cfg(not(target_os = "macos"))]
++        #[cfg(not(target_vendor = "apple"))]
+         let flags = RecvFlags::DONTWAIT | RecvFlags::CMSG_CLOEXEC;
+-        #[cfg(target_os = "macos")]
++        #[cfg(target_vendor = "apple")]
+         let flags = RecvFlags::DONTWAIT;
+ 
+         let mut cmsg_space = [MaybeUninit::uninit(); rustix::cmsg_space!(ScmRights(MAX_FDS_OUT))];
+@@ -90,7 +90,7 @@ impl Socket {
+             })
+             .flatten();
+         fds.extend(received_fds);
+-        #[cfg(target_os = "macos")]
++        #[cfg(target_vendor = "apple")]
+         for fd in fds.iter() {
+             if let Ok(flags) = rustix::io::fcntl_getfd(fd) {
+                 let _ = rustix::io::fcntl_setfd(fd, flags | rustix::io::FdFlags::CLOEXEC);
+@@ -103,7 +103,7 @@ impl Socket {
+ impl From<UnixStream> for Socket {
+     fn from(stream: UnixStream) -> Self {
+         // macOS doesn't have MSG_NOSIGNAL, but has SO_NOSIGPIPE instead
+-        #[cfg(target_os = "macos")]
++        #[cfg(target_vendor = "apple")]
+         let _ = rustix::net::sockopt::set_socket_nosigpipe(&stream, true);
+         Self { stream }
+     }
+diff --git a/vendor/wayland-cursor/src/lib.rs b/vendor/wayland-cursor/src/lib.rs
+index 99938017..f418e26c 100644
+--- a/vendor/wayland-cursor/src/lib.rs
++++ b/vendor/wayland-cursor/src/lib.rs
+@@ -436,6 +436,15 @@ pub struct FrameAndDuration {
+ 
+ /// Create a shared file descriptor in memory.
+ fn create_shm_fd() -> IoResult<OwnedFd> {
++    #[cfg(target_vendor = "apple")]
++    return darwin_unlinked_file("wayland-cursor-rs");
++
++    #[cfg(not(target_vendor = "apple"))]
++    create_shm_fd_posix()
++}
++
++#[cfg(not(target_vendor = "apple"))]
++fn create_shm_fd_posix() -> IoResult<OwnedFd> {
+     // Only try memfd on systems that provide it, (like Linux, Android)
+     #[cfg(any(target_os = "linux", target_os = "android"))]
+     loop {
+@@ -492,3 +501,36 @@ impl ObjectData for IgnoreObjectData {
+     }
+     fn destroyed(&self, _: wayland_client::backend::ObjectId) {}
+ }
++
++/// Darwin: a POSIX shm object can be sized only once (a second ftruncate fails EINVAL) and
++/// its name is limited to 31 bytes, but this pool grows with ftruncate. An unlinked regular
++/// file in $XDG_RUNTIME_DIR (else the temporary directory) can be grown and mapped shared.
++#[cfg(target_vendor = "apple")]
++fn darwin_unlinked_file(prefix: &str) -> std::io::Result<std::os::fd::OwnedFd> {
++    use std::os::unix::fs::OpenOptionsExt;
++    let dir = std::env::var_os("XDG_RUNTIME_DIR")
++        .filter(|dir| !dir.is_empty())
++        .map(std::path::PathBuf::from)
++        .unwrap_or_else(std::env::temp_dir);
++    loop {
++        let nanos = std::time::SystemTime::now()
++            .duration_since(std::time::UNIX_EPOCH)
++            .unwrap()
++            .subsec_nanos();
++        let path = dir.join(format!("{prefix}-{}-{nanos}", std::process::id()));
++        match std::fs::OpenOptions::new()
++            .read(true)
++            .write(true)
++            .create_new(true)
++            .mode(0o600)
++            .open(&path)
++        {
++            Ok(file) => {
++                let _ = std::fs::remove_file(&path);
++                return Ok(file.into());
++            }
++            Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => continue,
++            Err(err) => return Err(err),
++        }
++    }
++}
+diff --git a/vendor/winit/src/platform_impl/linux/mod.rs b/vendor/winit/src/platform_impl/linux/mod.rs
+index bc0e71c8..e1183108 100644
+--- a/vendor/winit/src/platform_impl/linux/mod.rs
++++ b/vendor/winit/src/platform_impl/linux/mod.rs
+@@ -1031,7 +1031,12 @@ fn is_main_thread() -> bool {
+     rustix::thread::gettid() == rustix::process::getpid()
+ }
+ 
+-#[cfg(any(target_os = "dragonfly", target_os = "freebsd", target_os = "openbsd"))]
++#[cfg(any(
++    target_os = "dragonfly",
++    target_os = "freebsd",
++    target_os = "openbsd",
++    target_vendor = "apple"
++))]
+ fn is_main_thread() -> bool {
+     use libc::pthread_main_np;
+ 
+diff --git a/vendor/winit/src/platform_impl/linux/wayland/event_loop/mod.rs b/vendor/winit/src/platform_impl/linux/wayland/event_loop/mod.rs
+index fef13f45..318e4a84 100644
+--- a/vendor/winit/src/platform_impl/linux/wayland/event_loop/mod.rs
++++ b/vendor/winit/src/platform_impl/linux/wayland/event_loop/mod.rs
+@@ -14,7 +14,9 @@ use std::time::{Duration, Instant};
+ 
+ use calloop::ping::Ping;
+ use rustix::event::{PollFd, PollFlags};
+-use rustix::pipe::{self, PipeFlags};
++use rustix::pipe;
++#[cfg(not(target_vendor = "apple"))]
++use rustix::pipe::PipeFlags;
+ use sctk::reexports::calloop::Error as CalloopError;
+ use sctk::reexports::calloop_wayland_source::WaylandSource;
+ use sctk::reexports::client::{globals, Connection, QueueHandle};
+@@ -749,7 +751,18 @@ impl PumpEventNotifier {
+         let control = Arc::new((Mutex::new(PumpEventNotifierAction::Pause), Condvar::new()));
+         let control_thread = Arc::clone(&control);
+ 
+-        let (read, write) = match pipe::pipe_with(PipeFlags::CLOEXEC | PipeFlags::NONBLOCK) {
++        #[cfg(not(target_vendor = "apple"))]
++        let pipe = pipe::pipe_with(PipeFlags::CLOEXEC | PipeFlags::NONBLOCK);
++        // Darwin has no pipe2: pipe, then close-on-exec and non-blocking on both ends.
++        #[cfg(target_vendor = "apple")]
++        let pipe = pipe::pipe().and_then(|(read, write)| {
++            for fd in [&read, &write] {
++                rustix::io::fcntl_setfd(fd, rustix::io::FdFlags::CLOEXEC)?;
++                rustix::io::ioctl_fionbio(fd, true)?;
++            }
++            Ok((read, write))
++        });
++        let (read, write) = match pipe {
+             Ok((read, write)) => (read, write),
+             Err(_) => return Self { control, handle: None, worker_waker: None },
+         };

@@ -1,0 +1,13 @@
+Package: alacritty
+Version: @DEB_ALACRITTY_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Depends: angle (>= 2.1.0+git20260630.a32d31d+es3-16+xios6), libwayland0, libxkbcommon0, libfreetype6, libfontconfig1, ncurses-term
+Section: X11/Wayland Apps
+Priority: optional
+Homepage: https://alacritty.org
+Description: Fast, cross-platform, OpenGL terminal emulator
+ Alacritty for Xios: a Wayland client of iosc or of a compositor nested in it
+ (niri, KDE), drawing with OpenGL ES through ANGLE and the iosc EGL shim.
+ Built without X11. Programs it starts (the shell, hints, spawn bindings) are
+ run through libiosexec, so scripts work.

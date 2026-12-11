@@ -1,0 +1,11 @@
+# proc-pidinfo-cwd: another process's working directory through proc_pidinfo (proc-pidinfo-cwd.c)
+# iPad13,16, iOS 16.6 (20G75), Dopamine rootless, run as mobile from /var/jb/var/mobile/tmp, 2026-12-11
+# Ad hoc signed (ldid -S), no entitlements. Args: foot's pid (mobile, in the niri session), 1 (launchd).
+# <jb> = /private/preboot/<hash>/dopamine-<id>/procursus
+
+child  pid 17789: cwd <jb>/usr/share
+self   pid 17788: cwd <jb>/var/mobile/tmp
+arg    pid 17610: cwd /
+arg    pid 1: returned 0 (want 2352), errno 1 Operation not permitted
+
+# Same-user processes: works (the path is the resolved one, /var/jb expanded). launchd (root): EPERM.

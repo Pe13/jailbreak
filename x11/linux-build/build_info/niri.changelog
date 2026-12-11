@@ -1,3 +1,11 @@
+niri (26.04+ios10) iphoneos-arm64-rootless; urgency=medium
+
+  * Patch 0005: the Mod+Return overlay title is "Open Terminal" (was
+    "Open Terminal (foot for now)"): with alacritty packaged, the bind's
+    terminal list now opens alacritty, as on CachyOS.
+
+ -- Xios <root@localhost>  Fri, 11 Dec 2026 18:30:00 +0100
+
 niri (26.04+ios9) iphoneos-arm64-rootless; urgency=medium
 
   * Patch 0007: spawned programs start through libiosexec, so `spawn`

@@ -32,6 +32,22 @@ with `shm_open` descriptors (names of 31 bytes at most) over Unix sockets.
   (`_dyld_image_count`) and, on a device without Dopamine, rerunning it.
 - **In code:** usable in our programs as declared.
 
+## Another process's working directory: `proc_pidinfo`, not `/proc`
+
+- **You see:** code that reads `/proc/<pid>/cwd` (a terminal opening a new window or a hint
+  command in the shell's folder) falls back to the home directory or errors with ENOENT.
+- **Fact:** iOS has no `/proc`. `proc_pidinfo(pid, PROC_PIDVNODEPATHINFO, 0, &info,
+  sizeof info)` returns a `struct proc_vnodepathinfo` whose `pvi_cdir.vip_path` is the process's
+  working directory: it worked for a child and for another process of the same user (`mobile`),
+  and failed EPERM for launchd. The path comes back resolved (`/var/jb` expanded to the
+  `/private/preboot/.../procursus` directory), which `chdir` accepts. The iOS SDK has no
+  `<libproc.h>`; the function is in libSystem, so declare it (and the struct, from macOS's
+  `<sys/proc_info.h>`) yourself. Rust's `libc` crate declares it for all Apple targets.
+- **Source:** iOS 16.6, 2026-12-11, as `mobile`, ad hoc signed: `proc-pidinfo-cwd.c`,
+  `proc-pidinfo-cwd-results-2026-12-11.txt`.
+- **In code:** take the macOS branch on iOS (`target_vendor = "apple"`, `__APPLE__`):
+  alacritty patch 0003 compiles its `src/macos/proc.rs` for iOS.
+
 ## Task ports
 
 Source: `x11/linux-build/probes-ios-platform/taskport.c` (README there), results in

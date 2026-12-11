@@ -15,7 +15,7 @@ recipe also installs as the system config /var/jb/etc/niri/config.kdl:
       - Mod+Return runs $TERMINAL, else the first installed terminal of Noctalia's own
         discovery list (src/system/terminal_launch.cpp, v5.6.0): x-terminal-emulator,
         ghostty, kitty, alacritty, wezterm, foot, konsole, gnome-terminal, kgx, ptyxis,
-        xterm. On the iPad that is foot, a temporary stand-in (CachyOS: alacritty).
+        xterm. On the iPad that is alacritty, as on CachyOS (foot before it was packaged).
       - Mod+E opens Luciole, the niri desktop's file manager (CachyOS: nautilus).
     Dropped with upstream's block: Mod+D/Mod+Space launcher and Mod+T terminal (our
     ios5 binds), Mod+Shift+E quit, Mod+Shift+Slash overlay, upstream's other binds.
@@ -375,8 +375,8 @@ Everything else is upstream's default. Checked with `niri validate` (26.04).
 +
 +    // ─── Applications ───
 +    // Xios: CachyOS runs alacritty; this runs $TERMINAL, else the first installed terminal of
-+    // Noctalia's own list (foot on the iPad until one of those before it is packaged).
-+    Mod+Return                          hotkey-overlay-title="Open Terminal (foot for now)" { spawn-sh "for t in $TERMINAL x-terminal-emulator ghostty kitty alacritty wezterm foot konsole gnome-terminal kgx ptyxis xterm; do command -v \"$t\" >/dev/null && exec \"$t\"; done"; }
++    // Noctalia's own list (alacritty on the iPad too, once installed; else foot).
++    Mod+Return                          hotkey-overlay-title="Open Terminal" { spawn-sh "for t in $TERMINAL x-terminal-emulator ghostty kitty alacritty wezterm foot konsole gnome-terminal kgx ptyxis xterm; do command -v \"$t\" >/dev/null && exec \"$t\"; done"; }
 +    Mod+B                               hotkey-overlay-title="Open Browser: firefox" { spawn "firefox"; }
 +
 +    // --- Noctalia ---

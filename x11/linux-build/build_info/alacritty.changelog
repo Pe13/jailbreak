@@ -1,0 +1,24 @@
+alacritty (0.17.0+ios2) iphoneos-arm64-rootless; urgency=medium
+
+  * Ship the man pages (alacritty.1, alacritty-msg.1, alacritty.5,
+    alacritty-bindings.5, alacritty-escapes.7), built from their scdoc
+    sources.
+
+ -- Xios <root@localhost>  Fri, 11 Dec 2026 18:30:00 +0100
+
+alacritty (0.17.0+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * First iOS build: a native Procursus recipe, crates vendored at setup.
+  * Patch 0001: an xios_wayland cfg makes winit, glutin and copypasta use
+    their Wayland/EGL paths on iOS instead of UIKit; the dlopen loaders try
+    Darwin library names, found through the binary's rpaths (ANGLE first).
+  * Patch 0002: Darwin branches in the vendored Wayland crates (pipes, socket
+    flags, main thread); sctk's and wayland-cursor's shm pools use an
+    unlinked file in XDG_RUNTIME_DIR, since a Darwin POSIX shm object cannot
+    grow and has a 31-byte name limit.
+  * Patch 0003: IUTF8 on the pty, the foreground cwd through proc_pidinfo,
+    spawned programs exec through libiosexec.
+  * Tested on the iPad in a niri slot: window opens, ANGLE GLES 3 context,
+    zsh runs and draws.
+
+ -- Xios <root@localhost>  Fri, 11 Dec 2026 18:00:00 +0100

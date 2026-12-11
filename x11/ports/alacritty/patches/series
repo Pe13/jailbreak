@@ -1,0 +1,3 @@
+0001-vendor-xios-wayland-platform.patch
+0002-vendor-darwin-pipes-poll-and-shm-pools.patch
+0003-ios-pty-utf8-cwd-and-spawn-through-libiosexec.patch

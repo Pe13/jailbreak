@@ -956,7 +956,7 @@ What Noctalia v5.6.0 itself uses (from its source and docs):
 | **Luciole** (file manager) | github.com/noctalia-dev/luciole, v1.1.0 (2026-12-08), MIT | Meson, C++23 (upstream verifies GCC/libstdc++ only; libc++ "not established") | Have: wayland-client/egl/cursor, wayland-protocols, EGL/GLES (shim), GLib/GIO 2.90, curl, libxml2, freetype, fontconfig, cairo, pango, harfbuzz, xkbcommon, gdk-pixbuf 2.44, librsvg, libpng, libarchive, liblzma, libacl 2.4.0 (in build_base), tomlplusplus, nlohmann-json, stb. Runtime: GVfs (trash, SFTP/SMB/WebDAV), shared-mime-info, an icon theme, gsettings schemas, xdg-desktop-portal for the file chooser; optional ffmpeg, poppler-utils, bat, 7-Zip | Shares Noctalia's `lib/` (UI toolkit, `lib/core/inotify`), so Noctalia patches 0001-0007 mostly carry over (float `from_chars` in 20 files, `std::format` in 75, inotify via libinotify-kqueue, eventfd/memfd/pipe2/SOCK_CLOEXEC shims). New: `statx` (11 files), `renameat2` (5, Darwin `renamex_np`), `FICLONE`/`copy_file_range` (Darwin `clonefile`/`copyfile`), `<linux/fs.h>`/`<linux/magic.h>` (5 each), `/proc/self/...` (process fds, 31 files mention `/proc/`), `sys/acl.h` POSIX.1e ACL editor (Darwin's ACL model differs: compile out), Linux xattr signatures, `prctl`, UDisks2 device mounting (no UDisks on iOS: off) | Medium-high: about Noctalia's size of port (838 source files), most of it already solved there; a week of sessions. GVfs is the open question for trash and remote places |
 | **ghostty** (first terminal in Noctalia's list after `x-terminal-emulator`) | github.com/ghostty-org/ghostty, v1.4.0, MIT | Zig build, Zig + GTK4/libadwaita on Linux | Zig toolchain for an iOS target (none here); GTK4/libadwaita we have | **To check:** its OpenGL renderer's minimum (desktop GL, not GLES, from memory) against ANGLE's GLES 3 | High, possibly blocked by the GL requirement |
 | **kitty** | github.com/kovidgoyal/kitty, v0.51.1, GPL-3.0 | setup.py, C + Python (+ Go for kittens) | Python 3, its own GLFW Wayland backend, fontconfig, harfbuzz | **To check:** it requires desktop OpenGL 3.1+ (from memory), ANGLE offers GLES | High, possibly blocked like ghostty |
-| **alacritty** | github.com/alacritty/alacritty, v0.17.0, Apache-2.0 | Cargo, Rust | winit + glutin; has a GLES 2 renderer | winit on `aarch64-apple-ios` compiles the UIKit backend, not Wayland (the same problem niri had, see "Headline facts"): needs a winit patch or a Wayland-only window path | Medium-high (we know the Rust cross setup from niri) |
+| **alacritty** | github.com/alacritty/alacritty, v0.17.0, Apache-2.0 | Cargo, Rust | winit + glutin; GLES 2 renderer | | **packaged** (`alacritty 0.17.0+ios1`, session 14) |
 | **wezterm** | github.com/wezterm/wezterm, release 20240203 (old; nightlies since), MIT | Cargo, Rust | its own `window` crate with a Wayland backend, OpenGL or WebGPU | large dependency tree; **to check** | High |
 | foot (now) | packaged (`foot 1.27.0+ios5`) | | | | done |
 
@@ -1922,6 +1922,45 @@ Fixed in kwin +ios20; details, before/after evidence and what is untested are in
   `--new-window` in my KDE slot and restored its saved tabs; it may have saved its tab state again
   when it was closed.
 
+## Session 14 (2026-12-11): alacritty
+
+`alacritty 0.17.0+ios1`: native recipe `recipes/alacritty.mk`, port patches
+`x11/ports/alacritty/patches/0001-0003`, control and changelog in `build_info/`, in
+`.xios_targets.txt`. Crates are vendored by `cargo vendor --locked` at setup (network; checked
+against `Cargo.lock`), like niri's release tarball but without one to download.
+
+- **The seam:** a port option `--cfg xios_wayland` in the target RUSTFLAGS. Cargo evaluates
+  `[target.'cfg(...)']` tables with it and build scripts see `CARGO_CFG_XIOS_WAYLAND`, so winit,
+  glutin (+ glutin_egl_sys) and copypasta treat iOS as a Wayland/EGL "free unix" only when it
+  is set (patch 0001). Any future winit/glutin app (Rust) can reuse the patch and the flag.
+- **dlopen by leaf name:** the loaders (wayland-sys, xkbcommon-dl, glutin) try Darwin names on
+  Apple; dyld searches the binary's `LC_RPATH` for a leaf name (probe `dlopen-leaf`), and the
+  recipe puts `/var/jb/lib/angle` (the iosc EGL shim) before `/var/jb/usr/lib`. No wrapper and
+  no `DYLD_LIBRARY_PATH`.
+- **shm pools:** sctk's and wayland-cursor's pools grow with `ftruncate`, which a Darwin POSIX
+  shm object refuses after the first time, and their shm names were over 31 bytes (the first
+  run panicked in `WinitState::new`, "File name too long"). On Apple they use an unlinked file
+  in `$XDG_RUNTIME_DIR` (patch 0002), as Luciole does for its resizable descriptors.
+- **pipe2:** the owner suggested xios-compat; not usable from Rust (its headers are `static
+  inline` C, and rustix compiles `pipe_with` out on Apple before libc is reached), so the
+  crates use pipe + fcntl under `target_vendor = "apple"` (patch 0002 header says so).
+- **alacritty itself (patch 0003):** IUTF8 on the pty; the foreground cwd through
+  `proc_pidinfo` (new probe `proc-pidinfo-cwd.c`, results 2026-12-11: works for same-user
+  processes, EPERM for launchd); the shell and spawned programs exec through libiosexec
+  (niri patch 0007's module).
+
+Tested on the iPad, niri slot: a scratch build, then the installed deb launched by
+`niri msg action spawn -- alacritty`: window with client-side title bar, `Using EGL 1.5`,
+`ANGLE Metal Renderer: Apple M1 GPU`, GLES 3.0 context with the GLES 2 renderer, `iosc_egl: window
+surface ... 3 IOSurface buffers`, zsh starts and draws (fastfetch output). **Not tested:**
+keyboard input (iosc-input-test into the detached slot reached neither alacritty nor foot, and
+the owner was using the iPad, so I did not attach the desktop), the clipboard, URL hints (no
+`xdg-open` on the iPad), resizing, the KDE desktop. The alacritty window I started is still
+open in the niri slot (pid 18242 at the time).
+
+Side effect: niri's Mod+Return list puts alacritty before foot, so with alacritty installed it
+opens alacritty. Its overlay title was "foot for now" until niri +ios10 (question 63).
+
 ## Pending items in existing packages
 
 (none yet)
@@ -2543,3 +2582,9 @@ the pristine tree the patches are diffed against, `mkpatch.sh` + `hdr-0001.txt` 
    user config instead.
 58-61. Moved to `keyboard.md` (iOS layouts in the desktops, Home/Lock remap, KeyRemap app),
    renumbered 1-3 there (owner, 2026-12-11).
+62. **Done (owner: yes, scdoc installed, 2026-12-11; alacritty 0.17.0+ios2):** the man pages are
+   built from their scdoc sources at build time.
+63. **Done (owner: yes, 2026-12-11; niri 26.04+ios10):** Mod+Return keeps Noctalia's order, so it
+   opens alacritty; the overlay title is now "Open Terminal".
+64. **Done (owner: yes, 2026-12-11):** the `proc_pidinfo` cwd fact is in `processes-and-ipc.md`
+   ("Another process's working directory").
