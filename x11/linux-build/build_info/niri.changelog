@@ -1,3 +1,12 @@
+niri (26.04+ios9) iphoneos-arm64-rootless; urgency=medium
+
+  * Patch 0007: spawned programs start through libiosexec, so `spawn`
+    binds can run #!/bin/sh scripts. Mod+B did nothing in +ios8: niri
+    could not exec /var/jb/usr/bin/firefox (a #!/bin/sh wrapper) and
+    logged ENOENT, since rootless iOS has no /bin/sh.
+
+ -- Xios <root@localhost>  Fri, 11 Dec 2026 16:00:00 +0100
+
 niri (26.04+ios8) iphoneos-arm64-rootless; urgency=medium
 
   * Default config (patch 0005): the key bindings are now CachyOS's niri +

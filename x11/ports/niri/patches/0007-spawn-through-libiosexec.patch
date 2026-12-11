@@ -1,0 +1,87 @@
+Subject: [PATCH] niri: start spawned programs through libiosexec (scripts on rootless iOS)
+
+Symptom: Mod+B (`spawn "firefox"`) opened nothing; niri.log said
+`error spawning "firefox": Os { code: 2, kind: NotFound }`, while
+`spawn-sh "firefox"` worked. /var/jb/usr/bin/firefox is a `#!/bin/sh` script.
+Cause: rootless iOS has no /bin/sh and the kernel resolves a `#!` interpreter
+literally, so exec of such a script gives ENOENT unless the caller goes through
+libiosexec (x11/docs/ios-wiki/filesystem-and-users.md, "There is no /bin/sh";
+fix strategy: start children through libiosexec when the caller is ours). niri
+already links -liosexec, but std's Command calls libc's execvp.
+Fix: on Apple targets the last pre_exec hook of do_spawn (non-systemd path, the one
+built here) calls libiosexec's ie_execvp with the same program and arguments; it
+returns only on failure, and the error then reaches niri as before. The argv is
+built before the fork. Affects every `spawn` action and `spawn-at-startup`.
+Not for upstream (Apple targets only); drop if std or Smithay ever exec through
+posix_spawn with an interposed libiosexec.
+--- a/src/utils/spawning.rs
++++ b/src/utils/spawning.rs
+@@ -189,6 +189,10 @@
+         });
+     }
+ 
++    // Xios: exec through libiosexec, so that scripts start (see ios_exec).
++    #[cfg(target_vendor = "apple")]
++    ios_exec::exec_through_libiosexec(&mut process);
++
+     let child = match process.spawn() {
+         Ok(child) => child,
+         Err(err) => {
+@@ -483,3 +487,57 @@
+         Ok(())
+     }
+ }
++
++/// Xios: rootless iOS has no `/bin/sh`, and the kernel resolves a script's `#!` interpreter
++/// literally, so exec'ing a `#!/bin/sh` script (such as /var/jb/usr/bin/firefox) fails with
++/// ENOENT. libiosexec's exec functions run such scripts with the interpreter under the
++/// jailbreak prefix. std's Command calls the plain libc ones, so the last pre_exec hook calls
++/// `ie_execvp` instead; it returns only on failure, and the error then reaches the parent as
++/// before. std has already applied the child's environment when the hooks run.
++#[cfg(target_vendor = "apple")]
++mod ios_exec {
++    use std::ffi::{CString, OsStr};
++    use std::io;
++    use std::os::unix::ffi::OsStrExt;
++    use std::os::unix::process::CommandExt;
++    use std::process::Command;
++
++    extern "C" {
++        fn ie_execvp(file: *const libc::c_char, argv: *const *const libc::c_char) -> libc::c_int;
++    }
++
++    /// argv, built before the fork: the child must not allocate.
++    struct Argv {
++        _strings: Vec<CString>,
++        ptrs: Vec<*const libc::c_char>,
++    }
++    // The pointers point into `_strings`, which the struct owns and never changes.
++    unsafe impl Send for Argv {}
++    unsafe impl Sync for Argv {}
++
++    impl Argv {
++        /// Returns only if the exec failed. A method, so that the closure below captures the
++        /// whole Argv (Send + Sync) and not its pointer field alone.
++        fn exec(&self) -> io::Error {
++            unsafe { ie_execvp(self.ptrs[0], self.ptrs.as_ptr()) };
++            io::Error::last_os_error()
++        }
++    }
++
++    pub fn exec_through_libiosexec(process: &mut Command) {
++        let to_c = |s: &OsStr| CString::new(s.as_bytes()).ok();
++        let strings: Option<Vec<CString>> = std::iter::once(process.get_program())
++            .chain(process.get_args())
++            .map(to_c)
++            .collect();
++        // An argument with a NUL byte: leave it to std, which reports the error.
++        let Some(strings) = strings else { return };
++        let mut ptrs: Vec<*const libc::c_char> = strings.iter().map(|s| s.as_ptr()).collect();
++        ptrs.push(std::ptr::null());
++        let argv = Argv { _strings: strings, ptrs };
++
++        unsafe {
++            process.pre_exec(move || Err(argv.exec()));
++        }
++    }
++}

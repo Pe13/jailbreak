@@ -4,3 +4,4 @@
 0004-niri-iosc-backend.patch
 0005-xios-default-config.patch
 0006-calloop-unregister-fds-in-kill.patch
+0007-spawn-through-libiosexec.patch
