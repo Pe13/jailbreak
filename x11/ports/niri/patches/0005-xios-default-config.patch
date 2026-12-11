@@ -1,0 +1,108 @@
+Subject: [PATCH] niri: Xios default config (Super, Noctalia's terminal, launcher and lock)
+
+What: resources/default-config.kdl, which niri embeds as its default and which the
+recipe also installs as the system config /var/jb/etc/niri/config.kdl, binds the
+programs Noctalia itself uses:
+  - Mod+Return and Mod+T open a terminal the way Noctalia's own terminal discovery
+    (src/system/terminal_launch.cpp, v5.6.0) picks one: $TERMINAL, else the first of
+    x-terminal-emulator, ghostty, kitty, alacritty, wezterm, foot, konsole,
+    gnome-terminal, kgx, ptyxis, xterm on PATH. Noctalia has no terminal of its own.
+    On the iPad that resolves to foot, a temporary stand-in until one of the
+    terminals Noctalia tries first is packaged (upstream niri: Mod+T alacritty).
+  - Mod+D and Mod+Space toggle Noctalia's launcher, Mod+S its control center
+    (`noctalia msg panel-toggle ...`, the binds Noctalia's niri page suggests;
+    upstream: fuzzel). Cmd+Space only reaches the desktop when Settings > Xios sends
+    it there; Mod+D always does.
+  - Super+Alt+L locks with Noctalia's lock screen (`noctalia msg session lock`;
+    upstream: swaylock, not packaged).
+  - No waybar at startup: the session (run-niri-session.sh) starts Noctalia.
+  - Comments say that Mod is Super (the iPad's Cmd key) under the iosc backend
+    (patch 0004) and that quitting niri ends the whole desktop.
+No file manager bind: Noctalia's file manager (luciole) is not packaged yet.
+Also (ios6, 2026-12-10):
+  - A global window rule `draw-border-with-background false`: upstream draws the
+    focus ring as a solid rectangle behind windows with client-side decorations, which
+    shows through translucent windows. On the iPad the focused Luciole (50% background
+    opacity) and foot (colors.alpha 0.5) showed a flat light-blue fill (the ring's
+    colour) instead of the wallpaper; unfocused ones were right.
+  - A comment on the "iosc" output and its default scale (patch 0004).
+Everything else is upstream's default.
+--- a/resources/default-config.kdl
++++ b/resources/default-config.kdl
+@@ -69,6 +69,11 @@
+     // focus-follows-mouse max-scroll-amount="0%"
+ }
+ 
++// Xios: the iPad's output is called "iosc". With no scale set here its scale follows the
++// iosc window's buffer scale (2 on the iPad, the same 1180x820-point desktop as KDE); set
++// one to make everything larger or smaller, e.g. `output "iosc" { scale 1.5; }`.
++// niri applies the change as soon as the file is saved.
++
+ // You can configure outputs by their name, which you can find
+ // by running `niri msg outputs` while inside a niri instance.
+ // The built-in laptop monitor is usually called "eDP-1".
+@@ -267,8 +272,9 @@
+ // which may be more convenient to use.
+ // See the binds section below for more spawn examples.
+ 
+-// This line starts waybar, a commonly used bar for Wayland compositors.
+-spawn-at-startup "waybar"
++// Xios: the niri session (xios-session's niri preset) starts the Noctalia shell itself,
++// so nothing is started here. Upstream starts waybar on this line.
++// spawn-at-startup "waybar"
+ 
+ // To run a shell command (with variables, pipes, etc.), use spawn-sh-at-startup:
+ // spawn-sh-at-startup "qs -c ~/source/qs/MyAwesomeShell"
+@@ -308,6 +314,15 @@
+ // Find more information on the wiki:
+ // https://niri-wm.github.io/niri/Configuration:-Window-Rules
+ 
++// Xios: draw the focus ring and border around windows, never as a solid rectangle behind
++// them. niri's default draws them behind a window that has client-side decorations, which
++// showed through translucent windows as a flat light-blue fill (Luciole at 50% background
++// opacity, foot with colors.alpha) instead of the wallpaper. A rule of your own with
++// `draw-border-with-background true` brings the upstream behaviour back.
++window-rule {
++    draw-border-with-background false
++}
++
+ // Work around WezTerm's initial configure bug
+ // by setting an empty default-column-width.
+ window-rule {
+@@ -353,6 +368,7 @@
+     //
+     // "Mod" is a special modifier equal to Super when running on a TTY, and to Alt
+     // when running as a winit window.
++    // Xios: nested in iosc, Mod is Super, which is the iPad keyboard's Cmd key.
+     //
+     // Most actions that you can bind here can also be invoked programmatically with
+     // `niri msg action do-something`.
+@@ -362,9 +378,17 @@
+     Mod+Shift+Slash { show-hotkey-overlay; }
+ 
+     // Suggested binds for running programs: terminal, app launcher, screen locker.
+-    Mod+T hotkey-overlay-title="Open a Terminal: alacritty" { spawn "alacritty"; }
+-    Mod+D hotkey-overlay-title="Run an Application: fuzzel" { spawn "fuzzel"; }
+-    Super+Alt+L hotkey-overlay-title="Lock the Screen: swaylock" { spawn "swaylock"; }
++    // Xios: the terminal, launcher and lock screen are the ones Noctalia uses.
++    // Noctalia has no terminal of its own. Like Noctalia's terminal discovery, this runs
++    // $TERMINAL, else the first of its list that is installed. On the iPad that is foot,
++    // a TEMPORARY stand-in: none of the terminals Noctalia tries first (ghostty, kitty,
++    // alacritty, wezterm) is packaged yet. Installing one makes these binds use it.
++    Mod+Return hotkey-overlay-title="Open a Terminal (foot for now)" { spawn-sh "for t in $TERMINAL x-terminal-emulator ghostty kitty alacritty wezterm foot konsole gnome-terminal kgx ptyxis xterm; do command -v \"$t\" >/dev/null && exec \"$t\"; done"; }
++    Mod+T hotkey-overlay-title=null { spawn-sh "for t in $TERMINAL x-terminal-emulator ghostty kitty alacritty wezterm foot konsole gnome-terminal kgx ptyxis xterm; do command -v \"$t\" >/dev/null && exec \"$t\"; done"; }
++    Mod+D hotkey-overlay-title="Run an Application: Noctalia launcher" { spawn "noctalia" "msg" "panel-toggle" "launcher"; }
++    Mod+Space hotkey-overlay-title=null { spawn "noctalia" "msg" "panel-toggle" "launcher"; }
++    Mod+S hotkey-overlay-title="Control Center: Noctalia" { spawn "noctalia" "msg" "panel-toggle" "control-center"; }
++    Super+Alt+L hotkey-overlay-title="Lock the Screen: Noctalia" { spawn "noctalia" "msg" "session" "lock"; }
+
+     // Use spawn-sh to run a shell command. Do this if you need pipes, multiple commands, etc.
+     // Note: the entire command goes as a single argument. It's passed verbatim to `sh -c`.
+@@ -623,6 +647,7 @@
+     Mod+Escape allow-inhibiting=false { toggle-keyboard-shortcuts-inhibit; }
+ 
+     // The quit action will show a confirmation dialog to avoid accidental exits.
++    // Xios: quitting niri ends the whole desktop, like logging out of KDE.
+     Mod+Shift+E { quit; }
+     Ctrl+Alt+Delete { quit; }
+ 

@@ -1,0 +1,99 @@
+Subject: [PATCH] vendor/calloop: unregister fds in kill (backport of calloop PR #245)
+
+Symptom: on the iPad niri panicked at src/utils/transaction.rs:119 (`make_ping().unwrap()`
+then `insert_source(...).unwrap()`: IoError(Kind(AlreadyExists))), a few minutes into a
+session with a terminal and Noctalia's launcher open; before that, "error making IPC stream
+async: AlreadyExists" for IPC clients from the first seconds of the session.
+Cause: calloop::io::Async (niri's IPC streams) never deregisters its fd from the poller:
+`kill` only empties the slot, and `is_registered` was never set, so `unregister` skipped it
+too. On Linux epoll that is harmless (a closed fd leaves the epoll set by itself). polling's
+kqueue backend keeps its own set of registered fds, so the closed fd's number stays
+"registered" and the next source that gets the same number fails with AlreadyExists.
+Fix: upstream calloop commit 49c1f045ef8221aece4b32f2889596b6e1c29c43 (PR #245, "Unregister
+fds in kill", merged 2026-10-01, written for the same niri crash on FreeBSD): `register` and
+`reregister` record the registration, `kill` unregisters before emptying the slot. Applied
+by hand to calloop 0.14.4 (its `register` has no inner unsafe block); the PR's two tests
+are not included.
+Expiry: drop when niri locks a calloop release that contains the commit (> 0.14.4).
+--- a/vendor/calloop/src/io.rs
++++ b/vendor/calloop/src/io.rs
+@@ -201,30 +201,61 @@
+ 
+ impl<Data> IoLoopInner for LoopInner<'_, Data> {
+     unsafe fn register(&self, dispatcher: &RefCell<IoDispatcher>) -> crate::Result<()> {
+-        let disp = dispatcher.borrow();
+-        self.poll.borrow_mut().register(
+-            unsafe { BorrowedFd::borrow_raw(disp.fd) },
+-            Interest::EMPTY,
+-            Mode::OneShot,
+-            disp.token.expect("No token for IO dispatcher"),
+-        )
++        let result = {
++            let disp = dispatcher.borrow();
++            self.poll.borrow_mut().register(
++                unsafe { BorrowedFd::borrow_raw(disp.fd) },
++                Interest::EMPTY,
++                Mode::OneShot,
++                disp.token.expect("No token for IO dispatcher"),
++            )
++        };
++
++        if result.is_ok() {
++            dispatcher.borrow_mut().is_registered = true
++        }
++
++        result
+     }
+ 
+     fn reregister(&self, dispatcher: &RefCell<IoDispatcher>) -> crate::Result<()> {
+-        let disp = dispatcher.borrow();
+-        self.poll.borrow_mut().reregister(
+-            unsafe { BorrowedFd::borrow_raw(disp.fd) },
+-            disp.interest,
+-            Mode::OneShot,
+-            disp.token.expect("No token for IO dispatcher"),
+-        )
++        let result = {
++            let disp = dispatcher.borrow();
++            self.poll.borrow_mut().reregister(
++                unsafe { BorrowedFd::borrow_raw(disp.fd) },
++                disp.interest,
++                Mode::OneShot,
++                disp.token.expect("No token for IO dispatcher"),
++            )
++        };
++
++        if result.is_ok() {
++            dispatcher.borrow_mut().is_registered = true;
++        }
++
++        result
+     }
+ 
+     fn kill(&self, dispatcher: &RefCell<IoDispatcher>) {
+-        let token = dispatcher
+-            .borrow()
+-            .token
+-            .expect("No token for IO dispatcher");
++        let (token, fd, registered) = {
++            let disp = dispatcher.borrow();
++            (
++                disp.token.expect("No token for IO dispatcher"),
++                disp.fd,
++                disp.is_registered,
++            )
++        };
++
++        if registered
++            && self
++                .poll
++                .borrow_mut()
++                .unregister(unsafe { BorrowedFd::borrow_raw(fd) })
++                .is_ok()
++        {
++            dispatcher.borrow_mut().is_registered = false;
++        }
++
+         if let Ok(slot) = self.sources.borrow_mut().get_mut(token.inner) {
+             slot.source = None;
+         }

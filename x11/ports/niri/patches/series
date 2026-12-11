@@ -1,0 +1,6 @@
+0001-vendor-apple-cfg-for-ios.patch
+0002-niri-tty-and-winit-features.patch
+0003-smithay-foreign-buffers-and-egl-library.patch
+0004-niri-iosc-backend.patch
+0005-xios-default-config.patch
+0006-calloop-unregister-fds-in-kill.patch

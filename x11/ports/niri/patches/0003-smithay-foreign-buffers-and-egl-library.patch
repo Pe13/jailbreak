@@ -1,0 +1,498 @@
+Subject: [PATCH] smithay: foreign wl_buffers, and the EGL library name at build time
+
+Symptom: niri on iOS shows nothing for GPU clients. Every GL client here draws through the
+iosc EGL shim into IOSurfaces and attaches them as wl_buffers of the private
+iosc_iosurface protocol (iOS has no dmabuf), and Smithay knows only shm, dmabuf, wl_drm
+(EGL) and single-pixel buffers: such a surface has no size and no texture.
+Cause: Smithay has no way for a compositor to describe and import a buffer type of its
+own. It also dlopens "libEGL.so.1", while the Xios EGL is /var/jb/lib/angle/libEGL.dylib.
+Fix (generic, behind a new feature `foreign_buffers`, off by default):
+  - renderer::foreign::ForeignBufferHandler: the compositor installs one handler that gives
+    a foreign buffer's size, alpha and orientation and imports it into a GL texture
+    (called with the renderer's context current). buffer_type() reports such buffers as
+    BufferType::Foreign; buffer_dimensions/has_alpha/y_inverted ask the handler.
+  - ImportForeignWl: ImportAll gains a Foreign arm; GlesRenderer imports through the
+    handler and owns the returned texture; Pixman, Glow, Multi and the test renderer
+    import nothing.
+  - egl::ffi::egl::LIB loads option_env!("SMITHAY_EGL_LIBRARY"), default "libEGL.so.1".
+    The recipe sets the shim's path, the same image libxios_glue links, so the process has
+    one copy of the shim.
+  - gles/shaders: the EXTERNAL texture-program variant falls back to the plain 2D one when it
+    does not compile. ANGLE on Metal has no GL_OES_EGL_image_external, so the renderer
+    failed to start ("Failed to compile Shader"); it never gets external textures there.
+  - utils/sealed_file (keymaps): on Apple platforms an unlinked regular file behind a
+    read-only descriptor instead of shm_open. Darwin refuses write(2) on a shm object
+    (ENXIO, "Device not configured") and cannot map one MAP_PRIVATE (EINVAL), which Wayland
+    clients use for keymaps (probe shm-map-private, 2026-12-08). Without this every client
+    got no usable keymap: foot received key events and typed nothing.
+niri's iosc backend (0004) implements the handler for iosc_iosurface. Not upstreamable as
+is (one global handler); good enough for one compositor per process.
+
+--- a/vendor/smithay/Cargo.toml
++++ b/vendor/smithay/Cargo.toml
+@@ -143,6 +143,7 @@
+     "gbm/use_bindgen",
+     "input/use_bindgen",
+ ]
++foreign_buffers = ["wayland_frontend"]
+ use_system_lib = [
+     "wayland_frontend",
+     "wayland-backend/server_system",
+--- a/vendor/smithay/src/backend/egl/ffi.rs
++++ b/vendor/smithay/src/backend/egl/ffi.rs
+@@ -144,8 +144,12 @@
+     use libloading::Library;
+     use std::sync::{LazyLock, Once};
+ 
+-    pub static LIB: LazyLock<Library> =
+-        LazyLock::new(|| unsafe { Library::new("libEGL.so.1") }.expect("Failed to load LibEGL"));
++    /// The EGL library: `libEGL.so.1`, or the path in `SMITHAY_EGL_LIBRARY` at build time
++    /// (for platforms where the EGL implementation has another name or lives elsewhere).
++    pub static LIB: LazyLock<Library> = LazyLock::new(|| {
++        unsafe { Library::new(option_env!("SMITHAY_EGL_LIBRARY").unwrap_or("libEGL.so.1")) }
++            .expect("Failed to load LibEGL")
++    });
+ 
+     pub static LOAD: Once = Once::new();
+     pub static DEBUG: Once = Once::new();
+--- a/vendor/smithay/src/backend/renderer/gles/error.rs
++++ b/vendor/smithay/src/backend/renderer/gles/error.rs
+@@ -41,6 +41,10 @@
+     /// The given buffer has an unknown pixel format
+     #[error("Unknown pixel format")]
+     UnknownPixelFormat,
++    /// The foreign buffer handler could not import a buffer
++    #[cfg(feature = "foreign_buffers")]
++    #[error("Failed to import a foreign buffer: {0}")]
++    ForeignBufferError(String),
+     /// The given buffer has an unsupported pixel format
+     #[error("Unsupported pixel format: {0:?}")]
+     UnsupportedPixelFormat(Fourcc),
+@@ -118,6 +122,8 @@
+             | x @ GlesError::UnknownUniform(_)
+             | x @ GlesError::EGLBufferAccessError(_)
+             | x @ GlesError::SyncInterrupted => SwapBuffersError::TemporaryFailure(Box::new(x)),
++            #[cfg(feature = "foreign_buffers")]
++            x @ GlesError::ForeignBufferError(_) => SwapBuffersError::TemporaryFailure(Box::new(x)),
+         }
+     }
+     #[cfg(not(feature = "wayland_frontend"))]
+@@ -144,6 +150,8 @@
+             | x @ GlesError::UnknownUniform(_)
+             | x @ GlesError::BindBufferEGLError(_)
+             | x @ GlesError::SyncInterrupted => SwapBuffersError::TemporaryFailure(Box::new(x)),
++            #[cfg(feature = "foreign_buffers")]
++            x @ GlesError::ForeignBufferError(_) => SwapBuffersError::TemporaryFailure(Box::new(x)),
+         }
+     }
+ }
+--- a/vendor/smithay/src/backend/renderer/gles/mod.rs
++++ b/vendor/smithay/src/backend/renderer/gles/mod.rs
+@@ -1298,6 +1298,44 @@
+ #[cfg(feature = "wayland_frontend")]
+ impl ImportDmaWl for GlesRenderer {}
+ 
++#[cfg(feature = "foreign_buffers")]
++impl super::ImportForeignWl for GlesRenderer {
++    #[instrument(level = "trace", parent = &self.span, skip(self))]
++    #[profiling::function]
++    fn import_foreign_buffer(
++        &mut self,
++        buffer: &wl_buffer::WlBuffer,
++        _surface: Option<&crate::wayland::compositor::SurfaceData>,
++        _damage: &[Rectangle<i32, BufferCoord>],
++    ) -> Option<Result<GlesTexture, GlesError>> {
++        let handler = super::foreign::handler_for(buffer)?;
++        let size = handler.dimensions(buffer)?;
++        let has_alpha = handler.has_alpha(buffer);
++        let y_inverted = handler.y_inverted(buffer);
++        if let Err(err) = unsafe { self.egl.make_current() } {
++            return Some(Err(err.into()));
++        }
++        // The handler re-imports on every commit: the client reuses a few buffers, and a
++        // new frame in one of them has to be waited on again.
++        let display = self.egl.display().get_display_handle().handle;
++        let tex = match handler.import_gles(display, &self.gl, buffer) {
++            Ok(tex) => tex,
++            Err(err) => return Some(Err(GlesError::ForeignBufferError(err))),
++        };
++        Some(Ok(GlesTexture(Arc::new(GlesTextureInternal {
++            texture: tex,
++            sync: RwLock::default(),
++            format: Some(ffi::RGBA8),
++            has_alpha,
++            is_external: false,
++            y_inverted,
++            size,
++            egl_images: None,
++            destruction_callback_sender: self.gles_cleanup().sender.clone(),
++        }))))
++    }
++}
++
+ impl GlesRenderer {
+     #[profiling::function]
+     fn existing_dmabuf_texture(&self, buffer: &Dmabuf) -> Result<Option<GlesTexture>, GlesError> {
+--- a/vendor/smithay/src/backend/renderer/gles/shaders/mod.rs
++++ b/vendor/smithay/src/backend/renderer/gles/shaders/mod.rs
+@@ -214,7 +214,16 @@
+         variants: [
+             create_variant(&[])?,
+             create_variant(&[shaders::NO_ALPHA])?,
+-            create_variant(&[shaders::EXTERNAL])?,
++            match create_variant(&[shaders::EXTERNAL]) {
++                Ok(variant) => variant,
++                // A driver without GL_OES_EGL_image_external (ANGLE on Metal) cannot compile
++                // this variant, and never gives external textures either: the plain variant
++                // stands in for it.
++                Err(_) => {
++                    tracing::warn!("external texture shader unavailable; using the 2D one");
++                    create_variant(&[])?
++                }
++            },
+         ],
+         destruction_callback_sender,
+     })))
+--- a/vendor/smithay/src/backend/renderer/glow.rs
++++ b/vendor/smithay/src/backend/renderer/glow.rs
+@@ -530,6 +530,8 @@
+ 
+ #[cfg(feature = "wayland_frontend")]
+ impl ImportDmaWl for GlowRenderer {}
++#[cfg(feature = "foreign_buffers")]
++impl super::ImportForeignWl for GlowRenderer {}
+ 
+ impl ExportMem for GlowRenderer {
+     type TextureMapping = GlesMapping;
+--- a/vendor/smithay/src/backend/renderer/mod.rs
++++ b/vendor/smithay/src/backend/renderer/mod.rs
+@@ -692,7 +692,8 @@
+ #[cfg(all(
+     feature = "wayland_frontend",
+     feature = "backend_egl",
+-    feature = "use_system_lib"
++    feature = "use_system_lib",
++    not(feature = "foreign_buffers")
+ ))]
+ impl<R: Renderer + ImportMemWl + ImportEgl + ImportDmaWl> ImportAll for R {
+     #[profiling::function]
+@@ -713,7 +714,32 @@
+ 
+ #[cfg(all(
+     feature = "wayland_frontend",
+-    not(all(feature = "backend_egl", feature = "use_system_lib"))
++    feature = "backend_egl",
++    feature = "use_system_lib",
++    feature = "foreign_buffers"
++))]
++impl<R: Renderer + ImportMemWl + ImportEgl + ImportDmaWl + ImportForeignWl> ImportAll for R {
++    #[profiling::function]
++    fn import_buffer(
++        &mut self,
++        buffer: &wl_buffer::WlBuffer,
++        surface: Option<&SurfaceData>,
++        damage: &[Rectangle<i32, BufferCoord>],
++    ) -> Option<Result<Self::TextureId, Self::Error>> {
++        match buffer_type(buffer) {
++            Some(BufferType::Shm) => Some(self.import_shm_buffer(buffer, surface, damage)),
++            Some(BufferType::Egl) => Some(self.import_egl_buffer(buffer, surface, damage)),
++            Some(BufferType::Dma) => Some(self.import_dma_buffer(buffer, surface, damage)),
++            Some(BufferType::Foreign) => self.import_foreign_buffer(buffer, surface, damage),
++            _ => None,
++        }
++    }
++}
++
++#[cfg(all(
++    feature = "wayland_frontend",
++    not(all(feature = "backend_egl", feature = "use_system_lib")),
++    not(feature = "foreign_buffers")
+ ))]
+ impl<R: Renderer + ImportMemWl + ImportDmaWl> ImportAll for R {
+     fn import_buffer(
+@@ -730,6 +756,27 @@
+     }
+ }
+ 
++#[cfg(all(
++    feature = "wayland_frontend",
++    not(all(feature = "backend_egl", feature = "use_system_lib")),
++    feature = "foreign_buffers"
++))]
++impl<R: Renderer + ImportMemWl + ImportDmaWl + ImportForeignWl> ImportAll for R {
++    fn import_buffer(
++        &mut self,
++        buffer: &wl_buffer::WlBuffer,
++        surface: Option<&SurfaceData>,
++        damage: &[Rectangle<i32, BufferCoord>],
++    ) -> Option<Result<Self::TextureId, Self::Error>> {
++        match buffer_type(buffer) {
++            Some(BufferType::Shm) => Some(self.import_shm_buffer(buffer, surface, damage)),
++            Some(BufferType::Dma) => Some(self.import_dma_buffer(buffer, surface, damage)),
++            Some(BufferType::Foreign) => self.import_foreign_buffer(buffer, surface, damage),
++            _ => None,
++        }
++    }
++}
++
+ /// Trait for renderers supporting exporting contents of framebuffers or textures into memory.
+ pub trait ExportMem: Renderer {
+     /// Texture type representing a downloaded pixel buffer.
+@@ -868,6 +915,82 @@
+ }
+ 
+ #[cfg(feature = "wayland_frontend")]
++/// Buffers whose protocol the compositor implements itself, outside smithay.
++///
++/// A compositor that creates `wl_buffer`s from a private protocol (for example one sharing
++/// platform GPU surfaces where there is no dmabuf) registers a [`ForeignBufferHandler`].
++/// [`buffer_type`] then reports those buffers as [`BufferType::Foreign`], their size and
++/// alpha come from the handler, and renderers that implement [`ImportForeignWl`] import them
++/// through it.
++#[cfg(feature = "foreign_buffers")]
++pub mod foreign {
++    use std::sync::{Arc, RwLock};
++
++    use wayland_server::protocol::wl_buffer::WlBuffer;
++
++    use crate::utils::{Buffer as BufferCoord, Size};
++
++    /// Describes and imports buffers of a compositor-defined type.
++    pub trait ForeignBufferHandler: Send + Sync {
++        /// The buffer's size in buffer pixels, or `None` if `buffer` is not one of this
++        /// handler's buffers.
++        fn dimensions(&self, buffer: &WlBuffer) -> Option<Size<i32, BufferCoord>>;
++
++        /// Whether the buffer's format has an alpha channel.
++        fn has_alpha(&self, buffer: &WlBuffer) -> bool;
++
++        /// Whether the buffer's rows are stored bottom first.
++        fn y_inverted(&self, buffer: &WlBuffer) -> bool;
++
++        /// Import `buffer` into a new GL texture for the GLES renderer.
++        ///
++        /// Called with the renderer's EGL context current on `display`. Returns the name of a
++        /// GL texture that the renderer takes ownership of (it is deleted with the
++        /// returned texture).
++        #[cfg(feature = "renderer_gl")]
++        fn import_gles(
++            &self,
++            display: crate::backend::egl::ffi::egl::types::EGLDisplay,
++            gl: &crate::backend::renderer::gles::ffi::Gles2,
++            buffer: &WlBuffer,
++        ) -> Result<u32, String>;
++    }
++
++    static HANDLER: RwLock<Option<Arc<dyn ForeignBufferHandler>>> = RwLock::new(None);
++
++    /// Install (or with `None` remove) the handler for foreign buffers.
++    pub fn set_foreign_buffer_handler(handler: Option<Arc<dyn ForeignBufferHandler>>) {
++        *HANDLER.write().unwrap() = handler;
++    }
++
++    /// The installed handler, if any.
++    pub fn foreign_buffer_handler() -> Option<Arc<dyn ForeignBufferHandler>> {
++        HANDLER.read().unwrap().clone()
++    }
++
++    /// The handler, if `buffer` is one of its buffers.
++    pub(crate) fn handler_for(buffer: &WlBuffer) -> Option<Arc<dyn ForeignBufferHandler>> {
++        foreign_buffer_handler().filter(|h| h.dimensions(buffer).is_some())
++    }
++}
++#[cfg(feature = "foreign_buffers")]
++pub use foreign::{ForeignBufferHandler, set_foreign_buffer_handler};
++
++/// Renderers that can import [`BufferType::Foreign`] buffers.
++#[cfg(feature = "foreign_buffers")]
++pub trait ImportForeignWl: Renderer {
++    /// Import a buffer of the installed [`ForeignBufferHandler`], or `None` if this renderer
++    /// cannot.
++    fn import_foreign_buffer(
++        &mut self,
++        _buffer: &wl_buffer::WlBuffer,
++        _surface: Option<&crate::wayland::compositor::SurfaceData>,
++        _damage: &[Rectangle<i32, BufferCoord>],
++    ) -> Option<Result<Self::TextureId, Self::Error>> {
++        None
++    }
++}
++
+ #[non_exhaustive]
+ /// Buffer type of a given wl_buffer, if managed by smithay
+ #[derive(Debug)]
+@@ -881,6 +1004,9 @@
+     Dma,
+     /// Buffer represents a singe pixel
+     SinglePixel,
++    /// Buffer is managed by the installed [`foreign::ForeignBufferHandler`]
++    #[cfg(feature = "foreign_buffers")]
++    Foreign,
+ }
+ 
+ /// Returns the *type* of a wl_buffer
+@@ -906,6 +1032,11 @@
+         return Some(BufferType::SinglePixel);
+     }
+ 
++    #[cfg(feature = "foreign_buffers")]
++    if foreign::handler_for(buffer).is_some() {
++        return Some(BufferType::Foreign);
++    }
++
+     // Not managed, check if this is an EGLBuffer
+     #[cfg(all(feature = "backend_egl", feature = "use_system_lib"))]
+     if BUFFER_READER
+@@ -948,6 +1079,11 @@
+         return Some(spb.has_alpha());
+     }
+ 
++    #[cfg(feature = "foreign_buffers")]
++    if let Some(handler) = foreign::handler_for(buffer) {
++        return Some(handler.has_alpha(buffer));
++    }
++
+     // Not managed, check if this is an EGLBuffer
+     #[cfg(all(feature = "backend_egl", feature = "use_system_lib"))]
+     if let Some(format) = BUFFER_READER
+@@ -982,6 +1118,11 @@
+         return Some(Size::from((1, 1)));
+     }
+ 
++    #[cfg(feature = "foreign_buffers")]
++    if let Some(size) = foreign::foreign_buffer_handler().and_then(|h| h.dimensions(buffer)) {
++        return Some(size);
++    }
++
+     match shm::with_buffer_contents(buffer, |_, _, data| (data.width, data.height).into()) {
+         Ok(data) => Some(data),
+ 
+@@ -1015,6 +1156,11 @@
+         return Some(dmabuf.y_inverted());
+     }
+ 
++    #[cfg(feature = "foreign_buffers")]
++    if let Some(handler) = foreign::handler_for(buffer) {
++        return Some(handler.y_inverted(buffer));
++    }
++
+     #[cfg(all(feature = "backend_egl", feature = "use_system_lib"))]
+     if let Some(Ok(egl_buffer)) = BUFFER_READER
+         .lock()
+--- a/vendor/smithay/src/backend/renderer/multigpu/mod.rs
++++ b/vendor/smithay/src/backend/renderer/multigpu/mod.rs
+@@ -685,6 +685,11 @@
+                 // no need to do anything
+                 Ok(())
+             }
++            #[cfg(feature = "foreign_buffers")]
++            Some(BufferType::Foreign) => {
++                // not shared across GPUs
++                Ok(())
++            }
+             None => {
+                 // whelp, nothing we can do
+                 Ok(())
+@@ -2114,6 +2119,21 @@
+     }
+ }
+ 
++/// Foreign buffers are not imported across GPUs.
++#[cfg(feature = "foreign_buffers")]
++impl<R: GraphicsApi, T: GraphicsApi> super::ImportForeignWl for MultiRenderer<'_, '_, R, T>
++where
++    R: 'static,
++    R::Error: 'static,
++    T::Error: 'static,
++    <R::Device as ApiDevice>::Renderer: Bind<Dmabuf> + ExportMem + ImportDma + ImportMem,
++    <T::Device as ApiDevice>::Renderer: ImportDma + ImportMem,
++    <<R::Device as ApiDevice>::Renderer as RendererSuper>::TextureId: Clone + Send,
++    <<R::Device as ApiDevice>::Renderer as RendererSuper>::Error: 'static,
++    <<T::Device as ApiDevice>::Renderer as RendererSuper>::Error: 'static,
++{
++}
++
+ #[cfg(feature = "wayland_frontend")]
+ impl<R: GraphicsApi, T: GraphicsApi> ImportDmaWl for MultiRenderer<'_, '_, R, T>
+ where
+--- a/vendor/smithay/src/backend/renderer/pixman/mod.rs
++++ b/vendor/smithay/src/backend/renderer/pixman/mod.rs
+@@ -1206,6 +1206,8 @@
+ 
+ #[cfg(feature = "wayland_frontend")]
+ impl ImportDmaWl for PixmanRenderer {}
++#[cfg(feature = "foreign_buffers")]
++impl super::ImportForeignWl for PixmanRenderer {}
+ 
+ impl Bind<Dmabuf> for PixmanRenderer {
+     #[profiling::function]
+--- a/vendor/smithay/src/backend/renderer/test.rs
++++ b/vendor/smithay/src/backend/renderer/test.rs
+@@ -210,6 +210,8 @@
+ 
+ #[cfg(feature = "wayland_frontend")]
+ impl ImportDmaWl for DummyRenderer {}
++#[cfg(feature = "foreign_buffers")]
++impl super::ImportForeignWl for DummyRenderer {}
+ 
+ #[derive(Debug)]
+ pub struct DummyFramebuffer;
+--- a/vendor/smithay/src/utils/sealed_file.rs
++++ b/vendor/smithay/src/utils/sealed_file.rs
+@@ -51,7 +51,55 @@
+     }
+ 
+     /// Create a `[SealedFile]` with the given binary data.
+-    #[cfg(not(any(target_os = "linux", target_os = "freebsd", target_os = "android")))]
++    ///
++    /// Apple platforms: a POSIX shared memory object refuses `write(2)` (ENXIO) and cannot be
++    /// mapped `MAP_PRIVATE` (EINVAL), which Wayland clients use for keymaps. Use an unlinked
++    /// regular file instead, handed out through a read-only descriptor: as with the generic
++    /// path below, no process holding that descriptor can write the data.
++    #[cfg(target_vendor = "apple")]
++    pub fn with_data(name: &CStr, data: &[u8]) -> Result<Self, std::io::Error> {
++        use rand::{Rng, distr::Alphanumeric};
++        use std::{fs::OpenOptions, os::unix::fs::OpenOptionsExt, path::PathBuf};
++
++        let dir = std::env::var_os("XDG_RUNTIME_DIR")
++            .filter(|dir| !dir.is_empty())
++            .map(PathBuf::from)
++            .unwrap_or_else(std::env::temp_dir);
++        let mut rng = rand::rng();
++
++        let mut n = 0;
++        let (path, mut file) = loop {
++            let mut file_name = name.to_string_lossy().into_owned();
++            file_name.push('-');
++            file_name.extend((0..7).map(|_| char::from(rng.sample(Alphanumeric))));
++            let path = dir.join(file_name);
++            match OpenOptions::new().read(true).write(true).create_new(true).mode(0o600).open(&path) {
++                Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists && n <= 3 => n += 1,
++                result => break (path.clone(), result?),
++            }
++        };
++
++        // Re-open read-only and unlink, so the name is gone and only read-only access remains.
++        let file_rdonly = File::open(&path);
++        let _ = std::fs::remove_file(&path);
++        let file_rdonly = file_rdonly?;
++
++        file.write_all(data)?;
++        file.flush()?;
++
++        Ok(Self {
++            file: file_rdonly,
++            size: data.len(),
++        })
++    }
++
++    /// Create a `[SealedFile]` with the given binary data.
++    #[cfg(not(any(
++        target_os = "linux",
++        target_os = "freebsd",
++        target_os = "android",
++        target_vendor = "apple"
++    )))]
+     pub fn with_data(name: &CStr, data: &[u8]) -> Result<Self, std::io::Error> {
+         use rand::{Rng, distr::Alphanumeric};
+         use rustix::{

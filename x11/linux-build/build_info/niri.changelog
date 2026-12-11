@@ -1,0 +1,88 @@
+niri (26.04+ios7) iphoneos-arm64-rootless; urgency=medium
+
+  * iosc backend (patch 0004): an "iosc" output with no scale in the config
+    takes XIOS_DESKTOP_SCALE (1 to 4) when the session sets it, else the
+    iosc window's buffer scale as before. run-niri-session.sh (xios-session
+    1.0.86-47) passes the Xios app's Settings > Desktop Scale, the same
+    setting KDE and GNOME use (owner answer 34). The buffer stays at the
+    host's scale; only niri's logical layout follows. A scale in the niri
+    config still wins.
+
+ -- Xios <root@localhost>  Thu, 10 Dec 2026 02:00:00 +0100
+
+niri (26.04+ios6) iphoneos-arm64-rootless; urgency=medium
+
+  * iosc backend (patch 0004): an "iosc" output with no scale in the config
+    takes the iosc window's buffer scale, 2 on the iPad (a 1180x820 desktop,
+    as in KDE). niri's guess from the physical size read iosc's 96-dpi
+    millimetres and picked 1, so Noctalia and every client drew at half size.
+    A configured scale still wins and applies live. Checked on the iPad with
+    `niri msg output iosc scale 2` and with this build (grim).
+  * Default config (patch 0005): a global window rule
+    `draw-border-with-background false`. The focus ring was drawn as a solid
+    rectangle behind focused windows with client-side decorations and showed
+    through translucent ones as a light-blue fill (Luciole at 50% opacity,
+    foot with colors.alpha 0.5) instead of the wallpaper. A comment on the
+    iosc output's scale.
+
+ -- Xios <root@localhost>  Thu, 10 Dec 2026 01:15:00 +0100
+
+niri (26.04+ios5) iphoneos-arm64-rootless; urgency=medium
+
+  * Patch 0006, backport of calloop commit 49c1f045 (PR #245): IPC streams
+    deregister their fd when dropped. On kqueue the stale fd number made the next
+    event source on it fail with AlreadyExists, and niri panicked (seen with ios4
+    on the iPad, a terminal and Noctalia's launcher open). Upstream wrote the fix
+    for the same crash on FreeBSD; no calloop release has it yet.
+
+ -- Xios <root@localhost>  Wed, 09 Dec 2026 15:40:00 +0100
+
+niri (26.04+ios4) iphoneos-arm64-rootless; urgency=medium
+
+  * iosc backend: redraws no longer wait for input. The EGL shim reads the shared
+    iosc connection inside eglSwapBuffers, which moved iosc's frame-callback done
+    into niri's queue and left the socket unreadable, so a client commit (Noctalia's
+    clock) was drawn only at the next touch or key. A calloop ping after each swap
+    dispatches the queue.
+  * Mod is Super under iosc (the iPad keyboard's Cmd key), not Alt.
+  * Patch 0005: Xios default config, also installed as /var/jb/etc/niri/config.kdl.
+    Mod+Return/Mod+T open a terminal the way Noctalia picks one ($TERMINAL, then
+    its list; foot on the iPad, a temporary stand-in), Mod+D/Mod+Space Noctalia's
+    launcher, Mod+S its control center, Super+Alt+L its lock screen; no waybar.
+
+ -- Xios <root@localhost>  Wed, 09 Dec 2026 20:00:00 +0100
+
+niri (26.04+ios3) iphoneos-arm64-rootless; urgency=medium
+
+  * Keymaps: Smithay's sealed file is an unlinked read-only file on Apple; shm
+    objects cannot be written or mapped MAP_PRIVATE there, so clients typed nothing.
+  * Ctrl/Alt/Super from iosc's modifier mask become modifier key events (niri key
+    bindings such as Alt+Right now work nested).
+  * The niri window is declared opaque to iosc.
+  * Config in $XDG_CONFIG_HOME/niri (else ~/.config/niri); system config in
+    /var/jb/etc/niri.
+  * wayland-N and its lock are removed when niri quits.
+
+ -- Xios <root@localhost>  Tue, 08 Dec 2026 23:30:00 +0100
+
+niri (26.04+ios2) iphoneos-arm64-rootless; urgency=medium
+
+  * Smithay: the external-texture shader variant falls back to the 2D one, since ANGLE on
+    Metal has no GL_OES_EGL_image_external (the renderer failed to start).
+  * iosc_iosurface: keep GL_REPEAT wrap on imported textures; with CLAMP_TO_EDGE the
+    y-inverted draw sampled one edge row and every GL window was transparent.
+  * IPC socket in XDG_RUNTIME_DIR instead of /var/tmp.
+  * Tested nested in the KDE session's iosc: niri UI, foot, es2gears and gnome-calculator.
+  * Needs angle 2.1.0+git20260630.a32d31d+es3-16+xios6 (the EGL shim answers
+    eglGetProcAddress("eglGetProcAddress") with itself).
+
+ -- Xios <root@localhost>  Tue, 08 Dec 2026 22:30:00 +0100
+
+niri (26.04+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * First packaging of niri 26.04 for Xios (ROADMAP R29). Port patches: iOS cfgs in
+    vendored wayland-backend, calloop and zbus; tty and winit cargo features; Smithay
+    foreign buffers and EGL library path; the iosc backend and iosc_iosurface server.
+  * Built and Mach-O checked on the host; not yet run on the iPad.
+
+ -- Xios <root@localhost>  Tue, 08 Dec 2026 21:30:00 +0100

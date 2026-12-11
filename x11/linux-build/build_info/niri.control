@@ -1,0 +1,13 @@
+Package: niri
+Version: @DEB_NIRI_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Depends: libxios-glue0, angle (>= 2.1.0+git20260630.a32d31d+es3-16+xios6), libwayland0, libxkbcommon0, libpixman-1-0, libcairo2, libcairo-gobject2, libpango-1.0-0, libglib2.0-0, libharfbuzz0b, libgtkintl
+Section: X11
+Priority: optional
+Homepage: https://github.com/niri-wm/niri
+Description: Scrollable-tiling Wayland compositor, nested in iosc
+ niri for Xios: runs as a fullscreen window of the iosc compositor (the iosc
+ backend), renders with ANGLE through the iosc EGL shim and accepts GPU clients
+ over the iosc_iosurface protocol. Built without the Linux TTY backend, winit,
+ systemd and PipeWire screencasting.

@@ -1,0 +1,1072 @@
+Subject: [PATCH] niri: put the TTY and winit backends behind cargo features
+
+Symptom: niri cannot be built for iOS: Cargo.toml makes Smithay's DRM, GBM, libinput,
+libseat and udev backends and the crates input, drm-ffi, libdisplay-info and
+smithay-drm-extras hard dependencies (niri-config too pulls in libinput for its settings
+types), and winit compiles its UIKit backend on iOS while niri's winit code uses winit's
+Wayland platform.
+Cause: niri only runs on a Linux console (tty backend) or nested through winit.
+Fix: two new features, both default so upstream builds are unchanged:
+  tty   = the tty backend, libinput device settings, DRM leases, gamma control, the
+          crates above, smithay/renderer_multi and niri-config's new `libinput` feature
+          (the From impls to libinput types); xdp-gnome-screencast needs it (GBM).
+  winit = the winit backend (smithay/backend_winit).
+Code that only the tty backend uses is cfg'd out with it (libinput device sets, tablet
+aspect ratio, natural-scroll lookup on libinput devices, dmabuf feedback). Without tty,
+the gamma-control global is advertised to no client, as niri already does for winit.
+The ui code takes Fourcc from smithay::backend::allocator instead of the gbm re-export.
+Built here with --no-default-features --features dbus,iosc (see 0004). Checked
+2026-12-08: the Linux host build with default features still checks clean.
+
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -68,17 +68,17 @@
+ clap_complete = "4.6.2"
+ clap_complete_nushell = "4.6.0"
+ directories = "6.0.0"
+-drm-ffi = "0.9.1"
++drm-ffi = { version = "0.9.1", optional = true }
+ fastrand = "2.4.1"
+ futures-util = { version = "0.3.32", default-features = false, features = ["std", "io"] }
+ git-version = "0.3.9"
+ glam = "0.32.1"
+-input = { version = "0.10.0", features = ["libinput_1_21"] }
++input = { version = "0.10.0", features = ["libinput_1_21"], optional = true }
+ keyframe = { version = "1.1.1", default-features = false }
+ libc = "0.2.185"
+-libdisplay-info = "0.3.0"
++libdisplay-info = { version = "0.3.0", optional = true }
+ log = { version = "0.4.29", features = ["max_level_trace", "release_max_level_debug"] }
+-niri-config = { version = "26.4.0", path = "niri-config" }
++niri-config = { version = "26.4.0", path = "niri-config", default-features = false }
+ niri-ipc = { version = "26.4.0", path = "niri-ipc", features = ["clap"] }
+ ordered-float = "5.3.0"
+ pango = { version = "0.21.5", features = ["v1_44"] }
+@@ -89,7 +89,7 @@
+ sd-notify = "0.5.0"
+ serde.workspace = true
+ serde_json.workspace = true
+-smithay-drm-extras.workspace = true
++smithay-drm-extras = { workspace = true, optional = true }
+ tracing-subscriber.workspace = true
+ tracing.workspace = true
+ tracy-client.workspace = true
+@@ -102,17 +102,10 @@
+ [dependencies.smithay]
+ workspace = true
+ features = [
+-    "backend_drm",
+     "backend_egl",
+-    "backend_gbm",
+-    "backend_libinput",
+-    "backend_session_libseat",
+-    "backend_udev",
+-    "backend_winit",
+     "desktop",
+     "renderer_gl",
+     "renderer_pixman",
+-    "renderer_multi",
+     "use_system_lib",
+     "wayland_frontend",
+ ]
+@@ -131,13 +124,29 @@
+ pkg-config = "0.3.33"
+ 
+ [features]
+-default = ["dbus", "systemd", "xdp-gnome-screencast"]
++default = ["dbus", "systemd", "xdp-gnome-screencast", "tty", "winit"]
++# Enables the TTY backend (DRM/KMS, GBM, libinput, udev, libseat): running niri on a Linux console.
++tty = [
++    "niri-config/libinput",
++    "dep:drm-ffi",
++    "dep:input",
++    "dep:libdisplay-info",
++    "dep:smithay-drm-extras",
++    "smithay/backend_drm",
++    "smithay/backend_gbm",
++    "smithay/backend_libinput",
++    "smithay/backend_session_libseat",
++    "smithay/backend_udev",
++    "smithay/renderer_multi",
++]
++# Enables the winit backend: running niri as a window inside another compositor.
++winit = ["smithay/backend_winit"]
+ # Enables D-Bus support (serve various freedesktop and GNOME interfaces, accessibility tree, power button handling).
+ dbus = ["dep:zbus", "dep:async-io", "dep:accesskit", "dep:accesskit_unix"]
+ # Enables systemd integration (global environment, apps in transient scopes).
+ systemd = ["dbus"]
+ # Enables screencasting support through xdg-desktop-portal-gnome.
+-xdp-gnome-screencast = ["dbus", "pipewire"]
++xdp-gnome-screencast = ["dbus", "pipewire", "tty"]
+ # Enables the Tracy profiler instrumentation.
+ profile-with-tracy = ["profiling/profile-with-tracy", "tracy-client/default", "smithay/tracy_gpu_profiling"]
+ # Enables the on-demand Tracy profiler instrumentation.
+--- a/niri-config/Cargo.toml
++++ b/niri-config/Cargo.toml
+@@ -14,10 +14,15 @@
+ miette = { version = "5.10.0", features = ["fancy-no-backtrace"] }
+ niri-ipc = { version = "26.4.0", path = "../niri-ipc" }
+ regex = "1.12.3"
+-smithay = { workspace = true, features = ["backend_libinput"] }
++smithay.workspace = true
+ tracing.workspace = true
+ tracy-client.workspace = true
+ 
++[features]
++default = ["libinput"]
++# Conversions of the input settings to libinput types (for niri's tty backend).
++libinput = ["smithay/backend_libinput"]
++
+ [dev-dependencies]
+ insta.workspace = true
+ pretty_assertions = "1.4.1"
+--- a/niri-config/src/input.rs
++++ b/niri-config/src/input.rs
+@@ -2,6 +2,7 @@
+ 
+ use miette::miette;
+ use smithay::input::keyboard::XkbConfig;
++#[cfg(feature = "libinput")]
+ use smithay::reexports::input;
+ 
+ use crate::binds::Modifiers;
+@@ -297,6 +298,7 @@
+     ButtonAreas,
+ }
+ 
++#[cfg(feature = "libinput")]
+ impl From<ClickMethod> for input::ClickMethod {
+     fn from(value: ClickMethod) -> Self {
+         match value {
+@@ -312,6 +314,7 @@
+     Flat,
+ }
+ 
++#[cfg(feature = "libinput")]
+ impl From<AccelProfile> for input::AccelProfile {
+     fn from(value: AccelProfile) -> Self {
+         match value {
+@@ -329,6 +332,7 @@
+     OnButtonDown,
+ }
+ 
++#[cfg(feature = "libinput")]
+ impl From<ScrollMethod> for input::ScrollMethod {
+     fn from(value: ScrollMethod) -> Self {
+         match value {
+@@ -346,6 +350,7 @@
+     LeftMiddleRight,
+ }
+ 
++#[cfg(feature = "libinput")]
+ impl From<TapButtonMap> for input::TapButtonMap {
+     fn from(value: TapButtonMap) -> Self {
+         match value {
+--- a/src/backend/mod.rs
++++ b/src/backend/mod.rs
+@@ -11,10 +11,14 @@
+ use crate::niri::Niri;
+ use crate::utils::id::IdCounter;
+ 
++#[cfg(feature = "tty")]
+ pub mod tty;
++#[cfg(feature = "tty")]
+ pub use tty::Tty;
+ 
++#[cfg(feature = "winit")]
+ pub mod winit;
++#[cfg(feature = "winit")]
+ pub use winit::Winit;
+ 
+ pub mod headless;
+@@ -22,7 +26,9 @@
+ 
+ #[allow(clippy::large_enum_variant)]
+ pub enum Backend {
++    #[cfg(feature = "tty")]
+     Tty(Tty),
++    #[cfg(feature = "winit")]
+     Winit(Winit),
+     Headless(Headless),
+ }
+@@ -58,7 +64,9 @@
+     pub fn init(&mut self, niri: &mut Niri) {
+         let _span = tracy_client::span!("Backend::init");
+         match self {
++            #[cfg(feature = "tty")]
+             Backend::Tty(tty) => tty.init(niri),
++            #[cfg(feature = "winit")]
+             Backend::Winit(winit) => winit.init(niri),
+             Backend::Headless(headless) => headless.init(niri),
+         }
+@@ -66,7 +74,9 @@
+ 
+     pub fn seat_name(&self) -> String {
+         match self {
++            #[cfg(feature = "tty")]
+             Backend::Tty(tty) => tty.seat_name(),
++            #[cfg(feature = "winit")]
+             Backend::Winit(winit) => winit.seat_name(),
+             Backend::Headless(headless) => headless.seat_name(),
+         }
+@@ -77,12 +87,15 @@
+         f: impl FnOnce(&mut GlesRenderer) -> T,
+     ) -> Option<T> {
+         match self {
++            #[cfg(feature = "tty")]
+             Backend::Tty(tty) => tty.with_primary_renderer(f),
++            #[cfg(feature = "winit")]
+             Backend::Winit(winit) => winit.with_primary_renderer(f),
+             Backend::Headless(headless) => headless.with_primary_renderer(f),
+         }
+     }
+ 
++    #[cfg_attr(not(feature = "tty"), allow(unused_variables))]
+     pub fn render(
+         &mut self,
+         niri: &mut Niri,
+@@ -90,7 +103,9 @@
+         target_presentation_time: Duration,
+     ) -> RenderResult {
+         match self {
++            #[cfg(feature = "tty")]
+             Backend::Tty(tty) => tty.render(niri, output, target_presentation_time),
++            #[cfg(feature = "winit")]
+             Backend::Winit(winit) => winit.render(niri, output),
+             Backend::Headless(headless) => headless.render(niri, output),
+         }
+@@ -98,6 +113,7 @@
+ 
+     pub fn mod_key(&self, config: &Config) -> ModKey {
+         match self {
++            #[cfg(feature = "winit")]
+             Backend::Winit(_) => config.input.mod_key_nested.unwrap_or({
+                 if let Some(ModKey::Alt) = config.input.mod_key {
+                     ModKey::Super
+@@ -105,13 +121,18 @@
+                     ModKey::Alt
+                 }
+             }),
+-            Backend::Tty(_) | Backend::Headless(_) => config.input.mod_key.unwrap_or(ModKey::Super),
++            #[cfg(feature = "tty")]
++            Backend::Tty(_) => config.input.mod_key.unwrap_or(ModKey::Super),
++            Backend::Headless(_) => config.input.mod_key.unwrap_or(ModKey::Super),
+         }
+     }
+ 
++    #[cfg_attr(not(feature = "tty"), allow(unused_variables))]
+     pub fn change_vt(&mut self, vt: i32) {
+         match self {
++            #[cfg(feature = "tty")]
+             Backend::Tty(tty) => tty.change_vt(vt),
++            #[cfg(feature = "winit")]
+             Backend::Winit(_) => (),
+             Backend::Headless(_) => (),
+         }
+@@ -119,7 +140,9 @@
+ 
+     pub fn suspend(&mut self) {
+         match self {
++            #[cfg(feature = "tty")]
+             Backend::Tty(tty) => tty.suspend(),
++            #[cfg(feature = "winit")]
+             Backend::Winit(_) => (),
+             Backend::Headless(_) => (),
+         }
+@@ -127,7 +150,9 @@
+ 
+     pub fn toggle_debug_tint(&mut self) {
+         match self {
++            #[cfg(feature = "tty")]
+             Backend::Tty(tty) => tty.toggle_debug_tint(),
++            #[cfg(feature = "winit")]
+             Backend::Winit(winit) => winit.toggle_debug_tint(),
+             Backend::Headless(_) => (),
+         }
+@@ -135,15 +160,20 @@
+ 
+     pub fn import_dmabuf(&mut self, dmabuf: &Dmabuf) -> bool {
+         match self {
++            #[cfg(feature = "tty")]
+             Backend::Tty(tty) => tty.import_dmabuf(dmabuf),
++            #[cfg(feature = "winit")]
+             Backend::Winit(winit) => winit.import_dmabuf(dmabuf),
+             Backend::Headless(headless) => headless.import_dmabuf(dmabuf),
+         }
+     }
+ 
++    #[cfg_attr(not(feature = "tty"), allow(unused_variables))]
+     pub fn early_import(&mut self, surface: &WlSurface) {
+         match self {
++            #[cfg(feature = "tty")]
+             Backend::Tty(tty) => tty.early_import(surface),
++            #[cfg(feature = "winit")]
+             Backend::Winit(_) => (),
+             Backend::Headless(_) => (),
+         }
+@@ -151,7 +181,9 @@
+ 
+     pub fn ipc_outputs(&self) -> Arc<Mutex<IpcOutputMap>> {
+         match self {
++            #[cfg(feature = "tty")]
+             Backend::Tty(tty) => tty.ipc_outputs(),
++            #[cfg(feature = "winit")]
+             Backend::Winit(winit) => winit.ipc_outputs(),
+             Backend::Headless(headless) => headless.ipc_outputs(),
+         }
+@@ -163,44 +195,59 @@
+     ) -> Option<smithay::backend::allocator::gbm::GbmDevice<smithay::backend::drm::DrmDeviceFd>>
+     {
+         match self {
++            #[cfg(feature = "tty")]
+             Backend::Tty(tty) => tty.primary_gbm_device(),
++            #[cfg(feature = "winit")]
+             Backend::Winit(_) => None,
+             Backend::Headless(_) => None,
+         }
+     }
+ 
++    #[cfg_attr(not(feature = "tty"), allow(unused_variables))]
+     pub fn set_monitors_active(&mut self, active: bool) {
+         match self {
++            #[cfg(feature = "tty")]
+             Backend::Tty(tty) => tty.set_monitors_active(active),
++            #[cfg(feature = "winit")]
+             Backend::Winit(_) => (),
+             Backend::Headless(_) => (),
+         }
+     }
+ 
++    #[cfg_attr(not(feature = "tty"), allow(unused_variables))]
+     pub fn set_output_on_demand_vrr(&mut self, niri: &mut Niri, output: &Output, enable_vrr: bool) {
+         match self {
++            #[cfg(feature = "tty")]
+             Backend::Tty(tty) => tty.set_output_on_demand_vrr(niri, output, enable_vrr),
++            #[cfg(feature = "winit")]
+             Backend::Winit(_) => (),
+             Backend::Headless(_) => (),
+         }
+     }
+ 
++    #[cfg_attr(not(feature = "tty"), allow(unused_variables))]
+     pub fn update_ignored_nodes_config(&mut self, niri: &mut Niri) {
+         match self {
++            #[cfg(feature = "tty")]
+             Backend::Tty(tty) => tty.update_ignored_nodes_config(niri),
++            #[cfg(feature = "winit")]
+             Backend::Winit(_) => (),
+             Backend::Headless(_) => (),
+         }
+     }
+ 
++    #[cfg_attr(not(feature = "tty"), allow(unused_variables))]
+     pub fn on_output_config_changed(&mut self, niri: &mut Niri) {
+         match self {
++            #[cfg(feature = "tty")]
+             Backend::Tty(tty) => tty.on_output_config_changed(niri),
++            #[cfg(feature = "winit")]
+             Backend::Winit(_) => (),
+             Backend::Headless(_) => (),
+         }
+     }
+ 
++    #[cfg(feature = "tty")]
+     pub fn tty_checked(&mut self) -> Option<&mut Tty> {
+         if let Self::Tty(v) = self {
+             Some(v)
+@@ -209,6 +256,7 @@
+         }
+     }
+ 
++    #[cfg(feature = "tty")]
+     pub fn tty(&mut self) -> &mut Tty {
+         if let Self::Tty(v) = self {
+             v
+@@ -217,6 +265,7 @@
+         }
+     }
+ 
++    #[cfg(feature = "winit")]
+     pub fn winit(&mut self) -> &mut Winit {
+         if let Self::Winit(v) = self {
+             v
+--- a/src/handlers/mod.rs
++++ b/src/handlers/mod.rs
+@@ -11,12 +11,15 @@
+ use std::time::Duration;
+ 
+ use smithay::backend::allocator::dmabuf::Dmabuf;
++#[cfg(feature = "tty")]
+ use smithay::backend::drm::DrmNode;
+ use smithay::backend::input::{InputEvent, TabletToolDescriptor};
+ use smithay::desktop::{PopupKind, PopupManager};
+ use smithay::input::dnd::{self, DnDGrab, DndGrabHandler, DndTarget};
+ use smithay::input::pointer::{CursorIcon, CursorImageStatus, Focus, PointerHandle};
+-use smithay::input::{keyboard, Seat, SeatHandler, SeatState};
++#[cfg(feature = "tty")]
++use smithay::input::keyboard;
++use smithay::input::{Seat, SeatHandler, SeatState};
+ use smithay::output::Output;
+ use smithay::reexports::rustix::fs::{fcntl_setfl, OFlags};
+ use smithay::reexports::wayland_protocols_wlr::screencopy::v1::server::zwlr_screencopy_manager_v1::ZwlrScreencopyManagerV1;
+@@ -26,6 +29,7 @@
+ use smithay::utils::{Logical, Point, Rectangle, Serial};
+ use smithay::wayland::compositor::{get_parent, with_states};
+ use smithay::wayland::dmabuf::{DmabufGlobal, DmabufHandler, DmabufState, ImportNotifier};
++#[cfg(feature = "tty")]
+ use smithay::wayland::drm_lease::{
+     DrmLease, DrmLeaseBuilder, DrmLeaseHandler, DrmLeaseRequest, DrmLeaseState, LeaseRejected,
+ };
+@@ -63,7 +67,7 @@
+ };
+ use smithay::{
+     delegate_cursor_shape, delegate_data_control, delegate_data_device, delegate_dmabuf,
+-    delegate_drm_lease, delegate_ext_data_control, delegate_fractional_scale,
++    delegate_ext_data_control, delegate_fractional_scale,
+     delegate_idle_inhibit, delegate_idle_notify, delegate_input_method_manager,
+     delegate_keyboard_shortcuts_inhibit, delegate_output, delegate_pointer_constraints,
+     delegate_pointer_gestures, delegate_presentation, delegate_primary_selection,
+@@ -125,6 +129,7 @@
+         set_primary_focus(dh, seat, client);
+     }
+ 
++    #[cfg(feature = "tty")]
+     fn led_state_changed(&mut self, _seat: &Seat<Self>, led_state: keyboard::LedState) {
+         let keyboards = self
+             .niri
+@@ -688,6 +693,7 @@
+ }
+ delegate_virtual_pointer!(State);
+ 
++#[cfg(feature = "tty")]
+ impl DrmLeaseHandler for State {
+     fn drm_lease_state(&mut self, node: DrmNode) -> &mut DrmLeaseState {
+         self.backend
+@@ -733,7 +739,8 @@
+             .remove_lease(lease_id);
+     }
+ }
+-delegate_drm_lease!(State);
++#[cfg(feature = "tty")]
++smithay::delegate_drm_lease!(State);
+ 
+ delegate_viewporter!(State);
+ 
+@@ -743,6 +750,13 @@
+     }
+ 
+     fn get_gamma_size(&mut self, output: &Output) -> Option<u32> {
++        // The global is only offered on a TTY (see `GammaControlManagerState::new` in niri.rs).
++        #[cfg(not(feature = "tty"))]
++        {
++            let _ = output;
++            None
++        }
++        #[cfg(feature = "tty")]
+         match self.backend.tty().get_gamma_size(output) {
+             Ok(0) => None, // Setting gamma is not supported.
+             Ok(size) => Some(size),
+@@ -757,6 +771,12 @@
+     }
+ 
+     fn set_gamma(&mut self, output: &Output, ramp: Option<Vec<u16>>) -> Option<()> {
++        #[cfg(not(feature = "tty"))]
++        {
++            let _ = (output, ramp);
++            None
++        }
++        #[cfg(feature = "tty")]
+         match self.backend.tty().set_gamma(output, ramp) {
+             Ok(()) => Some(()),
+             Err(err) => {
+--- a/src/input/backend_ext.rs
++++ b/src/input/backend_ext.rs
+@@ -1,5 +1,7 @@
++#[cfg(feature = "tty")]
+ use ::input as libinput;
+ use smithay::backend::input;
++#[cfg(feature = "winit")]
+ use smithay::backend::winit::WinitVirtualDevice;
+ use smithay::output::Output;
+ 
+@@ -23,6 +25,7 @@
+     fn output(&self, state: &State) -> Option<Output>;
+ }
+ 
++#[cfg(feature = "tty")]
+ impl NiriInputDevice for libinput::Device {
+     fn output(&self, _state: &State) -> Option<Output> {
+         // FIXME: Allow specifying the output per-device?
+@@ -30,6 +33,7 @@
+     }
+ }
+ 
++#[cfg(feature = "winit")]
+ impl NiriInputDevice for WinitVirtualDevice {
+     fn output(&self, _state: &State) -> Option<Output> {
+         // FIXME: we should be returning the single output that the winit backend creates,
+--- a/src/input/mod.rs
++++ b/src/input/mod.rs
+@@ -5,6 +5,7 @@
+ use std::time::Duration;
+ 
+ use calloop::timer::{TimeoutAction, Timer};
++#[cfg(feature = "tty")]
+ use input::event::gesture::GestureEventCoordinates as _;
+ use niri_config::{
+     Action, Bind, Binds, Config, Key, ModKey, Modifiers, MruDirection, SwitchBinds, Trigger,
+@@ -18,6 +19,7 @@
+     TabletToolButtonEvent, TabletToolEvent, TabletToolProximityEvent, TabletToolTipEvent,
+     TabletToolTipState, TouchEvent,
+ };
++#[cfg(feature = "tty")]
+ use smithay::backend::libinput::LibinputInputBackend;
+ use smithay::input::dnd::DnDGrab;
+ use smithay::input::keyboard::{keysyms, FilterResult, Keysym, Layout, ModifiersState};
+@@ -195,6 +197,7 @@
+         }
+     }
+ 
++    #[cfg(feature = "tty")]
+     pub fn process_libinput_event(&mut self, event: &mut InputEvent<LibinputInputBackend>) {
+         let _span = tracy_client::span!("process_libinput_event");
+ 
+@@ -265,7 +268,13 @@
+                 tablet_seat.clear_tools();
+             }
+         }
+-        if device.has_capability(DeviceCapability::Touch) && self.niri.touch.is_empty() {
++        // Without the tty backend there are no libinput devices to track, so the touch
++        // capability goes away with the device that had it.
++        #[cfg(feature = "tty")]
++        let no_touch_left = self.niri.touch.is_empty();
++        #[cfg(not(feature = "tty"))]
++        let no_touch_left = true;
++        if device.has_capability(DeviceCapability::Touch) && no_touch_left {
+             self.niri.seat.remove_touch();
+         }
+     }
+@@ -326,7 +335,9 @@
+             pos.x /= target_geo.size.w as f64;
+             pos.y /= target_geo.size.h as f64;
+ 
++            #[cfg(feature = "tty")]
+             let device = event.device();
++            #[cfg(feature = "tty")]
+             if let Some(device) = (&device as &dyn Any).downcast_ref::<input::Device>() {
+                 if let Some(data) = self.niri.tablets.get(device) {
+                     // This code does the same thing as mutter with "keep aspect ratio" enabled.
+@@ -3780,9 +3791,12 @@
+     ) where
+         I::Device: 'static,
+     {
++        #[cfg_attr(not(feature = "tty"), allow(unused_mut))]
+         let mut delta_x = event.delta_x();
++        #[cfg_attr(not(feature = "tty"), allow(unused_mut))]
+         let mut delta_y = event.delta_y();
+ 
++        #[cfg(feature = "tty")]
+         if let Some(libinput_event) =
+             (&event as &dyn Any).downcast_ref::<input::event::gesture::GestureSwipeUpdateEvent>()
+         {
+@@ -3792,7 +3806,9 @@
+ 
+         let uninverted_delta_y = delta_y;
+ 
++        #[cfg(feature = "tty")]
+         let device = event.device();
++        #[cfg(feature = "tty")]
+         if let Some(device) = (&device as &dyn Any).downcast_ref::<input::Device>() {
+             if device.config_scroll_natural_scroll_enabled() {
+                 delta_x = -delta_x;
+@@ -4671,6 +4687,7 @@
+     })
+ }
+ 
++#[cfg(feature = "tty")]
+ pub fn apply_libinput_settings(config: &niri_config::Input, device: &mut input::Device) {
+     // According to Mutter code, this setting is specific to touchpads.
+     let is_touchpad = device.config_tap_finger_count() > 0;
+--- a/src/niri.rs
++++ b/src/niri.rs
+@@ -23,9 +23,10 @@
+ use smithay::backend::renderer::damage::OutputDamageTracker;
+ use smithay::backend::renderer::element::memory::MemoryRenderBufferRenderElement;
+ use smithay::backend::renderer::element::surface::WaylandSurfaceRenderElement;
++#[cfg(feature = "tty")]
++use smithay::backend::renderer::element::utils::select_dmabuf_feedback;
+ use smithay::backend::renderer::element::utils::{
+-    select_dmabuf_feedback, CropRenderElement, Relocate, RelocateRenderElement,
+-    RescaleRenderElement,
++    CropRenderElement, Relocate, RelocateRenderElement, RescaleRenderElement,
+ };
+ use smithay::backend::renderer::element::{
+     default_primary_scanout_output_compare, Element, Id, Kind, PrimaryScanoutOutput, RenderElement,
+@@ -34,9 +35,10 @@
+ use smithay::backend::renderer::gles::GlesRenderer;
+ use smithay::backend::renderer::sync::SyncPoint;
+ use smithay::backend::renderer::Color32F;
++#[cfg(feature = "tty")]
++use smithay::desktop::utils::send_dmabuf_feedback_surface_tree;
+ use smithay::desktop::utils::{
+-    bbox_from_surface_tree, output_update, send_dmabuf_feedback_surface_tree,
+-    send_frames_surface_tree, surface_presentation_feedback_flags_from_states,
++    bbox_from_surface_tree, output_update, send_frames_surface_tree, surface_presentation_feedback_flags_from_states,
+     surface_primary_scanout_output, take_presentation_feedback_surface_tree,
+     under_from_surface_tree, update_surface_primary_scanout_output, with_surfaces_surface_tree,
+     OutputPresentationFeedback,
+@@ -115,8 +117,13 @@
+ #[cfg(feature = "dbus")]
+ use crate::a11y::A11y;
+ use crate::animation::Clock;
++#[cfg(feature = "tty")]
+ use crate::backend::tty::SurfaceDmabufFeedback;
+-use crate::backend::{Backend, Headless, RenderResult, Tty, Winit};
++#[cfg(feature = "tty")]
++use crate::backend::Tty;
++#[cfg(feature = "winit")]
++use crate::backend::Winit;
++use crate::backend::{Backend, Headless, RenderResult};
+ use crate::cursor::{CursorManager, CursorTextureCache, RenderCursor, XCursor};
+ #[cfg(feature = "dbus")]
+ use crate::dbus::freedesktop_locale1::Locale1ToNiri;
+@@ -131,10 +138,9 @@
+ use crate::input::pick_color_grab::PickColorGrab;
+ use crate::input::scroll_swipe_gesture::ScrollSwipeGesture;
+ use crate::input::scroll_tracker::ScrollTracker;
+-use crate::input::{
+-    apply_libinput_settings, mods_with_finger_scroll_binds, mods_with_mouse_binds,
+-    mods_with_wheel_binds, TabletData,
+-};
++#[cfg(feature = "tty")]
++use crate::input::{apply_libinput_settings, TabletData};
++use crate::input::{mods_with_finger_scroll_binds, mods_with_mouse_binds, mods_with_wheel_binds};
+ use crate::ipc::server::IpcServer;
+ use crate::layer::mapped::LayerSurfaceRenderElement;
+ use crate::layer::MappedLayer;
+@@ -266,8 +272,11 @@
+     /// startup, libinput will immediately send a closed event.
+     pub is_lid_closed: bool,
+ 
++    #[cfg(feature = "tty")]
+     pub devices: HashSet<input::Device>,
++    #[cfg(feature = "tty")]
+     pub tablets: HashMap<input::Device, TabletData>,
++    #[cfg(feature = "tty")]
+     pub touch: HashSet<input::Device>,
+ 
+     // Smithay state.
+@@ -699,6 +708,36 @@
+ }
+ 
+ impl State {
++    /// The backend for running inside another compositor.
++    #[allow(unused_variables)]
++    fn nested_backend(
++        config: &Rc<RefCell<Config>>,
++        event_loop: &LoopHandle<'static, State>,
++    ) -> Result<Backend, Box<dyn std::error::Error>> {
++        #[cfg(feature = "winit")]
++        return Ok(Backend::Winit(Winit::new(config.clone(), event_loop.clone())?));
++        #[cfg(not(feature = "winit"))]
++        return Err("niri was built without a nested backend".into());
++    }
++
++    /// The backend for running on a TTY.
++    #[allow(unused_variables)]
++    fn tty_backend(
++        config: &Rc<RefCell<Config>>,
++        event_loop: &LoopHandle<'static, State>,
++    ) -> Result<Backend, Box<dyn std::error::Error>> {
++        #[cfg(feature = "tty")]
++        return Ok(Backend::Tty(
++            Tty::new(config.clone(), event_loop.clone())
++                .context("error initializing the TTY backend")?,
++        ));
++        #[cfg(not(feature = "tty"))]
++        return Err(
++            "niri was built without the TTY backend; run it inside another Wayland compositor"
++                .into(),
++        );
++    }
++
+     pub fn new(
+         config: Config,
+         event_loop: LoopHandle<'static, State>,
+@@ -720,12 +759,9 @@
+             let headless = Headless::new();
+             Backend::Headless(headless)
+         } else if has_display {
+-            let winit = Winit::new(config.clone(), event_loop.clone())?;
+-            Backend::Winit(winit)
++            Self::nested_backend(&config, &event_loop)?
+         } else {
+-            let tty = Tty::new(config.clone(), event_loop.clone())
+-                .context("error initializing the TTY backend")?;
+-            Backend::Tty(tty)
++            Self::tty_backend(&config, &event_loop)?
+         };
+ 
+         let mut niri = Niri::new(
+@@ -1466,6 +1502,7 @@
+         *CHILD_ENV.write().unwrap() = mem::take(&mut config.environment);
+ 
+         let mut reload_xkb = None;
++        #[cfg(feature = "tty")]
+         let mut libinput_config_changed = false;
+         let mut output_config_changed = false;
+         let mut preserved_output_config = None;
+@@ -1501,6 +1538,7 @@
+             );
+         }
+ 
++        #[cfg(feature = "tty")]
+         if config.input.touchpad != old_config.input.touchpad
+             || config.input.mouse != old_config.input.mouse
+             || config.input.trackball != old_config.input.trackball
+@@ -1642,6 +1680,7 @@
+             self.ipc_keyboard_layouts_changed();
+         }
+ 
++        #[cfg(feature = "tty")]
+         if libinput_config_changed {
+             let config = self.niri.config.borrow();
+             for mut device in self.niri.devices.iter().cloned() {
+@@ -1811,6 +1850,17 @@
+         self.niri.output_management_state.on_config_changed(config);
+     }
+ 
++    #[allow(unused_variables)]
++    fn disconnected_connector_name_by_name_match(&mut self, name: &str) -> Option<OutputName> {
++        #[cfg(feature = "tty")]
++        return self
++            .backend
++            .tty_checked()
++            .and_then(|tty| tty.disconnected_connector_name_by_name_match(name));
++        #[cfg(not(feature = "tty"))]
++        return None;
++    }
++
+     pub fn modify_output_config<F>(&mut self, name: &str, fun: F)
+     where
+         F: FnOnce(&mut niri_config::Output),
+@@ -1821,11 +1871,7 @@
+         let temp;
+         let match_name = if let Some(output) = self.niri.output_by_name_match(name) {
+             output.user_data().get::<OutputName>().unwrap()
+-        } else if let Some(output_name) = self
+-            .backend
+-            .tty_checked()
+-            .and_then(|tty| tty.disconnected_connector_name_by_name_match(name))
+-        {
++        } else if let Some(output_name) = self.disconnected_connector_name_by_name_match(name) {
+             temp = output_name;
+             &temp
+         } else {
+@@ -2345,7 +2391,10 @@
+         let background_effect_state = BackgroundEffectState::new::<State>(&display_handle);
+         let xdg_foreign_state = XdgForeignState::new::<State>(&display_handle);
+ 
++        #[cfg(feature = "tty")]
+         let is_tty = matches!(backend, Backend::Tty(_));
++        #[cfg(not(feature = "tty"))]
++        let is_tty = false;
+         let gamma_control_manager_state =
+             GammaControlManagerState::new::<State, _>(&display_handle, move |client| {
+                 is_tty && !client.get_data::<ClientState>().unwrap().restricted
+@@ -2511,8 +2560,11 @@
+             monitors_active: true,
+             is_lid_closed: false,
+ 
++            #[cfg(feature = "tty")]
+             devices: HashSet::new(),
++            #[cfg(feature = "tty")]
+             tablets: HashMap::new(),
++            #[cfg(feature = "tty")]
+             touch: HashSet::new(),
+ 
+             compositor_state,
+@@ -4922,6 +4974,7 @@
+         }
+     }
+ 
++    #[cfg(feature = "tty")]
+     pub fn send_dmabuf_feedbacks(
+         &self,
+         output: &Output,
+--- a/src/render_helpers/border.rs
++++ b/src/render_helpers/border.rs
+@@ -15,7 +15,9 @@
+ use super::renderer::NiriRenderer;
+ use super::shader_element::ShaderRenderElement;
+ use super::shaders::{mat3_uniform, ProgramType, Shaders};
++#[cfg(feature = "tty")]
+ use crate::backend::tty::{TtyFrame, TtyRenderer, TtyRendererError};
++#[cfg(feature = "tty")]
+ use crate::render_helpers::renderer::AsGlesFrame as _;
+ 
+ /// Renders a wide variety of borders and border parts.
+@@ -307,6 +309,7 @@
+     }
+ }
+ 
++#[cfg(feature = "tty")]
+ impl<'render> RenderElement<TtyRenderer<'render>> for BorderRenderElement {
+     fn draw(
+         &self,
+--- a/src/render_helpers/clipped_surface.rs
++++ b/src/render_helpers/clipped_surface.rs
+@@ -11,8 +11,11 @@
+ use smithay::utils::{Buffer, Logical, Physical, Point, Rectangle, Scale, Size, Transform};
+ 
+ use super::damage::ExtraDamage;
+-use super::renderer::{AsGlesFrame as _, NiriRenderer};
++#[cfg(feature = "tty")]
++use super::renderer::AsGlesFrame as _;
++use super::renderer::NiriRenderer;
+ use super::shaders::{mat3_uniform, Shaders};
++#[cfg(feature = "tty")]
+ use crate::backend::tty::{TtyFrame, TtyRenderer, TtyRendererError};
+ 
+ #[derive(Debug)]
+@@ -259,6 +262,7 @@
+     }
+ }
+ 
++#[cfg(feature = "tty")]
+ impl<'render> RenderElement<TtyRenderer<'render>>
+     for ClippedSurfaceRenderElement<TtyRenderer<'render>>
+ {
+--- a/src/render_helpers/framebuffer_effect.rs
++++ b/src/render_helpers/framebuffer_effect.rs
+@@ -13,9 +13,11 @@
+ use smithay::utils::user_data::UserDataMap;
+ use smithay::utils::{Buffer, Logical, Physical, Rectangle, Scale, Transform};
+ 
++#[cfg(feature = "tty")]
+ use crate::backend::tty::{TtyFrame, TtyRenderer, TtyRendererError};
+ use crate::render_helpers::background_effect::RenderParams;
+ use crate::render_helpers::blur::{Blur, BlurOptions};
++#[cfg(feature = "tty")]
+ use crate::render_helpers::renderer::AsGlesFrame as _;
+ use crate::render_helpers::shaders::{mat3_uniform, Shaders};
+ use crate::utils::region::TransformedRegion;
+@@ -409,6 +411,7 @@
+     }
+ }
+ 
++#[cfg(feature = "tty")]
+ impl<'render> RenderElement<TtyRenderer<'render>> for FramebufferEffectElement {
+     fn capture_framebuffer(
+         &self,
+--- a/src/render_helpers/gradient_fade_texture.rs
++++ b/src/render_helpers/gradient_fade_texture.rs
+@@ -7,7 +7,9 @@
+ use smithay::utils::{Buffer, Physical, Rectangle, Scale, Transform};
+ 
+ use super::texture::TextureRenderElement;
++#[cfg(feature = "tty")]
+ use crate::backend::tty::{TtyFrame, TtyRenderer, TtyRendererError};
++#[cfg(feature = "tty")]
+ use crate::render_helpers::renderer::AsGlesFrame as _;
+ use crate::render_helpers::shaders::Shaders;
+ 
+@@ -121,6 +123,7 @@
+     }
+ }
+ 
++#[cfg(feature = "tty")]
+ impl<'render> RenderElement<TtyRenderer<'render>> for GradientFadeTextureRenderElement {
+     fn draw(
+         &self,
+--- a/src/render_helpers/offscreen.rs
++++ b/src/render_helpers/offscreen.rs
+@@ -19,7 +19,9 @@
+ use smithay::utils::{Buffer, Logical, Physical, Point, Rectangle, Scale, Size, Transform};
+ 
+ use super::encompassing_geo;
++#[cfg(feature = "tty")]
+ use super::renderer::AsGlesFrame as _;
++#[cfg(feature = "tty")]
+ use crate::backend::tty::{TtyFrame, TtyRenderer, TtyRendererError};
+ 
+ /// Buffer for offscreen rendering.
+@@ -334,6 +336,7 @@
+     }
+ }
+ 
++#[cfg(feature = "tty")]
+ impl<'render> RenderElement<TtyRenderer<'render>> for OffscreenRenderElement {
+     fn draw(
+         &self,
+--- a/src/render_helpers/primary_gpu_texture.rs
++++ b/src/render_helpers/primary_gpu_texture.rs
+@@ -6,6 +6,7 @@
+ 
+ use super::renderer::AsGlesFrame;
+ use super::texture::TextureRenderElement;
++#[cfg(feature = "tty")]
+ use crate::backend::tty::{TtyFrame, TtyRenderer, TtyRendererError};
+ 
+ /// Wrapper for a texture from the primary GPU for rendering with the primary GPU.
+@@ -84,6 +85,7 @@
+     }
+ }
+ 
++#[cfg(feature = "tty")]
+ impl<'render> RenderElement<TtyRenderer<'render>> for PrimaryGpuTextureRenderElement {
+     fn draw(
+         &self,
+--- a/src/render_helpers/render_elements.rs
++++ b/src/render_helpers/render_elements.rs
+@@ -141,6 +141,7 @@
+             }
+         }
+ 
++        #[cfg(feature = "tty")]
+         impl<'render> smithay::backend::renderer::element::RenderElement<$crate::backend::tty::TtyRenderer<'render>>
+             for $($name_R<$crate::backend::tty::TtyRenderer<'render>>)? $($name_no_R)?
+         {
+--- a/src/render_helpers/renderer.rs
++++ b/src/render_helpers/renderer.rs
+@@ -4,6 +4,7 @@
+     Bind, ExportMem, ImportAll, ImportMem, Offscreen, Renderer, RendererSuper, Texture,
+ };
+ 
++#[cfg(feature = "tty")]
+ use crate::backend::tty::{TtyFrame, TtyRenderer};
+ 
+ /// Trait with our main renderer requirements to save on the typing.
+@@ -47,6 +48,7 @@
+     }
+ }
+ 
++#[cfg(feature = "tty")]
+ impl AsGlesRenderer for TtyRenderer<'_> {
+     fn as_gles_renderer(&mut self) -> &mut GlesRenderer {
+         self.as_mut()
+@@ -67,6 +69,7 @@
+     }
+ }
+ 
++#[cfg(feature = "tty")]
+ impl<'frame, 'buffer> AsGlesFrame<'frame, 'buffer> for TtyFrame<'_, 'frame, 'buffer> {
+     fn as_gles_frame(&mut self) -> &mut GlesFrame<'frame, 'buffer> {
+         self.as_mut()
+--- a/src/render_helpers/resize.rs
++++ b/src/render_helpers/resize.rs
+@@ -11,9 +11,12 @@
+ use smithay::utils::user_data::UserDataMap;
+ use smithay::utils::{Buffer, Logical, Physical, Rectangle, Scale, Size, Transform};
+ 
+-use super::renderer::{AsGlesFrame, NiriRenderer};
++#[cfg(feature = "tty")]
++use super::renderer::AsGlesFrame;
++use super::renderer::NiriRenderer;
+ use super::shader_element::ShaderRenderElement;
+ use super::shaders::{mat3_uniform, ProgramType, Shaders};
++#[cfg(feature = "tty")]
+ use crate::backend::tty::{TtyFrame, TtyRenderer, TtyRendererError};
+ 
+ #[derive(Debug)]
+@@ -193,6 +196,7 @@
+     }
+ }
+ 
++#[cfg(feature = "tty")]
+ impl<'render> RenderElement<TtyRenderer<'render>> for ResizeRenderElement {
+     fn draw(
+         &self,
+--- a/src/render_helpers/shader_element.rs
++++ b/src/render_helpers/shader_element.rs
+@@ -16,6 +16,7 @@
+ use super::renderer::AsGlesFrame;
+ use super::resources::Resources;
+ use super::shaders::{ProgramType, Shaders};
++#[cfg(feature = "tty")]
+ use crate::backend::tty::{TtyFrame, TtyRenderer, TtyRendererError};
+ 
+ /// Renders a shader with optional texture input, on the primary GPU.
+@@ -521,6 +522,7 @@
+     }
+ }
+ 
++#[cfg(feature = "tty")]
+ impl<'render> RenderElement<TtyRenderer<'render>> for ShaderRenderElement {
+     fn draw(
+         &self,
+--- a/src/render_helpers/shadow.rs
++++ b/src/render_helpers/shadow.rs
+@@ -13,7 +13,9 @@
+ use super::renderer::NiriRenderer;
+ use super::shader_element::ShaderRenderElement;
+ use super::shaders::{mat3_uniform, ProgramType, Shaders};
++#[cfg(feature = "tty")]
+ use crate::backend::tty::{TtyFrame, TtyRenderer, TtyRendererError};
++#[cfg(feature = "tty")]
+ use crate::render_helpers::renderer::AsGlesFrame as _;
+ 
+ /// Renders a rounded rectangle shadow.
+@@ -268,6 +270,7 @@
+     }
+ }
+ 
++#[cfg(feature = "tty")]
+ impl<'render> RenderElement<TtyRenderer<'render>> for ShadowRenderElement {
+     fn draw(
+         &self,
+--- a/src/render_helpers/xray.rs
++++ b/src/render_helpers/xray.rs
+@@ -13,9 +13,11 @@
+ use smithay::utils::user_data::UserDataMap;
+ use smithay::utils::{Buffer, Logical, Physical, Point, Rectangle, Scale, Size, Transform};
+ 
++#[cfg(feature = "tty")]
+ use crate::backend::tty::{TtyFrame, TtyRenderer, TtyRendererError};
+ use crate::render_helpers::background_effect::RenderParams;
+ use crate::render_helpers::effect_buffer::EffectBuffer;
++#[cfg(feature = "tty")]
+ use crate::render_helpers::renderer::AsGlesFrame as _;
+ use crate::render_helpers::shaders::{mat3_uniform, Shaders};
+ use crate::render_helpers::{RenderCtx, RenderTarget};
+@@ -357,6 +359,7 @@
+     }
+ }
+ 
++#[cfg(feature = "tty")]
+ impl<'render> RenderElement<TtyRenderer<'render>> for XrayElement {
+     fn draw(
+         &self,
+--- a/src/ui/config_error_notification.rs
++++ b/src/ui/config_error_notification.rs
+@@ -11,7 +11,7 @@
+ use smithay::backend::renderer::element::Kind;
+ use smithay::backend::renderer::gles::{GlesRenderer, GlesTexture};
+ use smithay::output::Output;
+-use smithay::reexports::gbm::Format as Fourcc;
++use smithay::backend::allocator::Fourcc;
+ use smithay::utils::{Point, Transform};
+ 
+ use crate::animation::{Animation, Clock};
+--- a/src/ui/exit_confirm_dialog.rs
++++ b/src/ui/exit_confirm_dialog.rs
+@@ -10,7 +10,7 @@
+ use smithay::backend::renderer::element::utils::RescaleRenderElement;
+ use smithay::backend::renderer::element::Kind;
+ use smithay::output::Output;
+-use smithay::reexports::gbm::Format as Fourcc;
++use smithay::backend::allocator::Fourcc;
+ use smithay::utils::{Point, Transform};
+ 
+ use crate::animation::{Animation, Clock};
+--- a/src/ui/hotkey_overlay.rs
++++ b/src/ui/hotkey_overlay.rs
+@@ -12,7 +12,7 @@
+ use smithay::backend::renderer::gles::{GlesRenderer, GlesTexture};
+ use smithay::input::keyboard::xkb::keysym_get_name;
+ use smithay::output::{Output, WeakOutput};
+-use smithay::reexports::gbm::Format as Fourcc;
++use smithay::backend::allocator::Fourcc;
+ use smithay::utils::{Scale, Transform};
+ 
+ use crate::render_helpers::primary_gpu_texture::PrimaryGpuTextureRenderElement;

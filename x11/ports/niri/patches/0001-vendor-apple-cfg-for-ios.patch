@@ -1,0 +1,161 @@
+Subject: [PATCH] vendor: take the macOS code path on iOS in wayland-backend, calloop, zbus
+
+Symptom: for aarch64-apple-ios, wayland-backend (rs socket and server poll), calloop
+(ping source) and zbus (unix socket send) do not compile: they use MSG_NOSIGNAL,
+MSG_CMSG_CLOEXEC, pipe2 flags or epoll, which Darwin does not have.
+Cause: their Darwin branches are written as cfg(target_os = "macos"), so iOS falls into the
+Linux/BSD branch. The macOS branch (kqueue, plain pipe + fcntl, no NOSIGNAL flag) is what
+Darwin needs on both.
+Fix: cfg(target_vendor = "apple") on those branches. In zbus only the SendFlags::NOSIGNAL
+cfg changes: its other macOS cfgs are launchd address support with macOS-only crates.
+The recipe empties these crates' .cargo-checksum.json "files" so cargo accepts the edit.
+Expiry: drop each hunk once the crate release niri locks to covers iOS (upstream issues
+not filed yet).
+
+--- a/vendor/wayland-backend/src/rs/socket.rs
++++ b/vendor/wayland-backend/src/rs/socket.rs
+@@ -42,9 +42,9 @@
+     /// slice should not be longer than `MAX_BYTES_OUT` otherwise the receiving
+     /// end may lose some data.
+     pub fn send_msg(&self, bytes: &[u8], fds: &[OwnedFd]) -> IoResult<usize> {
+-        #[cfg(not(any(target_os = "macos", target_os = "redox")))]
++        #[cfg(not(any(target_vendor = "apple", target_os = "redox")))]
+         let flags = SendFlags::DONTWAIT | SendFlags::NOSIGNAL;
+-        #[cfg(any(target_os = "macos", target_os = "redox"))]
++        #[cfg(any(target_vendor = "apple", target_os = "redox"))]
+         let flags = SendFlags::DONTWAIT;
+ 
+         if !fds.is_empty() {
+@@ -73,9 +73,9 @@
+     /// slice `MAX_FDS_OUT` long, otherwise some data of the received message may
+     /// be lost.
+     pub fn rcv_msg(&self, buffer: &mut [u8], fds: &mut VecDeque<OwnedFd>) -> IoResult<usize> {
+-        #[cfg(not(any(target_os = "macos", target_os = "redox")))]
++        #[cfg(not(any(target_vendor = "apple", target_os = "redox")))]
+         let flags = RecvFlags::DONTWAIT | RecvFlags::CMSG_CLOEXEC;
+-        #[cfg(any(target_os = "macos", target_os = "redox"))]
++        #[cfg(any(target_vendor = "apple", target_os = "redox"))]
+         let flags = RecvFlags::DONTWAIT;
+ 
+         let mut cmsg_space = [MaybeUninit::uninit(); rustix::cmsg_space!(ScmRights(MAX_FDS_OUT))];
+@@ -91,7 +91,7 @@
+             })
+             .flatten();
+         fds.extend(received_fds);
+-        #[cfg(any(target_os = "macos", target_os = "redox"))]
++        #[cfg(any(target_vendor = "apple", target_os = "redox"))]
+         for fd in fds.iter() {
+             if let Ok(flags) = rustix::io::fcntl_getfd(fd) {
+                 let _ = rustix::io::fcntl_setfd(fd, flags | rustix::io::FdFlags::CLOEXEC);
+@@ -104,7 +104,7 @@
+ impl From<UnixStream> for Socket {
+     fn from(stream: UnixStream) -> Self {
+         // macOS doesn't have MSG_NOSIGNAL, but has SO_NOSIGPIPE instead
+-        #[cfg(target_os = "macos")]
++        #[cfg(target_vendor = "apple")]
+         let _ = rustix::net::sockopt::set_socket_nosigpipe(&stream, true);
+         Self { stream }
+     }
+--- a/vendor/wayland-backend/src/rs/server_impl/common_poll.rs
++++ b/vendor/wayland-backend/src/rs/server_impl/common_poll.rs
+@@ -22,7 +22,7 @@
+     target_os = "freebsd",
+     target_os = "netbsd",
+     target_os = "openbsd",
+-    target_os = "macos"
++    target_vendor = "apple"
+ ))]
+ use rustix::event::kqueue::*;
+ use smallvec::SmallVec;
+@@ -44,7 +44,7 @@
+             target_os = "freebsd",
+             target_os = "netbsd",
+             target_os = "openbsd",
+-            target_os = "macos"
++            target_vendor = "apple"
+         ))]
+         let poll_fd = kqueue().map_err(Into::into).map_err(InitError::Io)?;
+ 
+@@ -111,7 +111,7 @@
+         target_os = "freebsd",
+         target_os = "netbsd",
+         target_os = "openbsd",
+-        target_os = "macos"
++        target_vendor = "apple"
+     ))]
+     pub fn dispatch_all_clients(&self, data: &mut D) -> std::io::Result<usize> {
+         use std::time::Duration;
+@@ -177,7 +177,7 @@
+                                 target_os = "freebsd",
+                                 target_os = "netbsd",
+                                 target_os = "openbsd",
+-                                target_os = "macos"
++                                target_vendor = "apple"
+                             ))]
+                             {
+                                 use rustix::event::kqueue::*;
+--- a/vendor/wayland-backend/src/rs/server_impl/handle.rs
++++ b/vendor/wayland-backend/src/rs/server_impl/handle.rs
+@@ -377,7 +377,7 @@
+             target_os = "freebsd",
+             target_os = "netbsd",
+             target_os = "openbsd",
+-            target_os = "macos"
++            target_vendor = "apple"
+         ))]
+         let ret = {
+             use rustix::event::kqueue::*;
+--- a/vendor/calloop/src/sources/ping/pipe.rs
++++ b/vendor/calloop/src/sources/ping/pipe.rs
+@@ -13,7 +13,7 @@
+     generic::Generic, EventSource, Interest, Mode, Poll, PostAction, Readiness, Token, TokenFactory,
+ };
+ 
+-#[cfg(target_os = "macos")]
++#[cfg(target_vendor = "apple")]
+ #[inline]
+ fn make_ends() -> std::io::Result<(OwnedFd, OwnedFd)> {
+     use rustix::fs::{fcntl_getfl, fcntl_setfl, OFlags};
+@@ -29,7 +29,7 @@
+     Ok((read, write))
+ }
+ 
+-#[cfg(not(target_os = "macos"))]
++#[cfg(not(target_vendor = "apple"))]
+ #[inline]
+ fn make_ends() -> std::io::Result<(OwnedFd, OwnedFd)> {
+     use rustix::pipe::{pipe_with, PipeFlags};
+--- a/vendor/calloop-0.13.0/src/sources/ping/pipe.rs
++++ b/vendor/calloop-0.13.0/src/sources/ping/pipe.rs
+@@ -12,7 +12,7 @@
+     generic::Generic, EventSource, Interest, Mode, Poll, PostAction, Readiness, Token, TokenFactory,
+ };
+ 
+-#[cfg(target_os = "macos")]
++#[cfg(target_vendor = "apple")]
+ #[inline]
+ fn make_ends() -> std::io::Result<(OwnedFd, OwnedFd)> {
+     use rustix::fs::{fcntl_getfl, fcntl_setfl, OFlags};
+@@ -28,7 +28,7 @@
+     Ok((read, write))
+ }
+ 
+-#[cfg(not(target_os = "macos"))]
++#[cfg(not(target_vendor = "apple"))]
+ #[inline]
+ fn make_ends() -> std::io::Result<(OwnedFd, OwnedFd)> {
+     use rustix::pipe::{pipe_with, PipeFlags};
+--- a/vendor/zbus/src/connection/socket/unix.rs
++++ b/vendor/zbus/src/connection/socket/unix.rs
+@@ -325,9 +325,9 @@
+         ));
+     }
+ 
+-    #[cfg(not(target_os = "macos"))]
++    #[cfg(not(target_vendor = "apple"))]
+     let flags = SendFlags::NOSIGNAL;
+-    #[cfg(target_os = "macos")]
++    #[cfg(target_vendor = "apple")]
+     let flags = SendFlags::empty();
+ 
+     let sent = sendmsg(fd, &iov, &mut ancillary, flags)?;

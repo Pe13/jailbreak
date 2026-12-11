@@ -1,0 +1,2568 @@
+Subject: [PATCH] niri: iosc backend, nested in the Xios iosc compositor, and iosc_iosurface
+
+What: a new feature `iosc` (iOS only; links libxios_glue). With it niri runs as a Wayland
+client of iosc, like KWin in the Xios KDE session, and serves GPU clients.
+  - src/backend/iosc.rs: one fullscreen xdg_toplevel on iosc (NIRI_IOSC_WINDOWED=1 for a
+    normal window), rendered with GlesRenderer on a wl_egl_window through the iosc EGL
+    shim (EGL_PLATFORM_WAYLAND_KHR on the host wl_display; the shim backs the window with
+    IOSurfaces and Metal fences and implements plain eglSwapBuffers, so the surface
+    swaps without damage). Output "iosc", mode = window size x host buffer scale, physical
+    size from iosc's wl_output; transform Flipped180 as for winit (GL origin). Redraws are
+    paced by host frame callbacks. The shim reads the shared connection inside
+    eglSwapBuffers while it waits for a buffer release, which moves the frame callback's
+    done event into niri's queue and leaves the socket unreadable; a calloop ping after
+    every swap dispatches that queue (without it, client commits waited for the next
+    input event: Noctalia's clock froze until a tap). Input: wl_keyboard keys (evdev + 8; niri keeps its own
+    keymap and repeat), wl_pointer motion/buttons/axis frames, wl_touch, as one Smithay
+    input device; the host cursor is hidden on enter; keys held on focus loss are released.
+    Chosen for nested runs when built in (before winit).
+  - src/protocols/iosc_iosurface.rs: the iosc_iosurface global (resources/
+    iosc-iosurface.xml, copied in by the recipe from x11/wayland). create_buffer imports
+    the client's IOSurface by pid + Mach port (xios_import_client_iosurface), set_acquire_
+    fence imports the brokered MTLSharedEvent; the Smithay foreign-buffer handler (0003)
+    queues a GPU wait on it (xios_metal_sync_wait) and binds the IOSurface to a GL texture
+    through an EGL_ANGLE_iosurface_client_buffer pbuffer. A failed import keeps the buffer
+    empty instead of a protocol error (as iosc does). Same contract as iosc, Mutter and KWin.
+    The texture keeps GL_REPEAT wrap: Smithay draws a y-inverted texture by negating t
+    (range [-1, 0]); CLAMP_TO_EDGE collapsed every GL window onto its transparent edge row.
+  - Modifiers: iosc reports Ctrl, Alt and Super only through wl_keyboard.modifiers (no
+    key events), while niri takes modifiers from key events. The backend presses/releases
+    the matching left modifier key for each mask bit no real key accounts for (Alt+Right
+    and Shift work; tested with iosc-input-test 2026-12-08).
+  - Output scale: with no `scale` in the config, the "iosc" output takes the Xios app's
+    Settings > Desktop Scale, which run-niri-session.sh passes as XIOS_DESKTOP_SCALE (1 to
+    4, as KDE and GNOME take it), else the host window's buffer scale (2 on the iPad;
+    src/niri.rs default_output_scale, fed by IoscDefaultScale in the output's user data,
+    and followed when the host's scale changes). niri's own guess reads the physical size, and iosc reports millimetres
+    at 96 dpi of framebuffer pixels (624x434 mm for 2360x1640), so it picked 1 and every
+    client, Noctalia included, drew at half the size KDE uses (seen 2026-12-10). A
+    configured scale still wins and is applied live.
+  - Mod is Super under iosc (input.mod-key still overrides it): iosc has no shortcuts of
+    its own, and the iPad keyboard's Cmd key arrives as Super, as Meta does in KDE.
+  - The host surface declares a full opaque region: niri's frame is a desktop, so iosc
+    must not blend what is behind niri through pixels a client left at alpha 0
+    (es2gears clears to transparent under its own opaque region).
+  - src/main.rs: on Apple the config is $XDG_CONFIG_HOME/niri/config.kdl (else
+    ~/.config/niri), like Linux, not ~/Library/Application Support; the system config is
+    /var/jb/etc/niri/config.kdl on iOS. After the event loop ends, the Wayland listening
+    source is removed so wayland-N and its lock are unlinked (the loop is never dropped:
+    its sources hold handles to it).
+  - src/ipc/server.rs: the IPC socket goes in XDG_RUNTIME_DIR. `directories` has no
+    runtime dir on Apple platforms, so niri fell back to the temp dir, /var/tmp on iOS,
+    outside the jailbreak root.
+Requires the iosc_iosurface clients' fences: a buffer without one is not sampled.
+Tested on the iPad 2026-12-08 nested in the KDE session's iosc: niri's own UI, foot (shm),
+es2gears_wayland and gnome-calculator (GTK4 GL) all draw.
+
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -94,6 +94,9 @@
+ tracing.workspace = true
+ tracy-client.workspace = true
+ wayland-backend = "0.3.15"
++wayland-client = { version = "0.31.14", features = ["system"], optional = true }
++wayland-egl = { version = "0.32.11", optional = true }
++wayland-protocols = { version = "0.32.12", features = ["client"], optional = true }
+ wayland-scanner = "0.31.10"
+ wayland-server = "0.31.13"
+ xcursor = "0.3.10"
+@@ -141,6 +144,14 @@
+ ]
+ # Enables the winit backend: running niri as a window inside another compositor.
+ winit = ["smithay/backend_winit"]
++# Enables the iosc backend: niri as a window of the Xios iosc compositor on iOS (plain
++# wayland-client + the iosc EGL shim), and the iosc_iosurface buffer protocol for GPU clients.
++iosc = [
++    "dep:wayland-client",
++    "dep:wayland-egl",
++    "dep:wayland-protocols",
++    "smithay/foreign_buffers",
++]
+ # Enables D-Bus support (serve various freedesktop and GNOME interfaces, accessibility tree, power button handling).
+ dbus = ["dep:zbus", "dep:async-io", "dep:accesskit", "dep:accesskit_unix"]
+ # Enables systemd integration (global environment, apps in transient scopes).
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -2286,6 +2286,8 @@
+  "tracy-client",
+  "wayland-backend",
+  "wayland-client",
++ "wayland-egl",
++ "wayland-protocols",
+  "wayland-scanner",
+  "wayland-server",
+  "xcursor",
+--- a/build.rs
++++ b/build.rs
+@@ -1,4 +1,9 @@
+ fn main() {
++    // The iosc backend imports client IOSurfaces and Metal fences through libxios_glue.
++    if std::env::var_os("CARGO_FEATURE_IOSC").is_some() {
++        pkg_config::probe_library("xios-glue").expect("the iosc feature needs xios-glue");
++    }
++
+     println!("cargo:rustc-check-cfg=cfg(have_libinput_plugin_system)");
+     if pkg_config::Config::new()
+         .atleast_version("1.30.0")
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -270,6 +270,11 @@
+         .run(None, &mut state, |state| state.refresh_and_flush_clients())
+         .unwrap();
+ 
++    // Drop the listening socket so it unlinks wayland-N and wayland-N.lock.
++    if let Some(token) = state.niri.socket_token.take() {
++        event_loop.handle().remove(token);
++    }
++
+     Ok(())
+ }
+ 
+@@ -331,6 +336,21 @@
+ }
+ 
+ fn default_config_path() -> Option<PathBuf> {
++    // `directories` puts Apple config under ~/Library/Application Support. niri on iOS runs
++    // in a Linux-style session, so follow XDG like Linux: $XDG_CONFIG_HOME, else ~/.config.
++    #[cfg(target_vendor = "apple")]
++    {
++        let dir = env::var_os("XDG_CONFIG_HOME")
++            .filter(|x| !x.is_empty())
++            .map(PathBuf::from)
++            .or_else(|| env::var_os("HOME").filter(|x| !x.is_empty()).map(|home| PathBuf::from(home).join(".config")));
++        if let Some(mut path) = dir {
++            path.push("niri");
++            path.push("config.kdl");
++            return Some(path);
++        }
++    }
++
+     let Some(dirs) = ProjectDirs::from("", "", "niri") else {
+         warn!("error retrieving home directory");
+         return None;
+@@ -342,6 +362,10 @@
+ }
+ 
+ fn system_config_path() -> PathBuf {
++    // Rootless jailbreak: the system configuration lives under /var/jb.
++    #[cfg(target_os = "ios")]
++    return PathBuf::from("/var/jb/etc/niri/config.kdl");
++    #[cfg(not(target_os = "ios"))]
+     PathBuf::from("/etc/niri/config.kdl")
+ }
+ 
+--- a/src/backend/mod.rs
++++ b/src/backend/mod.rs
+@@ -24,6 +24,11 @@
+ pub mod headless;
+ pub use headless::Headless;
+ 
++#[cfg(feature = "iosc")]
++pub mod iosc;
++#[cfg(feature = "iosc")]
++pub use iosc::Iosc;
++
+ #[allow(clippy::large_enum_variant)]
+ pub enum Backend {
+     #[cfg(feature = "tty")]
+@@ -31,6 +36,8 @@
+     #[cfg(feature = "winit")]
+     Winit(Winit),
+     Headless(Headless),
++    #[cfg(feature = "iosc")]
++    Iosc(Iosc),
+ }
+ 
+ #[derive(PartialEq, Eq)]
+@@ -69,6 +76,8 @@
+             #[cfg(feature = "winit")]
+             Backend::Winit(winit) => winit.init(niri),
+             Backend::Headless(headless) => headless.init(niri),
++            #[cfg(feature = "iosc")]
++            Backend::Iosc(iosc) => iosc.init(niri),
+         }
+     }
+ 
+@@ -79,6 +88,8 @@
+             #[cfg(feature = "winit")]
+             Backend::Winit(winit) => winit.seat_name(),
+             Backend::Headless(headless) => headless.seat_name(),
++            #[cfg(feature = "iosc")]
++            Backend::Iosc(iosc) => iosc.seat_name(),
+         }
+     }
+ 
+@@ -92,6 +103,8 @@
+             #[cfg(feature = "winit")]
+             Backend::Winit(winit) => winit.with_primary_renderer(f),
+             Backend::Headless(headless) => headless.with_primary_renderer(f),
++            #[cfg(feature = "iosc")]
++            Backend::Iosc(iosc) => iosc.with_primary_renderer(f),
+         }
+     }
+ 
+@@ -108,25 +121,36 @@
+             #[cfg(feature = "winit")]
+             Backend::Winit(winit) => winit.render(niri, output),
+             Backend::Headless(headless) => headless.render(niri, output),
++            #[cfg(feature = "iosc")]
++            Backend::Iosc(iosc) => iosc.render(niri, output),
+         }
+     }
+ 
+     pub fn mod_key(&self, config: &Config) -> ModKey {
+         match self {
+             #[cfg(feature = "winit")]
+-            Backend::Winit(_) => config.input.mod_key_nested.unwrap_or({
+-                if let Some(ModKey::Alt) = config.input.mod_key {
+-                    ModKey::Super
+-                } else {
+-                    ModKey::Alt
+-                }
+-            }),
++            Backend::Winit(_) => Self::nested_mod_key(config),
++            // iosc is a full-screen desktop with no shortcuts of its own; the iPad's Cmd
++            // key arrives as Super, as Meta does in the KDE session.
++            #[cfg(feature = "iosc")]
++            Backend::Iosc(_) => config.input.mod_key.unwrap_or(ModKey::Super),
+             #[cfg(feature = "tty")]
+             Backend::Tty(_) => config.input.mod_key.unwrap_or(ModKey::Super),
+             Backend::Headless(_) => config.input.mod_key.unwrap_or(ModKey::Super),
+         }
+     }
+ 
++    #[allow(dead_code)]
++    fn nested_mod_key(config: &Config) -> ModKey {
++        config.input.mod_key_nested.unwrap_or({
++            if let Some(ModKey::Alt) = config.input.mod_key {
++                ModKey::Super
++            } else {
++                ModKey::Alt
++            }
++        })
++    }
++
+     #[cfg_attr(not(feature = "tty"), allow(unused_variables))]
+     pub fn change_vt(&mut self, vt: i32) {
+         match self {
+@@ -135,6 +159,8 @@
+             #[cfg(feature = "winit")]
+             Backend::Winit(_) => (),
+             Backend::Headless(_) => (),
++            #[cfg(feature = "iosc")]
++            Backend::Iosc(_) => (),
+         }
+     }
+ 
+@@ -145,6 +171,8 @@
+             #[cfg(feature = "winit")]
+             Backend::Winit(_) => (),
+             Backend::Headless(_) => (),
++            #[cfg(feature = "iosc")]
++            Backend::Iosc(_) => (),
+         }
+     }
+ 
+@@ -155,6 +183,8 @@
+             #[cfg(feature = "winit")]
+             Backend::Winit(winit) => winit.toggle_debug_tint(),
+             Backend::Headless(_) => (),
++            #[cfg(feature = "iosc")]
++            Backend::Iosc(iosc) => iosc.toggle_debug_tint(),
+         }
+     }
+ 
+@@ -165,6 +195,8 @@
+             #[cfg(feature = "winit")]
+             Backend::Winit(winit) => winit.import_dmabuf(dmabuf),
+             Backend::Headless(headless) => headless.import_dmabuf(dmabuf),
++            #[cfg(feature = "iosc")]
++            Backend::Iosc(iosc) => iosc.import_dmabuf(dmabuf),
+         }
+     }
+ 
+@@ -176,6 +208,8 @@
+             #[cfg(feature = "winit")]
+             Backend::Winit(_) => (),
+             Backend::Headless(_) => (),
++            #[cfg(feature = "iosc")]
++            Backend::Iosc(_) => (),
+         }
+     }
+ 
+@@ -186,6 +220,8 @@
+             #[cfg(feature = "winit")]
+             Backend::Winit(winit) => winit.ipc_outputs(),
+             Backend::Headless(headless) => headless.ipc_outputs(),
++            #[cfg(feature = "iosc")]
++            Backend::Iosc(iosc) => iosc.ipc_outputs(),
+         }
+     }
+ 
+@@ -200,6 +236,8 @@
+             #[cfg(feature = "winit")]
+             Backend::Winit(_) => None,
+             Backend::Headless(_) => None,
++            #[cfg(feature = "iosc")]
++            Backend::Iosc(_) => None,
+         }
+     }
+ 
+@@ -211,6 +249,8 @@
+             #[cfg(feature = "winit")]
+             Backend::Winit(_) => (),
+             Backend::Headless(_) => (),
++            #[cfg(feature = "iosc")]
++            Backend::Iosc(_) => (),
+         }
+     }
+ 
+@@ -222,6 +262,8 @@
+             #[cfg(feature = "winit")]
+             Backend::Winit(_) => (),
+             Backend::Headless(_) => (),
++            #[cfg(feature = "iosc")]
++            Backend::Iosc(_) => (),
+         }
+     }
+ 
+@@ -233,6 +275,8 @@
+             #[cfg(feature = "winit")]
+             Backend::Winit(_) => (),
+             Backend::Headless(_) => (),
++            #[cfg(feature = "iosc")]
++            Backend::Iosc(_) => (),
+         }
+     }
+ 
+@@ -244,6 +288,8 @@
+             #[cfg(feature = "winit")]
+             Backend::Winit(_) => (),
+             Backend::Headless(_) => (),
++            #[cfg(feature = "iosc")]
++            Backend::Iosc(_) => (),
+         }
+     }
+ 
+@@ -274,6 +320,15 @@
+         }
+     }
+ 
++    #[cfg(feature = "iosc")]
++    pub fn iosc(&mut self) -> &mut Iosc {
++        if let Self::Iosc(v) = self {
++            v
++        } else {
++            panic!("backend is not Iosc")
++        }
++    }
++
+     pub fn headless(&mut self) -> &mut Headless {
+         if let Self::Headless(v) = self {
+             v
+--- a/src/niri.rs
++++ b/src/niri.rs
+@@ -123,6 +123,8 @@
+ use crate::backend::Tty;
+ #[cfg(feature = "winit")]
+ use crate::backend::Winit;
++#[cfg(feature = "iosc")]
++use crate::backend::Iosc;
+ use crate::backend::{Backend, Headless, RenderResult};
+ use crate::cursor::{CursorManager, CursorTextureCache, RenderCursor, XCursor};
+ #[cfg(feature = "dbus")]
+@@ -221,6 +223,10 @@
+     ///
+     /// This is `None` when creating `Niri` without a Wayland socket.
+     pub socket_name: Option<OsString>,
++    /// The event-loop registration of the Wayland listening socket. Removed on exit so the
++    /// socket and its lock file are unlinked: the loop itself is never dropped (its sources
++    /// hold handles to it), so the source's own Drop would not run otherwise.
++    pub socket_token: Option<RegistrationToken>,
+ 
+     pub start_time: Instant,
+ 
+@@ -707,6 +713,21 @@
+     pub niri: Niri,
+ }
+ 
++/// Scale of an output whose config sets none: the backend's own default when it has one (the
++/// iosc backend follows its host window), else a guess from the physical size.
++fn default_output_scale(output: &Output) -> f64 {
++    #[cfg(feature = "iosc")]
++    if let Some(scale) = output
++        .user_data()
++        .get::<crate::backend::iosc::IoscDefaultScale>()
++    {
++        return *scale.0.lock().unwrap();
++    }
++    let size_mm = output.physical_properties().size;
++    let resolution = output.current_mode().unwrap().size;
++    guess_monitor_scale(size_mm, resolution)
++}
++
+ impl State {
+     /// The backend for running inside another compositor.
+     #[allow(unused_variables)]
+@@ -714,9 +735,14 @@
+         config: &Rc<RefCell<Config>>,
+         event_loop: &LoopHandle<'static, State>,
+     ) -> Result<Backend, Box<dyn std::error::Error>> {
+-        #[cfg(feature = "winit")]
++        #[cfg(feature = "iosc")]
++        return Ok(Backend::Iosc(
++            Iosc::new(config.clone(), event_loop.clone())
++                .context("error initializing the iosc backend")?,
++        ));
++        #[cfg(all(feature = "winit", not(feature = "iosc")))]
+         return Ok(Backend::Winit(Winit::new(config.clone(), event_loop.clone())?));
+-        #[cfg(not(feature = "winit"))]
++        #[cfg(not(any(feature = "winit", feature = "iosc")))]
+         return Err("niri was built without a nested backend".into());
+     }
+ 
+@@ -1766,11 +1792,7 @@
+             let scale = config
+                 .and_then(|c| c.scale)
+                 .map(|s| s.0)
+-                .unwrap_or_else(|| {
+-                    let size_mm = output.physical_properties().size;
+-                    let resolution = output.current_mode().unwrap().size;
+-                    guess_monitor_scale(size_mm, resolution)
+-                });
++                .unwrap_or_else(|| default_output_scale(output));
+             let scale = closest_representable_scale(scale.clamp(0.1, 10.));
+ 
+             let mut transform = panel_orientation(output)
+@@ -1778,7 +1800,7 @@
+                     .map(|c| ipc_transform_to_smithay(c.transform))
+                     .unwrap_or(Transform::Normal);
+             // FIXME: fix winit damage on other transforms.
+-            if name.connector == "winit" {
++            if name.connector == "winit" || name.connector == "iosc" {
+                 transform = Transform::Flipped180;
+             }
+ 
+@@ -2480,10 +2502,11 @@
+             )
+             .unwrap();
+ 
++        let mut socket_token = None;
+         let socket_name = create_wayland_socket.then(|| {
+             let socket_source = ListeningSocketSource::new_auto().unwrap();
+             let socket_name = socket_source.socket_name().to_os_string();
+-            event_loop
++            socket_token = Some(event_loop
+                 .insert_source(socket_source, move |client, _, state| {
+                     state.niri.insert_client(NewClient {
+                         client,
+@@ -2491,7 +2514,7 @@
+                         credentials_unknown: false,
+                     });
+                 })
+-                .unwrap();
++                .unwrap());
+             socket_name
+         });
+ 
+@@ -2540,6 +2563,7 @@
+             scheduler,
+             stop_signal,
+             socket_name,
++            socket_token,
+             display_handle,
+             is_session_instance,
+             start_time: Instant::now(),
+@@ -2862,11 +2886,10 @@
+ 
+         let config = self.config.borrow();
+         let c = config.outputs.find(name);
+-        let scale = c.and_then(|c| c.scale).map(|s| s.0).unwrap_or_else(|| {
+-            let size_mm = output.physical_properties().size;
+-            let resolution = output.current_mode().unwrap().size;
+-            guess_monitor_scale(size_mm, resolution)
+-        });
++        let scale = c
++            .and_then(|c| c.scale)
++            .map(|s| s.0)
++            .unwrap_or_else(|| default_output_scale(&output));
+         let scale = closest_representable_scale(scale.clamp(0.1, 10.));
+ 
+         let mut transform = panel_orientation(&output)
+@@ -2880,7 +2903,7 @@
+         backdrop_color[3] = 1.;
+ 
+         // FIXME: fix winit damage on other transforms.
+-        if name.connector == "winit" {
++        if name.connector == "winit" || name.connector == "iosc" {
+             transform = Transform::Flipped180;
+         }
+ 
+--- a/src/protocols/mod.rs
++++ b/src/protocols/mod.rs
+@@ -1,6 +1,8 @@
+ pub mod ext_workspace;
+ pub mod foreign_toplevel;
+ pub mod gamma_control;
++#[cfg(feature = "iosc")]
++pub mod iosc_iosurface;
+ pub mod mutter_x11_interop;
+ pub mod output_management;
+ pub mod screencopy;
+--- a/src/protocols/raw.rs
++++ b/src/protocols/raw.rs
+@@ -1,3 +1,28 @@
++#[cfg(feature = "iosc")]
++pub mod iosc_iosurface {
++    pub use self::generated::server;
++
++    mod generated {
++        pub mod server {
++            #![allow(dead_code, non_camel_case_types, unused_unsafe, unused_variables)]
++            #![allow(non_upper_case_globals, non_snake_case, unused_imports)]
++            #![allow(missing_docs, clippy::all)]
++
++            use smithay::reexports::wayland_server;
++            use wayland_server::protocol::*;
++
++            pub mod __interfaces {
++                use smithay::reexports::wayland_server;
++                use wayland_server::protocol::__interfaces::*;
++                wayland_scanner::generate_interfaces!("resources/iosc-iosurface.xml");
++            }
++            use self::__interfaces::*;
++
++            wayland_scanner::generate_server_code!("resources/iosc-iosurface.xml");
++        }
++    }
++}
++
+ pub mod mutter_x11_interop {
+     pub mod v1 {
+         pub use self::generated::server;
+--- a/src/ipc/server.rs
++++ b/src/ipc/server.rs
+@@ -145,6 +145,11 @@
+ }
+ 
+ fn socket_dir() -> PathBuf {
++    // `directories` knows no runtime dir on Apple platforms, and the temp dir there is
++    // outside the jailbreak root on iOS: take XDG_RUNTIME_DIR first.
++    if let Some(dir) = env::var_os("XDG_RUNTIME_DIR").filter(|dir| !dir.is_empty()) {
++        return PathBuf::from(dir);
++    }
+     BaseDirs::new()
+         .as_ref()
+         .and_then(|x| x.runtime_dir())
+--- /dev/null
++++ b/src/backend/iosc.rs
+@@ -0,0 +1,1584 @@
++//! Backend that runs niri as a window of the Xios iosc compositor on iOS.
++//!
++//! iosc owns the screen, the app link, iOS input and clipboard; niri runs inside it as an
++//! ordinary Wayland client, as KWin does in the Xios KDE session. This is the winit backend's
++//! job, but winit compiles its UIKit backend on iOS, so the host connection is written here on
++//! plain wayland-client: one fullscreen xdg_toplevel, rendered with GLES through the iosc EGL
++//! shim (which turns the wl_egl_window into IOSurface buffers with Metal fences), and input
++//! from the host wl_seat turned into Smithay input events.
++//!
++//! The output is named `iosc`. Its mode is the window size in buffer pixels (the host's
++//! logical size times its buffer scale); niri's own output scale is configured as usual and
++//! defaults to the Xios app's Desktop Scale (`XIOS_DESKTOP_SCALE`, set by the session
++//! script), else to the host's buffer scale (`IoscDefaultScale`), so a 2x iPad gives a 2x
++//! desktop like KWin's in the KDE session. niri's guess from the physical size would read
++//! iosc's 96-dpi millimetres and pick 1.
++
++use std::cell::RefCell;
++use std::collections::{HashMap, HashSet};
++use std::ffi::c_void;
++use std::mem;
++use std::os::fd::{AsRawFd, BorrowedFd};
++use std::rc::Rc;
++use std::sync::{Arc, Mutex};
++
++use anyhow::{anyhow, Context as _};
++use niri_config::{Config, OutputName};
++use smithay::backend::allocator::dmabuf::Dmabuf;
++use smithay::backend::egl::context::{GlAttributes, PixelFormatRequirements};
++use smithay::backend::egl::display::{DamageSupport, EGLDisplayHandle};
++use smithay::backend::egl::native::{EGLNativeDisplay, EGLNativeSurface, EGLPlatform};
++use smithay::backend::egl::{ffi, EGLContext, EGLDisplay, EGLError, EGLSurface, SwapBuffersError};
++use smithay::backend::input::{
++    AbsolutePositionEvent, Axis, AxisRelativeDirection, AxisSource, ButtonState, Device,
++    DeviceCapability, Event, InputBackend, InputEvent, KeyState, KeyboardKeyEvent, Keycode,
++    PointerAxisEvent, PointerButtonEvent, PointerMotionAbsoluteEvent, TouchCancelEvent,
++    TouchDownEvent, TouchEvent, TouchFrameEvent, TouchMotionEvent, TouchSlot, TouchUpEvent,
++    UnusedEvent,
++};
++use smithay::backend::renderer::damage::OutputDamageTracker;
++use smithay::backend::renderer::gles::GlesRenderer;
++use smithay::backend::renderer::{Bind, DebugFlags, Renderer};
++use smithay::output::{Mode, Output, PhysicalProperties, Subpixel};
++use smithay::reexports::calloop::generic::Generic;
++use smithay::reexports::calloop::ping::{make_ping, Ping};
++use smithay::reexports::calloop::{Interest, LoopHandle, Mode as FdMode, PostAction};
++use smithay::reexports::wayland_protocols::wp::presentation_time::server::wp_presentation_feedback;
++use smithay::utils::{Physical, Rectangle, Size};
++use smithay::wayland::presentation::Refresh;
++use wayland_client::globals::{registry_queue_init, GlobalListContents};
++use wayland_client::protocol::{
++    wl_callback, wl_compositor, wl_keyboard, wl_output, wl_pointer, wl_region, wl_registry,
++    wl_seat, wl_surface, wl_touch,
++};
++use wayland_client::{Connection, Dispatch, EventQueue, Proxy, QueueHandle, WEnum};
++use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base};
++
++use super::{IpcOutputMap, OutputId, RenderResult};
++use crate::input::backend_ext::NiriInputDevice;
++use crate::niri::{Niri, RedrawState, State};
++use crate::protocols::iosc_iosurface::IoscIosurfaceState;
++use crate::render_helpers::debug::draw_damage;
++use crate::render_helpers::{resources, shaders, RenderCtx, RenderTarget};
++use crate::utils::{get_monotonic_time, logical_output};
++
++/// The scale an `iosc` output gets when the config sets none: the Xios app's Desktop Scale
++/// when the session passes one, else the host window's buffer scale (what iosc prefers, else
++/// its output's scale). Read by `Niri::default_output_scale`.
++pub struct IoscDefaultScale(pub Mutex<f64>);
++
++/// The default scale for a host buffer scale: `XIOS_DESKTOP_SCALE` (run-niri-session.sh
++/// passes the Xios app's Settings > Desktop Scale, 1 to 4) wins over the host's scale. The
++/// buffer stays at the host's scale either way; only niri's logical layout follows it.
++fn desktop_scale(host_scale: i32) -> f64 {
++    std::env::var("XIOS_DESKTOP_SCALE")
++        .ok()
++        .and_then(|s| s.trim().parse::<f64>().ok())
++        .filter(|s| (1.0..=4.0).contains(s))
++        .unwrap_or(f64::from(host_scale))
++}
++
++const OUTPUT_NAME: &str = "iosc";
++
++pub struct Iosc {
++    config: Rc<RefCell<Config>>,
++    output: Output,
++    // Dropped before the EGL display the renderer and surface use.
++    egl_surface: EGLSurface,
++    renderer: GlesRenderer,
++    damage_tracker: OutputDamageTracker,
++    ipc_outputs: Arc<Mutex<IpcOutputMap>>,
++    host: Host,
++    queue: EventQueue<Host>,
++    conn: Connection,
++    /// Size the EGL surface was last bound with, in buffer pixels.
++    bind_size: Option<Size<i32, Physical>>,
++    /// A frame callback from iosc is outstanding.
++    frame_pending: bool,
++    /// Redraw when the outstanding frame callback arrives.
++    redraw_on_frame: bool,
++    /// Wakes the loop to dispatch events another reader moved into our queue (see
++    /// [`Iosc::render`]).
++    wake: Ping,
++    iosurface: Option<IoscIosurfaceState>,
++}
++
++/// Wayland-client side: objects on iosc and the events read from them since the last
++/// [`Iosc::dispatch`].
++struct Host {
++    qh: QueueHandle<Host>,
++    compositor: wl_compositor::WlCompositor,
++    surface: wl_surface::WlSurface,
++    _toplevel: xdg_toplevel::XdgToplevel,
++    _seat: Option<wl_seat::WlSeat>,
++    pointer: Option<wl_pointer::WlPointer>,
++    keyboard: Option<wl_keyboard::WlKeyboard>,
++    touch: Option<wl_touch::WlTouch>,
++    outputs: HashMap<u32, HostOutput>,
++    /// Outputs the window is on (wl_surface.enter), by registry name.
++    entered: HashSet<u32>,
++    /// wl_surface.preferred_buffer_scale, when iosc sends it.
++    preferred_scale: Option<i32>,
++    /// Last configured size in surface-local (logical) units.
++    logical_size: Size<i32, smithay::utils::Logical>,
++    pending_size: Option<(i32, i32)>,
++    configured: bool,
++    pointer_axis: AxisFrame,
++    pressed_keys: HashSet<u32>,
++    /// Modifier keys niri was told about only through wl_keyboard.modifiers (see
++    /// [`MODIFIER_KEYS`]), pressed on its side by a synthetic key event.
++    synthetic_mods: HashSet<u32>,
++    events: Vec<HostEvent>,
++}
++
++#[derive(Default, Clone, Copy)]
++struct HostOutput {
++    scale: i32,
++    physical_mm: (i32, i32),
++}
++
++#[derive(Default)]
++struct AxisFrame {
++    time: u32,
++    source: Option<AxisSource>,
++    amount: [Option<f64>; 2],
++    v120: [Option<f64>; 2],
++    inverted: [bool; 2],
++}
++
++enum HostEvent {
++    Resized,
++    Close,
++    FrameDone,
++    Input(InputEvent<IoscInput>),
++}
++
++impl Iosc {
++    pub fn new(config: Rc<RefCell<Config>>, event_loop: LoopHandle<State>) -> anyhow::Result<Self> {
++        let _span = tracy_client::span!("Iosc::new");
++
++        let conn = Connection::connect_to_env().context("error connecting to iosc")?;
++        let (globals, mut queue) =
++            registry_queue_init::<Host>(&conn).context("error reading iosc globals")?;
++        let qh = queue.handle();
++
++        let compositor: wl_compositor::WlCompositor = globals
++            .bind(&qh, 4..=6, ())
++            .context("iosc has no wl_compositor")?;
++        let wm_base: xdg_wm_base::XdgWmBase =
++            globals.bind(&qh, 1..=5, ()).context("iosc has no xdg_wm_base")?;
++        let seat: Option<wl_seat::WlSeat> = globals.bind(&qh, 1..=8, ()).ok();
++
++        let surface = compositor.create_surface(&qh, ());
++        let xdg_surface = wm_base.get_xdg_surface(&surface, &qh, ());
++        let toplevel = xdg_surface.get_toplevel(&qh, ());
++        toplevel.set_title("niri".to_owned());
++        toplevel.set_app_id("niri".to_owned());
++        if std::env::var_os("NIRI_IOSC_WINDOWED").is_none() {
++            toplevel.set_fullscreen(None);
++        }
++        surface.commit();
++
++        let mut host = Host {
++            qh: qh.clone(),
++            compositor,
++            surface,
++            _toplevel: toplevel,
++            _seat: seat,
++            pointer: None,
++            keyboard: None,
++            touch: None,
++            outputs: HashMap::new(),
++            entered: HashSet::new(),
++            preferred_scale: None,
++            logical_size: Size::from((1280, 800)),
++            pending_size: None,
++            configured: false,
++            pointer_axis: AxisFrame::default(),
++            pressed_keys: HashSet::new(),
++            synthetic_mods: HashSet::new(),
++            events: Vec::new(),
++        };
++
++        globals.contents().with_list(|list| {
++            for global in list {
++                if global.interface == wl_output::WlOutput::interface().name {
++                    let version = global.version.min(4);
++                    let _: wl_output::WlOutput = globals.registry().bind(
++                        global.name,
++                        version,
++                        &qh,
++                        global.name,
++                    );
++                    host.outputs.insert(global.name, HostOutput::default());
++                }
++            }
++        });
++
++        // Wait for the first configure (and the outputs' scale).
++        for _ in 0..50 {
++            queue
++                .roundtrip(&mut host)
++                .context("error talking to iosc")?;
++            if host.configured {
++                break;
++            }
++        }
++        if !host.configured {
++            return Err(anyhow!("iosc did not configure the niri window"));
++        }
++        host.events.clear();
++
++        let scale = host.buffer_scale();
++        host.surface.set_buffer_scale(scale);
++        host.set_opaque();
++        let size = host.buffer_size();
++
++        let egl_window = wayland_egl::WlEglSurface::new(host.surface.id(), size.w, size.h)
++            .context("error creating the wl_egl_window")?;
++
++        let display_ptr = conn.backend().display_ptr() as *mut c_void;
++        let (renderer, egl_surface) = unsafe {
++            let display = EGLDisplay::new(HostDisplay(display_ptr))
++                .context("error creating the EGL display")?;
++            let context = EGLContext::new_with_config(
++                &display,
++                GlAttributes {
++                    version: (3, 0),
++                    profile: None,
++                    debug: cfg!(debug_assertions),
++                    vsync: false,
++                },
++                PixelFormatRequirements::_8_bit(),
++            )
++            .context("error creating the EGL context")?;
++            let egl_surface = EGLSurface::new(
++                &display,
++                context.pixel_format().unwrap(),
++                context.config_id(),
++                HostWindow(egl_window),
++            )
++            .context("error creating the EGL window surface")?;
++            let renderer = GlesRenderer::new(context).context("error creating the renderer")?;
++            (renderer, egl_surface)
++        };
++
++        let (mm_w, mm_h) = host
++            .outputs
++            .values()
++            .map(|o| o.physical_mm)
++            .find(|mm| mm.0 > 0 && mm.1 > 0)
++            .unwrap_or((0, 0));
++        let output = Output::new(
++            OUTPUT_NAME.to_string(),
++            PhysicalProperties {
++                size: (mm_w, mm_h).into(),
++                subpixel: Subpixel::Unknown,
++                make: "Xios".into(),
++                model: "iosc".into(),
++                serial_number: "Unknown".into(),
++            },
++        );
++        let mode = Mode {
++            size,
++            refresh: 60_000,
++        };
++        output.change_current_state(Some(mode), None, None, None);
++        output.set_preferred(mode);
++        output
++            .user_data()
++            .insert_if_missing(|| IoscDefaultScale(Mutex::new(desktop_scale(host.buffer_scale()))));
++        output.user_data().insert_if_missing(|| OutputName {
++            connector: OUTPUT_NAME.to_string(),
++            make: Some("Xios".to_string()),
++            model: Some("iosc".to_string()),
++            serial: None,
++        });
++
++        let physical_properties = output.physical_properties();
++        let ipc_outputs = Arc::new(Mutex::new(HashMap::from([(
++            OutputId::next(),
++            niri_ipc::Output {
++                name: output.name(),
++                make: physical_properties.make,
++                model: physical_properties.model,
++                serial: None,
++                physical_size: (mm_w > 0 && mm_h > 0).then_some((mm_w as u32, mm_h as u32)),
++                modes: vec![niri_ipc::Mode {
++                    width: size.w.clamp(0, u16::MAX as i32) as u16,
++                    height: size.h.clamp(0, u16::MAX as i32) as u16,
++                    refresh_rate: 60_000,
++                    is_preferred: true,
++                }],
++                current_mode: Some(0),
++                is_custom_mode: true,
++                vrr_supported: false,
++                vrr_enabled: false,
++                logical: Some(logical_output(&output)),
++            },
++        )])));
++
++        let damage_tracker = OutputDamageTracker::from_output(&output);
++
++        // Read the host connection whenever iosc sends something.
++        let fd = conn.backend().poll_fd().as_raw_fd();
++        let source = Generic::new(
++            // SAFETY: the connection, and with it the fd, lives as long as the backend, which
++            // lives as long as the event loop.
++            unsafe { FdWrapper(BorrowedFd::borrow_raw(fd)) },
++            Interest::READ,
++            FdMode::Level,
++        );
++        event_loop
++            .insert_source(source, |_, _, state| {
++                dispatch_host(state);
++                Ok(PostAction::Continue)
++            })
++            .map_err(|err| anyhow!("error watching the iosc connection: {err}"))?;
++
++        let (wake, wake_source) =
++            make_ping().map_err(|err| anyhow!("error creating the iosc wake-up: {err}"))?;
++        event_loop
++            .insert_source(wake_source, |_, _, state| dispatch_host(state))
++            .map_err(|err| anyhow!("error watching the iosc wake-up: {err}"))?;
++
++        Ok(Self {
++            config,
++            output,
++            egl_surface,
++            renderer,
++            damage_tracker,
++            ipc_outputs,
++            host,
++            queue,
++            conn,
++            bind_size: None,
++            frame_pending: false,
++            redraw_on_frame: false,
++            wake,
++            iosurface: None,
++        })
++    }
++
++    pub fn init(&mut self, niri: &mut Niri) {
++        let renderer = &mut self.renderer;
++        resources::init(renderer);
++        shaders::init(renderer);
++
++        let config = self.config.borrow();
++        if let Some(src) = config.animations.window_resize.custom_shader.as_deref() {
++            shaders::set_custom_resize_program(renderer, Some(src));
++        }
++        if let Some(src) = config.animations.window_close.custom_shader.as_deref() {
++            shaders::set_custom_close_program(renderer, Some(src));
++        }
++        if let Some(src) = config.animations.window_open.custom_shader.as_deref() {
++            shaders::set_custom_open_program(renderer, Some(src));
++        }
++        drop(config);
++
++        niri.update_shaders();
++
++        // GPU clients (everything drawing through the EGL shim) share IOSurfaces with us.
++        self.iosurface = Some(IoscIosurfaceState::new(&niri.display_handle));
++
++        niri.add_output(self.output.clone(), None, false);
++    }
++
++    pub fn seat_name(&self) -> String {
++        OUTPUT_NAME.to_owned()
++    }
++
++    pub fn with_primary_renderer<T>(
++        &mut self,
++        f: impl FnOnce(&mut GlesRenderer) -> T,
++    ) -> Option<T> {
++        Some(f(&mut self.renderer))
++    }
++
++    /// Read what iosc sent and return it.
++    fn read_events(&mut self) -> Vec<HostEvent> {
++        if let Some(guard) = self.queue.prepare_read() {
++            // WouldBlock just means another reader (the EGL shim) got there first.
++            let _ = guard.read();
++        }
++        if let Err(err) = self.queue.dispatch_pending(&mut self.host) {
++            warn!("error dispatching iosc events: {err}");
++        }
++        let _ = self.conn.flush();
++        mem::take(&mut self.host.events)
++    }
++
++    pub fn render(&mut self, niri: &mut Niri, output: &Output) -> RenderResult {
++        let _span = tracy_client::span!("Iosc::render");
++
++        let output_state = niri.output_state.get_mut(output).unwrap();
++        if self.frame_pending {
++            // iosc has not shown the last frame yet. Rendering now would only wait for one of
++            // the shim's buffers; redraw when the frame callback comes.
++            self.redraw_on_frame = true;
++            output_state.redraw_state = RedrawState::Idle;
++            return RenderResult::Skipped;
++        }
++
++        let ctx = RenderCtx {
++            renderer: &mut self.renderer,
++            target: RenderTarget::Output,
++            xray: None,
++        };
++        let mut elements = niri.render_to_vec(ctx, output, true);
++
++        if niri.debug_draw_damage {
++            let output_state = niri.output_state.get_mut(output).unwrap();
++            draw_damage(&mut output_state.debug_damage_tracker, &mut elements);
++        }
++
++        let size = self.host.buffer_size();
++        if Some(size) != self.bind_size {
++            self.egl_surface.resize(size.w, size.h, 0, 0);
++            self.bind_size = Some(size);
++        }
++
++        let res = {
++            let mut framebuffer = match self.renderer.bind(&mut self.egl_surface) {
++                Ok(fb) => fb,
++                Err(err) => {
++                    warn!("error binding the iosc window: {err:?}");
++                    let output_state = niri.output_state.get_mut(output).unwrap();
++                    output_state.redraw_state = RedrawState::Idle;
++                    return RenderResult::Skipped;
++                }
++            };
++            // The shim hands out a fresh IOSurface per frame with unknown contents.
++            self.damage_tracker
++                .render_output(&mut self.renderer, &mut framebuffer, 0, &elements, [0.; 4])
++                .unwrap()
++        };
++
++        niri.update_primary_scanout_output(output, &res.states);
++
++        let rv;
++        if res.damage.is_some() {
++            if self
++                .config
++                .borrow()
++                .debug
++                .wait_for_frame_completion_before_queueing
++            {
++                let _span = tracy_client::span!("wait for completion");
++                if let Err(err) = res.sync.wait() {
++                    warn!("error waiting for frame completion: {err:?}");
++                }
++            }
++
++            // The shim commits the surface in eglSwapBuffers; the frame request goes first.
++            self.host.surface.frame(&self.host.qh, ());
++            match self.egl_surface.swap_buffers(None) {
++                Ok(()) => {
++                    self.frame_pending = true;
++                    let mut presentation_feedbacks =
++                        niri.take_presentation_feedbacks(output, &res.states);
++                    presentation_feedbacks.presented::<_, smithay::utils::Monotonic>(
++                        get_monotonic_time(),
++                        Refresh::Unknown,
++                        0,
++                        wp_presentation_feedback::Kind::empty(),
++                    );
++                    rv = RenderResult::Submitted;
++                }
++                Err(err) => {
++                    warn!("error presenting to iosc: {err:?}");
++                    rv = RenderResult::Skipped;
++                }
++            }
++            let _ = self.conn.flush();
++            // The shim reads the shared connection while it waits for a buffer release
++            // (wl_display_read_events), which also moves events for our queue, such as the
++            // frame callback's done, off the socket. The fd is then no longer readable, so
++            // the fd source would not wake us until iosc sends something else (the next
++            // touch): client commits queued redraws that waited for that frame callback,
++            // and the screen froze. Dispatch our queue once the swap is over.
++            self.wake.ping();
++        } else {
++            rv = RenderResult::NoDamage;
++        }
++
++        let output_state = niri.output_state.get_mut(output).unwrap();
++        match mem::replace(&mut output_state.redraw_state, RedrawState::Idle) {
++            RedrawState::Idle => unreachable!(),
++            RedrawState::Queued => (),
++            RedrawState::WaitingForVBlank { .. } => unreachable!(),
++            RedrawState::WaitingForEstimatedVBlank(_) => unreachable!(),
++            RedrawState::WaitingForEstimatedVBlankAndQueued(_) => unreachable!(),
++        }
++
++        output_state.frame_callback_sequence = output_state.frame_callback_sequence.wrapping_add(1);
++
++        if output_state.unfinished_animations_remain {
++            if self.frame_pending {
++                self.redraw_on_frame = true;
++            } else {
++                niri.queue_redraw(output);
++            }
++        }
++
++        rv
++    }
++
++    pub fn toggle_debug_tint(&mut self) {
++        let renderer = &mut self.renderer;
++        renderer.set_debug_flags(renderer.debug_flags() ^ DebugFlags::TINT);
++    }
++
++    pub fn import_dmabuf(&mut self, _dmabuf: &Dmabuf) -> bool {
++        // There is no dmabuf on iOS; GPU clients use iosc_iosurface.
++        false
++    }
++
++    pub fn ipc_outputs(&self) -> Arc<Mutex<IpcOutputMap>> {
++        self.ipc_outputs.clone()
++    }
++}
++
++/// Read the host connection and act on what came in.
++fn dispatch_host(state: &mut State) {
++    let events = state.backend.iosc().read_events();
++    for event in events {
++        match event {
++            HostEvent::Resized => {
++                let iosc = state.backend.iosc();
++                let size = iosc.host.buffer_size();
++                let host_scale = iosc.host.buffer_scale();
++                iosc.host.surface.set_buffer_scale(host_scale);
++                let scale_changed = iosc
++                    .output
++                    .user_data()
++                    .get::<IoscDefaultScale>()
++                    .map(|s| mem::replace(&mut *s.0.lock().unwrap(), desktop_scale(host_scale)))
++                    .is_some_and(|old| old != desktop_scale(host_scale));
++                iosc.host.set_opaque();
++                iosc.output.change_current_state(
++                    Some(Mode {
++                        size,
++                        refresh: 60_000,
++                    }),
++                    None,
++                    None,
++                    None,
++                );
++                {
++                    let mut ipc_outputs = iosc.ipc_outputs.lock().unwrap();
++                    let output = ipc_outputs.values_mut().next().unwrap();
++                    let mode = &mut output.modes[0];
++                    mode.width = size.w.clamp(0, u16::MAX as i32) as u16;
++                    mode.height = size.h.clamp(0, u16::MAX as i32) as u16;
++                    if let Some(logical) = output.logical.as_mut() {
++                        logical.width = size.w as u32;
++                        logical.height = size.h as u32;
++                    }
++                    state.niri.ipc_outputs_changed = true;
++                }
++                let output = iosc.output.clone();
++                state.niri.output_resized(&output);
++                if scale_changed {
++                    // An output without a configured scale follows the host's.
++                    state.reload_output_config();
++                }
++            }
++            HostEvent::Close => state.niri.stop_signal.stop(),
++            HostEvent::FrameDone => {
++                let iosc = state.backend.iosc();
++                iosc.frame_pending = false;
++                if mem::take(&mut iosc.redraw_on_frame) {
++                    let output = iosc.output.clone();
++                    state.niri.queue_redraw(&output);
++                }
++            }
++            HostEvent::Input(event) => state.process_input_event(event),
++        }
++    }
++}
++
++impl Host {
++    /// Buffer scale of the window: what iosc prefers, else the largest scale of the outputs
++    /// the window is on, else of any output.
++    fn buffer_scale(&self) -> i32 {
++        if let Some(scale) = self.preferred_scale {
++            return scale.max(1);
++        }
++        let on = self
++            .entered
++            .iter()
++            .filter_map(|name| self.outputs.get(name))
++            .map(|o| o.scale)
++            .max();
++        on.or_else(|| self.outputs.values().map(|o| o.scale).max())
++            .unwrap_or(1)
++            .max(1)
++    }
++
++    fn buffer_size(&self) -> Size<i32, Physical> {
++        let scale = self.buffer_scale();
++        Size::from((
++            self.logical_size.w.max(1) * scale,
++            self.logical_size.h.max(1) * scale,
++        ))
++    }
++
++    fn push_input(&mut self, event: InputEvent<IoscInput>) {
++        self.events.push(HostEvent::Input(event));
++    }
++
++    fn position(&self, x: f64, y: f64) -> Position {
++        Position {
++            x,
++            y,
++            width: f64::from(self.logical_size.w.max(1)),
++            height: f64::from(self.logical_size.h.max(1)),
++        }
++    }
++}
++
++// ---- EGL glue ----------------------------------------------------------------------------
++
++/// The host `wl_display`, for `eglGetPlatformDisplay(EGL_PLATFORM_WAYLAND_KHR, ...)`. The iosc
++/// EGL shim answers that with the ANGLE Metal display.
++struct HostDisplay(*mut c_void);
++// The pointer is only handed to EGL.
++unsafe impl Send for HostDisplay {}
++
++impl EGLNativeDisplay for HostDisplay {
++    fn supported_platforms(&self) -> Vec<EGLPlatform<'_>> {
++        vec![
++            EGLPlatform::new(
++                ffi::egl::PLATFORM_WAYLAND_KHR,
++                "PLATFORM_WAYLAND_KHR",
++                self.0,
++                vec![ffi::egl::NONE as ffi::EGLint],
++                &["EGL_KHR_platform_wayland"],
++            ),
++            EGLPlatform::new(
++                ffi::egl::PLATFORM_WAYLAND_EXT,
++                "PLATFORM_WAYLAND_EXT",
++                self.0,
++                vec![ffi::egl::NONE as ffi::EGLint],
++                &["EGL_EXT_platform_wayland"],
++            ),
++        ]
++    }
++
++    fn identifier(&self) -> Option<String> {
++        Some("iosc/Wayland".into())
++    }
++}
++
++/// The niri window as an EGL window surface (a wl_egl_window the shim backs with IOSurfaces).
++struct HostWindow(wayland_egl::WlEglSurface);
++
++unsafe impl EGLNativeSurface for HostWindow {
++    unsafe fn create(
++        &self,
++        display: &Arc<EGLDisplayHandle>,
++        config_id: ffi::egl::types::EGLConfig,
++    ) -> Result<*const c_void, EGLError> {
++        let attributes = [ffi::egl::NONE as ffi::EGLint];
++        let surface = unsafe {
++            ffi::egl::CreatePlatformWindowSurfaceEXT(
++                display.handle,
++                config_id,
++                self.0.ptr() as *mut _,
++                attributes.as_ptr(),
++            )
++        };
++        if surface.is_null() {
++            Err(EGLError::from(unsafe { ffi::egl::GetError() } as u32))
++        } else {
++            Ok(surface)
++        }
++    }
++
++    fn resize(&self, width: i32, height: i32, dx: i32, dy: i32) -> bool {
++        self.0.resize(width, height, dx, dy);
++        true
++    }
++
++    fn swap_buffers(
++        &self,
++        display: &Arc<EGLDisplayHandle>,
++        surface: ffi::egl::types::EGLSurface,
++        _damage: Option<&mut [Rectangle<i32, Physical>]>,
++        _damage_impl: DamageSupport,
++    ) -> Result<(), SwapBuffersError> {
++        // The shim implements plain eglSwapBuffers for its windows; ANGLE's
++        // swap-with-damage would get a shim window it does not know.
++        if unsafe { ffi::egl::SwapBuffers(display.handle, surface) } == ffi::egl::TRUE {
++            Ok(())
++        } else {
++            Err(SwapBuffersError::EGLSwapBuffers(EGLError::from(
++                unsafe { ffi::egl::GetError() } as u32,
++            )))
++        }
++    }
++
++    fn identifier(&self) -> Option<String> {
++        Some("iosc/Wayland".into())
++    }
++}
++
++struct FdWrapper(BorrowedFd<'static>);
++
++impl std::os::fd::AsFd for FdWrapper {
++    fn as_fd(&self) -> BorrowedFd<'_> {
++        self.0
++    }
++}
++
++// ---- Wayland client dispatch --------------------------------------------------------------
++
++impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for Host {
++    fn event(
++        state: &mut Self,
++        registry: &wl_registry::WlRegistry,
++        event: wl_registry::Event,
++        _data: &GlobalListContents,
++        _conn: &Connection,
++        qh: &QueueHandle<Self>,
++    ) {
++        match event {
++            wl_registry::Event::Global {
++                name,
++                interface,
++                version,
++            } => {
++                if interface == wl_output::WlOutput::interface().name {
++                    let _: wl_output::WlOutput = registry.bind(name, version.min(4), qh, name);
++                    state.outputs.insert(name, HostOutput::default());
++                }
++            }
++            wl_registry::Event::GlobalRemove { name } => {
++                state.outputs.remove(&name);
++                state.entered.remove(&name);
++            }
++            _ => (),
++        }
++    }
++}
++
++impl Host {
++    /// Declare the whole window opaque. niri's frame is a desktop: what it leaves at alpha 0
++    /// (a client that clears to transparent under its own opaque region, for one) must not
++    /// let iosc blend the windows behind niri through it. Also keeps iosc on its unblended path.
++    fn set_opaque(&self) {
++        let region = self.compositor.create_region(&self.qh, ());
++        // Surface-local units; larger than any window, so it covers every future size too.
++        region.add(0, 0, 1 << 20, 1 << 20);
++        self.surface.set_opaque_region(Some(&region));
++        region.destroy();
++    }
++}
++
++impl Dispatch<wl_region::WlRegion, ()> for Host {
++    fn event(
++        _: &mut Self,
++        _: &wl_region::WlRegion,
++        _: wl_region::Event,
++        _: &(),
++        _: &Connection,
++        _: &QueueHandle<Self>,
++    ) {
++    }
++}
++
++impl Dispatch<wl_compositor::WlCompositor, ()> for Host {
++    fn event(
++        _: &mut Self,
++        _: &wl_compositor::WlCompositor,
++        _: wl_compositor::Event,
++        _: &(),
++        _: &Connection,
++        _: &QueueHandle<Self>,
++    ) {
++    }
++}
++
++impl Dispatch<wl_output::WlOutput, u32> for Host {
++    fn event(
++        state: &mut Self,
++        _output: &wl_output::WlOutput,
++        event: wl_output::Event,
++        name: &u32,
++        _: &Connection,
++        _: &QueueHandle<Self>,
++    ) {
++        let entry = state.outputs.entry(*name).or_default();
++        match event {
++            wl_output::Event::Geometry {
++                physical_width,
++                physical_height,
++                ..
++            } => entry.physical_mm = (physical_width, physical_height),
++            wl_output::Event::Scale { factor } => entry.scale = factor,
++            _ => (),
++        }
++    }
++}
++
++impl Dispatch<wl_surface::WlSurface, ()> for Host {
++    fn event(
++        state: &mut Self,
++        _surface: &wl_surface::WlSurface,
++        event: wl_surface::Event,
++        _: &(),
++        _: &Connection,
++        _: &QueueHandle<Self>,
++    ) {
++        let before = state.buffer_scale();
++        match event {
++            wl_surface::Event::Enter { output } => {
++                if let Some(name) = output.data::<u32>() {
++                    state.entered.insert(*name);
++                }
++            }
++            wl_surface::Event::Leave { output } => {
++                if let Some(name) = output.data::<u32>() {
++                    state.entered.remove(name);
++                }
++            }
++            wl_surface::Event::PreferredBufferScale { factor } => {
++                state.preferred_scale = Some(factor)
++            }
++            _ => (),
++        }
++        if state.configured && state.buffer_scale() != before {
++            state.events.push(HostEvent::Resized);
++        }
++    }
++}
++
++impl Dispatch<wl_callback::WlCallback, ()> for Host {
++    fn event(
++        state: &mut Self,
++        _: &wl_callback::WlCallback,
++        event: wl_callback::Event,
++        _: &(),
++        _: &Connection,
++        _: &QueueHandle<Self>,
++    ) {
++        if let wl_callback::Event::Done { .. } = event {
++            state.events.push(HostEvent::FrameDone);
++        }
++    }
++}
++
++impl Dispatch<xdg_wm_base::XdgWmBase, ()> for Host {
++    fn event(
++        _: &mut Self,
++        wm_base: &xdg_wm_base::XdgWmBase,
++        event: xdg_wm_base::Event,
++        _: &(),
++        _: &Connection,
++        _: &QueueHandle<Self>,
++    ) {
++        if let xdg_wm_base::Event::Ping { serial } = event {
++            wm_base.pong(serial);
++        }
++    }
++}
++
++impl Dispatch<xdg_surface::XdgSurface, ()> for Host {
++    fn event(
++        state: &mut Self,
++        xdg_surface: &xdg_surface::XdgSurface,
++        event: xdg_surface::Event,
++        _: &(),
++        _: &Connection,
++        _: &QueueHandle<Self>,
++    ) {
++        if let xdg_surface::Event::Configure { serial } = event {
++            xdg_surface.ack_configure(serial);
++            if let Some((w, h)) = state.pending_size.take() {
++                if w > 0 && h > 0 && (w, h) != (state.logical_size.w, state.logical_size.h) {
++                    state.logical_size = Size::from((w, h));
++                    if state.configured {
++                        state.events.push(HostEvent::Resized);
++                    }
++                }
++            }
++            state.configured = true;
++        }
++    }
++}
++
++impl Dispatch<xdg_toplevel::XdgToplevel, ()> for Host {
++    fn event(
++        state: &mut Self,
++        _: &xdg_toplevel::XdgToplevel,
++        event: xdg_toplevel::Event,
++        _: &(),
++        _: &Connection,
++        _: &QueueHandle<Self>,
++    ) {
++        match event {
++            xdg_toplevel::Event::Configure { width, height, .. } => {
++                state.pending_size = Some((width, height));
++            }
++            xdg_toplevel::Event::Close => state.events.push(HostEvent::Close),
++            _ => (),
++        }
++    }
++}
++
++impl Dispatch<wl_seat::WlSeat, ()> for Host {
++    fn event(
++        state: &mut Self,
++        seat: &wl_seat::WlSeat,
++        event: wl_seat::Event,
++        _: &(),
++        _: &Connection,
++        qh: &QueueHandle<Self>,
++    ) {
++        let wl_seat::Event::Capabilities {
++            capabilities: WEnum::Value(caps),
++        } = event
++        else {
++            return;
++        };
++
++        let had_any =
++            state.pointer.is_some() || state.keyboard.is_some() || state.touch.is_some();
++
++        if caps.contains(wl_seat::Capability::Pointer) {
++            if state.pointer.is_none() {
++                state.pointer = Some(seat.get_pointer(qh, ()));
++            }
++        } else if let Some(pointer) = state.pointer.take() {
++            if pointer.version() >= 3 {
++                pointer.release();
++            }
++        }
++        if caps.contains(wl_seat::Capability::Keyboard) {
++            if state.keyboard.is_none() {
++                state.keyboard = Some(seat.get_keyboard(qh, ()));
++            }
++        } else if let Some(keyboard) = state.keyboard.take() {
++            if keyboard.version() >= 3 {
++                keyboard.release();
++            }
++        }
++        if caps.contains(wl_seat::Capability::Touch) {
++            if state.touch.is_none() {
++                state.touch = Some(seat.get_touch(qh, ()));
++            }
++        } else if let Some(touch) = state.touch.take() {
++            if touch.version() >= 3 {
++                touch.release();
++            }
++        }
++
++        if !had_any {
++            state.push_input(InputEvent::DeviceAdded {
++                device: IoscDevice,
++            });
++        }
++    }
++}
++
++impl Dispatch<wl_pointer::WlPointer, ()> for Host {
++    fn event(
++        state: &mut Self,
++        pointer: &wl_pointer::WlPointer,
++        event: wl_pointer::Event,
++        _: &(),
++        _: &Connection,
++        _: &QueueHandle<Self>,
++    ) {
++        match event {
++            wl_pointer::Event::Enter {
++                serial,
++                surface_x,
++                surface_y,
++                ..
++            } => {
++                // niri draws its own cursor.
++                pointer.set_cursor(serial, None, 0, 0);
++                let position = state.position(surface_x, surface_y);
++                state.push_input(InputEvent::PointerMotionAbsolute {
++                    event: IoscPointerMotion { time: 0, position },
++                });
++            }
++            wl_pointer::Event::Motion {
++                time,
++                surface_x,
++                surface_y,
++            } => {
++                let position = state.position(surface_x, surface_y);
++                state.push_input(InputEvent::PointerMotionAbsolute {
++                    event: IoscPointerMotion { time, position },
++                });
++            }
++            wl_pointer::Event::Button {
++                time,
++                button,
++                state: button_state,
++                ..
++            } => {
++                let pressed = matches!(
++                    button_state,
++                    WEnum::Value(wl_pointer::ButtonState::Pressed)
++                );
++                state.push_input(InputEvent::PointerButton {
++                    event: IoscPointerButton {
++                        time,
++                        button,
++                        pressed,
++                    },
++                });
++            }
++            wl_pointer::Event::Axis { time, axis, value } => {
++                let frame = &mut state.pointer_axis;
++                frame.time = time;
++                if let Some(i) = axis_index(axis) {
++                    frame.amount[i] = Some(frame.amount[i].unwrap_or(0.) + value);
++                }
++                if pointer.version() < 5 {
++                    state.flush_axis();
++                }
++            }
++            wl_pointer::Event::AxisSource { axis_source } => {
++                state.pointer_axis.source = match axis_source {
++                    WEnum::Value(wl_pointer::AxisSource::Wheel) => Some(AxisSource::Wheel),
++                    WEnum::Value(wl_pointer::AxisSource::Finger) => Some(AxisSource::Finger),
++                    WEnum::Value(wl_pointer::AxisSource::Continuous) => {
++                        Some(AxisSource::Continuous)
++                    }
++                    WEnum::Value(wl_pointer::AxisSource::WheelTilt) => {
++                        Some(AxisSource::WheelTilt)
++                    }
++                    _ => None,
++                };
++            }
++            wl_pointer::Event::AxisStop { time, axis } => {
++                let frame = &mut state.pointer_axis;
++                frame.time = time;
++                if let Some(i) = axis_index(axis) {
++                    frame.amount[i].get_or_insert(0.);
++                }
++            }
++            wl_pointer::Event::AxisDiscrete { axis, discrete } => {
++                if let Some(i) = axis_index(axis) {
++                    let v120 = &mut state.pointer_axis.v120[i];
++                    *v120 = Some(v120.unwrap_or(0.) + f64::from(discrete) * 120.);
++                }
++            }
++            wl_pointer::Event::AxisValue120 { axis, value120 } => {
++                if let Some(i) = axis_index(axis) {
++                    let v120 = &mut state.pointer_axis.v120[i];
++                    *v120 = Some(v120.unwrap_or(0.) + f64::from(value120));
++                }
++            }
++            wl_pointer::Event::AxisRelativeDirection { axis, direction } => {
++                if let Some(i) = axis_index(axis) {
++                    state.pointer_axis.inverted[i] = matches!(
++                        direction,
++                        WEnum::Value(wl_pointer::AxisRelativeDirection::Inverted)
++                    );
++                }
++            }
++            wl_pointer::Event::Frame => state.flush_axis(),
++            _ => (),
++        }
++    }
++}
++
++fn axis_index(axis: WEnum<wl_pointer::Axis>) -> Option<usize> {
++    match axis {
++        WEnum::Value(wl_pointer::Axis::HorizontalScroll) => Some(0),
++        WEnum::Value(wl_pointer::Axis::VerticalScroll) => Some(1),
++        _ => None,
++    }
++}
++
++impl Host {
++    fn flush_axis(&mut self) {
++        let frame = mem::take(&mut self.pointer_axis);
++        if frame.amount.iter().all(Option::is_none) && frame.v120.iter().all(Option::is_none) {
++            return;
++        }
++        let source = frame.source.unwrap_or(if frame.v120.iter().any(Option::is_some) {
++            AxisSource::Wheel
++        } else {
++            AxisSource::Continuous
++        });
++        self.push_input(InputEvent::PointerAxis {
++            event: IoscPointerAxis {
++                time: frame.time,
++                source,
++                amount: frame.amount,
++                v120: frame.v120,
++                inverted: frame.inverted,
++            },
++        });
++    }
++}
++
++impl Dispatch<wl_keyboard::WlKeyboard, ()> for Host {
++    fn event(
++        state: &mut Self,
++        _: &wl_keyboard::WlKeyboard,
++        event: wl_keyboard::Event,
++        _: &(),
++        _: &Connection,
++        _: &QueueHandle<Self>,
++    ) {
++        match event {
++            wl_keyboard::Event::Key {
++                time,
++                key,
++                state: key_state,
++                ..
++            } => {
++                let pressed = matches!(key_state, WEnum::Value(wl_keyboard::KeyState::Pressed));
++                // iosc sends the modifier mask before a real Shift press: the key niri
++                // already holds synthetically just becomes a real one.
++                if pressed && state.synthetic_mods.remove(&key) {
++                    state.pressed_keys.insert(key);
++                    return;
++                }
++                if pressed {
++                    state.pressed_keys.insert(key);
++                } else if !state.pressed_keys.remove(&key) {
++                    return;
++                }
++                state.push_input(InputEvent::Keyboard {
++                    event: IoscKey { time, key, pressed },
++                });
++            }
++            wl_keyboard::Event::Modifiers { mods_depressed, .. } => {
++                // iosc reports Ctrl, Alt and Super from the iPad keyboard only as a modifier
++                // mask, without key events, and niri derives modifiers from key events (its
++                // own xkb state). Press or release the matching left-hand modifier key for
++                // every mask bit that no real key event already accounts for.
++                for &(mask, keys) in MODIFIER_KEYS {
++                    let code = keys[0];
++                    let wanted = mods_depressed & mask != 0;
++                    let held = keys.iter().any(|key| state.pressed_keys.contains(key));
++                    if wanted && !held && state.synthetic_mods.insert(code) {
++                        state.push_input(InputEvent::Keyboard {
++                            event: IoscKey { time: 0, key: code, pressed: true },
++                        });
++                    } else if (!wanted || held) && state.synthetic_mods.remove(&code) {
++                        state.push_input(InputEvent::Keyboard {
++                            event: IoscKey { time: 0, key: code, pressed: false },
++                        });
++                    }
++                }
++            }
++            wl_keyboard::Event::Leave { .. } => {
++                // Keys held when iosc takes the focus away would stay pressed in niri.
++                let mut keys: Vec<u32> = state.pressed_keys.drain().collect();
++                keys.extend(state.synthetic_mods.drain());
++                for key in keys {
++                    state.push_input(InputEvent::Keyboard {
++                        event: IoscKey {
++                            time: 0,
++                            key,
++                            pressed: false,
++                        },
++                    });
++                }
++            }
++            // niri keeps its own keymap; modifiers come from the key events above.
++            _ => (),
++        }
++    }
++}
++
++/// xkb modifier masks of iosc's keymap (the standard ones: Shift, Control, Mod1 = Alt,
++/// Mod4 = Super) and their evdev keys, left key first.
++const MODIFIER_KEYS: &[(u32, &[u32])] = &[
++    (1 << 0, &[42, 54]),   // KEY_LEFTSHIFT, KEY_RIGHTSHIFT
++    (1 << 2, &[29, 97]),   // KEY_LEFTCTRL, KEY_RIGHTCTRL
++    (1 << 3, &[56]),       // KEY_LEFTALT (KEY_RIGHTALT is AltGr, Mod5)
++    (1 << 6, &[125, 126]), // KEY_LEFTMETA, KEY_RIGHTMETA
++];
++
++impl Dispatch<wl_touch::WlTouch, ()> for Host {
++    fn event(
++        state: &mut Self,
++        _: &wl_touch::WlTouch,
++        event: wl_touch::Event,
++        _: &(),
++        _: &Connection,
++        _: &QueueHandle<Self>,
++    ) {
++        match event {
++            wl_touch::Event::Down { time, id, x, y, .. } => {
++                let position = state.position(x, y);
++                state.push_input(InputEvent::TouchDown {
++                    event: IoscTouch {
++                        time,
++                        id,
++                        position,
++                    },
++                });
++            }
++            wl_touch::Event::Motion { time, id, x, y } => {
++                let position = state.position(x, y);
++                state.push_input(InputEvent::TouchMotion {
++                    event: IoscTouch {
++                        time,
++                        id,
++                        position,
++                    },
++                });
++            }
++            wl_touch::Event::Up { time, id, .. } => {
++                let position = state.position(0., 0.);
++                state.push_input(InputEvent::TouchUp {
++                    event: IoscTouch {
++                        time,
++                        id,
++                        position,
++                    },
++                });
++            }
++            wl_touch::Event::Frame => state.push_input(InputEvent::TouchFrame {
++                event: IoscTouchFrame,
++            }),
++            wl_touch::Event::Cancel => state.push_input(InputEvent::TouchCancel {
++                event: IoscTouchCancel,
++            }),
++            _ => (),
++        }
++    }
++}
++
++// ---- Input backend ----------------------------------------------------------------------
++
++/// Input from the iosc seat.
++#[derive(Debug)]
++pub struct IoscInput;
++
++/// The iosc seat as one device with a keyboard, a pointer and touch.
++#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
++pub struct IoscDevice;
++
++impl Device for IoscDevice {
++    fn id(&self) -> String {
++        "iosc".into()
++    }
++
++    fn name(&self) -> String {
++        "iosc seat".into()
++    }
++
++    fn has_capability(&self, capability: DeviceCapability) -> bool {
++        matches!(
++            capability,
++            DeviceCapability::Keyboard | DeviceCapability::Pointer | DeviceCapability::Touch
++        )
++    }
++
++    fn usb_id(&self) -> Option<(u32, u32)> {
++        None
++    }
++
++    fn syspath(&self) -> Option<std::path::PathBuf> {
++        None
++    }
++}
++
++impl NiriInputDevice for IoscDevice {
++    fn output(&self, _state: &State) -> Option<Output> {
++        // As for winit: the only output has a flipped transform, and with no output the
++        // position is taken in global coordinates, which is what is wanted.
++        None
++    }
++}
++
++/// A position in the window, in iosc's surface-local units, with the window size.
++#[derive(Debug, Clone, Copy)]
++struct Position {
++    x: f64,
++    y: f64,
++    width: f64,
++    height: f64,
++}
++
++impl Position {
++    fn x_in(&self, width: i32) -> f64 {
++        self.x * f64::from(width) / self.width
++    }
++
++    fn y_in(&self, height: i32) -> f64 {
++        self.y * f64::from(height) / self.height
++    }
++}
++
++fn usec(time_ms: u32) -> u64 {
++    u64::from(time_ms) * 1000
++}
++
++#[derive(Debug)]
++pub struct IoscKey {
++    time: u32,
++    key: u32,
++    pressed: bool,
++}
++
++impl Event<IoscInput> for IoscKey {
++    fn time(&self) -> u64 {
++        usec(self.time)
++    }
++
++    fn device(&self) -> IoscDevice {
++        IoscDevice
++    }
++}
++
++impl KeyboardKeyEvent<IoscInput> for IoscKey {
++    fn key_code(&self) -> Keycode {
++        // wl_keyboard sends evdev codes; xkb keycodes are offset by 8.
++        (self.key + 8).into()
++    }
++
++    fn state(&self) -> KeyState {
++        if self.pressed {
++            KeyState::Pressed
++        } else {
++            KeyState::Released
++        }
++    }
++
++    fn count(&self) -> u32 {
++        u32::from(self.pressed)
++    }
++}
++
++#[derive(Debug)]
++pub struct IoscPointerMotion {
++    time: u32,
++    position: Position,
++}
++
++impl Event<IoscInput> for IoscPointerMotion {
++    fn time(&self) -> u64 {
++        usec(self.time)
++    }
++
++    fn device(&self) -> IoscDevice {
++        IoscDevice
++    }
++}
++
++impl AbsolutePositionEvent<IoscInput> for IoscPointerMotion {
++    fn x(&self) -> f64 {
++        self.position.x
++    }
++
++    fn y(&self) -> f64 {
++        self.position.y
++    }
++
++    fn x_transformed(&self, width: i32) -> f64 {
++        self.position.x_in(width)
++    }
++
++    fn y_transformed(&self, height: i32) -> f64 {
++        self.position.y_in(height)
++    }
++}
++
++impl PointerMotionAbsoluteEvent<IoscInput> for IoscPointerMotion {}
++
++#[derive(Debug)]
++pub struct IoscPointerButton {
++    time: u32,
++    button: u32,
++    pressed: bool,
++}
++
++impl Event<IoscInput> for IoscPointerButton {
++    fn time(&self) -> u64 {
++        usec(self.time)
++    }
++
++    fn device(&self) -> IoscDevice {
++        IoscDevice
++    }
++}
++
++impl PointerButtonEvent<IoscInput> for IoscPointerButton {
++    fn button_code(&self) -> u32 {
++        self.button
++    }
++
++    fn state(&self) -> ButtonState {
++        if self.pressed {
++            ButtonState::Pressed
++        } else {
++            ButtonState::Released
++        }
++    }
++}
++
++#[derive(Debug)]
++pub struct IoscPointerAxis {
++    time: u32,
++    source: AxisSource,
++    amount: [Option<f64>; 2],
++    v120: [Option<f64>; 2],
++    inverted: [bool; 2],
++}
++
++fn axis_slot(axis: Axis) -> usize {
++    match axis {
++        Axis::Horizontal => 0,
++        Axis::Vertical => 1,
++    }
++}
++
++impl Event<IoscInput> for IoscPointerAxis {
++    fn time(&self) -> u64 {
++        usec(self.time)
++    }
++
++    fn device(&self) -> IoscDevice {
++        IoscDevice
++    }
++}
++
++impl PointerAxisEvent<IoscInput> for IoscPointerAxis {
++    fn amount(&self, axis: Axis) -> Option<f64> {
++        self.amount[axis_slot(axis)]
++    }
++
++    fn amount_v120(&self, axis: Axis) -> Option<f64> {
++        self.v120[axis_slot(axis)]
++    }
++
++    fn source(&self) -> AxisSource {
++        self.source
++    }
++
++    fn relative_direction(&self, axis: Axis) -> AxisRelativeDirection {
++        if self.inverted[axis_slot(axis)] {
++            AxisRelativeDirection::Inverted
++        } else {
++            AxisRelativeDirection::Identical
++        }
++    }
++}
++
++#[derive(Debug)]
++pub struct IoscTouch {
++    time: u32,
++    id: i32,
++    position: Position,
++}
++
++impl Event<IoscInput> for IoscTouch {
++    fn time(&self) -> u64 {
++        usec(self.time)
++    }
++
++    fn device(&self) -> IoscDevice {
++        IoscDevice
++    }
++}
++
++impl TouchEvent<IoscInput> for IoscTouch {
++    fn slot(&self) -> TouchSlot {
++        Some(self.id as u32).into()
++    }
++}
++
++impl AbsolutePositionEvent<IoscInput> for IoscTouch {
++    fn x(&self) -> f64 {
++        self.position.x
++    }
++
++    fn y(&self) -> f64 {
++        self.position.y
++    }
++
++    fn x_transformed(&self, width: i32) -> f64 {
++        self.position.x_in(width)
++    }
++
++    fn y_transformed(&self, height: i32) -> f64 {
++        self.position.y_in(height)
++    }
++}
++
++impl TouchDownEvent<IoscInput> for IoscTouch {}
++impl TouchMotionEvent<IoscInput> for IoscTouch {}
++impl TouchUpEvent<IoscInput> for IoscTouch {}
++
++#[derive(Debug)]
++pub struct IoscTouchFrame;
++
++impl Event<IoscInput> for IoscTouchFrame {
++    fn time(&self) -> u64 {
++        0
++    }
++
++    fn device(&self) -> IoscDevice {
++        IoscDevice
++    }
++}
++
++impl TouchFrameEvent<IoscInput> for IoscTouchFrame {}
++
++#[derive(Debug)]
++pub struct IoscTouchCancel;
++
++impl Event<IoscInput> for IoscTouchCancel {
++    fn time(&self) -> u64 {
++        0
++    }
++
++    fn device(&self) -> IoscDevice {
++        IoscDevice
++    }
++}
++
++impl TouchEvent<IoscInput> for IoscTouchCancel {
++    fn slot(&self) -> TouchSlot {
++        None.into()
++    }
++}
++
++impl TouchCancelEvent<IoscInput> for IoscTouchCancel {}
++
++impl InputBackend for IoscInput {
++    type Device = IoscDevice;
++    type KeyboardKeyEvent = IoscKey;
++    type PointerAxisEvent = IoscPointerAxis;
++    type PointerButtonEvent = IoscPointerButton;
++    type PointerMotionEvent = UnusedEvent;
++    type PointerMotionAbsoluteEvent = IoscPointerMotion;
++
++    type GestureSwipeBeginEvent = UnusedEvent;
++    type GestureSwipeUpdateEvent = UnusedEvent;
++    type GestureSwipeEndEvent = UnusedEvent;
++    type GesturePinchBeginEvent = UnusedEvent;
++    type GesturePinchUpdateEvent = UnusedEvent;
++    type GesturePinchEndEvent = UnusedEvent;
++    type GestureHoldBeginEvent = UnusedEvent;
++    type GestureHoldEndEvent = UnusedEvent;
++
++    type TouchDownEvent = IoscTouch;
++    type TouchUpEvent = IoscTouch;
++    type TouchMotionEvent = IoscTouch;
++    type TouchCancelEvent = IoscTouchCancel;
++    type TouchFrameEvent = IoscTouchFrame;
++    type TabletToolAxisEvent = UnusedEvent;
++    type TabletToolProximityEvent = UnusedEvent;
++    type TabletToolTipEvent = UnusedEvent;
++    type TabletToolButtonEvent = UnusedEvent;
++
++    type SwitchToggleEvent = UnusedEvent;
++
++    type SpecialEvent = UnusedEvent;
++}
+--- /dev/null
++++ b/src/protocols/iosc_iosurface.rs
+@@ -0,0 +1,422 @@
++//! Server side of `iosc_iosurface`, the Xios buffer protocol for GPU clients on iOS.
++//!
++//! iOS has no dmabuf. A client that renders with ANGLE (through the iosc EGL shim) draws into
++//! IOSurfaces and names each one by a Mach port in its own task (`create_buffer`); the
++//! compositor copies that send right out of the client's task and looks the surface up. Every
++//! frame comes with a Metal shared-event acquire fence (`set_acquire_fence`), published by the
++//! client through the Xios broker, which the compositor's GPU waits on before sampling.
++//!
++//! Same protocol and contract as iosc (`x11/wayland/iosc_iosurface.c`), Mutter
++//! (`meta-wayland-iosurface.c`) and KWin (`ioscclientbuffer.cpp`) in the Xios tree. The
++//! IOSurface and fence plumbing is libxios_glue's; this module owns the protocol objects and
++//! turns a buffer into a GL texture through ANGLE's `EGL_ANGLE_iosurface_client_buffer`.
++
++use std::ffi::{c_int, c_uint, c_void};
++use std::ptr;
++use std::sync::{Arc, Mutex};
++
++use smithay::backend::egl::ffi::egl;
++use smithay::backend::renderer::foreign::ForeignBufferHandler;
++use smithay::backend::renderer::gles::ffi as gl;
++use smithay::reexports::wayland_server::protocol::wl_buffer::{self, WlBuffer};
++use smithay::reexports::wayland_server::{
++    Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource, WEnum,
++};
++use smithay::utils::{Buffer as BufferCoord, Size};
++
++use super::raw::iosc_iosurface::server::iosc_iosurface::{self, IoscIosurface};
++use crate::niri::State;
++
++const VERSION: u32 = 1;
++/// `iosc_iosurface.format`: the only pixel layout (BGRA8, GL origin).
++const FORMAT_BGRA8888_GL_ORIGIN: u32 = 0;
++const FORMAT_MASK: u32 = 0x0000_ffff;
++const FORMAT_FLAG_TOP_LEFT: u32 = 0x8000_0000;
++/// Size of the broker token for a Metal shared event (`XIOS_GPU_FENCE_TOKEN_SIZE`).
++const FENCE_TOKEN_SIZE: usize = 32;
++
++// EGL_ANGLE_iosurface_client_buffer (values from ANGLE's eglext_angle.h).
++const EGL_IOSURFACE_ANGLE: u32 = 0x3454;
++const EGL_IOSURFACE_PLANE_ANGLE: i32 = 0x345A;
++const EGL_TEXTURE_TYPE_ANGLE: i32 = 0x345C;
++const EGL_TEXTURE_INTERNAL_FORMAT_ANGLE: i32 = 0x345D;
++const GL_BGRA_EXT: i32 = 0x80E1;
++
++#[link(name = "xios_glue")]
++extern "C" {
++    fn xios_import_client_iosurface(
++        pid: c_int,
++        port_name: c_uint,
++        w: *mut c_int,
++        h: *mut c_int,
++    ) -> *mut c_void;
++    fn xios_release_client_iosurface(surface: *mut c_void);
++    fn xios_metal_sync_import_event(token: *const c_void, token_size: usize) -> *mut c_void;
++    fn xios_metal_sync_release_event(event: *mut c_void);
++    fn xios_metal_sync_wait(display: *const c_void, event: *mut c_void, value: u64) -> c_int;
++}
++
++/// The global. Creating it also installs the foreign-buffer handler in Smithay's renderer.
++pub struct IoscIosurfaceState;
++
++impl IoscIosurfaceState {
++    pub fn new(display: &DisplayHandle) -> Self {
++        display.create_global::<State, IoscIosurface, _>(VERSION, ());
++        smithay::backend::renderer::set_foreign_buffer_handler(Some(Arc::new(Handler)));
++        Self
++    }
++}
++
++/// User data of a `wl_buffer` made by `create_buffer`.
++pub struct IoscBuffer {
++    width: i32,
++    height: i32,
++    top_left: bool,
++    inner: Mutex<Inner>,
++}
++
++struct Inner {
++    /// Retained IOSurfaceRef, or null when the import failed (the client loses those frames).
++    surface: *mut c_void,
++    /// Retained id<MTLSharedEvent> of the client's fence timeline, or null.
++    event: *mut c_void,
++    token: Vec<u8>,
++    /// Latest fence value the client asked us to wait for.
++    value: u64,
++    /// The value has not been waited on yet.
++    pending: bool,
++    /// IOSurface pbuffer for texturing, created on first import.
++    pbuffer: egl::types::EGLSurface,
++    display: egl::types::EGLDisplay,
++    /// The pbuffer is bound to a texture (eglBindTexImage).
++    bound: bool,
++}
++
++// The raw pointers are retained Core Foundation / Objective-C objects and EGL handles, which may
++// be released from any thread. All access goes through the mutex.
++unsafe impl Send for Inner {}
++
++/// EGL objects of destroyed buffers. They can only be released with the renderer's context
++/// current, which is the case in the next import.
++struct DeadPbuffer {
++    display: egl::types::EGLDisplay,
++    pbuffer: egl::types::EGLSurface,
++    bound: bool,
++}
++unsafe impl Send for DeadPbuffer {}
++static DEAD_PBUFFERS: Mutex<Vec<DeadPbuffer>> = Mutex::new(Vec::new());
++
++impl Drop for Inner {
++    fn drop(&mut self) {
++        unsafe {
++            if !self.surface.is_null() {
++                xios_release_client_iosurface(self.surface);
++            }
++            if !self.event.is_null() {
++                xios_metal_sync_release_event(self.event);
++            }
++        }
++        if !self.pbuffer.is_null() {
++            DEAD_PBUFFERS.lock().unwrap().push(DeadPbuffer {
++                display: self.display,
++                pbuffer: self.pbuffer,
++                bound: self.bound,
++            });
++        }
++    }
++}
++
++impl GlobalDispatch<IoscIosurface, ()> for State {
++    fn bind(
++        _state: &mut Self,
++        _handle: &DisplayHandle,
++        _client: &Client,
++        resource: New<IoscIosurface>,
++        _global_data: &(),
++        data_init: &mut DataInit<'_, Self>,
++    ) {
++        data_init.init(resource, ());
++    }
++}
++
++impl Dispatch<IoscIosurface, ()> for State {
++    fn request(
++        _state: &mut Self,
++        client: &Client,
++        resource: &IoscIosurface,
++        request: iosc_iosurface::Request,
++        _data: &(),
++        dh: &DisplayHandle,
++        data_init: &mut DataInit<'_, Self>,
++    ) {
++        match request {
++            iosc_iosurface::Request::Destroy => (),
++            iosc_iosurface::Request::CreateBuffer {
++                id,
++                mach_port_name,
++                width,
++                height,
++                format,
++            } => {
++                // A format with the flag bits set is not one of the enum's values.
++                let format = match format {
++                    WEnum::Value(value) => u32::from(value),
++                    WEnum::Unknown(raw) => raw,
++                };
++                let layout = format & FORMAT_MASK;
++                let flags = format & !FORMAT_MASK;
++                if layout != FORMAT_BGRA8888_GL_ORIGIN || flags & !FORMAT_FLAG_TOP_LEFT != 0 {
++                    resource.post_error(
++                        iosc_iosurface::Error::UnsupportedFormat,
++                        format!("unsupported IOSurface format/flags {format:#x}"),
++                    );
++                    return;
++                }
++
++                let pid = client.get_credentials(dh).map(|c| c.pid).unwrap_or(0);
++                let (mut w, mut h) = (0, 0);
++                let surface =
++                    unsafe { xios_import_client_iosurface(pid, mach_port_name, &mut w, &mut h) };
++                if surface.is_null() {
++                    // Not a protocol error, which would end the client: the buffer stays empty
++                    // and the client loses its frames (iosc does the same). libxios_glue has
++                    // logged which step failed.
++                    warn!(
++                        "iosc_iosurface: import failed (pid={pid} port={mach_port_name:#x}); \
++                         buffer kept empty"
++                    );
++                    (w, h) = (width.max(1), height.max(1));
++                }
++
++                data_init.init(
++                    id,
++                    IoscBuffer {
++                        width: w,
++                        height: h,
++                        top_left: flags & FORMAT_FLAG_TOP_LEFT != 0,
++                        inner: Mutex::new(Inner {
++                            surface,
++                            event: ptr::null_mut(),
++                            token: Vec::new(),
++                            value: 0,
++                            pending: false,
++                            pbuffer: ptr::null(),
++                            display: ptr::null(),
++                            bound: false,
++                        }),
++                    },
++                );
++            }
++            iosc_iosurface::Request::SetAcquireFence {
++                buffer,
++                token,
++                value_lo,
++                value_hi,
++            } => {
++                let value = (u64::from(value_hi) << 32) | u64::from(value_lo);
++                let Some(data) = buffer.data::<IoscBuffer>() else {
++                    resource.post_error(
++                        iosc_iosurface::Error::InvalidFence,
++                        "fence for a buffer that is not an iosc_iosurface buffer",
++                    );
++                    return;
++                };
++                if token.len() != FENCE_TOKEN_SIZE || value == 0 {
++                    resource.post_error(
++                        iosc_iosurface::Error::InvalidFence,
++                        "invalid IOSurface acquire-fence token",
++                    );
++                    return;
++                }
++
++                let mut inner = data.inner.lock().unwrap();
++                if inner.token != token {
++                    let event =
++                        unsafe { xios_metal_sync_import_event(token.as_ptr().cast(), token.len()) };
++                    if event.is_null() {
++                        drop(inner);
++                        resource.post_error(
++                            iosc_iosurface::Error::InvalidFence,
++                            "brokered MTLSharedEvent import failed",
++                        );
++                        return;
++                    }
++                    if !inner.event.is_null() {
++                        unsafe { xios_metal_sync_release_event(inner.event) };
++                    }
++                    inner.event = event;
++                    inner.token = token;
++                }
++                inner.value = value;
++                inner.pending = true;
++            }
++        }
++    }
++}
++
++impl Dispatch<WlBuffer, IoscBuffer> for State {
++    fn request(
++        _state: &mut Self,
++        _client: &Client,
++        _resource: &WlBuffer,
++        request: wl_buffer::Request,
++        _data: &IoscBuffer,
++        _dh: &DisplayHandle,
++        _data_init: &mut DataInit<'_, Self>,
++    ) {
++        match request {
++            wl_buffer::Request::Destroy => (),
++            _ => unreachable!(),
++        }
++    }
++}
++
++struct Handler;
++
++impl ForeignBufferHandler for Handler {
++    fn dimensions(&self, buffer: &WlBuffer) -> Option<Size<i32, BufferCoord>> {
++        let data = buffer.data::<IoscBuffer>()?;
++        Some(Size::from((data.width, data.height)))
++    }
++
++    fn has_alpha(&self, _buffer: &WlBuffer) -> bool {
++        true
++    }
++
++    fn y_inverted(&self, buffer: &WlBuffer) -> bool {
++        buffer.data::<IoscBuffer>().is_some_and(|data| !data.top_left)
++    }
++
++    fn import_gles(
++        &self,
++        display: egl::types::EGLDisplay,
++        gl: &gl::Gles2,
++        buffer: &WlBuffer,
++    ) -> Result<u32, String> {
++        release_dead_pbuffers();
++
++        let data = buffer
++            .data::<IoscBuffer>()
++            .ok_or("not an iosc_iosurface buffer")?;
++        let mut inner = data.inner.lock().unwrap();
++        if inner.surface.is_null() {
++            return Err("the client IOSurface could not be imported".into());
++        }
++
++        // Order our sampling after the client's GPU work. The wait is queued in ANGLE's Metal
++        // stream; the CPU does not block. A value already waited on needs no second wait.
++        if inner.pending {
++            if inner.event.is_null()
++                || unsafe { xios_metal_sync_wait(display, inner.event, inner.value) } == 0
++            {
++                return Err("refusing to sample an IOSurface without a GPU acquire wait".into());
++            }
++            inner.pending = false;
++        } else if inner.value == 0 {
++            return Err("refusing to sample an IOSurface that has no acquire fence".into());
++        }
++
++        unsafe {
++            if inner.pbuffer.is_null() {
++                let config = choose_config(display)?;
++                let attributes = [
++                    egl::WIDTH as i32,
++                    data.width,
++                    egl::HEIGHT as i32,
++                    data.height,
++                    EGL_IOSURFACE_PLANE_ANGLE,
++                    0,
++                    egl::TEXTURE_TARGET as i32,
++                    egl::TEXTURE_2D as i32,
++                    EGL_TEXTURE_INTERNAL_FORMAT_ANGLE,
++                    GL_BGRA_EXT,
++                    egl::TEXTURE_FORMAT as i32,
++                    egl::TEXTURE_RGBA as i32,
++                    EGL_TEXTURE_TYPE_ANGLE,
++                    gl::UNSIGNED_BYTE as i32,
++                    egl::NONE as i32,
++                ];
++                let pbuffer = egl::CreatePbufferFromClientBuffer(
++                    display,
++                    EGL_IOSURFACE_ANGLE,
++                    inner.surface as egl::types::EGLClientBuffer,
++                    config,
++                    attributes.as_ptr(),
++                );
++                if pbuffer.is_null() {
++                    return Err(format!(
++                        "eglCreatePbufferFromClientBuffer failed: {:#x}",
++                        egl::GetError()
++                    ));
++                }
++                inner.pbuffer = pbuffer;
++                inner.display = display;
++            } else if inner.bound {
++                // A pbuffer binds to one texture at a time; the previous commit's texture
++                // is no longer drawn.
++                egl::ReleaseTexImage(display, inner.pbuffer, egl::BACK_BUFFER as i32);
++                inner.bound = false;
++            }
++
++            // The texture must exist and be bound before eglBindTexImage.
++            let mut tex = 0;
++            gl.GenTextures(1, &mut tex);
++            gl.BindTexture(gl::TEXTURE_2D, tex);
++            gl.TexParameteri(gl::TEXTURE_2D, gl::TEXTURE_MIN_FILTER, gl::LINEAR as i32);
++            gl.TexParameteri(gl::TEXTURE_2D, gl::TEXTURE_MAG_FILTER, gl::LINEAR as i32);
++            // Wrap stays GL_REPEAT: Smithay flips a y-inverted texture by negating t, so the
++            // sampled range is [-1, 0], which clamping would collapse onto one edge row.
++            let ok = egl::BindTexImage(display, inner.pbuffer, egl::BACK_BUFFER as i32);
++            gl.BindTexture(gl::TEXTURE_2D, 0);
++            if ok != egl::TRUE {
++                let err = egl::GetError();
++                gl.DeleteTextures(1, &tex);
++                return Err(format!("eglBindTexImage failed: {err:#x}"));
++            }
++            inner.bound = true;
++            Ok(tex)
++        }
++    }
++}
++
++/// An EGL config ANGLE accepts for IOSurface pbuffers bound as RGBA textures.
++fn choose_config(display: egl::types::EGLDisplay) -> Result<egl::types::EGLConfig, String> {
++    let attributes = [
++        egl::SURFACE_TYPE as i32,
++        egl::PBUFFER_BIT as i32,
++        egl::RED_SIZE as i32,
++        8,
++        egl::GREEN_SIZE as i32,
++        8,
++        egl::BLUE_SIZE as i32,
++        8,
++        egl::ALPHA_SIZE as i32,
++        8,
++        egl::RENDERABLE_TYPE as i32,
++        egl::OPENGL_ES2_BIT as i32,
++        egl::BIND_TO_TEXTURE_RGBA as i32,
++        egl::TRUE as i32,
++        egl::NONE as i32,
++    ];
++    let mut config = ptr::null();
++    let mut count = 0;
++    let ok = unsafe { egl::ChooseConfig(display, attributes.as_ptr(), &mut config, 1, &mut count) };
++    if ok != egl::TRUE || count != 1 {
++        return Err(format!("no IOSurface-compatible EGL config: {:#x}", unsafe {
++            egl::GetError()
++        }));
++    }
++    Ok(config)
++}
++
++fn release_dead_pbuffers() {
++    let dead = std::mem::take(&mut *DEAD_PBUFFERS.lock().unwrap());
++    for d in dead {
++        unsafe {
++            if d.bound {
++                egl::ReleaseTexImage(d.display, d.pbuffer, egl::BACK_BUFFER as i32);
++            }
++            egl::DestroySurface(d.display, d.pbuffer);
++        }
++    }
++}
