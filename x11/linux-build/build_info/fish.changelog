@@ -1,0 +1,27 @@
+fish (4.9.3+ios3) iphoneos-arm64-rootless; urgency=medium
+
+  * The man pages are now embedded (built with Sphinx on the build host,
+    which the owner installed): `abbr --help`, `man abbr` and the other
+    builtins' help work. The build now fails if Sphinx is missing.
+
+ -- Xios <root@localhost>  Fri, 11 Dec 2026 19:00:00 +0100
+
+fish (4.9.3+ios2) iphoneos-arm64-rootless; urgency=medium
+
+  * Port patch 0001: fish starts programs through libiosexec, so #!/bin/sh
+    scripts run from fish (in +ios1 they failed with "The file specified
+    the interpreter '/bin/sh', which is not an executable command", the
+    firefox launcher included), and its sh fallback and __fish_posix_shell
+    are /var/jb/bin/sh (fish_update_completions failed on the first start).
+
+ -- Xios <root@localhost>  Fri, 11 Dec 2026 18:30:00 +0100
+
+fish (4.9.3+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * First Xios build: fish 4.9.3 (Rust), replacing Procursus's 3.7.1
+    recipe (owner's request). Built with cargo; functions, completions and
+    translations are embedded in the binary; reads
+    /var/jb/etc/fish/config.fish. fish_indent and fish_key_reader are links
+    to fish (multi-call, as upstream installs them).
+
+ -- Xios <root@localhost>  Fri, 11 Dec 2026 18:00:00 +0100

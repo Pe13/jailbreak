@@ -1,0 +1,117 @@
+Subject: [PATCH] fish: on iOS, exec through libiosexec; sh under the jailbreak prefix
+
+Symptoms (fish 4.9.3 on the iPad, 2026-12-11): running any `#!/bin/sh` script from
+fish failed with "The file specified the interpreter '/bin/sh', which is not an
+executable command" (status 127), firefox's launcher script included; zsh and bash ran
+the same script. On the first interactive start, fish_update_completions printed
+"fish: Unknown command: /bin/sh".
+Cause: rootless iOS has no /bin/sh, and the kernel resolves a `#!` interpreter
+literally, so exec of such a script fails unless the caller goes through libiosexec
+(x11/docs/ios-wiki/filesystem-and-users.md, "There is no /bin/sh"). fish calls libc's
+posix_spawn and execve directly, and hard-codes /bin/sh as PATH_BSHELL (its fallback
+for scripts without a `#!` line) and in __fish_posix_shell.
+Fix, iOS only (target_os = "ios"): fork_exec re-exports libiosexec's ie_posix_spawn
+and ie_execve under the libc names, and the two posix_spawn calls (fork_exec/spawn.rs)
+and the two execve calls (exec.rs) use them; PATH_BSHELL and __fish_posix_shell give
+@MEMO_PREFIX@/bin/sh. Elsewhere nothing changes. The recipe links libiosexec.
+Note: ie_execve allocates when it rewrites a script's argv; fish calls it in a forked
+child only when posix_spawn can't be used, and Darwin's malloc is usable after fork.
+diff --color -ru pa/share/functions/__fish_posix_shell.fish pb/share/functions/__fish_posix_shell.fish
+--- a/share/functions/__fish_posix_shell.fish
++++ b/share/functions/__fish_posix_shell.fish
+@@ -3,6 +3,9 @@
+     # NOTE: this is currently duplicated with PATH_BSHELL
+     if status build-info | string match -rq '^Target( \(and host\))?: .*-android(eabi)?$'
+         echo /system/bin/sh
++    else if status build-info | string match -rq '^Target( \(and host\))?: .*-apple-ios$'
++        # Xios: rootless iOS has no /bin/sh.
++        echo @MEMO_PREFIX@/bin/sh
+     else
+         echo /bin/sh
+     end
+diff --color -ru pa/src/exec.rs pb/src/exec.rs
+--- a/src/exec.rs
++++ b/src/exec.rs
+@@ -398,7 +398,7 @@
+ ) -> ! {
+     // This function never returns, so we take certain liberties with constness.
+ 
+-    unsafe { libc::execve(actual_cmd.as_ptr(), argv.get(), envv.get()) };
++    unsafe { crate::fork_exec::execve(actual_cmd.as_ptr(), argv.get(), envv.get()) };
+     let err = Errno::last();
+ 
+     // The shebang wasn't introduced until UNIX Seventh Edition, so if
+@@ -422,7 +422,7 @@
+             // not what we would pass as argv0.
+             argv2[1] = actual_cmd.as_ptr();
+             unsafe {
+-                libc::execve(bshell, &argv2[0], envv.get());
++                crate::fork_exec::execve(bshell, &argv2[0], envv.get());
+             }
+         }
+     }
+diff --color -ru pa/src/fork_exec/mod.rs pb/src/fork_exec/mod.rs
+--- a/src/fork_exec/mod.rs
++++ b/src/fork_exec/mod.rs
+@@ -25,8 +25,39 @@
+ 
+ // Bravely define _PATH_BSHELL. On practice it's /bin/sh everywhere, except on Android.
+ // NOTE: this is currently duplicated in __fish_posix_shell.
+-#[cfg(not(target_os = "android"))]
++#[cfg(not(any(target_os = "android", target_os = "ios")))]
+ pub static PATH_BSHELL: &[u8] = b"/bin/sh\0";
+ 
++// Xios: rootless iOS has no /bin/sh; the jailbreak's sh is under its prefix.
++#[cfg(target_os = "ios")]
++pub static PATH_BSHELL: &[u8] = b"@MEMO_PREFIX@/bin/sh\0";
++
++// Xios: on iOS, start programs through libiosexec, which runs `#!` scripts whose
++// interpreter path has no file on rootless iOS (`#!/bin/sh`, `#!/usr/bin/env`) with the
++// one under the jailbreak prefix. The kernel alone refuses them (ENOENT/EPERM).
++#[cfg(target_os = "ios")]
++mod iosexec {
++    use libc::{c_char, c_int, pid_t, posix_spawn_file_actions_t, posix_spawnattr_t};
++    unsafe extern "C" {
++        pub fn ie_execve(
++            path: *const c_char,
++            argv: *const *const c_char,
++            envp: *const *const c_char,
++        ) -> c_int;
++        pub fn ie_posix_spawn(
++            pid: *mut pid_t,
++            path: *const c_char,
++            file_actions: *const posix_spawn_file_actions_t,
++            attrp: *const posix_spawnattr_t,
++            argv: *const *mut c_char,
++            envp: *const *mut c_char,
++        ) -> c_int;
++    }
++}
++#[cfg(target_os = "ios")]
++pub(crate) use iosexec::{ie_execve as execve, ie_posix_spawn as posix_spawn};
++#[cfg(not(target_os = "ios"))]
++pub(crate) use libc::{execve, posix_spawn};
++
+ #[cfg(target_os = "android")]
+ pub static PATH_BSHELL: &[u8] = b"/system/bin/sh\0";
+diff --color -ru pa/src/fork_exec/spawn.rs pb/src/fork_exec/spawn.rs
+--- a/src/fork_exec/spawn.rs
++++ b/src/fork_exec/spawn.rs
+@@ -158,7 +158,7 @@
+     ) -> Result<libc::pid_t, Errno> {
+         let mut pid = -1;
+         let spawned = check_fail(unsafe {
+-            libc::posix_spawn(&mut pid, cmd, &self.actions.0, &self.attr.0, argv, envp)
++            super::posix_spawn(&mut pid, cmd, &self.actions.0, &self.attr.0, argv, envp)
+         });
+         if spawned.is_ok() {
+             return Ok(pid);
+@@ -187,7 +187,7 @@
+             }
+             argv2.push(std::ptr::null_mut());
+             check_fail(unsafe {
+-                libc::posix_spawn(
++                super::posix_spawn(
+                     &mut pid,
+                     PATH_BSHELL.as_ptr().cast(),
+                     &self.actions.0,
