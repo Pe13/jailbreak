@@ -1,3 +1,19 @@
+niri (26.04+ios8) iphoneos-arm64-rootless; urgency=medium
+
+  * Default config (patch 0005): the key bindings are now CachyOS's niri +
+    Noctalia set (cachyos-niri-noctalia 1.4.0, keybinds.kdl), taken whole,
+    at the owner's request. Mod is Cmd. New: Mod+B Firefox, Mod+E Luciole,
+    Mod+Ctrl+Return launcher, Mod+Shift+S Noctalia settings, Mod+Shift+Q
+    session menu, Mod+Shift+Escape hotkey overlay, Mod+T floating, Mod+O
+    overview, Ctrl+Shift+1/2/3 screenshots, media and brightness keys
+    through Noctalia. Gone: Mod+D and Mod+Space (launcher), Mod+T as a
+    terminal, Mod+Shift+E quit (Ctrl+Alt+Delete still quits). Mod+Return
+    keeps Noctalia's terminal discovery (foot) instead of alacritty, and
+    Mod+E opens Luciole instead of nautilus. Checked with niri validate.
+    Applies when the user has no ~/.config/niri/config.kdl of their own.
+
+ -- Xios <root@localhost>  Fri, 11 Dec 2026 12:00:00 +0100
+
 niri (26.04+ios7) iphoneos-arm64-rootless; urgency=medium
 
   * iosc backend (patch 0004): an "iosc" output with no scale in the config
