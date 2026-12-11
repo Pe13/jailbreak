@@ -1,0 +1,6 @@
+tealdeer (1.9.1+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * First Xios build, from source with cargo, as part of CachyOS's fish
+    setup. Completions for fish, bash and zsh.
+
+ -- Xios <root@localhost>  Fri, 11 Dec 2026 21:00:00 +0100

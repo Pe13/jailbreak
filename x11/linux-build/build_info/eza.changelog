@@ -1,0 +1,7 @@
+eza (0.23.5+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * First Xios build, from source with cargo. libgit2 1.9 is built from the
+    libgit2-sys crate and linked statically (the sysroot has 1.5); git
+    support is local repositories only. Completions for fish, bash and zsh.
+
+ -- Xios <root@localhost>  Fri, 11 Dec 2026 19:45:00 +0100

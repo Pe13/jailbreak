@@ -1,0 +1,11 @@
+Package: fonts-fantasque-nerd
+Version: @DEB_FONTS_FANTASQUE_NERD_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Depends: fontconfig
+Section: Fonts
+Priority: optional
+Homepage: https://www.nerdfonts.com
+Description: Fantasque Sans Mono with Nerd Font icons
+ The Fantasque Sans Mono font family patched with the Nerd Fonts glyphs: file,
+ folder and developer icons used by eza, prompts and other terminal tools.

@@ -1,0 +1,6 @@
+fish-autopair (1.0.4+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * First Xios build: upstream 1.0.4, packaged as part of CachyOS's fish setup
+    (cachyos-fish-config depends on it).
+
+ -- Xios <root@localhost>  Fri, 11 Dec 2026 21:00:00 +0100

@@ -1,0 +1,30 @@
+Subject: [PATCH] tealdeer: iOS uses the macOS pages
+
+Symptom: building for aarch64-apple-ios fails in src/types.rs: "no variant ... named
+`Other` found for enum `PlatformType`".
+Cause: PlatformType::current() has an arm per supported target_os and a fallback for the
+rest that returns Self::Other, a variant the enum no longer has. iOS is not listed, so it
+takes the broken fallback.
+Fix: iOS joins macOS (its userland is BSD's, as macOS's is), so `tldr` shows the osx
+pages first, then the common ones.
+Expiry: drop when upstream lists iOS or fixes the fallback (not in 1.9.1).
+
+--- a/src/types.rs	2026-12-11 19:09:34.479072004 +0100
++++ b/src/types.rs	2026-12-11 19:09:34.493192589 +0100
+@@ -71,7 +71,7 @@
+         Self::Linux
+     }
+ 
+-    #[cfg(any(target_os = "macos", target_os = "dragonfly"))]
++    #[cfg(any(target_os = "macos", target_os = "ios", target_os = "dragonfly"))]
+     pub fn current() -> Self {
+         Self::OsX
+     }
+@@ -104,6 +104,7 @@
+     #[cfg(not(any(
+         target_os = "linux",
+         target_os = "macos",
++        target_os = "ios",
+         target_os = "freebsd",
+         target_os = "netbsd",
+         target_os = "openbsd",

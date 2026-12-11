@@ -1,0 +1,74 @@
+From: Xios <root@localhost>
+Subject: [PATCH] vendor/uzers: treat iOS as the BSD-style Apple platform it is
+
+Symptom: building eza for aarch64-apple-ios stops in the vendored uzers crate:
+"cannot find `UserExtras` in `os`", "cannot find `GroupExtras` in `os`".
+Cause: uzers picks its passwd layout and getgrouplist signature by target_os, and lists
+"macos" but not "ios". iOS has the same libc (struct passwd with pw_change/pw_expire,
+getgrouplist taking int).
+Fix: add target_os = "ios" beside "macos" in the platform lists, and test target_vendor =
+"apple" for the getgrouplist int type. The recipe empties this crate's
+.cargo-checksum.json "files" so cargo accepts the edit.
+Expiry: drop when uzers handles iOS (not in 0.12.2); re-check at each eza bump.
+
+diff -ruN a/vendor/uzers/src/base.rs b/vendor/uzers/src/base.rs
+--- a/vendor/uzers/src/base.rs	2006-07-24 03:21:28.000000000 +0200
++++ b/vendor/uzers/src/base.rs	2026-12-11 18:34:05.138472325 +0100
+@@ -790,9 +790,9 @@
+ /// ```
+ pub fn get_user_groups<S: AsRef<OsStr> + ?Sized>(username: &S, gid: gid_t) -> Option<Vec<Group>> {
+     // MacOS uses i32 instead of gid_t in getgrouplist for unknown reasons
+-    #[cfg(all(unix, target_os = "macos"))]
++    #[cfg(all(unix, target_vendor = "apple"))]
+     let mut buff: Vec<i32> = vec![0; 1024];
+-    #[cfg(all(unix, not(target_os = "macos")))]
++    #[cfg(all(unix, not(target_vendor = "apple")))]
+     let mut buff: Vec<gid_t> = vec![0; 1024];
+ 
+     let name = CString::new(username.as_ref().as_bytes()).unwrap();
+@@ -806,11 +806,11 @@
+     );
+ 
+     // MacOS uses i32 instead of gid_t in getgrouplist for unknown reasons
+-    #[cfg(all(unix, target_os = "macos"))]
++    #[cfg(all(unix, target_vendor = "apple"))]
+     let res =
+         unsafe { libc::getgrouplist(name.as_ptr(), gid as i32, buff.as_mut_ptr(), &mut count) };
+ 
+-    #[cfg(all(unix, not(target_os = "macos")))]
++    #[cfg(all(unix, not(target_vendor = "apple")))]
+     let res = unsafe { libc::getgrouplist(name.as_ptr(), gid, buff.as_mut_ptr(), &mut count) };
+ 
+     if res < 0 {
+@@ -1030,6 +1030,7 @@
+         target_os = "linux",
+         target_os = "android",
+         target_os = "macos",
++        target_os = "ios",
+         target_os = "freebsd",
+         target_os = "dragonfly",
+         target_os = "openbsd",
+@@ -1236,6 +1237,7 @@
+     /// C structs.
+     #[cfg(any(
+         target_os = "macos",
++        target_os = "ios",
+         target_os = "freebsd",
+         target_os = "dragonfly",
+         target_os = "openbsd",
+@@ -1344,6 +1346,7 @@
+     /// Any extra fields on a `User` specific to the current platform.
+     #[cfg(any(
+         target_os = "macos",
++        target_os = "ios",
+         target_os = "freebsd",
+         target_os = "dragonfly",
+         target_os = "openbsd",
+@@ -1368,6 +1371,7 @@
+         target_os = "linux",
+         target_os = "android",
+         target_os = "macos",
++        target_os = "ios",
+         target_os = "freebsd",
+         target_os = "dragonfly",
+         target_os = "openbsd",

@@ -1,3 +1,27 @@
+fish (4.9.3+ios5) iphoneos-arm64-rootless; urgency=medium
+
+  * Port patch 0003: fish loads /var/jb/usr/share/fish/vendor_*.d. A
+    cargo-only build looked only in /usr/share and /usr/local/share, so
+    other packages' fish completions (eza's) and plugins were ignored.
+  * Depends on the rest of CachyOS's fish setup: fish-pure-prompt,
+    fish-autopair, fisher, fzf, tealdeer and fonts-fantasque-nerd (the
+    Nerd Font with eza's file and folder icons).
+
+ -- Xios <root@localhost>  Fri, 11 Dec 2026 21:15:00 +0100
+
+fish (4.9.3+ios4) iphoneos-arm64-rootless; urgency=medium
+
+  * Ships CachyOS's default fish configuration (cachyos-fish-config, commit
+    cc78c7f) in /var/jb/usr/share/cachyos-fish-config, sourced from
+    /var/jb/etc/fish/config.fish: fastfetch greeting, bat as MANPAGER, eza
+    for ls/la/ll/lt/l., done.fish, !! and !$, and the common aliases.
+    Port patch 0002 fixes its done.fish path, makes psmem use `ps aux`
+    (BSD ps has no `f`) and drops the Arch-only aliases (pacman, grub,
+    journalctl, hwinfo, expac, and apt/apt-get -> man pacman).
+  * Depends on fastfetch, eza, bat and text-cmds (col), which it uses.
+
+ -- Xios <root@localhost>  Fri, 11 Dec 2026 20:00:00 +0100
+
 fish (4.9.3+ios3) iphoneos-arm64-rootless; urgency=medium
 
   * The man pages are now embedded (built with Sphinx on the build host,

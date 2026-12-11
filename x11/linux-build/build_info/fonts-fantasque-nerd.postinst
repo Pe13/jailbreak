@@ -1,0 +1,10 @@
+#!/bin/sh
+# Index the new fonts, so terminals find the icon glyphs.
+set -e
+case "$1" in
+  configure|"")
+    PATH=@MEMO_PREFIX@@MEMO_SUB_PREFIX@/bin:@MEMO_PREFIX@/bin:$PATH
+    export PATH
+    fc-cache -f >/dev/null 2>&1 || true
+    ;;
+esac

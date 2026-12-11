@@ -1,0 +1,13 @@
+Package: fish-pure-prompt
+Version: @DEB_FISH_PURE_PROMPT_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Depends: fish (>= 4.9.3+ios5)
+Recommends: git
+Section: Terminal_Support
+Priority: optional
+Homepage: https://github.com/pure-fish/pure
+Description: Pretty, minimal and fast fish prompt
+ pure shows the current directory, the git branch and status, the duration of
+ the last command and a prompt symbol that turns red after a failure. It
+ replaces fish's default prompt once installed.

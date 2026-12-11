@@ -1,0 +1,10 @@
+Package: fish-autopair
+Version: @DEB_FISH_AUTOPAIR_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Depends: fish (>= 4.9.3+ios5)
+Section: Terminal_Support
+Priority: optional
+Homepage: https://github.com/jorgebucaran/autopair.fish
+Description: Auto-complete matching pairs in the fish command line
+ Typing a bracket or a quote inserts its closing pair; backspace removes both.

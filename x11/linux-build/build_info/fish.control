@@ -2,7 +2,7 @@ Package: fish
 Version: @DEB_FISH_V@
 Architecture: @DEB_ARCH@
 Maintainer: @DEB_MAINTAINER@
-Depends: libiosexec1 (>= 1.3.1), debianutils (>= 4.11.2)
+Depends: libiosexec1 (>= 1.3.1), debianutils (>= 4.11.2), fastfetch, eza, bat, text-cmds, fish-pure-prompt, fish-autopair, fisher, fzf, tealdeer, fonts-fantasque-nerd
 Pre-Depends: debianutils (>= 4.11.2)
 Recommends: python3, man-db
 Section: Terminal_Support

@@ -1,0 +1,10 @@
+Package: eza
+Version: @DEB_EZA_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Section: Utilities
+Priority: optional
+Homepage: https://eza.rocks
+Description: Modern replacement for ls
+ eza lists files with colours, icons, a tree view, a git status column and
+ human-readable sizes. It is the maintained fork of exa.

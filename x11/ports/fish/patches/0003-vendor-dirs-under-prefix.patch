@@ -1,0 +1,32 @@
+Subject: [PATCH] fish: vendor directories under the install prefix in a cargo-only build
+
+Symptom: fish 4.9.3+ios4 did not load fish files other packages install in
+/var/jb/usr/share/fish/vendor_{completions,functions,conf}.d (eza's completions, the
+pure prompt): $fish_complete_path held only /usr/local/share/fish and /usr/share/fish.
+Cause: share/config.fish takes the package vendor directories from
+__fish_build_paths.fish, which only the CMake build generates. Built with cargo alone,
+`status get-file` returns nothing, the __extra_* directories stay empty, and the
+remaining defaults are the XDG ones (/usr/local/share, /usr/share), which on rootless
+iOS are not ours.
+Fix: default the __extra_* directories to @MEMO_PREFIX@@MEMO_SUB_PREFIX@/share/fish/vendor_*.d.
+A CMake build's file still overrides them. config.fish always appends these, so they
+also apply when XDG_DATA_DIRS is set.
+Expiry: drop if upstream's cargo build learns the vendor paths (not in 4.9.3).
+
+--- a/share/config.fish	2026-12-11 19:06:17.672864856 +0100
++++ b/share/config.fish	2026-12-11 19:06:17.690874705 +0100
+@@ -14,9 +14,11 @@
+ 
+ # Grab extra directories (as specified by the build process, usually for
+ # third-party packages to ship completions &c.
+-set -l __extra_completionsdir
+-set -l __extra_functionsdir
+-set -l __extra_confdir
++# A cargo-only build has no __fish_build_paths.fish (CMake generates it), so these
++# default to the install prefix's vendor directories.
++set -l __extra_completionsdir @MEMO_PREFIX@@MEMO_SUB_PREFIX@/share/fish/vendor_completions.d
++set -l __extra_functionsdir @MEMO_PREFIX@@MEMO_SUB_PREFIX@/share/fish/vendor_functions.d
++set -l __extra_confdir @MEMO_PREFIX@@MEMO_SUB_PREFIX@/share/fish/vendor_conf.d
+ status get-file __fish_build_paths.fish | source
+ 
+ # Compute the directories for vendor configuration.  We want to include

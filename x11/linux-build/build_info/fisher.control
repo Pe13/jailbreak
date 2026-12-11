@@ -1,0 +1,11 @@
+Package: fisher
+Version: @DEB_FISHER_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Depends: fish (>= 4.9.3+ios5), curl
+Section: Terminal_Support
+Priority: optional
+Homepage: https://github.com/jorgebucaran/fisher
+Description: Plugin manager for fish
+ fisher installs, updates and removes fish plugins from GitHub or local paths
+ into the user's fish configuration.

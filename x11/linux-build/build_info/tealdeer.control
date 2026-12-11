@@ -1,0 +1,10 @@
+Package: tealdeer
+Version: @DEB_TEALDEER_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Section: Utilities
+Priority: optional
+Homepage: https://github.com/tealdeer-rs/tealdeer
+Description: Fast tldr client: simplified, example-based man pages
+ `tldr <command>` prints short, practical examples of a command. Run
+ `tldr --update` once to download the pages.

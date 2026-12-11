@@ -1,0 +1,13 @@
+Package: fastfetch
+Version: @DEB_FASTFETCH_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Conflicts: wiki.qaq.fastfetch
+Replaces: wiki.qaq.fastfetch
+Section: Utilities
+Priority: optional
+Homepage: https://github.com/fastfetch-cli/fastfetch
+Description: Fast neofetch-like system information tool
+ fastfetch prints system information beside a logo: OS, device, kernel,
+ uptime, dpkg package count, shell, terminal, display, CPU, GPU, memory,
+ disks, local IP, battery and the Wayland desktop that is running.

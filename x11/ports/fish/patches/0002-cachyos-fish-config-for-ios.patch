@@ -1,0 +1,65 @@
+Subject: [PATCH] cachyos-fish-config: paths and commands for iOS
+
+The fish package ships CachyOS's default fish configuration (cachyos-fish-config,
+extracted into cachyos-fish-config/ by the recipe). As published it assumes Arch:
+- it sources done.fish from /usr/share; here it is under @MEMO_PREFIX@@MEMO_SUB_PREFIX@/share.
+- psmem/psmem10 run `ps auxf`; iOS's BSD ps has no `f` (forest) flag ("ps: illegal
+  option -- f"), so they use `ps aux`.
+- grubup, fixpacman, hw, big, gitpkg, update, mirror, cleanup, jctl and rip call
+  grub, pacman, cachyos-rate-mirrors, hwinfo, expac and journalctl, none of which exist
+  on iOS; they are removed. So are `apt` and `apt-get`, which CachyOS aliases to
+  `man pacman`: here they would hide the real package manager in every fish shell.
+Everything else is unchanged: the fastfetch greeting, bat as MANPAGER, the eza
+aliases, done.fish, !! and !$, history, backup, copy and the other aliases.
+Expiry: re-check at each cachyos-fish-config bump.
+
+--- a/cachyos-fish-config/cachyos-config.fish	2026-12-11 18:36:42.228084446 +0100
++++ b/cachyos-fish-config/cachyos-config.fish	2026-12-11 18:36:42.244702099 +0100
+@@ -1,5 +1,5 @@
+ ﻿## Source from conf.d before our fish config
+-source /usr/share/cachyos-fish-config/conf.d/done.fish
++source @MEMO_PREFIX@@MEMO_SUB_PREFIX@/share/cachyos-fish-config/conf.d/done.fish
+ 
+ ## Set values
+ ## Run fastfetch as welcome message
+@@ -83,13 +83,11 @@
+ alias l.="eza -a | grep -e '^\.'"                                     # show only dotfiles
+ 
+ # Common use
+-alias grubup="sudo grub-mkconfig -o /boot/grub/grub.cfg"
+-alias fixpacman="sudo rm /var/lib/pacman/db.lck"
+ alias tarnow='tar -acf '
+ alias untar='tar -zxvf '
+ alias wget='wget -c '
+-alias psmem='ps auxf | sort -nr -k 4'
+-alias psmem10='ps auxf | sort -nr -k 4 | head -10'
++alias psmem='ps aux | sort -nr -k 4'
++alias psmem10='ps aux | sort -nr -k 4 | head -10'
+ alias ..='cd ..'
+ alias ...='cd ../..'
+ alias ....='cd ../../..'
+@@ -100,24 +98,4 @@
+ alias grep='grep --color=auto'
+ alias fgrep='fgrep --color=auto'
+ alias egrep='egrep --color=auto'
+-alias hw='hwinfo --short'                                   # Hardware Info
+-alias big="expac -H M '%m\t%n' | sort -h | nl"              # Sort installed packages according to size in MB
+-alias gitpkg='pacman -Q | grep -i "\-git" | wc -l'          # List amount of -git packages
+-alias update='sudo cachyos-rate-mirrors && sudo pacman -Syu'
+-
+-# Get fastest mirrors
+-alias mirror="sudo cachyos-rate-mirrors"
+-
+-# Help people new to Arch
+-alias apt='man pacman'
+-alias apt-get='man pacman'
+ alias tb='nc termbin.com 9999'
+-
+-# Cleanup orphaned packages
+-alias cleanup='sudo pacman -Rns (pacman -Qtdq)'
+-
+-# Get the error messages from journalctl
+-alias jctl="journalctl -p 3 -xb"
+-
+-# Recent installed packages
+-alias rip="expac --timefmt='%Y-%m-%d %T' '%l\t%n %v' | sort | tail -200 | nl"

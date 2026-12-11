@@ -1,0 +1,22 @@
+fastfetch (2.72.0+ios2) iphoneos-arm64-rootless; urgency=medium
+
+  * CPU and GPU are named from the SoC's chip-id ("Apple M1", "Apple M1
+    GPU"); the GPU is read from the AGXAccelerator driver (8 cores, usage,
+    memory). Approach taken from OwnGoal's iOS fastfetch, reimplemented.
+  * Chassis reads Tablet/Handset instead of Desktop; Login Manager no
+    longer claims macOS's Login Window; WM is SpringBoard when no Wayland
+    desktop is running.
+  * Tested on the iPad as mobile: CPU, GPU, Chassis.
+
+ -- Xios <root@localhost>  Fri, 11 Dec 2026 20:30:00 +0100
+
+fastfetch (2.72.0+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * First Xios build, from source (replaces the third-party
+    wiki.qaq.fastfetch). Port patch 0001 adds an iOS build (FF_XIOS):
+    macOS-only modules are stubbed, the display comes from MobileGestalt,
+    the desktop from XDG_CURRENT_DESKTOP or the process list, packages are
+    counted from dpkg, and the OS reads iPadOS/iOS. Tested on the iPad as
+    mobile.
+
+ -- Xios <root@localhost>  Fri, 11 Dec 2026 19:30:00 +0100

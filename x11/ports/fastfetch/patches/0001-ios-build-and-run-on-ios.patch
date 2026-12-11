@@ -1,0 +1,788 @@
+From: Xios <root@localhost>
+Subject: [PATCH] Build and run on iOS (FF_XIOS)
+
+Symptom: fastfetch's Apple support is macOS only. Built for iOS, 14 files fail to
+compile (AppKit, CoreGraphics' display API, CoreWLAN, IOBluetooth, OpenGL, OpenCL,
+NSAppleScript, the CoreAudio HAL, -[MTLDevice locationNumber], wordexp), the link
+needs symbols iOS does not export (KextManager, MediaRemote, the macOS-only
+AVCaptureDeviceTypeExternalUnknown and VTRegisterSupplementalVideoDecoderIfAvailable),
+and modules that do build report macOS values on iOS: "iPhone OS Tahoe 16.6" (the
+macOS 26 renumbering and codename table), "Theme: Liquid Glass", a macOS cursor,
+"Chassis: Desktop", "Login Manager: Login Window", "CPU: Apple processor" (iOS's
+brand string) and no GPU (nothing matches the IOAccelerator category).
+
+Fix: a CMake option, FF_XIOS (APPLE only, default OFF), that keeps the macOS file
+list but swaps the macOS-only modules for the existing *_nosupport.c stubs (new
+ones where there was none: font, media, opengl, sound, wallpaper, wmtheme,
+osascript), links only frameworks iOS has, and skips the codesign post-build step
+(the package is signed with ldid). The C side tests TARGET_OS_IPHONE:
+- soc_ios.c: the SoC's name from IODeviceTree:/chosen chip-id (0x8103 -> "Apple M1"),
+  through upstream's ffCPUAppleCodeToName, which gains the A8 to A17 Pro codes. Names
+  the CPU and the GPU.
+- gpu_apple.c: matches AGXAccelerator (the iOS GPU driver class), core count from
+  GPUConfigurationVariable num_cores, usage and memory from PerformanceStatistics.
+- displayserver_ios.c: the built-in panel from MobileGestalt (main-screen-width,
+  -height, -scale, -pitch; answers for a mobile process, checked on iOS 16.6), and
+  a Wayland desktop on the device (KDE, GNOME, niri...) from XDG_CURRENT_DESKTOP or
+  the process list; SpringBoard when none runs.
+- os_apple.m: "iPadOS"/"iOS" by hw.machine, no macOS codename or renumbering;
+  id "ios", idLike "macos" (Apple logo).
+- chassis_apple.c: Tablet / Handset.
+- packages_apple.c: counts dpkg packages from FASTFETCH_TARGET_DIR_ROOT/Library/dpkg/status.
+- gpu_apple.m: MTLCreateSystemDefaultDevice instead of MTLCopyAllDevices.
+- opencl.c, codec_apple.c, kmod_apple.c: the macOS-only paths are compiled out.
+- No Homebrew/MacPorts rpaths.
+The chip-id and AGXAccelerator readings follow OwnGoal's iOS fastfetch
+(github.com/owngoal-dev/fastfetch, patch 0005), reimplemented here.
+
+Lost on iOS: Bluetooth, Wi-Fi, brightness, font, sound, media, wallpaper, OpenGL,
+OpenCL, camera, gamepad, theme, WM theme, cursor, login manager and kext checks
+("Not supported on this platform"); the display's refresh rate (not in
+MobileGestalt); GPU frequency and CPU/GPU temperatures (macOS's pmgr and SMC readings
+find nothing on iOS).
+Expiry: none while upstream has no iOS target.
+
+diff -ruN a/CMakeLists.txt b/CMakeLists.txt
+--- a/CMakeLists.txt	2026-11-28 06:22:51.000000000 +0100
++++ b/CMakeLists.txt	2026-12-11 18:52:48.747519960 +0100
+@@ -129,6 +129,7 @@
+     option(ENABLE_WIN81_COMPAT "Enable legacy Windows compatibility (Windows 8.1 and later; Windows 7 unsupported)" ON)
+ endif()
+ if(APPLE)
++    option(FF_XIOS "Build for iOS: drop the macOS-only modules and frameworks" OFF)
+     option(ENABLE_APPLE_MEMSIZE_USABLE "Use usable memory size as total memory size in Memory module, to match other systems" OFF)
+ endif()
+ 
+@@ -1113,6 +1114,50 @@
+         src/detection/wmtheme/wmtheme_apple.c
+         src/detection/camera/camera_apple.m
+     )
++    if(FF_XIOS)
++        # iOS has no AppKit, CoreGraphics display API, CoreWLAN, IOBluetooth, OpenGL,
++        # AppleScript or CoreAudio HAL. The display server reads the panel from
++        # MobileGestalt and a Wayland desktop from the environment and process list.
++        list(REMOVE_ITEM LIBFASTFETCH_SRC
++            src/common/apple/osascript.m
++            src/detection/lm/lm_apple.m
++            src/detection/cursor/cursor_apple.c
++            src/detection/theme/theme_apple.c
++            src/detection/wmtheme/wmtheme_apple.c
++            src/detection/bluetooth/bluetooth_apple.m
++            src/detection/bluetoothradio/bluetoothradio_apple.m
++            src/detection/brightness/brightness_apple.c
++            src/detection/camera/camera_apple.m
++            src/detection/displayserver/displayserver_apple.c
++            src/detection/font/font_apple.m
++            src/detection/gamepad/gamepad_apple.m
++            src/detection/media/media_apple.m
++            src/detection/opengl/opengl_apple.c
++            src/detection/sound/sound_apple.c
++            src/detection/wallpaper/wallpaper_apple.m
++            src/detection/wifi/wifi_apple.m
++        )
++        list(APPEND LIBFASTFETCH_SRC
++            src/common/apple/osascript_nosupport.c
++            src/common/apple/soc_ios.c
++            src/detection/lm/lm_nosupport.c
++            src/detection/cursor/cursor_nosupport.c
++            src/detection/theme/theme_nosupport.c
++            src/detection/wmtheme/wmtheme_nosupport.c
++            src/detection/bluetooth/bluetooth_nosupport.c
++            src/detection/bluetoothradio/bluetoothradio_nosupport.c
++            src/detection/brightness/brightness_nosupport.c
++            src/detection/camera/camera_nosupport.c
++            src/detection/displayserver/displayserver_ios.c
++            src/detection/font/font_nosupport.c
++            src/detection/gamepad/gamepad_nosupport.c
++            src/detection/media/media_nosupport.c
++            src/detection/opengl/opengl_nosupport.c
++            src/detection/sound/sound_nosupport.c
++            src/detection/wallpaper/wallpaper_nosupport.c
++            src/detection/wifi/wifi_nosupport.c
++        )
++    endif()
+     if(ENABLE_IMAGE_LOGO)
+         list(APPEND LIBFASTFETCH_SRC
+             src/logo/image/imageio.c
+@@ -1582,7 +1627,7 @@
+ # Used for dlopen finding dylibs installed by package managers
+ # `/opt/homebrew/lib`, `/usr/local/lib` and `/opt/local/lib` are not on the
+ # dlopen search path by default
+-if(APPLE AND BINARY_LINK_TYPE STREQUAL "dlopen")
++if(APPLE AND NOT FF_XIOS AND BINARY_LINK_TYPE STREQUAL "dlopen")
+     set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -Wl,-rpath,/opt/homebrew/lib -Wl,-rpath,/usr/local/lib -Wl,-rpath,/opt/local/lib")
+ endif()
+ 
+@@ -1995,6 +2040,20 @@
+             )
+         endif()
+     endif()
++elseif(APPLE AND FF_XIOS)
++    target_link_libraries(libfastfetch
++        PRIVATE "-framework AVFoundation"
++        PRIVATE "-framework Accelerate"
++        PRIVATE "-framework CoreFoundation"
++        PRIVATE "-framework CoreMedia"
++        PRIVATE "-framework CoreVideo"
++        PRIVATE "-framework Foundation"
++        PRIVATE "-framework IOKit"
++        PRIVATE "-framework ImageIO"
++        PRIVATE "-framework Metal"
++        PRIVATE "-framework SystemConfiguration"
++        PRIVATE "-framework VideoToolbox"
++    )
+ elseif(APPLE)
+     target_link_libraries(libfastfetch
+         PRIVATE "-framework AVFoundation"
+@@ -2311,10 +2370,12 @@
+     set_property(TARGET fastfetch APPEND PROPERTY LINK_DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/Info.plist")
+     # ld derives the ad-hoc code-signing identifier from the output file name and
+     # ignores the embedded CFBundleIdentifier, so set it explicitly.
+-    add_custom_command(TARGET fastfetch POST_BUILD
+-        COMMAND codesign --force --sign - --identifier "${FASTFETCH_BUNDLE_ID}" "$<TARGET_FILE:fastfetch>"
+-        VERBATIM
+-    )
++    if(NOT FF_XIOS) # iOS packages are signed with ldid when packaged
++        add_custom_command(TARGET fastfetch POST_BUILD
++            COMMAND codesign --force --sign - --identifier "${FASTFETCH_BUNDLE_ID}" "$<TARGET_FILE:fastfetch>"
++            VERBATIM
++        )
++    endif()
+ endif()
+ 
+ if(BINARY_LINK_TYPE STREQUAL "static")
+diff -ruN a/src/common/apple/osascript_nosupport.c b/src/common/apple/osascript_nosupport.c
+--- a/src/common/apple/osascript_nosupport.c	1970-01-01 01:00:00.000000000 +0100
++++ b/src/common/apple/osascript_nosupport.c	2026-12-11 18:29:14.605399979 +0100
+@@ -0,0 +1,6 @@
++#include "osascript.h"
++
++// iOS has no AppleScript (NSAppleScript is AppKit-side Foundation, macOS only).
++bool ffOsascript([[maybe_unused]] const char* input, [[maybe_unused]] FFstrbuf* result) {
++    return false;
++}
+diff -ruN a/src/common/apple/soc_ios.c b/src/common/apple/soc_ios.c
+--- a/src/common/apple/soc_ios.c	1970-01-01 01:00:00.000000000 +0100
++++ b/src/common/apple/soc_ios.c	2026-12-11 18:52:48.721158200 +0100
+@@ -0,0 +1,43 @@
++// iOS reports the literal "Apple processor" as machdep.cpu.brand_string, and a
++// command-line process gets no Metal device, so the SoC is named from the device
++// tree: IODeviceTree:/chosen "chip-id" holds the number of its "tNNNN" codename
++// (0x8103 for the M1, as in Asahi's "apple,t8103"), readable by mobile (checked on
++// iOS 16.6).
++#include "soc_ios.h"
++#include "common/apple/cf_helpers.h"
++#include "common/sysctl.h"
++#include "detection/cpu/cpu.h"
++
++#include <IOKit/IOKitLib.h>
++#include <stdlib.h>
++#include <string.h>
++
++const char* ffAppleSocNameIOS(void) {
++    FF_IOOBJECT_AUTO_RELEASE io_registry_entry_t chosen = IORegistryEntryFromPath(MACH_PORT_NULL, "IODeviceTree:/chosen");
++    if (!chosen) {
++        return nullptr;
++    }
++    FF_CFTYPE_AUTO_RELEASE CFTypeRef chipId = IORegistryEntryCreateCFProperty(chosen, CFSTR("chip-id"), kCFAllocatorDefault, kNilOptions);
++    if (!chipId || CFGetTypeID(chipId) != CFDataGetTypeID() || CFDataGetLength((CFDataRef) chipId) < 4) {
++        return nullptr;
++    }
++    uint32_t id = 0;
++    CFDataGetBytes((CFDataRef) chipId, CFRangeMake(0, 4), (uint8_t*) &id); // little endian
++
++    // The table is keyed by the codename's digits: 0x8103 -> 8103.
++    uint32_t code = 0;
++    for (int shift = 12; shift >= 0; shift -= 4) {
++        code = code * 10 + ((id >> shift) & 0xF);
++    }
++
++    if (code == 8027) {
++        // One die, two names: the 2020 iPad Pros (iPad8,9 to iPad8,12) call it A12Z.
++        char machine[32] = "";
++        size_t length = sizeof(machine);
++        if (sysctlbyname("hw.machine", machine, &length, nullptr, 0) == 0 &&
++            strncmp(machine, "iPad8,", 6) == 0 && strtoul(machine + 6, nullptr, 10) >= 9) {
++            return "Apple A12Z Bionic";
++        }
++    }
++    return ffCPUAppleCodeToName(code);
++}
+diff -ruN a/src/common/apple/soc_ios.h b/src/common/apple/soc_ios.h
+--- a/src/common/apple/soc_ios.h	1970-01-01 01:00:00.000000000 +0100
++++ b/src/common/apple/soc_ios.h	2026-12-11 18:52:48.720252704 +0100
+@@ -0,0 +1,7 @@
++#pragma once
++
++#include "fastfetch.h"
++
++// iOS: marketing name of the SoC ("Apple M1", "Apple A14 Bionic") from the device tree's
++// chosen/chip-id, or nullptr. Static storage.
++const char* ffAppleSocNameIOS(void);
+diff -ruN a/src/common/impl/kmod_apple.c b/src/common/impl/kmod_apple.c
+--- a/src/common/impl/kmod_apple.c	2026-11-28 06:22:51.000000000 +0100
++++ b/src/common/impl/kmod_apple.c	2026-12-11 18:29:14.605479946 +0100
+@@ -4,6 +4,11 @@
+ #include <CoreFoundation/CoreFoundation.h>
+ 
+ bool ffKmodLoaded(const char* modName) {
++#if TARGET_OS_IPHONE
++    // KextManager is macOS only.
++    (void) modName;
++    return false;
++#endif
+     FF_CFTYPE_AUTO_RELEASE CFStringRef name = CFStringCreateWithCString(kCFAllocatorDefault, modName, kCFStringEncodingUTF8);
+     FF_CFTYPE_AUTO_RELEASE CFArrayRef identifiers = CFArrayCreate(kCFAllocatorDefault, (const void**) &name, 1, &kCFTypeArrayCallBacks);
+     FF_CFTYPE_AUTO_RELEASE CFArrayRef keys = CFArrayCreate(kCFAllocatorDefault, nullptr, 0, nullptr);
+diff -ruN a/src/detection/chassis/chassis_apple.c b/src/detection/chassis/chassis_apple.c
+--- a/src/detection/chassis/chassis_apple.c	2026-11-28 06:22:51.000000000 +0100
++++ b/src/detection/chassis/chassis_apple.c	2026-12-11 18:52:48.746084585 +0100
+@@ -18,6 +18,13 @@
+         return "Failed to detect host";
+     }
+ 
++#if TARGET_OS_IPHONE
++    if (ffStrbufStartsWithS(&host.name, "iPad")) {
++        ffStrbufSetStatic(&result->type, "Tablet");
++    } else if (ffStrbufStartsWithS(&host.name, "iPhone") || ffStrbufStartsWithS(&host.name, "iPod")) {
++        ffStrbufSetStatic(&result->type, "Handset");
++    } else
++#endif
+     if (ffStrbufStartsWithS(&host.name, "MacBook ")) {
+         ffStrbufSetStatic(&result->type, "Laptop");
+     } else if (ffStrbufStartsWithS(&host.name, "Mac mini ") ||
+diff -ruN a/src/detection/codec/codec_apple.c b/src/detection/codec/codec_apple.c
+--- a/src/detection/codec/codec_apple.c	2026-11-28 06:22:51.000000000 +0100
++++ b/src/detection/codec/codec_apple.c	2026-12-11 18:29:14.605863830 +0100
+@@ -3,7 +3,7 @@
+ #include <VideoToolbox/VideoToolbox.h>
+ #include "common/apple/cf_helpers.h"
+ 
+-#ifdef MAC_OS_VERSION_11_0
++#if defined(MAC_OS_VERSION_11_0) && !TARGET_OS_IPHONE
+ [[clang::weak_import]] VT_EXPORT void VTRegisterSupplementalVideoDecoderIfAvailable(CMVideoCodecType codecType);
+ #endif
+ 
+@@ -74,7 +74,7 @@
+             continue;
+         }
+ 
+-#ifdef MAC_OS_VERSION_11_0
++#if defined(MAC_OS_VERSION_11_0) && !TARGET_OS_IPHONE
+         if (VTRegisterSupplementalVideoDecoderIfAvailable) {
+             VTRegisterSupplementalVideoDecoderIfAvailable(codec.codec);
+         }
+diff -ruN a/src/detection/cpu/cpu_apple.c b/src/detection/cpu/cpu_apple.c
+--- a/src/detection/cpu/cpu_apple.c	2026-11-28 06:22:51.000000000 +0100
++++ b/src/detection/cpu/cpu_apple.c	2026-12-11 18:52:48.744537315 +0100
+@@ -2,6 +2,7 @@
+ #include "common/debug.h"
+ #include "common/sysctl.h"
+ #include "common/apple/smc_temps.h"
++#include "common/apple/soc_ios.h"
+ #include "common/strutil.h"
+ 
+ static double detectCpuTemp(const FFCPUOptions* options, const FFstrbuf* cpuName) {
+@@ -135,6 +136,14 @@
+         FF_DEBUG("sysctlbyname(machdep.cpu.brand_string) failed: %s", error);
+         return "sysctlbyname(machdep.cpu.brand_string) failed";
+     }
++#if TARGET_OS_IPHONE
++    if (ffStrbufEqualS(&cpu->name, "Apple processor")) { // what iOS reports
++        const char* soc = ffAppleSocNameIOS();
++        if (soc) {
++            ffStrbufSetStatic(&cpu->name, soc);
++        }
++    }
++#endif
+ 
+     ffSysctlGetString("machdep.cpu.vendor", &cpu->vendor);
+     cpu->packages = (uint16_t) ffSysctlGetInt("hw.packages", 1);
+diff -ruN a/src/detection/cpu/cpu.c b/src/detection/cpu/cpu.c
+--- a/src/detection/cpu/cpu.c	2026-11-28 06:22:51.000000000 +0100
++++ b/src/detection/cpu/cpu.c	2026-12-11 18:52:48.733871158 +0100
+@@ -33,6 +33,36 @@
+ const char* ffCPUAppleCodeToName(uint32_t code) {
+     // https://github.com/AsahiLinux/docs/blob/main/docs/hw/soc/soc-codenames.md
+     switch (code) {
++        // iPhone and iPad SoCs (iOS reports their chip-id; see common/apple/soc_ios.c)
++        case 7000:
++            return "Apple A8";
++        case 7001:
++            return "Apple A8X";
++        case 8000:
++        case 8003:
++            return "Apple A9";
++        case 8001:
++            return "Apple A9X";
++        case 8010:
++            return "Apple A10 Fusion";
++        case 8011:
++            return "Apple A10X Fusion";
++        case 8015:
++            return "Apple A11 Bionic";
++        case 8020:
++            return "Apple A12 Bionic";
++        case 8027:
++            return "Apple A12X Bionic";
++        case 8030:
++            return "Apple A13 Bionic";
++        case 8101:
++            return "Apple A14 Bionic";
++        case 8110:
++            return "Apple A15 Bionic";
++        case 8120:
++            return "Apple A16 Bionic";
++        case 8130:
++            return "Apple A17 Pro";
+         case 8103:
+             return "Apple M1";
+         case 6000:
+diff -ruN a/src/detection/displayserver/displayserver_ios.c b/src/detection/displayserver/displayserver_ios.c
+--- a/src/detection/displayserver/displayserver_ios.c	1970-01-01 01:00:00.000000000 +0100
++++ b/src/detection/displayserver/displayserver_ios.c	2026-12-11 18:53:00.623520793 +0100
+@@ -0,0 +1,154 @@
++// iOS (Xios). CoreGraphics' display API is macOS only. The built-in panel comes from
++// MobileGestalt, which answers these keys for any process (checked as mobile on iOS 16.6).
++// A Wayland desktop on the device (KDE, GNOME, niri...) runs as ordinary processes, so its
++// WM and DE come from XDG_CURRENT_DESKTOP when set, else from the process list; with none
++// running the WM is SpringBoard.
++#include "displayserver.h"
++#include "common/strutil.h"
++#include "common/mallocHelper.h"
++
++#include <dlfcn.h>
++#include <stdlib.h>
++#include <string.h>
++#include <sys/sysctl.h>
++#include <CoreFoundation/CoreFoundation.h>
++
++static bool mgGetDouble(CFTypeRef (*mgCopyAnswer)(CFStringRef), CFStringRef key, double* value) {
++    CFTypeRef answer = mgCopyAnswer(key);
++    if (!answer) {
++        return false;
++    }
++    bool ok = CFGetTypeID(answer) == CFNumberGetTypeID() && CFNumberGetValue((CFNumberRef) answer, kCFNumberDoubleType, value);
++    CFRelease(answer);
++    return ok;
++}
++
++static void detectBuiltinScreen(FFDisplayServerResult* ds) {
++    void* mg = dlopen("/usr/lib/libMobileGestalt.dylib", RTLD_LAZY);
++    if (!mg) {
++        return;
++    }
++    CFTypeRef (*mgCopyAnswer)(CFStringRef) = (CFTypeRef (*)(CFStringRef)) dlsym(mg, "MGCopyAnswer");
++    double width = 0, height = 0, scale = 1, pitch = 0;
++    if (mgCopyAnswer &&
++        mgGetDouble(mgCopyAnswer, CFSTR("main-screen-width"), &width) &&
++        mgGetDouble(mgCopyAnswer, CFSTR("main-screen-height"), &height)) {
++        mgGetDouble(mgCopyAnswer, CFSTR("main-screen-scale"), &scale);
++        mgGetDouble(mgCopyAnswer, CFSTR("main-screen-pitch"), &pitch);
++        uint32_t physicalWidth = 0, physicalHeight = 0;
++        if (pitch > 0) {
++            physicalWidth = (uint32_t) (width / pitch * 25.4 + 0.5);
++            physicalHeight = (uint32_t) (height / pitch * 25.4 + 0.5);
++        }
++        FF_STRBUF_AUTO_DESTROY name = ffStrbufCreateStatic("Built-in Display");
++        ffdsAppendDisplay(ds,
++            (uint32_t) width, (uint32_t) height, 0 /* refresh rate: not in MobileGestalt */,
++            (uint32_t) (scale * 96 + 0.5),
++            0, 0, 0, 0,
++            &name, FF_DISPLAY_TYPE_BUILTIN, true, 0,
++            physicalWidth, physicalHeight, "MobileGestalt");
++    }
++    dlclose(mg);
++}
++
++typedef struct FFKnownDesktop {
++    const char* process; // p_comm, at most MAXCOMLEN characters
++    const char* wmPretty;
++    const char* dePretty;
++} FFKnownDesktop;
++
++static const FFKnownDesktop knownDesktops[] = {
++    { "kwin_wayland", FF_WM_PRETTY_KWIN, nullptr },
++    { "plasmashell", nullptr, FF_DE_PRETTY_PLASMA },
++    { "gnome-shell", FF_WM_PRETTY_MUTTER, FF_DE_PRETTY_GNOME },
++    { "xfwm4", FF_WM_PRETTY_XFWM4, nullptr },
++    { "xfce4-session", nullptr, FF_DE_PRETTY_XFCE4 },
++    { "niri", "niri", nullptr },
++    { "sway", FF_WM_PRETTY_SWAY, nullptr },
++    { "Hyprland", FF_WM_PRETTY_HYPRLAND, nullptr },
++    { "labwc", "labwc", nullptr },
++    { "weston", FF_WM_PRETTY_WESTON, nullptr },
++    { "iosc", "iosc", nullptr },
++};
++
++static void applyKnown(FFDisplayServerResult* ds, const FFKnownDesktop* known) {
++    // iosc is the root compositor every other desktop nests in: it names the WM only if
++    // nothing else does.
++    bool weak = strcmp(known->process, "iosc") == 0;
++    if (known->wmPretty && (ds->wmPrettyName.length == 0 || (!weak && ffStrbufEqualS(&ds->wmProcessName, "iosc")))) {
++        ffStrbufSetS(&ds->wmProcessName, known->process);
++        ffStrbufSetS(&ds->wmPrettyName, known->wmPretty);
++    }
++    if (known->dePretty && ds->dePrettyName.length == 0) {
++        ffStrbufSetS(&ds->deProcessName, known->process);
++        ffStrbufSetS(&ds->dePrettyName, known->dePretty);
++    }
++}
++
++static void detectFromEnv(FFDisplayServerResult* ds) {
++    const char* desktop = getenv("XDG_CURRENT_DESKTOP");
++    if (!ffStrSet(desktop)) {
++        return;
++    }
++    const char* colon = strchr(desktop, ':');
++    FF_STRBUF_AUTO_DESTROY name = ffStrbufCreateNS(colon ? (uint32_t) (colon - desktop) : (uint32_t) strlen(desktop), desktop);
++    if (ffStrbufIgnCaseEqualS(&name, "KDE")) {
++        applyKnown(ds, &knownDesktops[0]);
++        applyKnown(ds, &knownDesktops[1]);
++    } else if (ffStrbufIgnCaseEqualS(&name, "GNOME")) {
++        applyKnown(ds, &knownDesktops[2]);
++    } else if (ffStrbufIgnCaseEqualS(&name, "XFCE")) {
++        applyKnown(ds, &knownDesktops[3]);
++        applyKnown(ds, &knownDesktops[4]);
++    } else {
++        for (size_t i = 0; i < ARRAY_SIZE(knownDesktops); i++) {
++            if (ffStrbufIgnCaseEqualS(&name, knownDesktops[i].process)) {
++                applyKnown(ds, &knownDesktops[i]);
++            }
++        }
++        if (ds->dePrettyName.length == 0 && ds->wmPrettyName.length == 0) {
++            ffStrbufSet(&ds->dePrettyName, &name);
++        }
++    }
++}
++
++static void detectFromProcesses(FFDisplayServerResult* ds) {
++    int request[] = { CTL_KERN, KERN_PROC, KERN_PROC_ALL };
++    size_t length = 0;
++    if (sysctl(request, ARRAY_SIZE(request), nullptr, &length, nullptr, 0) != 0) {
++        return;
++    }
++    length += length / 8 + sizeof(struct kinfo_proc);
++    FF_AUTO_FREE struct kinfo_proc* procs = (struct kinfo_proc*) malloc(length);
++    if (sysctl(request, ARRAY_SIZE(request), procs, &length, nullptr, 0) != 0) {
++        return;
++    }
++    for (size_t p = 0; p < length / sizeof(*procs); p++) {
++        for (size_t i = 0; i < ARRAY_SIZE(knownDesktops); i++) {
++            if (strcmp(procs[p].kp_proc.p_comm, knownDesktops[i].process) == 0) {
++                applyKnown(ds, &knownDesktops[i]);
++            }
++        }
++    }
++}
++
++void ffConnectDisplayServerImpl(FFDisplayServerResult* ds) {
++    detectBuiltinScreen(ds);
++
++    if (getenv("WAYLAND_DISPLAY") || getenv("WAYLAND_SOCKET")) {
++        ffStrbufSetStatic(&ds->wmProtocolName, FF_WM_PROTOCOL_WAYLAND);
++    } else if (getenv("DISPLAY")) {
++        ffStrbufSetStatic(&ds->wmProtocolName, FF_WM_PROTOCOL_X11);
++    }
++
++    detectFromEnv(ds);
++    if (ds->wmPrettyName.length == 0 || ds->dePrettyName.length == 0) {
++        detectFromProcesses(ds);
++    }
++
++    // No desktop running: the iOS UI itself, whose window manager is SpringBoard.
++    if (ds->wmPrettyName.length == 0) {
++        ffStrbufSetStatic(&ds->wmProcessName, "SpringBoard");
++        ffStrbufSetStatic(&ds->wmPrettyName, "SpringBoard");
++    }
++}
+diff -ruN a/src/detection/font/font_nosupport.c b/src/detection/font/font_nosupport.c
+--- a/src/detection/font/font_nosupport.c	1970-01-01 01:00:00.000000000 +0100
++++ b/src/detection/font/font_nosupport.c	2026-12-11 18:29:14.606228809 +0100
+@@ -0,0 +1,5 @@
++#include "font.h"
++
++const char* ffDetectFontImpl([[maybe_unused]] FFFontResult* result) {
++    return "Not supported on this platform";
++}
+diff -ruN a/src/detection/gpu/gpu_apple.c b/src/detection/gpu/gpu_apple.c
+--- a/src/detection/gpu/gpu_apple.c	2026-11-28 06:22:51.000000000 +0100
++++ b/src/detection/gpu/gpu_apple.c	2026-12-11 18:52:48.745802653 +0100
+@@ -1,6 +1,7 @@
+ #include "gpu.h"
+ #include "common/apple/cf_helpers.h"
+ #include "common/apple/smc_temps.h"
++#include "common/apple/soc_ios.h"
+ #include "common/debug.h"
+ 
+ #include <IOKit/graphics/IOGraphicsLib.h>
+@@ -103,8 +104,14 @@
+ const char* ffDetectGPUImpl(const FFGPUOptions* options, FFlist* gpus) {
+     FF_IOOBJECT_AUTO_RELEASE io_iterator_t iterator = IO_OBJECT_NULL;
+     {
++#if TARGET_OS_IPHONE
++        // iOS: the GPU driver is an AGXAccelerator subclass (AGXAcceleratorG13G_B0 on the M1)
++        // in category IOAcceleratorES; nothing matches the IOAccelerator category.
++        CFMutableDictionaryRef matches = IOServiceMatching("AGXAccelerator");
++#else
+         CFMutableDictionaryRef matches = IOServiceMatching(kIOAcceleratorClassName);
+         CFDictionaryAddValue(matches, CFSTR("IOMatchCategory"), CFSTR(kIOAcceleratorClassName));
++#endif
+         if (IOServiceGetMatchingServices(MACH_PORT_NULL, matches, &iterator) != kIOReturnSuccess) {
+             FF_DEBUG("IOServiceGetMatchingServices() failed");
+             return "IOServiceGetMatchingServices() failed";
+@@ -134,6 +141,13 @@
+ 
+         if (ffCfDictGetInt(properties, CFSTR("gpu-core-count"), &gpu->coreCount) != nullptr) { // For Apple
+             gpu->coreCount = FF_GPU_CORE_COUNT_UNSET;
++#if TARGET_OS_IPHONE
++            CFDictionaryRef config;
++            if (ffCfDictGetDict(properties, CFSTR("GPUConfigurationVariable"), &config) == nullptr &&
++                ffCfDictGetInt(config, CFSTR("num_cores"), &gpu->coreCount) != nullptr) {
++                gpu->coreCount = FF_GPU_CORE_COUNT_UNSET;
++            }
++#endif
+         }
+ 
+         gpu->coreUsage = FF_GPU_CORE_USAGE_UNSET;
+@@ -161,6 +175,26 @@
+         }
+ 
+         ffStrbufInit(&gpu->name);
++#if TARGET_OS_IPHONE
++        // No model or vendor-id here: the GPU is part of the SoC, named as Metal names it
++        // ("Apple M1 GPU", "Apple A14 GPU").
++        {
++            const char* soc = ffAppleSocNameIOS();
++            ffStrbufSetS(&gpu->name, soc ? soc : "Apple");
++            const char* suffixes[] = { " Bionic", " Fusion" };
++            ffStrbufRemoveStrings(&gpu->name, ARRAY_SIZE(suffixes), suffixes);
++            ffStrbufAppendS(&gpu->name, " GPU");
++            ffStrbufInitStatic(&gpu->vendor, FF_GPU_VENDOR_NAME_APPLE);
++            gpu->type = FF_GPU_TYPE_INTEGRATED;
++            gpu->shared.total = vramTotal;
++            gpu->shared.used = vramUsed;
++            detectFrequency(gpu);
++            gpu->temperature = options->temp ? detectGpuTemp(&gpu->name) : FF_GPU_TEMP_UNSET;
++            CFRelease(properties);
++            IOObjectRelease(registryEntry);
++            continue;
++        }
++#endif
+         // IOAccelerator returns model / vendor-id properties for Apple Silicon, but not for Intel Iris GPUs.
+         // Still needs testing for AMD's
+         if (ffCfDictGetString(properties, CFSTR("model"), &gpu->name) != nullptr) {
+diff -ruN a/src/detection/gpu/gpu_apple.m b/src/detection/gpu/gpu_apple.m
+--- a/src/detection/gpu/gpu_apple.m	2026-11-28 06:22:51.000000000 +0100
++++ b/src/detection/gpu/gpu_apple.m	2026-12-11 18:29:14.606322104 +0100
+@@ -15,6 +15,11 @@
+ #endif
+ 
+ const char* ffGpuDetectDriverVersion(FFlist* gpus) {
++#if TARGET_OS_IPHONE
++    // KextManager is macOS only.
++    (void) gpus;
++    return "Not supported on this platform";
++#endif
+     NSMutableArray* arr = NSMutableArray.new;
+     FF_LIST_FOR_EACH (FFGPUResult, x, *gpus) {
+         [arr addObject:@(x->driver.chars)];
+@@ -34,7 +39,14 @@
+ const char* ffGpuDetectMetal(FFlist* gpus) {
+     // Metal.framework is statically linked into the application,
+     // so `MTLCopyAllDevices` is always available, or the application will not start.
+-    for (id<MTLDevice> device in MTLCopyAllDevices()) {
++#if TARGET_OS_IPHONE
++    // iOS has one GPU and no MTLCopyAllDevices.
++    id<MTLDevice> systemDevice = MTLCreateSystemDefaultDevice();
++    NSArray<id<MTLDevice>>* devices = systemDevice ? @[ systemDevice ] : @[];
++#else
++    NSArray<id<MTLDevice>>* devices = MTLCopyAllDevices();
++#endif
++    for (id<MTLDevice> device in devices) {
+         FFGPUResult* gpu = nullptr;
+         FF_LIST_FOR_EACH (FFGPUResult, x, *gpus) {
+             if (x->deviceId == device.registryID) {
+@@ -68,7 +80,9 @@
+         }
+ 
+         gpu->type = device.hasUnifiedMemory ? FF_GPU_TYPE_INTEGRATED : FF_GPU_TYPE_DISCRETE;
++#if !TARGET_OS_IPHONE
+         gpu->index = (uint32_t) device.locationNumber;
++#endif
+ 
+         if (device.hasUnifiedMemory && device.recommendedMaxWorkingSetSize > 0) {
+             gpu->shared.total = device.recommendedMaxWorkingSetSize;
+diff -ruN a/src/detection/media/media_nosupport.c b/src/detection/media/media_nosupport.c
+--- a/src/detection/media/media_nosupport.c	1970-01-01 01:00:00.000000000 +0100
++++ b/src/detection/media/media_nosupport.c	2026-12-11 18:29:14.606445929 +0100
+@@ -0,0 +1,5 @@
++#include "media.h"
++
++void ffDetectMediaImpl(FFMediaResult* media, [[maybe_unused]] bool saveCover) {
++    ffStrbufAppendS(&media->error, "Not supported on this platform");
++}
+diff -ruN a/src/detection/opencl/opencl.c b/src/detection/opencl/opencl.c
+--- a/src/detection/opencl/opencl.c	2026-11-28 06:22:51.000000000 +0100
++++ b/src/detection/opencl/opencl.c	2026-12-11 18:29:14.606646508 +0100
+@@ -1,7 +1,10 @@
+ #include "detection/opencl/opencl.h"
+ #include "detection/gpu/gpu.h"
+ 
+-#if !defined(FF_HAVE_OPENCL) && defined(__APPLE__) && defined(MAC_OS_X_VERSION_10_15)
++#ifdef __APPLE__
++    #include <TargetConditionals.h>
++#endif
++#if !defined(FF_HAVE_OPENCL) && defined(__APPLE__) && defined(MAC_OS_X_VERSION_10_15) && !TARGET_OS_IPHONE
+     #define FF_HAVE_OPENCL 1
+ #endif
+ 
+diff -ruN a/src/detection/opengl/opengl_nosupport.c b/src/detection/opengl/opengl_nosupport.c
+--- a/src/detection/opengl/opengl_nosupport.c	1970-01-01 01:00:00.000000000 +0100
++++ b/src/detection/opengl/opengl_nosupport.c	2026-12-11 18:29:14.606893839 +0100
+@@ -0,0 +1,5 @@
++#include "opengl.h"
++
++const char* ffDetectOpenGL([[maybe_unused]] FFOpenGLOptions* options, [[maybe_unused]] FFOpenGLResult* result) {
++    return "Not supported on this platform";
++}
+diff -ruN a/src/detection/os/os_apple.m b/src/detection/os/os_apple.m
+--- a/src/detection/os/os_apple.m	2026-11-28 06:22:51.000000000 +0100
++++ b/src/detection/os/os_apple.m	2026-12-11 18:29:14.607050655 +0100
+@@ -25,11 +25,13 @@
+         ffStrbufInitS(&os->version, value.UTF8String);
+     if((value = dict[@"ProductBuildVersion"]))
+         ffStrbufInitS(&os->buildID, value.UTF8String);
++#if !TARGET_OS_IPHONE
+     if (ffStrbufStartsWithS(&os->version, "16."))
+     {
+         // macOS 26 Tahoe. #1809
+         os->version.chars[0] = '2';
+     }
++#endif
+ 
+     return true;
+ }
+@@ -83,6 +85,28 @@
+     return false;
+ }
+ 
++#if TARGET_OS_IPHONE
++// iOS and iPadOS: SystemVersion.plist says "iPhone OS" for both, and the macOS codenames
++// and version renumbering do not apply. id stays "ios", idLike "macos" picks the Apple logo.
++void ffDetectOSImpl(FFOSResult* os)
++{
++    parseSystemVersion(os);
++
++    FF_STRBUF_AUTO_DESTROY machine = ffStrbufCreate();
++    ffSysctlGetString("hw.machine", &machine);
++    ffStrbufSetStatic(&os->name, ffStrbufStartsWithS(&machine, "iPad") ? "iPadOS" : "iOS");
++    ffStrbufSetStatic(&os->id, "ios");
++    ffStrbufSetStatic(&os->idLike, "macos");
++
++    if (os->version.length == 0)
++        ffSysctlGetString("kern.osproductversion", &os->version);
++    if (os->buildID.length == 0)
++        ffSysctlGetString("kern.osversion", &os->buildID);
++
++    ffStrbufAppend(&os->versionID, &os->version);
++    ffStrbufSetF(&os->prettyName, "%s %s (%s)", os->name.chars, os->version.chars, os->buildID.chars);
++}
++#else
+ void ffDetectOSImpl(FFOSResult* os)
+ {
+     parseSystemVersion(os);
+@@ -104,3 +128,4 @@
+ 
+     ffStrbufSetF(&os->prettyName, "%s %s %s (%s)", os->name.chars, os->codename.chars, os->version.chars, os->buildID.chars);
+ }
++#endif
+diff -ruN a/src/detection/packages/packages_apple.c b/src/detection/packages/packages_apple.c
+--- a/src/detection/packages/packages_apple.c	2026-11-28 06:22:51.000000000 +0100
++++ b/src/detection/packages/packages_apple.c	2026-12-11 18:29:14.607266885 +0100
+@@ -4,6 +4,8 @@
+ #include "common/processing.h"
+ #include "common/strutil.h"
+ 
++#include <string.h>
++
+ static void countBrewPackages(FFstrbuf* baseDir, FFPackagesResult* result) {
+     uint32_t baseDirLength = baseDir->length;
+ 
+@@ -16,6 +18,36 @@
+     ffStrbufSubstrBefore(baseDir, baseDirLength);
+ }
+ 
++#include <TargetConditionals.h>
++
++#if TARGET_OS_IPHONE
++// Jailbroken iOS: Procursus/Sileo/Zebra install through dpkg, whose database is
++// Library/dpkg/status under the jailbreak root (FASTFETCH_TARGET_DIR_ROOT, /var/jb on rootless).
++static uint32_t getDpkgPackages(void) {
++    const char* statusPath = FASTFETCH_TARGET_DIR_ROOT "/Library/dpkg/status";
++    FF_STRBUF_AUTO_DESTROY cacheDir = ffStrbufCreate();
++    FF_STRBUF_AUTO_DESTROY cacheContent = ffStrbufCreate();
++    uint32_t count;
++    if (ffPackagesReadCache(&cacheDir, &cacheContent, statusPath, "dpkg", &count)) {
++        return count;
++    }
++
++    count = 0;
++    FF_STRBUF_AUTO_DESTROY content = ffStrbufCreate();
++    if (ffReadFileBuffer(statusPath, &content)) {
++        const char* needle = "Status: install ok installed";
++        size_t needleLength = strlen(needle);
++        char* iter = content.chars;
++        while ((iter = memmem(iter, content.length - (size_t) (iter - content.chars), needle, needleLength)) != nullptr) {
++            ++count;
++            iter += needleLength;
++        }
++    }
++    ffPackagesWriteCache(&cacheDir, &cacheContent, count);
++    return count;
++}
++#endif
++
+ static uint32_t getMacPortsPackages(FFstrbuf* baseDir) {
+     ffStrbufAppendS(baseDir, "/var/macports/software");
+     return ffPackagesGetNumElements(baseDir->chars, true);
+@@ -23,6 +55,11 @@
+ 
+ void ffDetectPackagesImpl(FFPackagesResult* result, FFPackagesOptions* options) {
+     FF_STRBUF_AUTO_DESTROY baseDir = ffStrbufCreate();
++#if TARGET_OS_IPHONE
++    if (FF_PACKAGES_IS_ENABLED(options, DPKG)) {
++        result->dpkg = getDpkgPackages();
++    }
++#endif
+     if (FF_PACKAGES_IS_ENABLED(options, BREW)) {
+         const char* prefix = getenv("HOMEBREW_PREFIX");
+         if (ffStrSet(prefix)) {
+diff -ruN a/src/detection/sound/sound_nosupport.c b/src/detection/sound/sound_nosupport.c
+--- a/src/detection/sound/sound_nosupport.c	1970-01-01 01:00:00.000000000 +0100
++++ b/src/detection/sound/sound_nosupport.c	2026-12-11 18:29:14.607384876 +0100
+@@ -0,0 +1,5 @@
++#include "sound.h"
++
++const char* ffDetectSound([[maybe_unused]] FFSoundOptions* options, [[maybe_unused]] FFlist* devices) {
++    return "Not supported on this platform";
++}
+diff -ruN a/src/detection/wallpaper/wallpaper_nosupport.c b/src/detection/wallpaper/wallpaper_nosupport.c
+--- a/src/detection/wallpaper/wallpaper_nosupport.c	1970-01-01 01:00:00.000000000 +0100
++++ b/src/detection/wallpaper/wallpaper_nosupport.c	2026-12-11 18:29:14.607446241 +0100
+@@ -0,0 +1,5 @@
++#include "wallpaper.h"
++
++const char* ffDetectWallpaper([[maybe_unused]] FFstrbuf* result) {
++    return "Not supported on this platform";
++}
+diff -ruN a/src/detection/wmtheme/wmtheme_nosupport.c b/src/detection/wmtheme/wmtheme_nosupport.c
+--- a/src/detection/wmtheme/wmtheme_nosupport.c	1970-01-01 01:00:00.000000000 +0100
++++ b/src/detection/wmtheme/wmtheme_nosupport.c	2026-12-11 18:29:14.607511022 +0100
+@@ -0,0 +1,6 @@
++#include "wmtheme.h"
++
++bool ffDetectWmTheme(FFstrbuf* themeOrError) {
++    ffStrbufAppendS(themeOrError, "Not supported on this platform");
++    return false;
++}

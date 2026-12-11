@@ -1,1 +1,3 @@
 0001-ios-exec-through-libiosexec-and-prefix-sh.patch
+0002-cachyos-fish-config-for-ios.patch
+0003-vendor-dirs-under-prefix.patch
