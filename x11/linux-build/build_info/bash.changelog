@@ -1,0 +1,18 @@
+bash (5.2.37+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * First Xios build of Procursus's bash recipe, at upstream 5.2.37 (owner's
+    request; was Procursus's 5.2.21). 5.2.37 is 5.2 with GNU's official
+    patches 1-37; 22-37 are bug fixes (subshell exit status with pending
+    signals, a DEBUG trap stealing the terminal, wait -n missing jobs,
+    parser recovery in compound assignments, a $(<file) memory leak,
+    configure tests for strtoimax/strtold/select). The readline fixes among
+    them do not apply: bash uses the system readline. SHA-256 checked, same
+    from ftp.gnu.org and mirrors.kernel.org. Earlier versions were
+    Procursus's own builds, with no changelog here.
+  * Build only: the host tools are compiled as C17 (CFLAGS_FOR_BUILD), since
+    the build host's GCC 16 defaults to C23 and rejects their old-style
+    declarations.
+  * Editing keys need no system inputrc: readline binds Delete, Home, End,
+    Insert and Page Up/Down from terminfo (tested in foot, 2026-12-11).
+
+ -- Xios <root@localhost>  Fri, 11 Dec 2026 17:15:00 +0100
