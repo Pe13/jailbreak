@@ -38,7 +38,7 @@ import urllib.request
 
 
 X11_ROOT = Path(__file__).resolve().parents[2]
-RECIPE_ROOTS = (X11_ROOT / "linux-build/recipes", X11_ROOT / "linux-build/recipes-ladybird")
+RECIPE_ROOTS = (X11_ROOT / "linux-build/recipes",)
 POLICY_PATH = X11_ROOT / "linux-build/upstream-version-policy.json"
 CACHE_DIR = Path(os.environ.get("XIOS_UPSTREAM_CACHE", Path.home() / ".cache/xios-upstream-versions"))
 ASSIGN_RE = re.compile(r"^([A-Z][A-Z0-9_]*)\s*[:?+]?=\s*([^#\n]+)", re.M)

@@ -167,13 +167,8 @@ class ProcursusSyncBridge:
                 if p.is_file():
                     mappings[f"makefiles/{p.name}"] = p
 
-        # Recipes in recipes-ladybird/*.mk (for unique recipes not in recipes/)
-        ladybird_recipes_dir = self.jb_root / "x11/linux-build/recipes-ladybird"
-        if ladybird_recipes_dir.is_dir():
-            for p in sorted(ladybird_recipes_dir.glob("*.mk")):
-                rel_key = f"makefiles/{p.name}"
-                if rel_key not in mappings and p.is_file():
-                    mappings[rel_key] = p
+        # (recipes-ladybird/ and build_info-ladybird/ were merged into recipes/ and
+        # build_info/ on 2026-12-13.)
 
         # 1b. Companion fixup scripts and sources: x11/linux-build/recipes/* (non-.mk) -> build_fixes/*
         if recipes_dir.is_dir():
@@ -218,14 +213,6 @@ class ProcursusSyncBridge:
                     # build_info/ above (xwayland-ent.xml was only copied to build_info/).
                     if p.name.endswith(".xml"):
                         mappings.setdefault(f"build_misc/entitlements/{p.name}", p)
-
-        # Build Info in build_info-ladybird/* (unique)
-        ladybird_build_info_dir = self.jb_root / "x11/linux-build/build_info-ladybird"
-        if ladybird_build_info_dir.is_dir():
-            for p in sorted(ladybird_build_info_dir.glob("*")):
-                rel_key = f"build_info/{p.name}"
-                if rel_key not in mappings and p.is_file():
-                    mappings[rel_key] = p
 
         # 3. Port patches: x11/ports/<pkg>/patches/* -> build_patch/<pkg>/*
         # Read series file if present and only map active patches, excluding 'series'
@@ -612,7 +599,6 @@ class ProcursusSyncBridge:
                 candidates = [
                     self.jb_root / f"x11/linux-build/build_info/{name}",
                     self.jb_root / f"x11/linux-build/recipes/build_info/{name}",
-                    self.jb_root / f"x11/linux-build/build_info-ladybird/{name}",
                 ]
                 jb_path = next((c for c in candidates if c.is_file()), candidates[0])
             else:
