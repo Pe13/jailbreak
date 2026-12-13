@@ -72,7 +72,15 @@ final class GestureController: NSObject, UIGestureRecognizerDelegate {
         // Harmless if iPadOS never delivers indirect rotation: it just never fires.
         add(UIRotationGestureRecognizer(target: self, action: #selector(handleRotation(_:))))
 
+        // The edge reveals are finger (and pencil) swipes. A trackpad or mouse press
+        // is an `.indirectPointer` touch: if a reveal pan accepted it, a click-drag
+        // starting in its band would be recognized as the swipe, cancel the touch
+        // (button released mid-drag) and freeze the pointer until the button lifts.
+        let edgeSwipeTouchTypes = [NSNumber(value: UITouch.TouchType.direct.rawValue),
+                                   NSNumber(value: UITouch.TouchType.pencil.rawValue)]
+
         let keyboardPan = UIPanGestureRecognizer(target: self, action: #selector(handleKeyboardRevealPan(_:)))
+        keyboardPan.allowedTouchTypes = edgeSwipeTouchTypes
         keyboardPan.minimumNumberOfTouches = 1
         keyboardPan.maximumNumberOfTouches = 1
         keyboardPan.cancelsTouchesInView = true
@@ -80,6 +88,7 @@ final class GestureController: NSObject, UIGestureRecognizerDelegate {
         keyboardRevealPan = keyboardPan
 
         let switcherPan = UIPanGestureRecognizer(target: self, action: #selector(handleSwitcherRevealPan(_:)))
+        switcherPan.allowedTouchTypes = edgeSwipeTouchTypes
         switcherPan.minimumNumberOfTouches = 1
         switcherPan.maximumNumberOfTouches = 1
         switcherPan.cancelsTouchesInView = true
