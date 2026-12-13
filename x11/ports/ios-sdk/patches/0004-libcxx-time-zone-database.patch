@@ -1,0 +1,43 @@
+From: Xios Project <xios@localhost>
+Subject: [PATCH] libc++: time zone database on (libc++experimental provides it from iOS 16)
+
+Apple builds libc++ without the C++20 time zone database (__config_site
+_LIBCPP_HAS_TIME_ZONE_DATABASE 0) and no Apple libc++ has its code; availability.h would tie
+it to iOS 18.4 anyway (LLVM 19). Xios ships it in libc++experimental (libc++experimental1,
+built from LLVM 22.1.6's src/experimental, whose time zone headers match these byte for byte),
+which -fexperimental-library links. So: _LIBCPP_HAS_TIME_ZONE_DATABASE 1, and
+_LIBCPP_AVAILABILITY_TZDB unconditional. The declarations stay behind
+_LIBCPP_HAS_EXPERIMENTAL_TZDB (-fexperimental-library), and <version> is unchanged, so
+programs without the flag see what they saw before. Checked on the iPad:
+x11/linux-build/probes-ios-platform/cxx-experimental-tzdb.cpp (results file of 2026-12-13).
+
+diff --git a/usr/include/c++/v1/__config_site b/usr/include/c++/v1/__config_site
+index 655f034a..f4f3d292 100644
+--- a/usr/include/c++/v1/__config_site
++++ b/usr/include/c++/v1/__config_site
+@@ -30,7 +30,7 @@
+ #define _LIBCPP_HAS_LOCALIZATION 1
+ #define _LIBCPP_HAS_UNICODE 1
+ #define _LIBCPP_HAS_WIDE_CHARACTERS 1
+-#define _LIBCPP_HAS_TIME_ZONE_DATABASE 0
++#define _LIBCPP_HAS_TIME_ZONE_DATABASE 1
+ #define _LIBCPP_INSTRUMENTED_WITH_ASAN 0
+ 
+ // PSTL backends
+diff --git a/usr/include/c++/v1/__configuration/availability.h b/usr/include/c++/v1/__configuration/availability.h
+index 40e11b33..dcee8264 100644
+--- a/usr/include/c++/v1/__configuration/availability.h
++++ b/usr/include/c++/v1/__configuration/availability.h
+@@ -268,8 +268,10 @@
+ 
+ // This controls the availability of the C++20 time zone database.
+ // The parser code is built in the library.
+-#define _LIBCPP_AVAILABILITY_HAS_TZDB _LIBCPP_INTRODUCED_IN_LLVM_19
+-#define _LIBCPP_AVAILABILITY_TZDB _LIBCPP_INTRODUCED_IN_LLVM_19_ATTRIBUTE
++// Xios: no Apple libc++ has it; libc++experimental (Xios's, a separate dylib) provides it
++// from iOS 16, so it isn't tied to a system libc++ version.
++#define _LIBCPP_AVAILABILITY_HAS_TZDB 1
++#define _LIBCPP_AVAILABILITY_TZDB
+ 
+ // These macros determine whether we assume that std::bad_function_call and
+ // std::bad_expected_access provide a key function in the dylib. This allows

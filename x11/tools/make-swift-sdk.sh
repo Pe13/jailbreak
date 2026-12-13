@@ -38,7 +38,7 @@ URL="https://github.com/xybp888/iOS-SDKs/releases/download/iOS$VER-SDKs/iPhoneOS
 SHA=5423a4ea3bf33a215380cd9bab1819df2ddd6a0c522b3afeb0b86647934f4349
 OUT=${1:-$HOME/.cache/xios-sdks}
 SDK=$OUT/iPhoneOS$VER.sdk
-STAMP=$SDK/.xios-patched-4
+STAMP=$SDK/.xios-patched-5
 PATCHES=$(cd "$(dirname "$0")/../ports/ios-sdk/patches" && pwd)
 
 if [ -e "$STAMP" ]; then echo "$SDK"; exit 0; fi
