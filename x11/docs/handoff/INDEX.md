@@ -53,6 +53,7 @@ picks and switches them.
 | `wayland-extra-apps.md` | Second wave all published and smoke-tested; waybar is a minimal build, Transmission's GTK client is not built. |
 | `geary-webkitgtk.md` | WebKitGTK 2.44.4 and Geary 46 published on an end-of-life engine, with security notices. The multiprocess WebKit smoke is still open. |
 | `firefox.md` | Desktop Firefox (GTK3, Wayland only) at the latest release, `161.0+ios2` runs on the iPad (KDE); GPU WebRender and WebGL from `+ios3`; YouTube smooth with VP9 (AV1 off from `+ios4`). |
+| `ipad-toolchain-issues.md` | Problems met building on the iPad with the packaged toolchain (R28, CERN ROOT): cause, workaround, where a package fix would go. |
 | `games.md` | OpenTTD, Warzone 2100 and Crispy Doom run on the device; Wesnoth has never run there; 0 A.D. dropped. Nothing published. |
 | `openjdk.md` | Headless OpenJDK 21.0.12+ios1 published and working on the device. AWT `+ios2` builds unpublished (the rootful `+rootful1` repackage was dropped). |
 | `amethyst-minecraft.md` | Host build only; unpublished; never run on the device. |

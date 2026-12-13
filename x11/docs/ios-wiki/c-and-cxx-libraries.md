@@ -114,3 +114,56 @@ library features are header-only and work on iOS 16 with newer libc++ headers; o
   `fmt` with `fmt::runtime` for runtime strings, 8.30). Don't use
   `-D_LIBCPP_DISABLE_AVAILABILITY`: `<expected>` and `<print>` then need symbols the device
   lacks, and every binary fails to load.
+
+### C++17 parallel algorithms, `<syncstream>`: there, behind `-fexperimental-library`
+- **You see:** `no member named 'par' in namespace 'std::execution'` (or `seq`, `par_unseq`),
+  or `<syncstream>` declaring no `osyncstream`.
+- **Fact:** libc++ calls these parts experimental and declares them only with
+  `-fexperimental-library` (`__configuration/experimental.h`: PSTL, SYNCSTREAM, TZDB,
+  HARDENING_OBSERVE_SEMANTIC, OPTIONAL_ITERATOR). With it, the 27.2 SDK's libc++ runs the
+  parallel algorithms on libdispatch (`__config_site`: `_LIBCPP_PSTL_BACKEND_LIBDISPATCH`); the
+  flag also links the SDK's `libc++experimental.a`, which holds the backend's two compiled
+  functions (iOS's libc++.1 has them in no version). On iOS 16.6, for a 16.0 target: parallel
+  sort, reduce and transform are 2.2-3.3x faster on 50 M doubles over 8 threads with results
+  equal to `seq`; `std::osyncstream` keeps 8 threads' lines whole; `std::optional` iterates as a
+  range; the hardening observe semantic logs a failed check and continues. The library's objects
+  are built for iOS 27.2, so each link prints three "built for newer iOS version" ld warnings;
+  their only needs (`dispatch_apply_f`, `fputs`, `__stderrp`, libc++abi) are on iOS 16.
+- **Source:** iOS 16.6, 2026-12-13: `probes-ios-platform/cxx17-parallel-algorithms.cpp`,
+  `cxx-experimental-{syncstream,optional-range,hardening-observe}.cpp`,
+  `cxx-experimental-results-2026-12-13.txt`; built with the host cross compiler and with
+  clang++-21 on the iPad.
+- **In code:** add `-fexperimental-library` to compile and link. libc++ has no TBB backend
+  (that is libstdc++'s); oneTBB is not needed for `std::execution`. With Xios's toolchain,
+  clang++-21 passes the flag by default (`-fno-experimental-library` turns it off) and links
+  `libc++experimental1` instead of the SDK's archive: the same backend built for iOS 16.0 (no
+  ld warnings), a dylib that programs using none of it don't load.
+
+### `std::chrono` time zones: not in Apple's libc++ on any iOS
+- **You see:** `no member named 'current_zone'` (or `locate_zone`, `zoned_time`, `tzdb`), with
+  or without `-fexperimental-library`.
+- **Fact:** Apple builds libc++ without the time zone database: the SDK's `__config_site` sets
+  `_LIBCPP_HAS_TIME_ZONE_DATABASE 0`, which hides all of it for every target. (`availability.h`
+  also gives TZDB to iOS 18.4, but that is libc++'s generic "introduced in LLVM 19" entry and
+  never applies.) No libc++ that Apple ships has the code: libc++ builds it only into
+  `libc++experimental.a` and only when `LIBCXX_ENABLE_TIME_ZONE_DATABASE` is on, which upstream
+  defaults to Linux only, and the SDK's `libc++experimental.a` has no tzdb object. What libc++'s
+  implementation reads at run time is partly there: `/usr/share/zoneinfo` links to
+  `/var/db/timezone/zoneinfo`, which links to the installed time zone update
+  (`/var/db/timezone/tz/<version>/zoneinfo`, 2026f on the iPad, updated by iOS on its own), and
+  that update has IANA's `tzdata.zi` (in Apple's "rearguard" form) and zic's `leapseconds`, but
+  no `leap-seconds.list`. The OS image's own copy, `/usr/share/zoneinfo.default` (2022a on iOS
+  16.6), has compiled zone files and `leapseconds` but no `tzdata.zi`. There is no
+  `/etc/localtime`; the zone chosen in Settings is the link `/var/db/timezone/localtime`.
+- **Source:** iOS 16.6, 2026-12-13: `probes-ios-platform/cxx-experimental-tzdb.cpp`,
+  `cxx-experimental-results-2026-12-13.txt`, `ls`/`readlink` of the paths above; 27.2 SDK
+  `usr/include/c++/v1/__config_site`, `usr/lib/libc++.1.tbd` before ios-sdk patch 0003 and
+  `libc++experimental.a`; LLVM 21 `libcxx/CMakeLists.txt` and `libcxx/src/CMakeLists.txt`,
+  `src/experimental/tzdb.cpp`.
+- **In code:** with Xios's toolchain, it works: `libc++experimental1` (LLVM 22.1.6, built for iOS
+  16.0) has libc++'s time zone database, reading the newer of the system's `tzdata.zi` and the
+  `tzdata` package's, and the zone from `/var/db/timezone/localtime`; ios-sdk patch 0004 turns
+  the headers on, and clang++-21 passes `-fexperimental-library` by default
+  (`probes-ios-platform/cxx-tzdb-full.cpp`: 345 zones, DST, links, 27 leap seconds, the current
+  zone). Otherwise use the C library (`tzset`, `localtime_r`, `TZ`) or Howard Hinnant's `date`
+  with the iOS hooks in waybar patch 0002.
