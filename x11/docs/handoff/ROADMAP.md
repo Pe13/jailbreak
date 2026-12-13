@@ -34,6 +34,10 @@ Trimmed 2026-11-26: finished work and superseded notes were removed and live in 
 Questions that don't belong to a track with its own handoff file go here (owner, 2026-12-10). The
 numbers continue the shared counter used in `niri-noctalia.md`: the next free number is 62.
 
+53. **Generated data in git:** answered (owner, 2026-12-13): yes. `x11/linux-build/gir-data/`
+   (the scanned GIR files, xz, and NM-1.0.typelib, pinned by `SHA256SUMS` and checked by the
+   gobject-introspection and networkmanager recipes) is committed: it can only be regenerated
+   on the iPad (`regen.sh`).
 58. **Security updates:** answered (owner, 2026-12-13): yes, in the order webkitgtk, firefox,
    openssh, openssl, curl, then the rest; the nightly updater (59-61) does them.
 59. **Auto-builder, where:** answered (owner, 2026-12-13): on this host, at 02:00. Done:
