@@ -1,0 +1,51 @@
+llbuild: spawn processes on iOS.
+
+Symptom: swift build --build-system native on the iPad: "error: command Compiling Swift
+Module 'Hello' (1 sources) failed: process spawning is unavailable".
+Cause: llbuild's config.h and llbuild3's LocalExecutor.cpp define HAVE_POSIX_SPAWN only when
+not TARGET_OS_IPHONE, and LocalExecutor declares __pthread_chdir/__pthread_fchdir only then;
+without HAVE_POSIX_SPAWN, Subprocess.cpp reports every command as failed.
+Fix: define HAVE_POSIX_SPAWN on iOS and keep the declarations. iOS 16.6 has posix_spawn
+(swift-driver patch 0002 relies on it) and libsystem_kernel exports __pthread_chdir and
+__pthread_fchdir (dlsym on the iPad, 2026-12-13; the 27.2 SDK's libsystem_kernel.tbd lists
+them).
+
+diff -urN a/llbuild/include/llvm/Config/config.h b/llbuild/include/llvm/Config/config.h
+--- a/llbuild/include/llvm/Config/config.h	2026-12-13 03:28:11.064526111 +0100
++++ b/llbuild/include/llvm/Config/config.h	2026-12-13 03:28:11.094812647 +0100
+@@ -174,10 +174,8 @@
+ /* Define to 1 if you have the `posix_fallocate' function. */
+ /* #undef HAVE_POSIX_FALLOCATE */
+ 
+-/* Define to 1 if you have the `posix_spawn' function. */
+-#if !(defined(TARGET_OS_IPHONE) && TARGET_OS_IPHONE)
++/* Define to 1 if you have the `posix_spawn' function. (Xios: iOS has it too.) */
+ #define HAVE_POSIX_SPAWN 1
+-#endif
+ 
+ /* Define to 1 if you have the `pread' function. */
+ #if !defined(LLVM_ON_WIN32)
+diff -urN a/llbuild/src/llbuild3/LocalExecutor.cpp b/llbuild/src/llbuild3/LocalExecutor.cpp
+--- a/llbuild/src/llbuild3/LocalExecutor.cpp	2026-12-13 03:28:11.071732567 +0100
++++ b/llbuild/src/llbuild3/LocalExecutor.cpp	2026-12-13 03:28:11.096059994 +0100
+@@ -60,7 +60,7 @@
+ #ifdef __APPLE__
+ #include <pthread/spawn.h>
+ #include "TargetConditionals.h"
+-#if !TARGET_OS_IPHONE
++#if 1 // Xios: libsystem_kernel exports __pthread_chdir/__pthread_fchdir on iOS too
+ extern "C" {
+   // Provided by System.framework's libsystem_kernel interface
+   extern int __pthread_chdir(const char *path);
+@@ -83,10 +83,8 @@
+ #endif
+ #endif
+ 
+-/* Define to 1 if you have the `posix_spawn' function. */
+-#if !(defined(TARGET_OS_IPHONE) && TARGET_OS_IPHONE)
++/* Define to 1 if you have the `posix_spawn' function. (Xios: iOS has it too.) */
+ #define HAVE_POSIX_SPAWN 1
+-#endif
+ 
+ #ifndef __GLIBC_PREREQ
+ #define __GLIBC_PREREQ(maj, min) 0

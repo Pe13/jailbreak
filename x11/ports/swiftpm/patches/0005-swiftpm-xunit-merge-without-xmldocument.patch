@@ -1,0 +1,73 @@
+SwiftPM: swift test --xunit-output on iOS (no XMLDocument).
+
+Symptom: Commands fails to build for iOS: "cannot find 'XMLDocument' in scope",
+"cannot find type 'XMLElement'" in Sources/Commands/XUnitXMLMerger.swift.
+Cause: Apple's Foundation has XMLDocument/XMLElement only on macOS (swift-corelibs
+FoundationXML is for Linux and Windows). The merger joins the XCTest and swift-testing
+xUnit reports that swift test --xunit-output writes.
+Fix: on Apple platforms other than macOS, a text merge: each <testsuite>...</testsuite> or
+<testsuite .../> of the inputs (SwiftPM's own xUnit output; testsuite elements never nest)
+is copied under one <testsuites> root. Lost: pretty-printing of the merged file.
+macOS, Linux and Windows keep the XMLDocument code.
+
+diff -urN a/Sources/Commands/XUnitXMLMerger.swift b/Sources/Commands/XUnitXMLMerger.swift
+--- a/Sources/Commands/XUnitXMLMerger.swift	2026-12-13 02:55:06.557413994 +0100
++++ b/Sources/Commands/XUnitXMLMerger.swift	2026-12-13 02:55:06.613809917 +0100
+@@ -24,6 +24,52 @@
+ /// Multiple Swift Testing binaries (one per test product) each write their own
+ /// xUnit output; without merging, later invocations would truncate earlier ones
+ /// via `fopen(path, "wb")`. This type aggregates those outputs.
++#if canImport(Darwin) && !os(macOS)
++// Apple's Foundation has XMLDocument only on macOS. The inputs are xUnit files SwiftPM
++// writes itself (XCTest and swift-testing), whose <testsuite> elements never nest, so the
++// merge copies each <testsuite>...</testsuite> (or <testsuite .../>) under one <testsuites>.
++enum XUnitXMLMerger {
++    static func merge(
++        sources: [AbsolutePath],
++        into destination: AbsolutePath,
++        fileSystem: FileSystem = localFileSystem,
++    ) throws {
++        var output = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<testsuites>\n"
++        for source in sources {
++            guard fileSystem.exists(source) else { continue }
++            let contents: String = try fileSystem.readFileContents(source)
++            for testsuite in extractTestsuites(from: contents) {
++                output += testsuite + "\n"
++            }
++        }
++        output += "</testsuites>\n"
++        try fileSystem.writeFileContents(destination, string: output)
++    }
++
++    private static func extractTestsuites(from xml: String) -> [String] {
++        var result: [String] = []
++        var rest = xml[...]
++        while let start = rest.range(of: "<testsuite") {
++            let after = rest[start.upperBound...]
++            // Skip <testsuites>: only <testsuite followed by whitespace, '>' or '/'.
++            guard let next = after.first, next == " " || next == "\t" || next == "\n" || next == "\r" || next == ">" || next == "/" else {
++                rest = after
++                continue
++            }
++            guard let tagEnd = after.firstIndex(of: ">") else { break }
++            if after[after.index(before: tagEnd)] == "/" {
++                result.append(String(rest[start.lowerBound...tagEnd]))
++                rest = rest[rest.index(after: tagEnd)...]
++                continue
++            }
++            guard let close = after.range(of: "</testsuite>") else { break }
++            result.append(String(rest[start.lowerBound..<close.upperBound]))
++            rest = rest[close.upperBound...]
++        }
++        return result
++    }
++}
++#else
+ enum XUnitXMLMerger {
+     static func merge(
+         sources: [AbsolutePath],
+@@ -58,3 +104,4 @@
+         }
+     }
+ }
++#endif

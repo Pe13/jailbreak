@@ -1,0 +1,40 @@
+SwiftPM: export its internal targets too, for a static CMake build.
+
+SwiftPM's CMake build writes a build-tree SwiftPMConfig.cmake (cmake/modules) from the
+SwiftPM_EXPORTS list, which sourcekit-lsp's build uses to link PackageModel, Build and
+SourceKitLSPAPI. Built with static libraries (the setup shared with swift-driver; upstream's
+bootstrap builds them shared), a static library's link dependencies become part of its
+exported interface, and CMake refuses: "export called with target Basics which requires
+target SPMSQLite3 that is not in any export set" (likewise LLBuildManifest and SPMLLBuild
+for Build). The three are added to the list. Nothing changes for a shared build.
+
+diff -urN a/Sources/LLBuildManifest/CMakeLists.txt b/Sources/LLBuildManifest/CMakeLists.txt
+--- a/Sources/LLBuildManifest/CMakeLists.txt	2026-12-13 02:06:12.278097832 +0100
++++ b/Sources/LLBuildManifest/CMakeLists.txt	2026-12-13 02:06:12.280005512 +0100
+@@ -20,3 +20,6 @@
+ # NOTE(compnerd) workaround for CMake not setting up include flags yet
+ set_target_properties(LLBuildManifest PROPERTIES
+   INTERFACE_INCLUDE_DIRECTORIES ${CMAKE_Swift_MODULE_DIRECTORY})
++
++# Xios: exported with the libraries that link it (static build; see the patch).
++set_property(GLOBAL APPEND PROPERTY SwiftPM_EXPORTS LLBuildManifest)
+diff -urN a/Sources/SPMLLBuild/CMakeLists.txt b/Sources/SPMLLBuild/CMakeLists.txt
+--- a/Sources/SPMLLBuild/CMakeLists.txt	2026-12-13 02:06:12.283567285 +0100
++++ b/Sources/SPMLLBuild/CMakeLists.txt	2026-12-13 02:06:12.285314787 +0100
+@@ -16,3 +16,6 @@
+   TSCBasic
+   TSCUtility
+   llbuildSwift)
++
++# Xios: exported with the libraries that link it (static build; see the patch).
++set_property(GLOBAL APPEND PROPERTY SwiftPM_EXPORTS SPMLLBuild)
+diff -urN a/Sources/SPMSQLite3/CMakeLists.txt b/Sources/SPMSQLite3/CMakeLists.txt
+--- a/Sources/SPMSQLite3/CMakeLists.txt	2026-12-13 02:06:12.272364766 +0100
++++ b/Sources/SPMSQLite3/CMakeLists.txt	2026-12-13 02:06:12.274339408 +0100
+@@ -14,3 +14,6 @@
+ if(CMAKE_SYSTEM_NAME STREQUAL OpenBSD)
+   target_link_options(SPMSQLite3 INTERFACE "-L/usr/local/lib")
+ endif()
++
++# Xios: exported with the libraries that link it (static build; see the patch).
++set_property(GLOBAL APPEND PROPERTY SwiftPM_EXPORTS SPMSQLite3)

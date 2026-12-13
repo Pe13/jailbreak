@@ -1,0 +1,61 @@
+SwiftPM: the native build system by default on iOS.
+
+Symptom: swift build on the iPad: "error: Unknown toolchain layout for host operating
+system: unknown".
+Cause: the default build system is Swift Build since 6.3, and SwiftPM hands it the
+toolchain's directory, which it knows only for macOS, Linux, Windows, Android and the BSDs.
+Swift Build itself has no iOS host platform either.
+Fix: on iOS the default is --build-system native (llbuild, which SwiftPM still ships), and
+the "'--build-system native' has been deprecated" warning is given only for a build system
+other than the platform's default. --build-system swiftbuild can still be asked for.
+Expires when Swift Build runs on an iOS host.
+
+diff -urN a/Sources/CoreCommands/Options.swift b/Sources/CoreCommands/Options.swift
+--- a/Sources/CoreCommands/Options.swift	2026-12-13 03:28:37.806923885 +0100
++++ b/Sources/CoreCommands/Options.swift	2026-12-13 03:28:37.858954991 +0100
+@@ -554,7 +554,7 @@
+         name: .customLong("build-system"),
+         help: "Specify the build system to use.",
+     )
+-    var _buildSystem: BuildSystemProvider.Kind = .swiftbuild
++    var _buildSystem: BuildSystemProvider.Kind = .platformDefault
+ 
+     /// The Debug Information Format to use.
+     @Option(name: .customLong("debug-info-format", withSingleDash: true), help: "The Debug Information Format to use.")
+@@ -962,3 +962,15 @@
+ extension Version: @retroactive ExpressibleByArgument {}
+ extension PackageIdentity: ExpressibleByArgument {}
+ extension URL: @retroactive ExpressibleByArgument {}
++
++extension BuildSystemProvider.Kind {
++    /// The build system `swift build` uses without --build-system. On iOS hosts (Xios) the
++    /// native one: Swift Build has no toolchain layout or host platform for iOS.
++    package static var platformDefault: Self {
++        #if os(iOS)
++        .native
++        #else
++        .swiftbuild
++        #endif
++    }
++}
+diff -urN a/Sources/CoreCommands/SwiftCommandState.swift b/Sources/CoreCommands/SwiftCommandState.swift
+--- a/Sources/CoreCommands/SwiftCommandState.swift	2026-12-13 03:28:37.825923965 +0100
++++ b/Sources/CoreCommands/SwiftCommandState.swift	2026-12-13 03:28:37.859503816 +0100
+@@ -153,7 +153,7 @@
+ 
+         swiftCommandState.releaseLockIfNeeded()
+ 
+-        if globalOptions.build._buildSystem != .swiftbuild {
++        if globalOptions.build._buildSystem != .platformDefault {
+             swiftCommandState.observabilityScope.emit(
+                 .deprecatedBuildSystem(buildSystem: globalOptions.build._buildSystem)
+             )
+@@ -253,7 +253,7 @@
+ 
+         swiftCommandState.releaseLockIfNeeded()
+ 
+-        if globalOptions.build._buildSystem != .swiftbuild {
++        if globalOptions.build._buildSystem != .platformDefault {
+             swiftCommandState.observabilityScope.emit(
+                 .deprecatedBuildSystem(buildSystem: globalOptions.build._buildSystem)
+             )

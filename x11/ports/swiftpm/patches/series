@@ -1,0 +1,7 @@
+0001-swift-build-android-ndk-ios16.patch
+0002-swiftpm-export-internal-static-targets.patch
+0003-swiftpm-run-on-ios.patch
+0004-swift-syntax-reconfigure-without-emit-module.patch
+0005-swiftpm-xunit-merge-without-xmldocument.patch
+0006-llbuild-posix-spawn-on-ios.patch
+0007-swiftpm-native-build-system-on-ios.patch

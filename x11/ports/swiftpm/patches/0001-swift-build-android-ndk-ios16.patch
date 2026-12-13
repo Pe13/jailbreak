@@ -1,0 +1,26 @@
+swift-build: build for iOS 16 (Android NDK detection).
+
+SWBAndroidPlatform decodes the NDK's abis.json with JSONDecoder's
+decode(_:from:configuration:), which is iOS 17 and up, so the iOS 16.0 build fails
+("only available in iOS 17 or newer"). Guarded with #available: on iOS 16 an Android NDK
+is reported as unsupported; everything else (Apple and other targets) is unaffected.
+Expires when the deployment target is iOS 17.
+
+diff -urN a/swift-build/Sources/SWBAndroidPlatform/AndroidSDK.swift b/swift-build/Sources/SWBAndroidPlatform/AndroidSDK.swift
+--- a/swift-build/Sources/SWBAndroidPlatform/AndroidSDK.swift	2026-12-13 01:43:18.815989413 +0100
++++ b/swift-build/Sources/SWBAndroidPlatform/AndroidSDK.swift	2026-12-13 01:43:18.846152182 +0100
+@@ -67,7 +67,13 @@
+                 throw Error.unsupportedVersion(path: ndkPath, minimumVersion: Self.minimumNDKVersion)
+             }
+ 
+-            self.abis = try JSONDecoder().decode(ABIs.self, from: Data(fs.read(metaPath.join("abis.json"))), configuration: version).abis
++            // Xios: JSONDecoder's decode(_:from:configuration:) is iOS 17 and up; SwiftPM
++            // runs on iOS 16, where Android NDKs aren't supported.
++            if #available(macOS 14, iOS 17, *) {
++                self.abis = try JSONDecoder().decode(ABIs.self, from: Data(fs.read(metaPath.join("abis.json"))), configuration: version).abis
++            } else {
++                throw StubError.error("Android NDK support needs iOS 17 or newer")
++            }
+ 
+             struct PlatformsInfo: Codable {
+                 let min: Int

@@ -1,0 +1,48 @@
+SwiftPM and swift-build: run on iOS (process spawning, build server, collections).
+
+Upstream treats Darwin as macOS only, so three guards drop iOS:
+- Basics/AsyncProcess: the posix_spawn path is '!canImport(Darwin) || os(macOS)'; on iOS
+  every subprocess (swiftc, clang, the manifest runner) hit preconditionFailure("Process
+  spawning is not available"). swift-driver patch 0002 fixes the same guard in
+  swift-tools-support-core.
+- swift-build SwiftBuild/SWBBuildServer.swift is compiled out on iOS, and SwiftPM's
+  SwiftPMBuildServer then fails: "cannot find type 'SWBBuildServer' in scope".
+- PackageCollections reports unsupportedPlatform except on macOS, Linux, Windows, Android.
+Fix: add os(iOS) to each guard. iOS has posix_spawn; the other two are plain Swift.
+
+diff -urN a/Sources/Basics/Concurrency/AsyncProcess.swift b/Sources/Basics/Concurrency/AsyncProcess.swift
+--- a/Sources/Basics/Concurrency/AsyncProcess.swift	2026-12-13 02:45:03.230154034 +0100
++++ b/Sources/Basics/Concurrency/AsyncProcess.swift	2026-12-13 02:45:03.265114655 +0100
+@@ -557,7 +557,7 @@
+ 
+         try process.run()
+         return stdinPipe.fileHandleForWriting
+-        #elseif(!canImport(Darwin) || os(macOS))
++        #elseif(!canImport(Darwin) || os(macOS) || os(iOS))
+         // Initialize the spawn attributes.
+         #if os(Android)
+         var attributes: posix_spawnattr_t! = nil
+diff -urN a/Sources/PackageCollections/PackageCollections.swift b/Sources/PackageCollections/PackageCollections.swift
+--- a/Sources/PackageCollections/PackageCollections.swift	2026-12-13 02:45:03.250535604 +0100
++++ b/Sources/PackageCollections/PackageCollections.swift	2026-12-13 02:45:03.267467774 +0100
+@@ -20,7 +20,7 @@
+ // TODO: is there a better name? this conflicts with the module name which is okay in this case but not ideal in Swift
+ public struct PackageCollections: PackageCollectionsProtocol, Closable {
+     // Check JSONPackageCollectionProvider.isSignatureCheckSupported before updating or removing this
+-    #if os(macOS) || os(Linux) || os(Windows) || os(Android)
++    #if os(macOS) || os(iOS) || os(Linux) || os(Windows) || os(Android)
+     static let isSupportedPlatform = true
+     #else
+     static let isSupportedPlatform = false
+diff -urN a/swift-build/Sources/SwiftBuild/SWBBuildServer.swift b/swift-build/Sources/SwiftBuild/SWBBuildServer.swift
+--- a/swift-build/Sources/SwiftBuild/SWBBuildServer.swift	2026-12-13 02:45:03.206399162 +0100
++++ b/swift-build/Sources/SwiftBuild/SWBBuildServer.swift	2026-12-13 02:45:03.258838628 +0100
+@@ -9,7 +9,7 @@
+ // See http://swift.org/CONTRIBUTORS.txt for the list of Swift project authors
+ //
+ //===----------------------------------------------------------------------===//
+-#if !canImport(Darwin) || os(macOS)
++#if !canImport(Darwin) || os(macOS) || os(iOS)
+ import BuildServerProtocol
+ public import LanguageServerProtocol
+ public import LanguageServerProtocolTransport

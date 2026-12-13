@@ -1,0 +1,26 @@
+swiftpm-6.4.3 (6.4.3+ios3) iphoneos-arm64-rootless; urgency=medium
+
+  * Depends on swift-6.4.3 6.4.3+ios6 or later, which has dsymutil: debug
+    builds failed with "unableToFind(tool: dsymutil)" unless llvm-21 was
+    installed. Same build as +ios2.
+
+ -- Xios <root@localhost>  Sun, 13 Dec 2026 04:22:46 +0100
+
+swiftpm-6.4.3 (6.4.3+ios2) iphoneos-arm64-rootless; urgency=medium
+
+  * swift build works: the native build system is the default on iOS, Swift
+    Build has no iOS host (0007; +ios1: "Unknown toolchain layout for host
+    operating system: unknown"), and llbuild runs commands (0006; +ios1:
+    "process spawning is unavailable").
+
+ -- Xios <root@localhost>  Sun, 13 Dec 2026 03:28:44 +0100
+
+swiftpm-6.4.3 (6.4.3+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * SwiftPM 6.4.3 for the iPad, with swift-build and their dependencies as
+    shared libraries in lib/swift-6.4.3/lib/swiftpm. iOS patches: process
+    spawning and the build server were compiled out on iOS (0003); xUnit
+    reports merged as text, Apple's Foundation has no XMLDocument on iOS
+    (0005); swift-build's Android NDK lookup needs iOS 17 (0001).
+
+ -- Xios <root@localhost>  Sun, 13 Dec 2026 03:14:19 +0100

@@ -1,0 +1,34 @@
+swift-syntax: reconfiguring a build without SWIFTSYNTAX_EMIT_MODULE fails.
+
+Symptom: the second CMake run of SwiftPM (swift-syntax through FetchContent) stops with
+"install DIRECTORY given non-directory .../SwiftSyntax/SwiftSyntax.swiftmodule".
+Cause: without SWIFTSYNTAX_EMIT_MODULE (set only by the Swift compiler's own build) each
+module is one .swiftmodule file, but add_swift_syntax_library still installs it with
+install(DIRECTORY), which CMake checks once the file exists, i.e. on any reconfigure. That
+install copies only *.swiftinterface files, which exist only with SWIFTSYNTAX_EMIT_MODULE.
+Fix: do that install only with SWIFTSYNTAX_EMIT_MODULE. Nothing installed changes.
+
+diff -urN a/swift-syntax/cmake/modules/AddSwiftHostLibrary.cmake b/swift-syntax/cmake/modules/AddSwiftHostLibrary.cmake
+--- a/swift-syntax/cmake/modules/AddSwiftHostLibrary.cmake	2026-12-13 02:46:31.163568636 +0100
++++ b/swift-syntax/cmake/modules/AddSwiftHostLibrary.cmake	2026-12-13 02:46:31.184105168 +0100
+@@ -190,12 +190,14 @@
+       RUNTIME DESTINATION bin
+     )
+ 
+-    # Install the module files.
+-    install(
+-      DIRECTORY ${module_base}
+-      DESTINATION lib/${SWIFT_HOST_LIBRARIES_SUBDIRECTORY}
+-      FILES_MATCHING PATTERN "*.swiftinterface"
+-    )
++    # Install the module files (a directory only with SWIFTSYNTAX_EMIT_MODULE).
++    if(SWIFTSYNTAX_EMIT_MODULE)
++      install(
++        DIRECTORY ${module_base}
++        DESTINATION lib/${SWIFT_HOST_LIBRARIES_SUBDIRECTORY}
++        FILES_MATCHING PATTERN "*.swiftinterface"
++      )
++    endif()
+   else()
+     set_property(GLOBAL APPEND PROPERTY SWIFT_EXPORTS ${target})
+   endif()

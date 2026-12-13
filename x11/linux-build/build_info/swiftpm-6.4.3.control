@@ -1,0 +1,16 @@
+Package: swiftpm-6.4.3
+Version: @DEB_SWIFTPM_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Depends: swift-6.4.3 (>= 6.4.3+ios6)
+Recommends: swift-driver-6.4.3, git
+Section: Development
+Priority: optional
+Homepage: https://github.com/swiftlang/swift-package-manager
+Description: Swift 6.4.3 package manager (SwiftPM)
+ swift build, swift run, swift test and swift package for swift-6.4.3: builds
+ Swift packages, resolves their dependencies (with git) and runs package
+ plugins and macros. With swift-build, the build engine it uses since 6.3, and
+ its libraries (llbuild, swift-syntax, swift-crypto, ...) in a private
+ directory. Manifests and plugins are not sandboxed (sandbox-exec is macOS
+ only).
