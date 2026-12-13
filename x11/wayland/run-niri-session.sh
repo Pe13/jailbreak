@@ -50,9 +50,17 @@ if [ "${1:-}" = --inner ]; then
   export PULSE_SERVER="unix:$RT/pulse/native"
   export XIOS_HWBRIDGE_BUS=session
   # xios-nm-bridge: the iPad Wi-Fi as NetworkManager, for Noctalia's network panel.
-  for h in xios-hwbridged xios-sensord xios-sysintd xios-nm-bridge; do
+  for h in xios-hwbridged xios-sensord xios-sysintd; do
     [ -x "$XS_PREFIX/libexec/$h" ] && start_bg "$h" "$XS_PREFIX/libexec/$h"
   done
+  # xios-respawn restarts the bridge if it crashes (it once died on a failed scan).
+  if [ -x "$XS_PREFIX/libexec/xios-nm-bridge" ]; then
+    if [ -x "$XS_PREFIX/libexec/xios-respawn" ]; then
+      start_bg xios-nm-bridge "$XS_PREFIX/libexec/xios-respawn" "$XS_PREFIX/libexec/xios-nm-bridge"
+    else
+      start_bg xios-nm-bridge "$XS_PREFIX/libexec/xios-nm-bridge"
+    fi
+  fi
   for _ in $(seq 1 20); do [ -S "${XIOS_SYSINT_SOCK:-$XS_TMP/xios-sysint.sock}" ] && break; sleep 0.1; done
 
   # Audio: PipeWire is this session's only sound server. module-xios takes the slot's

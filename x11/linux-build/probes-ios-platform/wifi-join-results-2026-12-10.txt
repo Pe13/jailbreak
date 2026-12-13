@@ -1,0 +1,164 @@
+# wifi-bt.c join/forget modes on iPad13,16, iOS 16.6 (20G75), Dopamine rootless, 2026-12-10, as mobile
+# signed with wifi-bt-ent.xml. Test network: the owner's WPA phone hotspot, already known to the iPad;
+# its name and password came from the environment only and are not in this file ([test]).
+# Each run had a detached watchdog (wifi-home at +240 s and +360 s) as the safety net.
+
+### run 1: wifi-sequence (plain join)
+uid=501
+== 0. is the test network in range?
+WiFiManagerClientCreate -> manager
+devices: 1
+device 0 interface: en0
+scan: error 0, 10 networks
+== 1. forget the test network
+WiFiManagerClientCreate -> manager
+known networks: 35, entries of the test network: 1
+WiFiManagerClientRemoveNetwork([test]) -> -1497349808
+known networks: 34, entries of the test network: 0
+forget: 1 entries before, 0 after
+== 2. check
+WiFiManagerClientCreate -> manager
+devices: 1
+device 0 interface: en0
+WiFiManagerClientGetPower -> 1
+WiFiDeviceClientGetPower -> 1
+property AllowEnable -> number 1
+current network: TI..(12)
+known networks: 34, entries of the test network: 0
+scan: error 0, 10 networks
+test network in scan: RSSI -37, IsWPA 1, RequiresPassword 1
+== 3. join with the password
+WiFiManagerClientCreate -> manager
+devices: 1
+device 0 interface: en0
+current network: TI..(12)
+known networks: 34, entries of the test network: 0
+scan: error 0, 10 networks
+WiFiNetworkSetPassword([test], <password from the environment>) called
+associate callback: error 0
+current network: [test]
+join: connected to [test]
+known networks: 34, entries of the test network: 0
+== 4. stay 15 s
+WiFiManagerClientCreate -> manager
+devices: 1
+device 0 interface: en0
+current network: [test]
+== 5. forget again
+WiFiManagerClientCreate -> manager
+known networks: 34, entries of the test network: 0
+known networks: 34, entries of the test network: 0
+forget: 0 entries before, 0 after
+== 6. back to a usual network
+WiFiManagerClientCreate -> manager
+devices: 1
+device 0 interface: en0
+home: current [test], rejoining a usual network
+scan: error 0, 8 networks
+home: joining TI..(12) (RSSI -48)
+associate callback: error 0
+current network: TI..(12)
+== 7. check
+WiFiManagerClientCreate -> manager
+devices: 1
+device 0 interface: en0
+WiFiManagerClientGetPower -> 1
+WiFiDeviceClientGetPower -> 1
+property AllowEnable -> number 1
+current network: TI..(12)
+known networks: 34, entries of the test network: 0
+scan: error 0, 10 networks
+test network in scan: RSSI -36, IsWPA 1, RequiresPassword 1
+
+### run 1 watchdog
+Thu Dec 10 01:23:49 CET 2026
+uid=501
+WiFiManagerClientCreate -> manager
+devices: 1
+device 0 interface: en0
+home: current TI..(12), nothing to do
+Thu Dec 10 01:25:52 CET 2026
+uid=501
+WiFiManagerClientCreate -> manager
+devices: 1
+device 0 interface: en0
+home: current TI..(12), nothing to do
+
+### run 2: wifi-sequence with XIOS_PROBE_SAVE=1 (join, then WiFiManagerClientAddNetwork)
+uid=501
+== 0. is the test network in range?
+WiFiManagerClientCreate -> manager
+devices: 1
+device 0 interface: en0
+scan: error 0, 8 networks
+== 1. forget the test network
+WiFiManagerClientCreate -> manager
+known networks: 34, entries of the test network: 0
+known networks: 34, entries of the test network: 0
+forget: 0 entries before, 0 after
+== 2. check
+WiFiManagerClientCreate -> manager
+devices: 1
+device 0 interface: en0
+WiFiManagerClientGetPower -> 1
+WiFiDeviceClientGetPower -> 1
+property AllowEnable -> number 1
+current network: TI..(12)
+known networks: 34, entries of the test network: 0
+scan: error 0, 9 networks
+test network in scan: RSSI -33, IsWPA 1, RequiresPassword 1
+== 3. join with the password
+WiFiManagerClientCreate -> manager
+devices: 1
+device 0 interface: en0
+current network: TI..(12)
+known networks: 34, entries of the test network: 0
+scan: error 0, 9 networks
+WiFiNetworkSetPassword([test], <password from the environment>) called
+associate callback: error 0
+current network: [test]
+join: connected to [test]
+known networks: 34, entries of the test network: 0
+WiFiManagerClientAddNetwork([test]) called
+known networks: 35, entries of the test network: 1
+== 4. stay 15 s
+WiFiManagerClientCreate -> manager
+devices: 1
+device 0 interface: en0
+current network: [test]
+== 5. forget again
+WiFiManagerClientCreate -> manager
+known networks: 35, entries of the test network: 1
+WiFiManagerClientRemoveNetwork([test]) called
+known networks: 34, entries of the test network: 0
+forget: 1 entries before, 0 after
+== 6. back to a usual network
+WiFiManagerClientCreate -> manager
+devices: 1
+device 0 interface: en0
+home: current TI..(12), nothing to do
+== 7. check
+WiFiManagerClientCreate -> manager
+devices: 1
+device 0 interface: en0
+WiFiManagerClientGetPower -> 1
+WiFiDeviceClientGetPower -> 1
+property AllowEnable -> number 1
+current network: TI..(12)
+known networks: 34, entries of the test network: 0
+scan: error 0, 10 networks
+test network in scan: RSSI -31, IsWPA 1, RequiresPassword 1
+
+### run 2 watchdog
+Thu Dec 10 01:30:11 CET 2026
+uid=501
+WiFiManagerClientCreate -> manager
+devices: 1
+device 0 interface: en0
+home: current TI..(12), nothing to do
+Thu Dec 10 01:32:14 CET 2026
+uid=501
+WiFiManagerClientCreate -> manager
+devices: 1
+device 0 interface: en0
+home: current TI..(12), nothing to do

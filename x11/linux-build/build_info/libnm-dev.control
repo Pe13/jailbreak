@@ -1,0 +1,12 @@
+Package: libnm-dev
+Version: @DEB_NETWORKMANAGER_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Section: Development
+Priority: optional
+Homepage: https://networkmanager.dev/
+Depends: libnm0 (= @DEB_NETWORKMANAGER_V@), gir1.2-nm-1.0 (= @DEB_NETWORKMANAGER_V@), libglib2.0-dev
+Description: NetworkManager client library (development files)
+ Headers (with the Linux UAPI headers NetworkManager.h includes), the pkg-config
+ file, the unversioned dylib link and the NM-1.0 GIR XML; needed to build
+ networkmanager-qt and to scan libraries that use libnm.

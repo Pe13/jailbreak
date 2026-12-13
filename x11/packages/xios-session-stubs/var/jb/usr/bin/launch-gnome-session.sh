@@ -169,6 +169,9 @@ echo "==> start GNOME session -> $GNOME_SHELL_LOG"
     [ -x "$LIBEXEC/xios-polkit-stub" ] && "$LIBEXEC/xios-polkit-stub" &
     [ -x "$LIBEXEC/xios-accounts-stub" ] && "$LIBEXEC/xios-accounts-stub" &
     [ -x "$LIBEXEC/xios-bluez-stub" ] && "$LIBEXEC/xios-bluez-stub" &
+    # The iPad Wi-Fi as NetworkManager (GNOME Shell and Settings use libnm on this bus).
+    # xios-respawn (same package) restarts it if it crashes.
+    [ -x "$LIBEXEC/xios-nm-bridge" ] && "$LIBEXEC/xios-respawn" "$LIBEXEC/xios-nm-bridge" >"$XDG_RUNTIME_DIR/xios-nm-bridge.log" 2>&1 &
     [ -x "$LIBEXEC/xios-hwbridged" ] && "$LIBEXEC/xios-hwbridged" &
     # No accelerometer for GNOME unless asked: with one, Mutter manages the built-in
     # panel orientation and rotated it a quarter turn on top of the buffer the Xios

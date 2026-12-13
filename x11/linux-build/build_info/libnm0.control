@@ -1,0 +1,13 @@
+Package: libnm0
+Version: @DEB_NETWORKMANAGER_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Section: Libraries
+Priority: optional
+Homepage: https://networkmanager.dev/
+Depends: libglib2.0-0, libgtkintl
+Description: NetworkManager client library (libnm)
+ libnm without the NetworkManager daemon, for the network panels of KDE and GNOME
+ on the iPad. On Xios, org.freedesktop.NetworkManager is xios-nm-bridge (from
+ xios-session-stubs), which shows the iPad's Wi-Fi. No udev on iOS: device vendor
+ and model names are not looked up.

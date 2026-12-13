@@ -1,0 +1,303 @@
+wifi-bt.c results, 2026-12-09, iPad13,16 iOS 16.6 (Dopamine rootless), run from /var/jb/var/mobile/tmp.
+Binaries: "entitlements" = signed with wifi-bt-ent.xml (com.apple.wifi.manager-access,
+com.apple.private.corewifi.internal, com.apple.bluetooth.system, platform-application,
+no-container); "minimal" = only com.apple.wifi.manager-access + com.apple.bluetooth.system;
+"no entitlements" = plain ldid -S. Network and device names are masked by the probe.
+The power and rejoin runs were started detached with nohup (they cut SSH over Wi-Fi).
+Summary:
+- Without entitlements (even as root) MobileWiFi returns no devices and power 0, and
+  BluetoothManager reports available=0 with no devices.
+- With com.apple.wifi.manager-access (as root or as mobile): power state, the current
+  network (68-key record: SSID, BSSID, RSSI, NOISE, CHANNEL, RSN_IE, ...), the 35 known
+  networks, a scan (WiFiDeviceClientScanAsync: 11-16 networks, 29-key records incl.
+  ScaledRSSI/Strength), and a rejoin (WiFiDeviceClientDisassociate, then
+  WiFiDeviceClientAssociateAsync on the scanned known network: callback error 0, connected
+  again) all work.
+- Wi-Fi power: WiFiManagerClientSetPower and WiFiDeviceClientSetPower are accepted and do
+  nothing (power stays 1, as root with the full set too). The Settings switch is the manager
+  property AllowEnable (a CFNumber): WiFiManagerClientSetProperty(AllowEnable, 0) turns Wi-Fi
+  off (both power getters then read 0), 1 turns it on again; works as mobile with only
+  com.apple.wifi.manager-access.
+- With com.apple.bluetooth.system (root or mobile): BluetoothManager available/powered,
+  9 paired devices (name, paired, connected, majorClass), connected devices (0 at the time),
+  discovery (setDeviceScanningEnabled: 1 device discovered in 8 s), and setPowered:/setEnabled:
+  off and on again all work. batteryLevel is implemented but read -1 for every paired device
+  (none was connected).
+Not tried: joining an unknown network with a password (WiFiNetworkCreate + a PSK), forgetting
+a network, pairing a new Bluetooth device.
+
+### root, entitlements: syms
+uid=0
+WiFiManagerClientCreate                            found
+WiFiManagerClientCopyDevices                       found
+WiFiManagerClientCopyNetworks                      found
+WiFiManagerClientGetDevice                         found
+WiFiManagerClientScheduleWithRunLoop               found
+WiFiManagerClientSetPower                          found
+WiFiManagerClientGetPower                          found
+WiFiManagerClientSetProperty                       found
+WiFiManagerClientCopyProperty                      found
+WiFiManagerClientRemoveNetwork                     found
+WiFiManagerClientRegisterDeviceAttachmentCallback  found
+WiFiDeviceClientGetPower                           found
+WiFiDeviceClientSetPower                           found
+WiFiDeviceClientCopyCurrentNetwork                 found
+WiFiDeviceClientScanAsync                          found
+WiFiDeviceClientAssociateAsync                     found
+WiFiDeviceClientDisassociate                       found
+WiFiDeviceClientGetInterfaceName                   found
+WiFiDeviceClientCopyProperty                       found
+WiFiDeviceClientRegisterLinkCallback               found
+WiFiDeviceClientRegisterPowerCallback              found
+WiFiNetworkGetSSID                                 found
+WiFiNetworkCopyRecord                              found
+WiFiNetworkGetProperty                             found
+WiFiNetworkRequiresPassword                        found
+WiFiNetworkIsWPA                                   found
+WiFiNetworkCreate                                  found
+### root, entitlements: wifi
+uid=0
+WiFiManagerClientCreate -> manager
+devices: 1
+device 0 interface: en0
+WiFiManagerClientGetPower -> 1
+WiFiDeviceClientGetPower -> 1
+property AllowEnable -> other
+current network: AL..(8)
+current record: 68 keys: 80211D_IE RATES IE CaptiveNetwork SNR SSID_STR CAPABILITIES TransitionDisabledFlags PHY_MODE QBSS_LOAD_IE CHANNEL_FLAGS SPRoaming VHT_CAPS_IE userPreferredNetworkNames discoveredAt AGE SSID SCAN_RESULT_FROM_PROBE_RSP lastUpdated AP_MODE ALLOW_WPA2_PSK RSSI WiFiAutoInstantHotspotJoining lastAutoJoined addedAt WiFiNetworkPasswordModificationDate CCA networkUsage WiFiInstantHotspotJoining networkKnownBSSListKey NetworkAtLocationOfInterestType BSSID WiFiNetworkAttributeIsPublic WiFiNetworkAttributeIsMoving WiFiNetworkAttributeHighPopularity SaveDataMode FAST_ENTERPRISE_NETWORK RSN_IE WiFiNetworkAttributeIsKnown SCAN_RESULT_NET_FLAGS CHANNEL_WIDTH WiFiNetworkIsAutoJoined NOISE prevJoined HT_CAPS_IE DiagnosticsBssEnv NetworkOfInterestHomeState PrivacyProxyEnabled SCAN_RESULT_OWE_MULTI_SSID UserDirected WiFiNetworkRouterIP WiFiNetworkAttributePopularityScore BEACON_INT IsPersonalHotspot CHANNEL WiFiNetworkRouterMac AmbiguousSSIDs EnterpriseProfile Standalone BEACON_PROBE_INFO_PER_BSSID_LIST
+known networks: 35
+  known 0: AL..(8)
+  known 1: On..(10)
+  known 2: TI..(12)
+scan callback: error 0, 11 networks
+scan record 0: 29 keys: FAST_ENTERPRISE_NETWORK ScaledRSSI ScaledRate CHANNEL_FLAGS CAPABILITIES SCAN_RESULT_FROM_PROBE_RSP CHANNEL QBSS_LOAD_IE EXT_CAPS RSSI SCAN_RESULT_OWE_MULTI_SSID NOISE BSSID SNR SSID SCAN_RESULT_NET_FLAGS 80211D_IE SSID_STR BEACON_INT AGE RATES CHANNEL_WIDTH lastUpdated Strength PHY_MODE IE AP_MODE RSN_IE ORIG_AGE
+current network in scan: yes
+### root, no entitlements: wifi
+uid=0
+WiFiManagerClientCreate -> manager
+devices: -1
+WiFiManagerClientGetPower -> 0
+property AllowEnable -> NULL
+current network: none
+known networks: -1
+### mobile, entitlements: wifi
+uid=501
+WiFiManagerClientCreate -> manager
+devices: 1
+device 0 interface: en0
+WiFiManagerClientGetPower -> 1
+WiFiDeviceClientGetPower -> 1
+property AllowEnable -> other
+current network: AL..(8)
+current record: 67 keys: 80211D_IE RATES IE CaptiveNetwork SNR SSID_STR CAPABILITIES TransitionDisabledFlags PHY_MODE QBSS_LOAD_IE CHANNEL_FLAGS SPRoaming VHT_CAPS_IE userPreferredNetworkNames discoveredAt AGE SSID SCAN_RESULT_FROM_PROBE_RSP lastUpdated AP_MODE ALLOW_WPA2_PSK RSSI WiFiAutoInstantHotspotJoining lastAutoJoined addedAt WiFiNetworkPasswordModificationDate CCA networkUsage WiFiInstantHotspotJoining networkKnownBSSListKey NetworkAtLocationOfInterestType BSSID WiFiNetworkAttributeIsPublic WiFiNetworkAttributeIsMoving WiFiNetworkAttributeHighPopularity SaveDataMode FAST_ENTERPRISE_NETWORK RSN_IE WiFiNetworkAttributeIsKnown SCAN_RESULT_NET_FLAGS CHANNEL_WIDTH WiFiNetworkIsAutoJoined NOISE prevJoined HT_CAPS_IE DiagnosticsBssEnv NetworkOfInterestHomeState PrivacyProxyEnabled SCAN_RESULT_OWE_MULTI_SSID UserDirected WiFiNetworkRouterIP WiFiNetworkAttributePopularityScore BEACON_INT IsPersonalHotspot CHANNEL WiFiNetworkRouterMac AmbiguousSSIDs EnterpriseProfile Standalone BEACON_PROBE_INFO_PER_BSSID_LIST
+known networks: 35
+  known 0: AL..(8)
+  known 1: On..(10)
+  known 2: TI..(12)
+scan callback: error 0, 11 networks
+scan record 0: 29 keys: FAST_ENTERPRISE_NETWORK ScaledRSSI ScaledRate CHANNEL_FLAGS CAPABILITIES SCAN_RESULT_FROM_PROBE_RSP CHANNEL QBSS_LOAD_IE EXT_CAPS RSSI SCAN_RESULT_OWE_MULTI_SSID NOISE BSSID SNR SSID SCAN_RESULT_NET_FLAGS 80211D_IE SSID_STR BEACON_INT AGE RATES CHANNEL_WIDTH lastUpdated Strength PHY_MODE IE AP_MODE RSN_IE ORIG_AGE
+current network in scan: yes
+
+### root, entitlements: bt
+uid=0
+BluetoothManager sharedInstance -> object
+available=1 powered=1 enabled=1
+pairedDevices: 9
+  JB..(16) connected=0 paired=1 majorClass=0x400 batteryLevel=-1
+  On..(23) connected=0 paired=1 majorClass=0x400 batteryLevel=-1
+  Ph..(15) connected=0 paired=1 majorClass=0x400 batteryLevel=-1
+  Ec..(12) connected=0 paired=1 majorClass=0x400 batteryLevel=-1
+  DU..(15) connected=0 paired=1 majorClass=0x500 batteryLevel=-1
+  On..(23) connected=0 paired=1 majorClass=0x400 batteryLevel=-1
+  T-..(10) connected=0 paired=1 majorClass=0x400 batteryLevel=-1
+  On..(14) connected=0 paired=1 majorClass=0x400 batteryLevel=-1
+  WH..(8) connected=0 paired=1 majorClass=0x400 batteryLevel=-1
+connectedDevices: 0
+discovery 8 s: scanning=1, 1 discovered notifications
+### root, no entitlements: bt
+uid=0
+BluetoothManager sharedInstance -> object
+available=0 powered=0 enabled=0
+pairedDevices: 0
+connectedDevices: 0
+discovery 8 s: scanning=0, 0 discovered notifications
+### mobile, entitlements: bt
+uid=501
+BluetoothManager sharedInstance -> object
+available=1 powered=1 enabled=1
+pairedDevices: 9
+  JB..(16) connected=0 paired=1 majorClass=0x400 batteryLevel=-1
+  On..(23) connected=0 paired=1 majorClass=0x400 batteryLevel=-1
+  Ph..(15) connected=0 paired=1 majorClass=0x400 batteryLevel=-1
+  Ec..(12) connected=0 paired=1 majorClass=0x400 batteryLevel=-1
+  DU..(15) connected=0 paired=1 majorClass=0x500 batteryLevel=-1
+  On..(23) connected=0 paired=1 majorClass=0x400 batteryLevel=-1
+  T-..(10) connected=0 paired=1 majorClass=0x400 batteryLevel=-1
+  On..(14) connected=0 paired=1 majorClass=0x400 batteryLevel=-1
+  WH..(8) connected=0 paired=1 majorClass=0x400 batteryLevel=-1
+connectedDevices: 0
+discovery 8 s: scanning=1, 1 discovered notifications
+
+### mobile, only wifi.manager-access + bluetooth.system: wifi
+uid=501
+WiFiManagerClientCreate -> manager
+devices: 1
+device 0 interface: en0
+WiFiManagerClientGetPower -> 1
+WiFiDeviceClientGetPower -> 1
+property AllowEnable -> other
+current network: AL..(8)
+known networks: 35
+  known 0: AL..(8)
+  known 1: On..(10)
+  known 2: TI..(12)
+scan callback: error 0, 12 networks
+current network in scan: yes
+### root, entitlements: bt-power 0
+uid=0
+BluetoothManager sharedInstance -> object
+available=1 powered=1 enabled=1
+setPowered:0 setEnabled:0 called
+available=1 powered=0 enabled=0
+### root, entitlements: bt-power 1
+uid=0
+BluetoothManager sharedInstance -> object
+available=1 powered=0 enabled=0
+setPowered:1 setEnabled:1 called
+available=1 powered=1 enabled=1
+
+### mobile, minimal entitlements: wifi-power 0
+uid=501
+WiFiManagerClientCreate -> manager
+devices: 1
+device 0 interface: en0
+WiFiManagerClientGetPower -> 1
+WiFiDeviceClientGetPower -> 1
+property AllowEnable -> other
+WiFiManagerClientSetPower(0) called
+WiFiManagerClientGetPower -> 1
+WiFiDeviceClientGetPower -> 1
+property AllowEnable -> other
+### mobile, minimal entitlements: wifi-power 1
+uid=501
+WiFiManagerClientCreate -> manager
+devices: 1
+device 0 interface: en0
+WiFiManagerClientGetPower -> 1
+WiFiDeviceClientGetPower -> 1
+property AllowEnable -> other
+WiFiManagerClientSetPower(1) called
+WiFiManagerClientGetPower -> 1
+WiFiDeviceClientGetPower -> 1
+property AllowEnable -> other
+### mobile, minimal entitlements: wifi-rejoin
+uid=501
+WiFiManagerClientCreate -> manager
+devices: 1
+device 0 interface: en0
+WiFiManagerClientGetPower -> 1
+WiFiDeviceClientGetPower -> 1
+property AllowEnable -> other
+current network: AL..(8)
+known networks: 35
+  known 0: AL..(8)
+  known 1: On..(10)
+  known 2: TI..(12)
+scan callback: error 0, 16 networks
+current network in scan: yes
+WiFiManagerClientCreate -> manager
+devices: 1
+device 0 interface: en0
+after disassociate: current network none
+associate callback: error 0
+after associate: current network present
+DONE
+
+### mobile, full set: wifi-power 0
+uid=501
+WiFiManagerClientCreate -> manager
+devices: 1
+device 0 interface: en0
+WiFiManagerClientGetPower -> 1
+WiFiDeviceClientGetPower -> 1
+property AllowEnable -> other
+WiFiManagerClientSetPower(0) called
+WiFiManagerClientGetPower -> 1
+WiFiDeviceClientGetPower -> 1
+property AllowEnable -> other
+### root, full set: wifi-power 0
+uid=0
+WiFiManagerClientCreate -> manager
+devices: 1
+device 0 interface: en0
+WiFiManagerClientGetPower -> 1
+WiFiDeviceClientGetPower -> 1
+property AllowEnable -> other
+WiFiManagerClientSetPower(0) called
+WiFiManagerClientGetPower -> 1
+WiFiDeviceClientGetPower -> 1
+property AllowEnable -> other
+### root, full set: wifi-power 1
+uid=0
+WiFiManagerClientCreate -> manager
+devices: 1
+device 0 interface: en0
+WiFiManagerClientGetPower -> 1
+WiFiDeviceClientGetPower -> 1
+property AllowEnable -> other
+WiFiManagerClientSetPower(1) called
+WiFiManagerClientGetPower -> 1
+WiFiDeviceClientGetPower -> 1
+property AllowEnable -> other
+DONE
+
+### mobile, minimal: wifi-allow 0
+uid=501
+WiFiManagerClientCreate -> manager
+devices: 1
+device 0 interface: en0
+WiFiManagerClientGetPower -> 1
+WiFiDeviceClientGetPower -> 1
+property AllowEnable -> number 1
+WiFiManagerClientSetProperty(AllowEnable, 0) called
+WiFiManagerClientGetPower -> 0
+WiFiDeviceClientGetPower -> 0
+property AllowEnable -> number 0
+### mobile, minimal: wifi-allow 1
+uid=501
+WiFiManagerClientCreate -> manager
+devices: 1
+device 0 interface: en0
+WiFiManagerClientGetPower -> 0
+WiFiDeviceClientGetPower -> 0
+property AllowEnable -> number 0
+WiFiManagerClientSetProperty(AllowEnable, 1) called
+WiFiManagerClientGetPower -> 1
+WiFiDeviceClientGetPower -> 1
+property AllowEnable -> number 1
+### mobile, minimal: wifi-devpower 0
+uid=501
+WiFiManagerClientCreate -> manager
+devices: 1
+device 0 interface: en0
+WiFiManagerClientGetPower -> 1
+WiFiDeviceClientGetPower -> 1
+property AllowEnable -> number 1
+WiFiDeviceClientSetPower(0) called
+WiFiManagerClientGetPower -> 1
+WiFiDeviceClientGetPower -> 1
+property AllowEnable -> number 1
+### mobile, minimal: wifi-devpower 1
+uid=501
+WiFiManagerClientCreate -> manager
+devices: 1
+device 0 interface: en0
+WiFiManagerClientGetPower -> 1
+WiFiDeviceClientGetPower -> 1
+property AllowEnable -> number 1
+WiFiDeviceClientSetPower(1) called
+WiFiManagerClientGetPower -> 1
+WiFiDeviceClientGetPower -> 1
+property AllowEnable -> number 1
+DONE
+

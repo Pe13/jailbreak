@@ -1,0 +1,35 @@
+# wifi-scan-error on iPad13,16, iOS 16.6, Dopamine; signed with wifi-bt-ent.xml, run as mobile from /var/jb/var/mobile/tmp, 2026-12-13.
+# Network names are never printed.
+
+$ ./wifi-scan-error 6
+2026-12-13 17:07:58.076 wifi-scan-error[45264:2916033] WiFiDeviceClientScanAsync called 0.00s ago, rejecting, min time between successive calls is 0.10s
+2026-12-13 17:07:58.076 wifi-scan-error[45264:2916033] WiFiDeviceClientScanAsync called 0.00s ago, rejecting, min time between successive calls is 0.10s
+2026-12-13 17:07:58.076 wifi-scan-error[45264:2916033] WiFiDeviceClientScanAsync called 0.00s ago, rejecting, min time between successive calls is 0.10s
+2026-12-13 17:07:58.076 wifi-scan-error[45264:2916033] WiFiDeviceClientScanAsync called 0.00s ago, rejecting, min time between successive calls is 0.10s
+2026-12-13 17:07:58.076 wifi-scan-error[45264:2916033] WiFiDeviceClientScanAsync called 0.00s ago, rejecting, min time between successive calls is 0.10s
+started 6 scans, 0 ms apart
+callback 1: error raw 0x0 (int 0), heap pointer: no, results 8
+callbacks: 1 of 6
+
+$ ./wifi-scan-error 8 150
+callback 1: error raw 0x25 (int 37), heap pointer: no, results -1
+callback 2: error raw 0x25 (int 37), heap pointer: no, results -1
+callback 3: error raw 0x25 (int 37), heap pointer: no, results -1
+callback 4: error raw 0x25 (int 37), heap pointer: no, results -1
+callback 5: error raw 0x25 (int 37), heap pointer: no, results -1
+callback 6: error raw 0x25 (int 37), heap pointer: no, results -1
+started 8 scans, 150 ms apart
+callback 7: error raw 0x25 (int 37), heap pointer: no, results -1
+callback 8: error raw 0x0 (int 0), heap pointer: no, results 5
+callbacks: 8 of 8
+
+# Reading:
+# - The callback's third argument is a plain integer: 0 on success, an errno-style code on
+#   failure (37 = EALREADY: this client already has a scan running), with a NULL result
+#   array. Never a heap pointer, so not a CFErrorRef (nor a pointer to one).
+# - A call less than 0.1 s after the previous one on the same client is refused by the
+#   client library ("rejecting" on stderr) and gets no callback at all.
+# - Not reproduced here: other failure codes. xios-nm-bridge's crash reports (2026-12-10 to
+#   12-13) show 16 (EBUSY) and 0xe00002eb arriving in the same slot on its periodic scan.
+# - A scan started by another process while one runs here did not fail (three tries with
+#   the live xios-nm-bridge, same day): EALREADY is per client.

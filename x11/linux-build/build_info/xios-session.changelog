@@ -1,3 +1,11 @@
+xios-session (1.0.86-56) iphoneos-arm64-rootless; urgency=medium
+
+  * niri and KDE presets run xios-nm-bridge under xios-respawn
+    (xios-session-stubs 0.2.14+ios14), so a crash no longer leaves the
+    desktop without its network panel until the next session.
+
+ -- Xios <root@localhost>  Sun, 13 Dec 2026 18:00:00 +0100
+
 xios-session (1.0.86-55) iphoneos-arm64-rootless; urgency=medium
 
   * niri preset: start xios-clipboard-bridge --ios between iosc and niri,

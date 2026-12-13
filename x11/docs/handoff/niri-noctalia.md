@@ -1594,6 +1594,26 @@ and Disconnect (both take the iPad off its home network; the guard has to learn 
 *usual* network, not just any), a password join (question 39), forget, then the KDE and GNOME
 clients (question 38), then Bluetooth.
 
+#### Crash after hours, fixed (2026-12-13; owner answers in the session: yes to both)
+
+`xios-nm-bridge` died every few hours (five crash reports 2026-12-10 to 12-13, all in
+`scan_cb` → `CFErrorGetCode`): MobileWiFi's scan and associate callbacks pass the error as an
+integer, and the first failed periodic scan (error 16 or 0xe00002eb) was dereferenced. Fixed in
+`xios-session-stubs` 0.2.14+ios13 (a failed scan is now logged, and a waiting join ends as not
+found). The probe `wifi-scan-error.c` showed failures as the raw integer 37 and that MobileWiFi
+silently drops a scan started within 0.1 s of the previous one; +ios15 resets a scan with no
+callback after 30 s. Owner questions asked and answered the same day:
+1. Restart the bridge when it dies? **Yes.** New `xios-respawn` (+ios14) restarts a helper
+   that ends with a non-zero status, 2 s later and into the same log (exit 0 = bus gone or a
+   real daemon, final; five deaths under 60 s each = give up; TERM/INT/HUP passed on). niri and
+   KDE (`xios-session` 1.0.86-56) and GNOME (`launch-gnome-session.sh`) run the bridge under
+   it. Tested on the iPad: SIGSEGV in niri and in a KDE test slot restarted it; TERM to the
+   wrapper stops both; an unreachable bus exits 0 with no restart; stopping the KDE slot ended
+   its wrapper. GNOME only syntax-checked. Not exercised: the bridge's own failed-scan path (a
+   second process's scan does not make the bridge's fail).
+2. Add the callback fact to the iOS wiki? **Yes:** `libsystem-and-frameworks.md`, with
+   `wifi-scan-error-results-2026-12-13.txt`. `wifi-bt.c` had the same wrong prototype; fixed.
+
 ## Session 11 (2026-12-10): PDF and video thumbnails (question 41)
 
 | Package | Version | What |

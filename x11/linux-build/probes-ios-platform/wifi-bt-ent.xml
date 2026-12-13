@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- wifi-bt.c: the Wi-Fi and Bluetooth entitlements iOS 16.6's Settings app and SpringBoard
+     hold (read with ldid -e on the iPad, 2026-12-09). -->
+<plist version="1.0">
+<dict>
+  <key>com.apple.wifi.manager-access</key><true/>
+  <key>com.apple.private.corewifi.internal</key><true/>
+  <key>com.apple.bluetooth.system</key><true/>
+  <key>platform-application</key><true/>
+  <key>com.apple.private.security.no-container</key><true/>
+</dict>
+</plist>

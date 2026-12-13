@@ -55,3 +55,62 @@ syscall number) shows System V IPC is unimplemented rather than denied.
 
 - **Source:** `ports-frameworks.c`, `ports-frameworks-results-2026-12-02.txt`; SDK contents:
   `jg-macros-results-2026-12-02.txt`. VideoToolbox: `vtkeys.c`.
+
+## Private frameworks: MobileWiFi and BluetoothManager need one entitlement each
+
+- **You see:** MobileWiFi's C API (`WiFiManagerClientCreate`, ...) returns no devices and power
+  0, and `BluetoothManager` reports `available` 0 with no devices, even as root. Setting Wi-Fi
+  power with `WiFiManagerClientSetPower` or `WiFiDeviceClientSetPower` is accepted and changes
+  nothing.
+- **Fact:** both frameworks load and work from a fakesigned process running as `mobile`, given
+  `com.apple.wifi.manager-access` (Wi-Fi) and `com.apple.bluetooth.system` (Bluetooth); no
+  other entitlement is needed for what was tried. With them: Wi-Fi power state, the current
+  network, the known networks, a scan (`WiFiDeviceClientScanAsync`), and leaving and rejoining
+  a known network (`WiFiDeviceClientDisassociate`, `WiFiDeviceClientAssociateAsync`); Bluetooth
+  power (`setPowered:`/`setEnabled:`), paired and connected devices, and discovery. The Wi-Fi
+  switch (what Settings toggles) is the manager property `AllowEnable`:
+  `WiFiManagerClientSetProperty(manager, CFSTR("AllowEnable"), on)`; the two `SetPower` calls
+  are ignored even as root with the full Settings entitlement set.
+- **Source:** iOS 16.6, 2026-12-09: `probes-ios-platform/wifi-bt.c`, `wifi-bt-ent.xml`,
+  `wifi-bt-results-2026-12-09.txt` (network and device names masked). The entitlement sets of
+  Settings and SpringBoard on the iPad (`ldid -e`) hold both keys. Online (checked 2026-12-09):
+  a jailbreak write-up uses exactly these two entitlements, `AllowEnable` through
+  `WiFiManagerClientSetProperty`, and `setPowered:`/`setEnabled:`
+  (<https://zenn.dev/straight_tamago/articles/061164b55bd140>, 2024-02-09), and the rpcclient
+  project reads and sets Wi-Fi power through `AllowEnable`
+  (<https://rpc-project.readthedocs.io/en/stable/_modules/rpcclient/ios/wifi.html>). That
+  `SetPower` is ignored rests on the probe alone. Not tried: joining a new network with a
+  password, forgetting a network, pairing a new Bluetooth device.
+- **In code:** sign the helper with only the entitlement it needs; switch Wi-Fi with
+  `AllowEnable`, not `SetPower`. Turning Wi-Fi off from a desktop cuts SSH over Wi-Fi, so test
+  that detached.
+
+### MobileWiFi's scan and associate callbacks pass the error as an integer, not a CFError
+
+- **You see:** a program crashes after hours with `EXC_BAD_ACCESS` (SIGSEGV) at
+  `KERN_INVALID_ADDRESS at 0x0000000000000010` or `0x00000000e00002eb`, with
+  `CFErrorGetCode` on top of your scan callback, called from
+  `_wifi_manager_client_dispatch_scan_results` and a `CFRunLoop` source. Successful scans
+  never crash, so it shows up only when a scan fails.
+- **Fact:** the third argument of the `WiFiDeviceClientScanAsync` callback is a plain integer:
+  0 on success, otherwise an error code, with a NULL result array. Seen: 37 (`EALREADY`, a scan
+  already running on this client), 16 (`EBUSY`) and `0xe00002eb`. The only public header
+  (a community one, gist davidmurray/5007313, 2013) types it as `WiFiErrorRef`, a
+  pointer to a `CFErrorRef`, and our code took it as a `CFErrorRef`. Both are wrong.
+  Also: the client library refuses a `WiFiDeviceClientScanAsync` call made less than 0.1 s after
+  the previous one (it logs `WiFiDeviceClientScanAsync called 0.00s ago, rejecting` on stderr),
+  and that call never gets a callback. Overlapping scans fail only on the same client. A scan
+  started by another process did not fail.
+- **Source:** iOS 16.6, 2026-12-13: `probes-ios-platform/wifi-scan-error.c`,
+  `wifi-scan-error-results-2026-12-13.txt`. The probe prints the raw argument and never
+  dereferences it: it was 0x25, not a heap pointer (`malloc_zone_from_ptr`). Five
+  `xios-nm-bridge` crash reports (2026-12-10 to 12-13) show 0x10 and 0xe00002eb in the same
+  slot. Online (checked 2026-12-13): the gist (<https://gist.github.com/davidmurray/5007313>)
+  is the only source found, and it has the wrong type. **Unverified:** that the
+  associate callback (`WiFiDeviceClientAssociateAsync`, fourth argument) is an integer too.
+  Joins in the probes only ever passed 0, the same as no error under either reading. It is
+  assumed from the scan callback, which takes the same `WiFiErrorRef` type in the gist. A
+  failed join would check it.
+- **In code:** declare the argument `int` in both callbacks and never pass it to CF. A caller
+  that waits for a scan must also handle the failure path and the refused call that never
+  calls back. `xios-nm-bridge` (`xios-session-stubs` 0.2.14+ios13) and `wifi-bt.c` do this.

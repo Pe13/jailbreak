@@ -195,4 +195,28 @@ else
   echo "   skip bluez (no $BLUEZ_SRC)"
 fi
 
-echo "==> done -> $OUT/xios-{login1,polkit,accounts,bluez}-stub"
+# --- xios-nm-bridge: NetworkManager's D-Bus API on MobileWiFi -----------------------------
+# The object tree is generated from NetworkManager's own introspection XML (nm-introspection/,
+# copied from NetworkManager 1.58.1) with the gdbus-codegen that matches the target GLib.
+NM_SRC="$SRC/xios-nm-bridge.c"
+if [ -f "$NM_SRC" ]; then
+  echo "==> build xios-nm-bridge"
+  CODEGEN="${XIOS_GDBUS_CODEGEN:-$PROC/build_tools/gdbus-codegen}"
+  [ -x "$CODEGEN" ] || CODEGEN="$(command -v gdbus-codegen)"
+  GEN="$OUT/nm-gen"
+  rm -rf "$GEN"; mkdir -p "$GEN"
+  # Settings.ConnectionRemoved and Settings.Connection.Removed would generate the same enum
+  # name: the connection interface gets its own C name.
+  (cd "$GEN" && "$CODEGEN" --interface-prefix org.freedesktop. --c-namespace Nmb \
+      --annotate org.freedesktop.NetworkManager.Settings.Connection org.gtk.GDBus.C.Name SettingsConnection \
+      --c-generate-object-manager --generate-c-code nmb-gen "$SRC"/nm-introspection/*.xml)
+  o="$OUT/xios-nm-bridge"
+  # shellcheck disable=SC2086
+  $CC "${CFLAGS[@]}" -Wno-unused-function -Wno-nullability-completeness -I"$GEN" -I"$SRC" "$NM_SRC" "$GEN/nmb-gen.c" "$STUB_DBUS_SRC" \
+      $DEPFLAGS -framework CoreFoundation -o "$o"
+  fix_libintl "$o"
+  if [ -n "$LDID" ]; then "$LDID" -S"$SRC/xios-nm-bridge-ent.xml" "$o"; fi
+  file "$o" | sed 's/^/   /'
+fi
+
+echo "==> done -> $OUT/xios-{login1,polkit,accounts,bluez}-stub, xios-nm-bridge"

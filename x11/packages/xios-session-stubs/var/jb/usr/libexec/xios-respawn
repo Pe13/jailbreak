@@ -1,0 +1,40 @@
+#!/bin/sh
+# xios-respawn <helper> [args...]: run a session helper and start it again when it dies.
+#
+# Nothing restarted session helpers, so one crash left the desktop without the service
+# until the next session (xios-nm-bridge crashed after hours and Noctalia lost its
+# network panel, 2026-12-13).
+#
+# - Exit status 0 means the helper chose to stop (the stubs exit 0 when the bus goes
+#   away or a real daemon owns the name): no restart.
+# - Any other end (a crash signal, jetsam's KILL, an error) restarts it after 2 s, with
+#   its output still going to the same log.
+# - Five ends in a row that each came less than 60 s after the start mean it cannot
+#   run: give up and keep the last status.
+# - TERM, INT and HUP sent to this script are passed to the helper, so a session that
+#   stops the helper through its pid file still stops it.
+child=
+stop() {
+  [ -n "$child" ] && kill "$child" 2>/dev/null && wait "$child" 2>/dev/null
+  exit 0
+}
+trap stop TERM INT HUP
+
+fast=0
+while :; do
+  start=$(date +%s)
+  "$@" &
+  child=$!
+  wait "$child"
+  rc=$?
+  child=
+  [ "$rc" -eq 0 ] && exit 0
+  ran=$(( $(date +%s) - start ))
+  if [ "$ran" -lt 60 ]; then fast=$((fast + 1)); else fast=0; fi
+  if [ "$fast" -ge 5 ]; then
+    echo "xios-respawn: ${1##*/} ended with status $rc 5 times within 60 s of starting; giving up" >&2
+    exit "$rc"
+  fi
+  echo "xios-respawn: ${1##*/} ended with status $rc after ${ran} s; restarting it in 2 s" >&2
+  sleep 2
+done

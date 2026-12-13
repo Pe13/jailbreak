@@ -1,0 +1,77 @@
+xios-session-stubs (0.2.14+ios15) iphoneos-arm64-rootless; urgency=medium
+
+  * xios-nm-bridge: a scan with no callback for 30 s no longer blocks every
+    later scan. MobileWiFi refuses a scan started within 0.1 s of the
+    previous one and never answers it (probe wifi-scan-error.c, 2026-12-13).
+
+ -- Xios <root@localhost>  Sun, 13 Dec 2026 18:30:00 +0100
+
+xios-session-stubs (0.2.14+ios14) iphoneos-arm64-rootless; urgency=medium
+
+  * New /var/jb/usr/libexec/xios-respawn: runs a session helper and starts it
+    again when it ends with a non-zero status (a crash, jetsam), 2 s later
+    and into the same log. Exit 0 (bus gone, real daemon present) is final;
+    five quick deaths in a row (each under 60 s) make it give up. TERM, INT
+    and HUP are passed to the helper.
+  * launch-gnome-session.sh runs xios-nm-bridge under xios-respawn.
+
+ -- Xios <root@localhost>  Sun, 13 Dec 2026 18:00:00 +0100
+
+xios-session-stubs (0.2.14+ios13) iphoneos-arm64-rootless; urgency=medium
+
+  * xios-nm-bridge: fix the crash after some hours of running. MobileWiFi's
+    scan and associate callbacks pass the error as a plain integer, not a
+    CFErrorRef; the bridge passed it to CFErrorGetCode, so the first failed
+    scan (error 16 or 0xe00002eb, five crash reports 2026-12-10 to 12-13,
+    all in scan_cb) killed it. A join waiting for a scan that fails now ends
+    as "not found" instead of waiting forever.
+
+ -- Xios <root@localhost>  Sun, 13 Dec 2026 17:00:00 +0100
+
+xios-session-stubs (0.2.14+ios12) iphoneos-arm64-rootless; urgency=medium
+
+  * New xios-nm-bridge: the iPad's own Wi-Fi as NetworkManager's D-Bus API
+    (org.freedesktop.NetworkManager with an ObjectManager at
+    /org/freedesktop, generated from NetworkManager 1.58.1's introspection
+    XML), backed by MobileWiFi and signed with com.apple.wifi.manager-access
+    only (owner answer 26). Wi-Fi power, the device and access points from
+    scans, known networks as connections, joining known and new networks
+    (password from the request or a secret agent), saving every new join
+    (answer 36), forgetting, disconnecting. Runs as mobile, one per desktop.
+  * launch-gnome-session.sh starts it on the GNOME session's bus.
+  * `xios-nm-bridge --wifi-home`: the safety net for tests that turn Wi-Fi
+    off (Wi-Fi on, wait for iOS to rejoin, else join the strongest known
+    network; logs each step and en0's address). Tested on the iPad from a
+    detached watchdog; Noctalia's switch turned Wi-Fi off and on through
+    the bridge.
+
+ -- Xios <root@localhost>  Thu, 10 Dec 2026 07:45:00 +0100
+
+xios-session-stubs (0.2.14+ios11) iphoneos-arm64-rootless; urgency=medium
+
+  * launch-gnome-session.sh reads the Xios app's Settings > Desktop Scale
+    (/var/jb/var/mobile/.config/xios/scale, the file KDE already used) and
+    passes it to the GNOME session as XIOS_DESKTOP_SCALE; libmutter-14-0
+    46.0+ios25 takes it as the monitor scale, snapped to a whole scale.
+    Auto, missing or invalid leaves Mutter's default of 2 (owner answer 34).
+
+ -- Xios <root@localhost>  Thu, 10 Dec 2026 02:00:00 +0100
+
+xios-session-stubs (0.2.14+ios10) iphoneos-arm64-rootless; urgency=medium
+
+  * xios-sysintd drops a desktop volume request (TO_DEVICE) that asks for the
+    percent it applied to the sink in the last second: that is the sound
+    server's echo of an iPad button press, rounded to a whole percent, and
+    sending it back could move the iPad volume by up to half a percent
+    (owner answer 24). Other requests pass unchanged.
+
+ -- Xios <root@localhost>  Wed, 09 Dec 2026 18:30:00 +0100
+
+xios-session-stubs (0.2.14+ios9) iphoneos-arm64-rootless; urgency=medium
+
+  * xios-sysintd remembers the iPad volume the app last reported and answers
+    XIOS_IN_VOLUME_QUERY with it (to the asking client only), for PipeWire's
+    module-xios. Earlier versions have no changelog entry.
+
+ -- Xios <root@localhost>  Wed, 09 Dec 2026 20:00:00 +0100
+

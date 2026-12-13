@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Entitlements for xios-nm-bridge (NetworkManager's D-Bus API on MobileWiFi). wifid answers a
+  MobileWiFi client only with com.apple.wifi.manager-access: without it there is no device,
+  power reads 0 and nothing is listed (probe wifi-bt.c, 2026-12-09); with it alone, as
+  mobile, power, scan, join, add and remove all work (2026-12-09/10). Nothing else.
+-->
+<plist version="1.0">
+<dict>
+  <key>com.apple.wifi.manager-access</key>
+  <true/>
+</dict>
+</plist>

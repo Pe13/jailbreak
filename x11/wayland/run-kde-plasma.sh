@@ -1031,7 +1031,13 @@ nohup "$SETSID" ${KDE_AS_USER:+"$KDE_AS_USER"} env \
 	          fi ;;
 	        esac
 	      fi
-	      "$b" >"$log" 2>&1 &
+	      # A third argument "respawn" runs it under xios-respawn, which restarts it
+	      # when it crashes (the pid file then holds the wrapper, which passes TERM on).
+	      if [ "${3:-}" = respawn ] && [ -x "$LIBEXEC/xios-respawn" ]; then
+	        "$LIBEXEC/xios-respawn" "$b" >"$log" 2>&1 &
+	      else
+	        "$b" >"$log" 2>&1 &
+	      fi
 	      printf "%s\n" "$!" >"$pf"
 	    }
 	    # Rewrites the status file to "down" if the session dies after bring-up,
@@ -1059,7 +1065,7 @@ nohup "$SETSID" ${KDE_AS_USER:+"$KDE_AS_USER"} env \
 	    xios_start_session_helper "$LIBEXEC/xios-sensord" "$XDG_RUNTIME_DIR/xios-sensord.log"
 	    xios_start_session_helper "$LIBEXEC/xios-sysintd" "$XDG_RUNTIME_DIR/xios-sysintd.log"
 	    # The iPad Wi-Fi as NetworkManager (xios-session-stubs) for plasma-nm, on this bus.
-	    xios_start_session_helper "$LIBEXEC/xios-nm-bridge" "$XDG_RUNTIME_DIR/xios-nm-bridge.log"
+	    xios_start_session_helper "$LIBEXEC/xios-nm-bridge" "$XDG_RUNTIME_DIR/xios-nm-bridge.log" respawn
 	    # KConfig on Darwin stores kwinrc under Library/Preferences and does not
 	    # merge the XDG_CONFIG_DIRS kwinrc on this platform. Seed the hardware
 	    # default into the resolved user config once, while preserving any

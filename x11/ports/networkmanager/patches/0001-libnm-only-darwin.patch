@@ -1,0 +1,6107 @@
+From: Xios <root@localhost>
+Subject: libnm_only: build only libnm, and build it on Darwin (iOS)
+
+For the NetworkManager clients of KDE (networkmanager-qt, plasma-nm) and GNOME (gnome-shell
+Quick Settings) on the iPad, where org.freedesktop.NetworkManager is served by Xios's
+xios-nm-bridge, not by the daemon (which needs the Linux network stack).
+
+- meson option libnm_only: skip the daemon, the tools, the data files, n-acd/n-dhcp4 and
+  the static libraries only the daemon uses; libndp is then optional.
+- libnm-systemd-shared in libnm_only builds is the one function libnm uses
+  (nm_sd_http_url_is_valid_https, for connection.mud-url), not the systemd sources.
+- Darwin: src/linux-headers-darwin holds the Linux UAPI headers libnm reads constants from
+  (if_ether, pkt_sched, fib_rules, if_infiniband, rtnetlink and their includes, copied
+  unchanged from the kernel's UAPI headers; types.h is a stand-in), a libudev.h of no-ops
+  (libnm's no-udev path; device vendor/product names come from the D-Bus properties only),
+  and nm-darwin-compat.h, force-included: ETH_ALEN, CLOCK_BOOTTIME = CLOCK_MONOTONIC
+  (counts during sleep on Darwin), ENONET, s6_addr32, ARPHRD_INFINIBAND, SOCK_CLOEXEC = 0
+  (daemon-side uses only), the endian macros, strchrnul and ppoll.
+  NetworkManager.h includes <linux/if_ether.h>, <linux/if_infiniband.h> and <linux/if_vlan.h>
+  for clients too, so those copies are installed in include/libnm/linux.
+- _nm_assert_fail uses Darwin's __assert_rtn; NM_BACKPORT_SYMBOL drops the ELF .symver
+  aliases (Mach-O has no symbol versions).
+- No --version-script on ld64: the same public symbols go in as -exported_symbols_list,
+  made from libnm.ver by tools/libnm-ver-to-exports.py.
+
+Linux builds are unchanged unless -Dlibnm_only=true.
+
+diff --git a/meson.build b/meson.build
+index 5345a65..a0822dc 100644
+--- a/meson.build
++++ b/meson.build
+@@ -280,15 +280,50 @@ linker_script_binary   = join_paths(source_root, 'linker-script-binary.ver')
+ linker_script_devices  = join_paths(source_root, 'linker-script-devices.ver')
+ linker_script_settings = join_paths(source_root, 'linker-script-settings.ver')
+ 
++if host_machine.system() == 'darwin'
++  # ld64 has no --version-script.
++  ldflags_linker_script_binary   = []
++  ldflags_linker_script_devices  = []
++  ldflags_linker_script_settings = []
++else
+ ldflags_linker_script_binary   = [ '-Wl,--version-script,@0@'.format(linker_script_binary) ]
+ ldflags_linker_script_devices  = [ '-Wl,--version-script,@0@'.format(linker_script_devices) ]
+ ldflags_linker_script_settings = [ '-Wl,--version-script,@0@'.format(linker_script_settings) ]
++endif
+ 
+ uuid_dep = dependency('uuid')
+ libelogind_dep = dependency('libelogind', version: '>= 219', required: false)
++libnm_only = get_option('libnm_only')
++if libnm_only and host_machine.system() == 'darwin'
++  # No udev on Darwin: libnm builds against src/linux-headers-darwin/libudev.h (no-ops).
++  libudev_dep = declare_dependency()
++else
+ libudev_dep = dependency('libudev', version: '>= 175')
++endif
+ dbus_dep = dependency('dbus-1', version: '>= 1.1')
+-libndp_dep = dependency('libndp')
++if host_machine.system() == 'darwin'
++  # Linux UAPI headers libnm needs for constants, and glibc names mapped to Darwin's.
++  _darwin_compat = join_paths(meson.current_source_dir(), 'src', 'linux-headers-darwin')
++  add_project_arguments(
++    '-I' + _darwin_compat,
++    '-include', join_paths(_darwin_compat, 'nm-darwin-compat.h'),
++    language: 'c',
++  )
++  # NetworkManager.h includes <linux/if_ether.h>, <linux/if_infiniband.h> and
++  # <linux/if_vlan.h> for its clients too: install the copies beside libnm's headers, which
++  # libnm.pc's -I${includedir}/libnm makes visible as <linux/...>.
++  install_headers(
++    files(
++      'src/linux-headers-darwin/linux/const.h',
++      'src/linux-headers-darwin/linux/if_ether.h',
++      'src/linux-headers-darwin/linux/if_infiniband.h',
++      'src/linux-headers-darwin/linux/if_vlan.h',
++      'src/linux-headers-darwin/linux/types.h',
++    ),
++    subdir: 'libnm/linux',
++  )
++endif
++libndp_dep = dependency('libndp', required: not libnm_only)
+ 
+ jansson_dep = dependency('jansson', version: '>= 2.7', required: false)
+ config_h.set10('WITH_JANSSON', jansson_dep.found())
+@@ -1011,7 +1046,9 @@ content_files = []
+ 
+ subdir('introspection')
+ subdir('src')
++if not libnm_only
+ subdir('data')
++endif
+ subdir('po')
+ 
+ if enable_vapi
+@@ -1028,7 +1065,9 @@ test(
+   find_program(join_paths(source_root, 'tools', 'check-nm-autoptr.sh')),
+ )
+ 
++if not libnm_only
+ subdir('examples/C/glib')
++endif
+ 
+ enable_qt = get_option('qt')
+ if enable_qt != 'false'
+diff --git a/meson_options.txt b/meson_options.txt
+index fce9b92..11a83d3 100644
+--- a/meson_options.txt
++++ b/meson_options.txt
+@@ -42,6 +42,7 @@ option('ofono', type: 'boolean', value: false, description: 'Enable oFono suppor
+ option('concheck', type: 'boolean', value: true, description: 'enable connectivity checking support')
+ option('teamdctl', type: 'boolean', value: false, description: 'enable Teamd control support')
+ option('ovs', type: 'boolean', value: true, description: 'enable Open vSwitch support')
++option('libnm_only', type: 'boolean', value: false, description: 'Build only libnm (no daemon, tools, data files); for platforms without the Linux networking stack')
+ option('nmcli', type: 'boolean', value: true, description: 'Build nmcli')
+ option('nmtui', type: 'boolean', value: true, description: 'Build nmtui')
+ option('nm_cloud_setup', type: 'boolean', value: true, description: 'Build nm-cloud-setup, a tool for automatically configuring networking in cloud')
+diff --git a/src/libnm-client-impl/meson.build b/src/libnm-client-impl/meson.build
+index 329078a..54bc770 100644
+--- a/src/libnm-client-impl/meson.build
++++ b/src/libnm-client-impl/meson.build
+@@ -76,6 +76,17 @@ libnm_client_impl = static_library(
+ 
+ linker_script = join_paths(meson.current_source_dir(), 'libnm.ver')
+ 
++if host_machine.system() == 'darwin'
++  libnm_darwin_exports = join_paths(meson.current_build_dir(), 'libnm.exports')
++  run_command(
++    find_program('python3'),
++    join_paths(source_root, 'tools', 'libnm-ver-to-exports.py'),
++    linker_script,
++    libnm_darwin_exports,
++    check: true,
++  )
++endif
++
+ libnm = shared_library(
+   'nm',
+   version: libnm_version,
+@@ -99,7 +110,9 @@ libnm = shared_library(
+     libnmdbus,
+     libc_siphash,
+   ],
+-  link_args: '-Wl,--version-script,@0@'.format(linker_script),
++  # ld64 has no --version-script: on Darwin the same public list goes in as an
++  # -exported_symbols_list made from libnm.ver (tools/libnm-ver-to-exports.py).
++  link_args: host_machine.system() == 'darwin' ? '-Wl,-exported_symbols_list,@0@'.format(libnm_darwin_exports) : '-Wl,--version-script,@0@'.format(linker_script),
+   link_depends: linker_script,
+   install: true,
+ )
+diff --git a/src/libnm-glib-aux/nm-macros-internal.h b/src/libnm-glib-aux/nm-macros-internal.h
+index 940e8c3..bf9582a 100644
+--- a/src/libnm-glib-aux/nm-macros-internal.h
++++ b/src/libnm-glib-aux/nm-macros-internal.h
+@@ -1021,7 +1021,16 @@ nm_g_variant_equal(GVariant *a, GVariant *b)
+ 
+ /*****************************************************************************/
+ 
+-#if defined(__GNUC__) && (__GNUC__ >= 12)
++#if defined(__APPLE__)
++/* Mach-O has no symbol versions: the old-ABI aliases are not needed there. */
++#define _NM_BACKPORT_SYMBOL_IMPL(version,         \
++                                 return_type,     \
++                                 orig_func,       \
++                                 versioned_func,  \
++                                 args_typed,      \
++                                 args)            \
++    return_type orig_func args_typed
++#elif defined(__GNUC__) && (__GNUC__ >= 12)
+ #define _NM_BACKPORT_SYMBOL_IMPL(version,                                                        \
+                                  return_type,                                                    \
+                                  orig_func,                                                      \
+diff --git a/src/libnm-std-aux/nm-std-aux.h b/src/libnm-std-aux/nm-std-aux.h
+index 840aaad..3b96b7d 100644
+--- a/src/libnm-std-aux/nm-std-aux.h
++++ b/src/libnm-std-aux/nm-std-aux.h
+@@ -276,11 +276,20 @@ typedef uint64_t _nm_bitwise nm_be64_t;
+ 
+ #ifndef NDEBUG
+ #define _NM_ASSERT_FAIL_ENABLED 1
++#if defined(__APPLE__)
++/* Darwin's libc has __assert_rtn(func, file, line, expr), not glibc's __assert_fail. */
++#define _nm_assert_fail(msg)                                            \
++    __assert_rtn(((NM_MORE_ASSERTS) ? __func__ : "<unknown-fcn>"),      \
++                 __FILE__,                                              \
++                 __LINE__,                                              \
++                 ((NM_MORE_ASSERTS) ? "" msg "" : "<dropped>"))
++#else
+ #define _nm_assert_fail(msg)                                     \
+     __assert_fail(((NM_MORE_ASSERTS) ? "" msg "" : "<dropped>"), \
+                   __FILE__,                                      \
+                   __LINE__,                                      \
+                   ((NM_MORE_ASSERTS) ? __func__ : "<unknown-fcn>"))
++#endif
+ #else
+ #define _NM_ASSERT_FAIL_ENABLED 0
+ #define _nm_assert_fail(msg)    ((void) ("" msg ""), _nm_unreachable_code())
+diff --git a/src/libnm-systemd-shared/meson.build b/src/libnm-systemd-shared/meson.build
+index 2719954..b4fb297 100644
+--- a/src/libnm-systemd-shared/meson.build
++++ b/src/libnm-systemd-shared/meson.build
+@@ -1,5 +1,13 @@
+ # SPDX-License-Identifier: LGPL-2.1-or-later
+ 
++if libnm_only
++libnm_systemd_shared = static_library(
++  'nm-systemd-shared',
++  sources: files('nm-sd-http-url-libnm-only.c'),
++  include_directories: [top_inc, src_inc],
++  dependencies: glib_dep,
++)
++else
+ libnm_systemd_shared = static_library(
+   'nm-systemd-shared',
+   sources: files(
+@@ -69,6 +77,7 @@ libnm_systemd_shared = static_library(
+   c_args: libnm_systemd_common_cflags,
+   dependencies: glib_dep,
+ )
++endif
+ 
+ libnm_systemd_shared_dep_inc = declare_dependency(
+   include_directories: include_directories(
+diff --git a/src/libnm-systemd-shared/nm-sd-http-url-libnm-only.c b/src/libnm-systemd-shared/nm-sd-http-url-libnm-only.c
+new file mode 100644
+index 0000000..85404f2
+--- /dev/null
++++ b/src/libnm-systemd-shared/nm-sd-http-url-libnm-only.c
+@@ -0,0 +1,43 @@
++/* SPDX-License-Identifier: LGPL-2.1-or-later */
++/*
++ * Copyright (C) 2018 Red Hat, Inc.
++ */
++
++/* libnm_only builds (platforms without Linux, e.g. Darwin): the one function of
++ * libnm-systemd-shared that libnm uses, without the systemd sources it would drag in.
++ * Same code as nm-sd-utils-shared.c, minus the debug assertion against systemd's
++ * http_url_is_valid(). */
++
++#include "libnm-glib-aux/nm-default-glib-i18n-lib.h"
++
++#include "nm-sd-utils-shared.h"
++
++static gboolean
++_http_url_is_valid_char(char ch)
++{
++    if (g_ascii_isalnum(ch))
++        return TRUE;
++
++    /* Allow symbols which are allowed by the URL standard, or unlikely
++     * to be problematic in this scenario. */
++    if (strchr(":/%=;&+|^`-._~?#<>{}[]@!$'()*, ", ch) != NULL)
++        return TRUE;
++
++    return FALSE;
++}
++
++gboolean
++nm_sd_http_url_is_valid_https(const char *url)
++{
++    if (!url || !url[0])
++        return FALSE;
++
++    if (!NM_STR_HAS_PREFIX(url, "https://"))
++        return FALSE;
++    url += NM_STRLEN("https://");
++
++    if (!url[0])
++        return FALSE;
++
++    return NM_STRCHAR_ALL(url, ch, _http_url_is_valid_char(ch));
++}
+diff --git a/src/linux-headers-darwin/README.md b/src/linux-headers-darwin/README.md
+new file mode 100644
+index 0000000..2f64569
+--- /dev/null
++++ b/src/linux-headers-darwin/README.md
+@@ -0,0 +1,5 @@
++Linux UAPI headers for NetworkManager's libnm_only build on Darwin (iOS). libnm uses them only
++for constants and struct layouts of the settings it validates (Ethernet, InfiniBand, VLAN,
++traffic control, routing rules); it never talks netlink. Copied unchanged from the Linux
++kernel's UAPI headers (linux-api-headers 6.x), except types.h, which is a Darwin stand-in
++for the asm-based original. Used only when host_machine.system() == 'darwin'.
+diff --git a/src/linux-headers-darwin/libudev.h b/src/linux-headers-darwin/libudev.h
+new file mode 100644
+index 0000000..fcd9197
+--- /dev/null
++++ b/src/linux-headers-darwin/libudev.h
+@@ -0,0 +1,48 @@
++/* SPDX-License-Identifier: LGPL-2.1-or-later */
++/* NetworkManager libnm_only build on Darwin: iOS has no udev. This shadows the sysroot's
++ * libudev stub for libnm only, with every function libnm calls as an inline no-op;
++ * udev_new() returns NULL, which libnm already treats as "no udev" (the
++ * LIBNM_USE_NO_UDEV path), so device vendor/product names come from NetworkManager's
++ * D-Bus properties only. */
++#ifndef _LIBUDEV_H_
++#define _LIBUDEV_H_
++
++#include <stddef.h>
++#include <sys/types.h>
++
++struct udev;
++struct udev_device;
++struct udev_enumerate;
++struct udev_monitor;
++struct udev_list_entry;
++
++static inline struct udev *udev_new(void) { return NULL; }
++static inline struct udev *udev_ref(struct udev *u) { return u; }
++static inline struct udev *udev_unref(struct udev *u) { (void) u; return NULL; }
++
++static inline struct udev_device *
++udev_device_new_from_subsystem_sysname(struct udev *u, const char *subsystem, const char *sysname)
++{ (void) u; (void) subsystem; (void) sysname; return NULL; }
++static inline struct udev_device *udev_device_unref(struct udev_device *d) { (void) d; return NULL; }
++static inline struct udev_device *udev_device_get_parent(struct udev_device *d) { (void) d; return NULL; }
++static inline const char *udev_device_get_property_value(struct udev_device *d, const char *key)
++{ (void) d; (void) key; return NULL; }
++
++static inline struct udev_enumerate *udev_enumerate_new(struct udev *u) { (void) u; return NULL; }
++static inline int udev_enumerate_add_match_subsystem(struct udev_enumerate *e, const char *s)
++{ (void) e; (void) s; return -1; }
++static inline int udev_enumerate_add_match_property(struct udev_enumerate *e, const char *p, const char *v)
++{ (void) e; (void) p; (void) v; return -1; }
++
++static inline struct udev_monitor *udev_monitor_new_from_netlink(struct udev *u, const char *name)
++{ (void) u; (void) name; return NULL; }
++static inline struct udev_monitor *udev_monitor_unref(struct udev_monitor *m) { (void) m; return NULL; }
++static inline int udev_monitor_enable_receiving(struct udev_monitor *m) { (void) m; return -1; }
++static inline int udev_monitor_get_fd(struct udev_monitor *m) { (void) m; return -1; }
++static inline int udev_monitor_set_receive_buffer_size(struct udev_monitor *m, int size)
++{ (void) m; (void) size; return -1; }
++static inline int udev_monitor_filter_add_match_subsystem_devtype(struct udev_monitor *m, const char *s, const char *t)
++{ (void) m; (void) s; (void) t; return -1; }
++static inline struct udev_device *udev_monitor_receive_device(struct udev_monitor *m) { (void) m; return NULL; }
++
++#endif
+diff --git a/src/linux-headers-darwin/linux/const.h b/src/linux-headers-darwin/linux/const.h
+new file mode 100644
+index 0000000..c6a9d0c
+--- /dev/null
++++ b/src/linux-headers-darwin/linux/const.h
+@@ -0,0 +1,71 @@
++/* SPDX-License-Identifier: GPL-2.0 WITH Linux-syscall-note */
++/* const.h: Macros for dealing with constants.  */
++
++#ifndef _LINUX_CONST_H
++#define _LINUX_CONST_H
++
++/* Some constant macros are used in both assembler and
++ * C code.  Therefore we cannot annotate them always with
++ * 'UL' and other type specifiers unilaterally.  We
++ * use the following macros to deal with this.
++ *
++ * Similarly, _AT() will cast an expression with a type in C, but
++ * leave it unchanged in asm.
++ */
++
++#ifdef __ASSEMBLY__
++#define _AC(X,Y)	X
++#define _AT(T,X)	X
++#else
++#define __AC(X,Y)	(X##Y)
++#define _AC(X,Y)	__AC(X,Y)
++#define _AT(T,X)	((T)(X))
++#endif
++
++#define _UL(x)		(_AC(x, UL))
++#define _ULL(x)		(_AC(x, ULL))
++
++#define _BITUL(x)	(_UL(1) << (x))
++#define _BITULL(x)	(_ULL(1) << (x))
++
++#if !defined(__ASSEMBLY__)
++/*
++ * Missing __asm__ support
++ *
++ * __BIT128() would not work in the __asm__ code, as it shifts an
++ * 'unsigned __int128' data type as direct representation of
++ * 128 bit constants is not supported in the gcc compiler, as
++ * they get silently truncated.
++ *
++ * TODO: Please revisit this implementation when gcc compiler
++ * starts representing 128 bit constants directly like long
++ * and unsigned long etc. Subsequently drop the comment for
++ * GENMASK_U128() which would then start supporting __asm__ code.
++ */
++#define _BIT128(x)	((unsigned __int128)(1) << (x))
++#endif
++
++#define __ALIGN_KERNEL(x, a)		__ALIGN_KERNEL_MASK(x, (__typeof__(x))(a) - 1)
++#define __ALIGN_KERNEL_MASK(x, mask)	(((x) + (mask)) & ~(mask))
++
++#define __KERNEL_DIV_ROUND_UP(n, d) (((n) + (d) - 1) / (d))
++
++/*
++ * Divide positive or negative dividend by positive or negative divisor
++ * and round to closest integer. Result is undefined for negative
++ * divisors if the dividend variable type is unsigned and for negative
++ * dividends if the divisor variable type is unsigned.
++ */
++#define __KERNEL_DIV_ROUND_CLOSEST(x, divisor)		\
++({							\
++	__typeof__(x) __x = x;				\
++	__typeof__(divisor) __d = divisor;		\
++							\
++	(((__typeof__(x))-1) > 0 ||			\
++	 ((__typeof__(divisor))-1) > 0 ||		\
++	 (((__x) > 0) == ((__d) > 0))) ?		\
++		(((__x) + ((__d) / 2)) / (__d)) :	\
++		(((__x) - ((__d) / 2)) / (__d));	\
++})
++
++#endif /* _LINUX_CONST_H */
+diff --git a/src/linux-headers-darwin/linux/fib_rules.h b/src/linux-headers-darwin/linux/fib_rules.h
+new file mode 100644
+index 0000000..2df6e40
+--- /dev/null
++++ b/src/linux-headers-darwin/linux/fib_rules.h
+@@ -0,0 +1,96 @@
++/* SPDX-License-Identifier: GPL-2.0 WITH Linux-syscall-note */
++#ifndef __LINUX_FIB_RULES_H
++#define __LINUX_FIB_RULES_H
++
++#include <linux/types.h>
++#include <linux/rtnetlink.h>
++
++/* rule is permanent, and cannot be deleted */
++#define FIB_RULE_PERMANENT	0x00000001
++#define FIB_RULE_INVERT		0x00000002
++#define FIB_RULE_UNRESOLVED	0x00000004
++#define FIB_RULE_IIF_DETACHED	0x00000008
++#define FIB_RULE_DEV_DETACHED	FIB_RULE_IIF_DETACHED
++#define FIB_RULE_OIF_DETACHED	0x00000010
++
++/* try to find source address in routing lookups */
++#define FIB_RULE_FIND_SADDR	0x00010000
++
++struct fib_rule_hdr {
++	__u8		family;
++	__u8		dst_len;
++	__u8		src_len;
++	__u8		tos;
++
++	__u8		table;
++	__u8		res1;   /* reserved */
++	__u8		res2;	/* reserved */
++	__u8		action;
++
++	__u32		flags;
++};
++
++struct fib_rule_uid_range {
++	__u32		start;
++	__u32		end;
++};
++
++struct fib_rule_port_range {
++	__u16		start;
++	__u16		end;
++};
++
++enum {
++	FRA_UNSPEC,
++	FRA_DST,	/* destination address */
++	FRA_SRC,	/* source address */
++	FRA_IIFNAME,	/* interface name */
++#define FRA_IFNAME	FRA_IIFNAME
++	FRA_GOTO,	/* target to jump to (FR_ACT_GOTO) */
++	FRA_UNUSED2,
++	FRA_PRIORITY,	/* priority/preference */
++	FRA_UNUSED3,
++	FRA_UNUSED4,
++	FRA_UNUSED5,
++	FRA_FWMARK,	/* mark */
++	FRA_FLOW,	/* flow/class id */
++	FRA_TUN_ID,
++	FRA_SUPPRESS_IFGROUP,
++	FRA_SUPPRESS_PREFIXLEN,
++	FRA_TABLE,	/* Extended table id */
++	FRA_FWMASK,	/* mask for netfilter mark */
++	FRA_OIFNAME,
++	FRA_PAD,
++	FRA_L3MDEV,	/* iif or oif is l3mdev goto its table */
++	FRA_UID_RANGE,	/* UID range */
++	FRA_PROTOCOL,   /* Originator of the rule */
++	FRA_IP_PROTO,	/* ip proto */
++	FRA_SPORT_RANGE, /* sport */
++	FRA_DPORT_RANGE, /* dport */
++	FRA_DSCP,	/* dscp */
++	FRA_FLOWLABEL,	/* flowlabel */
++	FRA_FLOWLABEL_MASK,	/* flowlabel mask */
++	FRA_SPORT_MASK,	/* sport mask */
++	FRA_DPORT_MASK,	/* dport mask */
++	FRA_DSCP_MASK,	/* dscp mask */
++	__FRA_MAX
++};
++
++#define FRA_MAX (__FRA_MAX - 1)
++
++enum {
++	FR_ACT_UNSPEC,
++	FR_ACT_TO_TBL,		/* Pass to fixed table */
++	FR_ACT_GOTO,		/* Jump to another rule */
++	FR_ACT_NOP,		/* No operation */
++	FR_ACT_RES3,
++	FR_ACT_RES4,
++	FR_ACT_BLACKHOLE,	/* Drop without notification */
++	FR_ACT_UNREACHABLE,	/* Drop with ENETUNREACH */
++	FR_ACT_PROHIBIT,	/* Drop with EACCES */
++	__FR_ACT_MAX,
++};
++
++#define FR_ACT_MAX (__FR_ACT_MAX - 1)
++
++#endif
+diff --git a/src/linux-headers-darwin/linux/if_addr.h b/src/linux-headers-darwin/linux/if_addr.h
+new file mode 100644
+index 0000000..d6db3ff
+--- /dev/null
++++ b/src/linux-headers-darwin/linux/if_addr.h
+@@ -0,0 +1,77 @@
++/* SPDX-License-Identifier: GPL-2.0 WITH Linux-syscall-note */
++#ifndef __LINUX_IF_ADDR_H
++#define __LINUX_IF_ADDR_H
++
++#include <linux/types.h>
++#include <linux/netlink.h>
++
++struct ifaddrmsg {
++	__u8		ifa_family;
++	__u8		ifa_prefixlen;	/* The prefix length		*/
++	__u8		ifa_flags;	/* Flags			*/
++	__u8		ifa_scope;	/* Address scope		*/
++	__u32		ifa_index;	/* Link index			*/
++};
++
++/*
++ * Important comment:
++ * IFA_ADDRESS is prefix address, rather than local interface address.
++ * It makes no difference for normally configured broadcast interfaces,
++ * but for point-to-point IFA_ADDRESS is DESTINATION address,
++ * local address is supplied in IFA_LOCAL attribute.
++ *
++ * IFA_FLAGS is a u32 attribute that extends the u8 field ifa_flags.
++ * If present, the value from struct ifaddrmsg will be ignored.
++ */
++enum {
++	IFA_UNSPEC,
++	IFA_ADDRESS,
++	IFA_LOCAL,
++	IFA_LABEL,
++	IFA_BROADCAST,
++	IFA_ANYCAST,
++	IFA_CACHEINFO,
++	IFA_MULTICAST,
++	IFA_FLAGS,
++	IFA_RT_PRIORITY,	/* u32, priority/metric for prefix route */
++	IFA_TARGET_NETNSID,
++	IFA_PROTO,		/* u8, address protocol */
++	__IFA_MAX,
++};
++
++#define IFA_MAX (__IFA_MAX - 1)
++
++/* ifa_flags */
++#define IFA_F_SECONDARY		0x01
++#define IFA_F_TEMPORARY		IFA_F_SECONDARY
++
++#define	IFA_F_NODAD		0x02
++#define IFA_F_OPTIMISTIC	0x04
++#define IFA_F_DADFAILED		0x08
++#define	IFA_F_HOMEADDRESS	0x10
++#define IFA_F_DEPRECATED	0x20
++#define IFA_F_TENTATIVE		0x40
++#define IFA_F_PERMANENT		0x80
++#define IFA_F_MANAGETEMPADDR	0x100
++#define IFA_F_NOPREFIXROUTE	0x200
++#define IFA_F_MCAUTOJOIN	0x400
++#define IFA_F_STABLE_PRIVACY	0x800
++
++struct ifa_cacheinfo {
++	__u32	ifa_prefered;
++	__u32	ifa_valid;
++	__u32	cstamp; /* created timestamp, hundredths of seconds */
++	__u32	tstamp; /* updated timestamp, hundredths of seconds */
++};
++
++/* backwards compatibility for userspace */
++#define IFA_RTA(r)  ((struct rtattr*)(((char*)(r)) + NLMSG_ALIGN(sizeof(struct ifaddrmsg))))
++#define IFA_PAYLOAD(n) NLMSG_PAYLOAD(n,sizeof(struct ifaddrmsg))
++
++/* ifa_proto */
++#define IFAPROT_UNSPEC		0
++#define IFAPROT_KERNEL_LO	1	/* loopback */
++#define IFAPROT_KERNEL_RA	2	/* set by kernel from router announcement */
++#define IFAPROT_KERNEL_LL	3	/* link-local set by kernel */
++
++#endif
+diff --git a/src/linux-headers-darwin/linux/if_ether.h b/src/linux-headers-darwin/linux/if_ether.h
+new file mode 100644
+index 0000000..7867b63
+--- /dev/null
++++ b/src/linux-headers-darwin/linux/if_ether.h
+@@ -0,0 +1,185 @@
++/* SPDX-License-Identifier: GPL-2.0+ WITH Linux-syscall-note */
++/*
++ * INET		An implementation of the TCP/IP protocol suite for the LINUX
++ *		operating system.  INET is implemented using the  BSD Socket
++ *		interface as the means of communication with the user level.
++ *
++ *		Global definitions for the Ethernet IEEE 802.3 interface.
++ *
++ * Version:	@(#)if_ether.h	1.0.1a	02/08/94
++ *
++ * Author:	Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
++ *		Donald Becker, <becker@super.org>
++ *		Alan Cox, <alan@lxorguk.ukuu.org.uk>
++ *		Steve Whitehouse, <gw7rrm@eeshack3.swan.ac.uk>
++ *
++ *		This program is free software; you can redistribute it and/or
++ *		modify it under the terms of the GNU General Public License
++ *		as published by the Free Software Foundation; either version
++ *		2 of the License, or (at your option) any later version.
++ */
++
++#ifndef _LINUX_IF_ETHER_H
++#define _LINUX_IF_ETHER_H
++
++#include <linux/types.h>
++
++/*
++ *	IEEE 802.3 Ethernet magic constants.  The frame sizes omit the preamble
++ *	and FCS/CRC (frame check sequence).
++ */
++
++#define ETH_ALEN	6		/* Octets in one ethernet addr	 */
++#define ETH_TLEN	2		/* Octets in ethernet type field */
++#define ETH_HLEN	14		/* Total octets in header.	 */
++#define ETH_ZLEN	60		/* Min. octets in frame sans FCS */
++#define ETH_DATA_LEN	1500		/* Max. octets in payload	 */
++#define ETH_FRAME_LEN	1514		/* Max. octets in frame sans FCS */
++#define ETH_FCS_LEN	4		/* Octets in the FCS		 */
++
++#define ETH_MIN_MTU	68		/* Min IPv4 MTU per RFC791	*/
++#define ETH_MAX_MTU	0xFFFFU		/* 65535, same as IP_MAX_MTU	*/
++
++/*
++ *	These are the defined Ethernet Protocol ID's.
++ */
++
++#define ETH_P_LOOP	0x0060		/* Ethernet Loopback packet	*/
++#define ETH_P_PUP	0x0200		/* Xerox PUP packet		*/
++#define ETH_P_PUPAT	0x0201		/* Xerox PUP Addr Trans packet	*/
++#define ETH_P_TSN	0x22F0		/* TSN (IEEE 1722) packet	*/
++#define ETH_P_ERSPAN2	0x22EB		/* ERSPAN version 2 (type III)	*/
++#define ETH_P_IP	0x0800		/* Internet Protocol packet	*/
++#define ETH_P_X25	0x0805		/* CCITT X.25			*/
++#define ETH_P_ARP	0x0806		/* Address Resolution packet	*/
++#define	ETH_P_BPQ	0x08FF		/* G8BPQ AX.25 Ethernet Packet	[ NOT AN OFFICIALLY REGISTERED ID ] */
++#define ETH_P_IEEEPUP	0x0a00		/* Xerox IEEE802.3 PUP packet */
++#define ETH_P_IEEEPUPAT	0x0a01		/* Xerox IEEE802.3 PUP Addr Trans packet */
++#define ETH_P_BATMAN	0x4305		/* B.A.T.M.A.N.-Advanced packet [ NOT AN OFFICIALLY REGISTERED ID ] */
++#define ETH_P_DEC       0x6000          /* DEC Assigned proto           */
++#define ETH_P_DNA_DL    0x6001          /* DEC DNA Dump/Load            */
++#define ETH_P_DNA_RC    0x6002          /* DEC DNA Remote Console       */
++#define ETH_P_DNA_RT    0x6003          /* DEC DNA Routing              */
++#define ETH_P_LAT       0x6004          /* DEC LAT                      */
++#define ETH_P_DIAG      0x6005          /* DEC Diagnostics              */
++#define ETH_P_CUST      0x6006          /* DEC Customer use             */
++#define ETH_P_SCA       0x6007          /* DEC Systems Comms Arch       */
++#define ETH_P_TEB	0x6558		/* Trans Ether Bridging		*/
++#define ETH_P_RARP      0x8035		/* Reverse Addr Res packet	*/
++#define ETH_P_ATALK	0x809B		/* Appletalk DDP		*/
++#define ETH_P_AARP	0x80F3		/* Appletalk AARP		*/
++#define ETH_P_8021Q	0x8100          /* 802.1Q VLAN Extended Header  */
++#define ETH_P_ERSPAN	0x88BE		/* ERSPAN type II		*/
++#define ETH_P_IPX	0x8137		/* IPX over DIX			*/
++#define ETH_P_IPV6	0x86DD		/* IPv6 over bluebook		*/
++#define ETH_P_PAUSE	0x8808		/* IEEE Pause frames. See 802.3 31B */
++#define ETH_P_SLOW	0x8809		/* Slow Protocol. See 802.3ad 43B */
++#define ETH_P_WCCP	0x883E		/* Web-cache coordination protocol
++					 * defined in draft-wilson-wrec-wccp-v2-00.txt */
++#define ETH_P_MPLS_UC	0x8847		/* MPLS Unicast traffic		*/
++#define ETH_P_MPLS_MC	0x8848		/* MPLS Multicast traffic	*/
++#define ETH_P_ATMMPOA	0x884c		/* MultiProtocol Over ATM	*/
++#define ETH_P_PPP_DISC	0x8863		/* PPPoE discovery messages     */
++#define ETH_P_PPP_SES	0x8864		/* PPPoE session messages	*/
++#define ETH_P_LINK_CTL	0x886c		/* HPNA, wlan link local tunnel */
++#define ETH_P_ATMFATE	0x8884		/* Frame-based ATM Transport
++					 * over Ethernet
++					 */
++#define ETH_P_PAE	0x888E		/* Port Access Entity (IEEE 802.1X) */
++#define ETH_P_PROFINET	0x8892		/* PROFINET			*/
++#define ETH_P_REALTEK	0x8899          /* Multiple proprietary protocols */
++#define ETH_P_AOE	0x88A2		/* ATA over Ethernet		*/
++#define ETH_P_ETHERCAT	0x88A4		/* EtherCAT			*/
++#define ETH_P_8021AD	0x88A8          /* 802.1ad Service VLAN		*/
++#define ETH_P_802_EX1	0x88B5		/* 802.1 Local Experimental 1.  */
++#define ETH_P_MXLGSW	0x88C3		/* Infineon Technologies Corporate Research ST
++					 * Used by MaxLinear GSW DSA
++					 */
++#define ETH_P_PREAUTH	0x88C7		/* 802.11 Preauthentication */
++#define ETH_P_TIPC	0x88CA		/* TIPC 			*/
++#define ETH_P_LLDP	0x88CC		/* Link Layer Discovery Protocol */
++#define ETH_P_MRP	0x88E3		/* Media Redundancy Protocol	*/
++#define ETH_P_MACSEC	0x88E5		/* 802.1ae MACsec */
++#define ETH_P_8021AH	0x88E7          /* 802.1ah Backbone Service Tag */
++#define ETH_P_MVRP	0x88F5          /* 802.1Q MVRP                  */
++#define ETH_P_1588	0x88F7		/* IEEE 1588 Timesync */
++#define ETH_P_NCSI	0x88F8		/* NCSI protocol		*/
++#define ETH_P_PRP	0x88FB		/* IEC 62439-3 PRP/HSRv0	*/
++#define ETH_P_CFM	0x8902		/* Connectivity Fault Management */
++#define ETH_P_FCOE	0x8906		/* Fibre Channel over Ethernet  */
++#define ETH_P_IBOE	0x8915		/* Infiniband over Ethernet	*/
++#define ETH_P_TDLS	0x890D          /* TDLS */
++#define ETH_P_FIP	0x8914		/* FCoE Initialization Protocol */
++#define ETH_P_80221	0x8917		/* IEEE 802.21 Media Independent Handover Protocol */
++#define ETH_P_HSR	0x892F		/* IEC 62439-3 HSRv1	*/
++#define ETH_P_NSH	0x894F		/* Network Service Header */
++#define ETH_P_LOOPBACK	0x9000		/* Ethernet loopback packet, per IEEE 802.3 */
++#define ETH_P_QINQ1	0x9100		/* deprecated QinQ VLAN [ NOT AN OFFICIALLY REGISTERED ID ] */
++#define ETH_P_QINQ2	0x9200		/* deprecated QinQ VLAN [ NOT AN OFFICIALLY REGISTERED ID ] */
++#define ETH_P_QINQ3	0x9300		/* deprecated QinQ VLAN [ NOT AN OFFICIALLY REGISTERED ID ] */
++#define ETH_P_YT921X	0x9988		/* Motorcomm YT921x DSA [ NOT AN OFFICIALLY REGISTERED ID ] */
++#define ETH_P_EDSA	0xDADA		/* Ethertype DSA [ NOT AN OFFICIALLY REGISTERED ID ] */
++#define ETH_P_DSA_8021Q	0xDADB		/* Fake VLAN Header for DSA [ NOT AN OFFICIALLY REGISTERED ID ] */
++#define ETH_P_DSA_A5PSW	0xE001		/* A5PSW Tag Value [ NOT AN OFFICIALLY REGISTERED ID ] */
++#define ETH_P_IFE	0xED3E		/* ForCES inter-FE LFB type */
++#define ETH_P_AF_IUCV   0xFBFB		/* IBM af_iucv [ NOT AN OFFICIALLY REGISTERED ID ] */
++
++#define ETH_P_802_3_MIN	0x0600		/* If the value in the ethernet type is more than this value
++					 * then the frame is Ethernet II. Else it is 802.3 */
++
++/*
++ *	Non DIX types. Won't clash for 1500 types.
++ */
++
++#define ETH_P_802_3	0x0001		/* Dummy type for 802.3 frames  */
++#define ETH_P_AX25	0x0002		/* Dummy protocol id for AX.25  */
++#define ETH_P_ALL	0x0003		/* Every packet (be careful!!!) */
++#define ETH_P_802_2	0x0004		/* 802.2 frames 		*/
++#define ETH_P_SNAP	0x0005		/* Internal only		*/
++#define ETH_P_DDCMP     0x0006          /* DEC DDCMP: Internal only     */
++#define ETH_P_WAN_PPP   0x0007          /* Dummy type for WAN PPP frames*/
++#define ETH_P_PPP_MP    0x0008          /* Dummy type for PPP MP frames */
++#define ETH_P_LOCALTALK 0x0009		/* Localtalk pseudo type 	*/
++#define ETH_P_CAN	0x000C		/* CAN: Controller Area Network */
++#define ETH_P_CANFD	0x000D		/* CANFD: CAN flexible data rate*/
++#define ETH_P_CANXL	0x000E		/* CANXL: eXtended frame Length */
++#define ETH_P_PPPTALK	0x0010		/* Dummy type for Atalk over PPP*/
++#define ETH_P_TR_802_2	0x0011		/* 802.2 frames 		*/
++#define ETH_P_MOBITEX	0x0015		/* Mobitex (kaz@cafe.net)	*/
++#define ETH_P_CONTROL	0x0016		/* Card specific control frames */
++#define ETH_P_IRDA	0x0017		/* Linux-IrDA			*/
++#define ETH_P_ECONET	0x0018		/* Acorn Econet			*/
++#define ETH_P_HDLC	0x0019		/* HDLC frames			*/
++#define ETH_P_ARCNET	0x001A		/* 1A for ArcNet :-)            */
++#define ETH_P_DSA	0x001B		/* Distributed Switch Arch.	*/
++#define ETH_P_TRAILER	0x001C		/* Trailer switch tagging	*/
++#define ETH_P_PHONET	0x00F5		/* Nokia Phonet frames          */
++#define ETH_P_IEEE802154 0x00F6		/* IEEE802.15.4 frame		*/
++#define ETH_P_CAIF	0x00F7		/* ST-Ericsson CAIF protocol	*/
++#define ETH_P_XDSA	0x00F8		/* Multiplexed DSA protocol	*/
++#define ETH_P_MAP	0x00F9		/* Qualcomm multiplexing and
++					 * aggregation protocol
++					 */
++#define ETH_P_MCTP	0x00FA		/* Management component transport
++					 * protocol packets
++					 */
++
++/*
++ *	This is an Ethernet frame header.
++ */
++
++/* allow libcs like musl to deactivate this, glibc does not implement this. */
++#ifndef __UAPI_DEF_ETHHDR
++#define __UAPI_DEF_ETHHDR		1
++#endif
++
++#if __UAPI_DEF_ETHHDR
++struct ethhdr {
++	unsigned char	h_dest[ETH_ALEN];	/* destination eth addr	*/
++	unsigned char	h_source[ETH_ALEN];	/* source ether addr	*/
++	__be16		h_proto;		/* packet type ID field	*/
++} __attribute__((packed));
++#endif
++
++
++#endif /* _LINUX_IF_ETHER_H */
+diff --git a/src/linux-headers-darwin/linux/if_infiniband.h b/src/linux-headers-darwin/linux/if_infiniband.h
+new file mode 100644
+index 0000000..0fc33bf
+--- /dev/null
++++ b/src/linux-headers-darwin/linux/if_infiniband.h
+@@ -0,0 +1,30 @@
++/* SPDX-License-Identifier: ((GPL-2.0 WITH Linux-syscall-note) OR BSD-2-Clause) */
++/*
++ * This software is available to you under a choice of one of two
++ * licenses.  You may choose to be licensed under the terms of the GNU
++ * General Public License (GPL) Version 2, available at
++ * <http://www.fsf.org/copyleft/gpl.html>, or the OpenIB.org BSD
++ * license, available in the LICENSE.TXT file accompanying this
++ * software.  These details are also available at
++ * <http://www.openfabrics.org/software_license.htm>.
++ *
++ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
++ * EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
++ * MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
++ * NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS
++ * BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN
++ * ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
++ * CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
++ * SOFTWARE.
++ *
++ * Copyright (c) 2004 Topspin Communications.  All rights reserved.
++ *
++ * $Id$
++ */
++
++#ifndef _LINUX_IF_INFINIBAND_H
++#define _LINUX_IF_INFINIBAND_H
++
++#define INFINIBAND_ALEN		20	/* Octets in IPoIB HW addr	*/
++
++#endif /* _LINUX_IF_INFINIBAND_H */
+diff --git a/src/linux-headers-darwin/linux/if_link.h b/src/linux-headers-darwin/linux/if_link.h
+new file mode 100644
+index 0000000..a8c64be
+--- /dev/null
++++ b/src/linux-headers-darwin/linux/if_link.h
+@@ -0,0 +1,2055 @@
++/* SPDX-License-Identifier: GPL-2.0 WITH Linux-syscall-note */
++#ifndef _LINUX_IF_LINK_H
++#define _LINUX_IF_LINK_H
++
++#include <linux/types.h>
++#include <linux/netlink.h>
++
++/* This struct should be in sync with struct rtnl_link_stats64 */
++struct rtnl_link_stats {
++	__u32	rx_packets;
++	__u32	tx_packets;
++	__u32	rx_bytes;
++	__u32	tx_bytes;
++	__u32	rx_errors;
++	__u32	tx_errors;
++	__u32	rx_dropped;
++	__u32	tx_dropped;
++	__u32	multicast;
++	__u32	collisions;
++	/* detailed rx_errors: */
++	__u32	rx_length_errors;
++	__u32	rx_over_errors;
++	__u32	rx_crc_errors;
++	__u32	rx_frame_errors;
++	__u32	rx_fifo_errors;
++	__u32	rx_missed_errors;
++
++	/* detailed tx_errors */
++	__u32	tx_aborted_errors;
++	__u32	tx_carrier_errors;
++	__u32	tx_fifo_errors;
++	__u32	tx_heartbeat_errors;
++	__u32	tx_window_errors;
++
++	/* for cslip etc */
++	__u32	rx_compressed;
++	__u32	tx_compressed;
++
++	__u32	rx_nohandler;
++};
++
++/**
++ * struct rtnl_link_stats64 - The main device statistics structure.
++ *
++ * @rx_packets: Number of good packets received by the interface.
++ *   For hardware interfaces counts all good packets received from the device
++ *   by the host, including packets which host had to drop at various stages
++ *   of processing (even in the driver).
++ *
++ * @tx_packets: Number of packets successfully transmitted.
++ *   For hardware interfaces counts packets which host was able to successfully
++ *   hand over to the device, which does not necessarily mean that packets
++ *   had been successfully transmitted out of the device, only that device
++ *   acknowledged it copied them out of host memory.
++ *
++ * @rx_bytes: Number of good received bytes, corresponding to @rx_packets.
++ *
++ *   For IEEE 802.3 devices should count the length of Ethernet Frames
++ *   excluding the FCS.
++ *
++ * @tx_bytes: Number of good transmitted bytes, corresponding to @tx_packets.
++ *
++ *   For IEEE 802.3 devices should count the length of Ethernet Frames
++ *   excluding the FCS.
++ *
++ * @rx_errors: Total number of bad packets received on this network device.
++ *   This counter must include events counted by @rx_length_errors,
++ *   @rx_crc_errors, @rx_frame_errors and other errors not otherwise
++ *   counted.
++ *
++ * @tx_errors: Total number of transmit problems.
++ *   This counter must include events counter by @tx_aborted_errors,
++ *   @tx_carrier_errors, @tx_fifo_errors, @tx_heartbeat_errors,
++ *   @tx_window_errors and other errors not otherwise counted.
++ *
++ * @rx_dropped: Number of packets received but not processed,
++ *   e.g. due to lack of resources or unsupported protocol.
++ *   For hardware interfaces this counter may include packets discarded
++ *   due to L2 address filtering but should not include packets dropped
++ *   by the device due to buffer exhaustion which are counted separately in
++ *   @rx_missed_errors (since procfs folds those two counters together).
++ *
++ * @tx_dropped: Number of packets dropped on their way to transmission,
++ *   e.g. due to lack of resources.
++ *
++ * @multicast: Multicast packets received.
++ *   For hardware interfaces this statistic is commonly calculated
++ *   at the device level (unlike @rx_packets) and therefore may include
++ *   packets which did not reach the host.
++ *
++ *   For IEEE 802.3 devices this counter may be equivalent to:
++ *
++ *    - 30.3.1.1.21 aMulticastFramesReceivedOK
++ *
++ * @collisions: Number of collisions during packet transmissions.
++ *
++ * @rx_length_errors: Number of packets dropped due to invalid length.
++ *   Part of aggregate "frame" errors in `/proc/net/dev`.
++ *
++ *   For IEEE 802.3 devices this counter should be equivalent to a sum
++ *   of the following attributes:
++ *
++ *    - 30.3.1.1.23 aInRangeLengthErrors
++ *    - 30.3.1.1.24 aOutOfRangeLengthField
++ *    - 30.3.1.1.25 aFrameTooLongErrors
++ *
++ * @rx_over_errors: Receiver FIFO overflow event counter.
++ *
++ *   Historically the count of overflow events. Such events may be
++ *   reported in the receive descriptors or via interrupts, and may
++ *   not correspond one-to-one with dropped packets.
++ *
++ *   The recommended interpretation for high speed interfaces is -
++ *   number of packets dropped because they did not fit into buffers
++ *   provided by the host, e.g. packets larger than MTU or next buffer
++ *   in the ring was not available for a scatter transfer.
++ *
++ *   Part of aggregate "frame" errors in `/proc/net/dev`.
++ *
++ *   This statistics was historically used interchangeably with
++ *   @rx_fifo_errors.
++ *
++ *   This statistic corresponds to hardware events and is not commonly used
++ *   on software devices.
++ *
++ * @rx_crc_errors: Number of packets received with a CRC error.
++ *   Part of aggregate "frame" errors in `/proc/net/dev`.
++ *
++ *   For IEEE 802.3 devices this counter must be equivalent to:
++ *
++ *    - 30.3.1.1.6 aFrameCheckSequenceErrors
++ *
++ * @rx_frame_errors: Receiver frame alignment errors.
++ *   Part of aggregate "frame" errors in `/proc/net/dev`.
++ *
++ *   For IEEE 802.3 devices this counter should be equivalent to:
++ *
++ *    - 30.3.1.1.7 aAlignmentErrors
++ *
++ * @rx_fifo_errors: Receiver FIFO error counter.
++ *
++ *   Historically the count of overflow events. Those events may be
++ *   reported in the receive descriptors or via interrupts, and may
++ *   not correspond one-to-one with dropped packets.
++ *
++ *   This statistics was used interchangeably with @rx_over_errors.
++ *   Not recommended for use in drivers for high speed interfaces.
++ *
++ *   This statistic is used on software devices, e.g. to count software
++ *   packet queue overflow (can) or sequencing errors (GRE).
++ *
++ * @rx_missed_errors: Count of packets missed by the host.
++ *   Folded into the "drop" counter in `/proc/net/dev`.
++ *
++ *   Counts number of packets dropped by the device due to lack
++ *   of buffer space. This usually indicates that the host interface
++ *   is slower than the network interface, or host is not keeping up
++ *   with the receive packet rate.
++ *
++ *   This statistic corresponds to hardware events and is not used
++ *   on software devices.
++ *
++ * @tx_aborted_errors:
++ *   Part of aggregate "carrier" errors in `/proc/net/dev`.
++ *   For IEEE 802.3 devices capable of half-duplex operation this counter
++ *   must be equivalent to:
++ *
++ *    - 30.3.1.1.11 aFramesAbortedDueToXSColls
++ *
++ *   High speed interfaces may use this counter as a general device
++ *   discard counter.
++ *
++ * @tx_carrier_errors: Number of frame transmission errors due to loss
++ *   of carrier during transmission.
++ *   Part of aggregate "carrier" errors in `/proc/net/dev`.
++ *
++ *   For IEEE 802.3 devices this counter must be equivalent to:
++ *
++ *    - 30.3.1.1.13 aCarrierSenseErrors
++ *
++ * @tx_fifo_errors: Number of frame transmission errors due to device
++ *   FIFO underrun / underflow. This condition occurs when the device
++ *   begins transmission of a frame but is unable to deliver the
++ *   entire frame to the transmitter in time for transmission.
++ *   Part of aggregate "carrier" errors in `/proc/net/dev`.
++ *
++ * @tx_heartbeat_errors: Number of Heartbeat / SQE Test errors for
++ *   old half-duplex Ethernet.
++ *   Part of aggregate "carrier" errors in `/proc/net/dev`.
++ *
++ *   For IEEE 802.3 devices possibly equivalent to:
++ *
++ *    - 30.3.2.1.4 aSQETestErrors
++ *
++ * @tx_window_errors: Number of frame transmission errors due
++ *   to late collisions (for Ethernet - after the first 64B of transmission).
++ *   Part of aggregate "carrier" errors in `/proc/net/dev`.
++ *
++ *   For IEEE 802.3 devices this counter must be equivalent to:
++ *
++ *    - 30.3.1.1.10 aLateCollisions
++ *
++ * @rx_compressed: Number of correctly received compressed packets.
++ *   This counters is only meaningful for interfaces which support
++ *   packet compression (e.g. CSLIP, PPP).
++ *
++ * @tx_compressed: Number of transmitted compressed packets.
++ *   This counters is only meaningful for interfaces which support
++ *   packet compression (e.g. CSLIP, PPP).
++ *
++ * @rx_nohandler: Number of packets received on the interface
++ *   but dropped by the networking stack because the device is
++ *   not designated to receive packets (e.g. backup link in a bond).
++ *
++ * @rx_otherhost_dropped: Number of packets dropped due to mismatch
++ *   in destination MAC address.
++ */
++struct rtnl_link_stats64 {
++	__u64	rx_packets;
++	__u64	tx_packets;
++	__u64	rx_bytes;
++	__u64	tx_bytes;
++	__u64	rx_errors;
++	__u64	tx_errors;
++	__u64	rx_dropped;
++	__u64	tx_dropped;
++	__u64	multicast;
++	__u64	collisions;
++
++	/* detailed rx_errors: */
++	__u64	rx_length_errors;
++	__u64	rx_over_errors;
++	__u64	rx_crc_errors;
++	__u64	rx_frame_errors;
++	__u64	rx_fifo_errors;
++	__u64	rx_missed_errors;
++
++	/* detailed tx_errors */
++	__u64	tx_aborted_errors;
++	__u64	tx_carrier_errors;
++	__u64	tx_fifo_errors;
++	__u64	tx_heartbeat_errors;
++	__u64	tx_window_errors;
++
++	/* for cslip etc */
++	__u64	rx_compressed;
++	__u64	tx_compressed;
++	__u64	rx_nohandler;
++
++	__u64	rx_otherhost_dropped;
++};
++
++/* Subset of link stats useful for in-HW collection. Meaning of the fields is as
++ * for struct rtnl_link_stats64.
++ */
++struct rtnl_hw_stats64 {
++	__u64	rx_packets;
++	__u64	tx_packets;
++	__u64	rx_bytes;
++	__u64	tx_bytes;
++	__u64	rx_errors;
++	__u64	tx_errors;
++	__u64	rx_dropped;
++	__u64	tx_dropped;
++	__u64	multicast;
++};
++
++/* The struct should be in sync with struct ifmap */
++struct rtnl_link_ifmap {
++	__u64	mem_start;
++	__u64	mem_end;
++	__u64	base_addr;
++	__u16	irq;
++	__u8	dma;
++	__u8	port;
++};
++
++/*
++ * IFLA_AF_SPEC
++ *   Contains nested attributes for address family specific attributes.
++ *   Each address family may create a attribute with the address family
++ *   number as type and create its own attribute structure in it.
++ *
++ *   Example:
++ *   [IFLA_AF_SPEC] = {
++ *       [AF_INET] = {
++ *           [IFLA_INET_CONF] = ...,
++ *       },
++ *       [AF_INET6] = {
++ *           [IFLA_INET6_FLAGS] = ...,
++ *           [IFLA_INET6_CONF] = ...,
++ *       }
++ *   }
++ */
++
++enum {
++	IFLA_UNSPEC,
++	IFLA_ADDRESS,
++	IFLA_BROADCAST,
++	IFLA_IFNAME,
++	IFLA_MTU,
++	IFLA_LINK,
++	IFLA_QDISC,
++	IFLA_STATS,
++	IFLA_COST,
++#define IFLA_COST IFLA_COST
++	IFLA_PRIORITY,
++#define IFLA_PRIORITY IFLA_PRIORITY
++	IFLA_MASTER,
++#define IFLA_MASTER IFLA_MASTER
++	IFLA_WIRELESS,		/* Wireless Extension event - see wireless.h */
++#define IFLA_WIRELESS IFLA_WIRELESS
++	IFLA_PROTINFO,		/* Protocol specific information for a link */
++#define IFLA_PROTINFO IFLA_PROTINFO
++	IFLA_TXQLEN,
++#define IFLA_TXQLEN IFLA_TXQLEN
++	IFLA_MAP,
++#define IFLA_MAP IFLA_MAP
++	IFLA_WEIGHT,
++#define IFLA_WEIGHT IFLA_WEIGHT
++	IFLA_OPERSTATE,
++	IFLA_LINKMODE,
++	IFLA_LINKINFO,
++#define IFLA_LINKINFO IFLA_LINKINFO
++	IFLA_NET_NS_PID,
++	IFLA_IFALIAS,
++	IFLA_NUM_VF,		/* Number of VFs if device is SR-IOV PF */
++	IFLA_VFINFO_LIST,
++	IFLA_STATS64,
++	IFLA_VF_PORTS,
++	IFLA_PORT_SELF,
++	IFLA_AF_SPEC,
++	IFLA_GROUP,		/* Group the device belongs to */
++	IFLA_NET_NS_FD,
++	IFLA_EXT_MASK,		/* Extended info mask, VFs, etc */
++	IFLA_PROMISCUITY,	/* Promiscuity count: > 0 means acts PROMISC */
++#define IFLA_PROMISCUITY IFLA_PROMISCUITY
++	IFLA_NUM_TX_QUEUES,
++	IFLA_NUM_RX_QUEUES,
++	IFLA_CARRIER,
++	IFLA_PHYS_PORT_ID,
++	IFLA_CARRIER_CHANGES,
++	IFLA_PHYS_SWITCH_ID,
++	IFLA_LINK_NETNSID,
++	IFLA_PHYS_PORT_NAME,
++	IFLA_PROTO_DOWN,
++	IFLA_GSO_MAX_SEGS,
++	IFLA_GSO_MAX_SIZE,
++	IFLA_PAD,
++	IFLA_XDP,
++	IFLA_EVENT,
++	IFLA_NEW_NETNSID,
++	IFLA_IF_NETNSID,
++	IFLA_TARGET_NETNSID = IFLA_IF_NETNSID, /* new alias */
++	IFLA_CARRIER_UP_COUNT,
++	IFLA_CARRIER_DOWN_COUNT,
++	IFLA_NEW_IFINDEX,
++	IFLA_MIN_MTU,
++	IFLA_MAX_MTU,
++	IFLA_PROP_LIST,
++	IFLA_ALT_IFNAME, /* Alternative ifname */
++	IFLA_PERM_ADDRESS,
++	IFLA_PROTO_DOWN_REASON,
++
++	/* device (sysfs) name as parent, used instead
++	 * of IFLA_LINK where there's no parent netdev
++	 */
++	IFLA_PARENT_DEV_NAME,
++	IFLA_PARENT_DEV_BUS_NAME,
++	IFLA_GRO_MAX_SIZE,
++	IFLA_TSO_MAX_SIZE,
++	IFLA_TSO_MAX_SEGS,
++	IFLA_ALLMULTI,		/* Allmulti count: > 0 means acts ALLMULTI */
++
++	IFLA_DEVLINK_PORT,
++
++	IFLA_GSO_IPV4_MAX_SIZE,
++	IFLA_GRO_IPV4_MAX_SIZE,
++	IFLA_DPLL_PIN,
++	IFLA_MAX_PACING_OFFLOAD_HORIZON,
++	IFLA_NETNS_IMMUTABLE,
++	IFLA_HEADROOM,
++	IFLA_TAILROOM,
++	__IFLA_MAX
++};
++
++
++#define IFLA_MAX (__IFLA_MAX - 1)
++
++enum {
++	IFLA_PROTO_DOWN_REASON_UNSPEC,
++	IFLA_PROTO_DOWN_REASON_MASK,	/* u32, mask for reason bits */
++	IFLA_PROTO_DOWN_REASON_VALUE,   /* u32, reason bit value */
++
++	__IFLA_PROTO_DOWN_REASON_CNT,
++	IFLA_PROTO_DOWN_REASON_MAX = __IFLA_PROTO_DOWN_REASON_CNT - 1
++};
++
++/* backwards compatibility for userspace */
++#define IFLA_RTA(r)  ((struct rtattr*)(((char*)(r)) + NLMSG_ALIGN(sizeof(struct ifinfomsg))))
++#define IFLA_PAYLOAD(n) NLMSG_PAYLOAD(n,sizeof(struct ifinfomsg))
++
++enum {
++	IFLA_INET_UNSPEC,
++	IFLA_INET_CONF,
++	__IFLA_INET_MAX,
++};
++
++#define IFLA_INET_MAX (__IFLA_INET_MAX - 1)
++
++/* ifi_flags.
++
++   IFF_* flags.
++
++   The only change is:
++   IFF_LOOPBACK, IFF_BROADCAST and IFF_POINTOPOINT are
++   more not changeable by user. They describe link media
++   characteristics and set by device driver.
++
++   Comments:
++   - Combination IFF_BROADCAST|IFF_POINTOPOINT is invalid
++   - If neither of these three flags are set;
++     the interface is NBMA.
++
++   - IFF_MULTICAST does not mean anything special:
++   multicasts can be used on all not-NBMA links.
++   IFF_MULTICAST means that this media uses special encapsulation
++   for multicast frames. Apparently, all IFF_POINTOPOINT and
++   IFF_BROADCAST devices are able to use multicasts too.
++ */
++
++/* IFLA_LINK.
++   For usual devices it is equal ifi_index.
++   If it is a "virtual interface" (f.e. tunnel), ifi_link
++   can point to real physical interface (f.e. for bandwidth calculations),
++   or maybe 0, what means, that real media is unknown (usual
++   for IPIP tunnels, when route to endpoint is allowed to change)
++ */
++
++/* Subtype attributes for IFLA_PROTINFO */
++enum {
++	IFLA_INET6_UNSPEC,
++	IFLA_INET6_FLAGS,	/* link flags			*/
++	IFLA_INET6_CONF,	/* sysctl parameters		*/
++	IFLA_INET6_STATS,	/* statistics			*/
++	IFLA_INET6_MCAST,	/* MC things. What of them?	*/
++	IFLA_INET6_CACHEINFO,	/* time values and max reasm size */
++	IFLA_INET6_ICMP6STATS,	/* statistics (icmpv6)		*/
++	IFLA_INET6_TOKEN,	/* device token			*/
++	IFLA_INET6_ADDR_GEN_MODE, /* implicit address generator mode */
++	IFLA_INET6_RA_MTU,	/* mtu carried in the RA message */
++	__IFLA_INET6_MAX
++};
++
++#define IFLA_INET6_MAX	(__IFLA_INET6_MAX - 1)
++
++enum in6_addr_gen_mode {
++	IN6_ADDR_GEN_MODE_EUI64,
++	IN6_ADDR_GEN_MODE_NONE,
++	IN6_ADDR_GEN_MODE_STABLE_PRIVACY,
++	IN6_ADDR_GEN_MODE_RANDOM,
++};
++
++/* Bridge section */
++
++/**
++ * DOC: Bridge enum definition
++ *
++ * Please *note* that the timer values in the following section are expected
++ * in clock_t format, which is seconds multiplied by USER_HZ (generally
++ * defined as 100).
++ *
++ * @IFLA_BR_FORWARD_DELAY
++ *   The bridge forwarding delay is the time spent in LISTENING state
++ *   (before moving to LEARNING) and in LEARNING state (before moving
++ *   to FORWARDING). Only relevant if STP is enabled.
++ *
++ *   The valid values are between (2 * USER_HZ) and (30 * USER_HZ).
++ *   The default value is (15 * USER_HZ).
++ *
++ * @IFLA_BR_HELLO_TIME
++ *   The time between hello packets sent by the bridge, when it is a root
++ *   bridge or a designated bridge. Only relevant if STP is enabled.
++ *
++ *   The valid values are between (1 * USER_HZ) and (10 * USER_HZ).
++ *   The default value is (2 * USER_HZ).
++ *
++ * @IFLA_BR_MAX_AGE
++ *   The hello packet timeout is the time until another bridge in the
++ *   spanning tree is assumed to be dead, after reception of its last hello
++ *   message. Only relevant if STP is enabled.
++ *
++ *   The valid values are between (6 * USER_HZ) and (40 * USER_HZ).
++ *   The default value is (20 * USER_HZ).
++ *
++ * @IFLA_BR_AGEING_TIME
++ *   Configure the bridge's FDB entries aging time. It is the time a MAC
++ *   address will be kept in the FDB after a packet has been received from
++ *   that address. After this time has passed, entries are cleaned up.
++ *   Allow values outside the 802.1 standard specification for special cases:
++ *
++ *     * 0 - entry never ages (all permanent)
++ *     * 1 - entry disappears (no persistence)
++ *
++ *   The default value is (300 * USER_HZ).
++ *
++ * @IFLA_BR_STP_STATE
++ *   Turn spanning tree protocol on (*IFLA_BR_STP_STATE* > 0) or off
++ *   (*IFLA_BR_STP_STATE* == 0) for this bridge.
++ *
++ *   The default value is 0 (disabled).
++ *
++ * @IFLA_BR_PRIORITY
++ *   Set this bridge's spanning tree priority, used during STP root bridge
++ *   election.
++ *
++ *   The valid values are between 0 and 65535.
++ *
++ * @IFLA_BR_VLAN_FILTERING
++ *   Turn VLAN filtering on (*IFLA_BR_VLAN_FILTERING* > 0) or off
++ *   (*IFLA_BR_VLAN_FILTERING* == 0). When disabled, the bridge will not
++ *   consider the VLAN tag when handling packets.
++ *
++ *   The default value is 0 (disabled).
++ *
++ * @IFLA_BR_VLAN_PROTOCOL
++ *   Set the protocol used for VLAN filtering.
++ *
++ *   The valid values are 0x8100(802.1Q) or 0x88A8(802.1AD). The default value
++ *   is 0x8100(802.1Q).
++ *
++ * @IFLA_BR_GROUP_FWD_MASK
++ *   The group forwarding mask. This is the bitmask that is applied to
++ *   decide whether to forward incoming frames destined to link-local
++ *   addresses (of the form 01:80:C2:00:00:0X).
++ *
++ *   The default value is 0, which means the bridge does not forward any
++ *   link-local frames coming on this port.
++ *
++ * @IFLA_BR_ROOT_ID
++ *   The bridge root id, read only.
++ *
++ * @IFLA_BR_BRIDGE_ID
++ *   The bridge id, read only.
++ *
++ * @IFLA_BR_ROOT_PORT
++ *   The bridge root port, read only.
++ *
++ * @IFLA_BR_ROOT_PATH_COST
++ *   The bridge root path cost, read only.
++ *
++ * @IFLA_BR_TOPOLOGY_CHANGE
++ *   The bridge topology change, read only.
++ *
++ * @IFLA_BR_TOPOLOGY_CHANGE_DETECTED
++ *   The bridge topology change detected, read only.
++ *
++ * @IFLA_BR_HELLO_TIMER
++ *   The bridge hello timer, read only.
++ *
++ * @IFLA_BR_TCN_TIMER
++ *   The bridge tcn timer, read only.
++ *
++ * @IFLA_BR_TOPOLOGY_CHANGE_TIMER
++ *   The bridge topology change timer, read only.
++ *
++ * @IFLA_BR_GC_TIMER
++ *   The bridge gc timer, read only.
++ *
++ * @IFLA_BR_GROUP_ADDR
++ *   Set the MAC address of the multicast group this bridge uses for STP.
++ *   The address must be a link-local address in standard Ethernet MAC address
++ *   format. It is an address of the form 01:80:C2:00:00:0X, with X in [0, 4..f].
++ *
++ *   The default value is 0.
++ *
++ * @IFLA_BR_FDB_FLUSH
++ *   Flush bridge's fdb dynamic entries.
++ *
++ * @IFLA_BR_MCAST_ROUTER
++ *   Set bridge's multicast router if IGMP snooping is enabled.
++ *   The valid values are:
++ *
++ *     * 0 - disabled.
++ *     * 1 - automatic (queried).
++ *     * 2 - permanently enabled.
++ *
++ *   The default value is 1.
++ *
++ * @IFLA_BR_MCAST_SNOOPING
++ *   Turn multicast snooping on (*IFLA_BR_MCAST_SNOOPING* > 0) or off
++ *   (*IFLA_BR_MCAST_SNOOPING* == 0).
++ *
++ *   The default value is 1.
++ *
++ * @IFLA_BR_MCAST_QUERY_USE_IFADDR
++ *   If enabled use the bridge's own IP address as source address for IGMP
++ *   queries (*IFLA_BR_MCAST_QUERY_USE_IFADDR* > 0) or the default of 0.0.0.0
++ *   (*IFLA_BR_MCAST_QUERY_USE_IFADDR* == 0).
++ *
++ *   The default value is 0 (disabled).
++ *
++ * @IFLA_BR_MCAST_QUERIER
++ *   Enable (*IFLA_BR_MULTICAST_QUERIER* > 0) or disable
++ *   (*IFLA_BR_MULTICAST_QUERIER* == 0) IGMP querier, ie sending of multicast
++ *   queries by the bridge.
++ *
++ *   The default value is 0 (disabled).
++ *
++ * @IFLA_BR_MCAST_HASH_ELASTICITY
++ *   Set multicast database hash elasticity, It is the maximum chain length in
++ *   the multicast hash table. This attribute is *deprecated* and the value
++ *   is always 16.
++ *
++ * @IFLA_BR_MCAST_HASH_MAX
++ *   Set maximum size of the multicast hash table
++ *
++ *   The default value is 4096, the value must be a power of 2.
++ *
++ * @IFLA_BR_MCAST_LAST_MEMBER_CNT
++ *   The Last Member Query Count is the number of Group-Specific Queries
++ *   sent before the router assumes there are no local members. The Last
++ *   Member Query Count is also the number of Group-and-Source-Specific
++ *   Queries sent before the router assumes there are no listeners for a
++ *   particular source.
++ *
++ *   The default value is 2.
++ *
++ * @IFLA_BR_MCAST_STARTUP_QUERY_CNT
++ *   The Startup Query Count is the number of Queries sent out on startup,
++ *   separated by the Startup Query Interval.
++ *
++ *   The default value is 2.
++ *
++ * @IFLA_BR_MCAST_LAST_MEMBER_INTVL
++ *   The Last Member Query Interval is the Max Response Time inserted into
++ *   Group-Specific Queries sent in response to Leave Group messages, and
++ *   is also the amount of time between Group-Specific Query messages.
++ *
++ *   The default value is (1 * USER_HZ).
++ *
++ * @IFLA_BR_MCAST_MEMBERSHIP_INTVL
++ *   The interval after which the bridge will leave a group, if no membership
++ *   reports for this group are received.
++ *
++ *   The default value is (260 * USER_HZ).
++ *
++ * @IFLA_BR_MCAST_QUERIER_INTVL
++ *   The interval between queries sent by other routers. if no queries are
++ *   seen after this delay has passed, the bridge will start to send its own
++ *   queries (as if *IFLA_BR_MCAST_QUERIER_INTVL* was enabled).
++ *
++ *   The default value is (255 * USER_HZ).
++ *
++ * @IFLA_BR_MCAST_QUERY_INTVL
++ *   The Query Interval is the interval between General Queries sent by
++ *   the Querier.
++ *
++ *   The default value is (125 * USER_HZ). The minimum value is (1 * USER_HZ).
++ *
++ * @IFLA_BR_MCAST_QUERY_RESPONSE_INTVL
++ *   The Max Response Time used to calculate the Max Resp Code inserted
++ *   into the periodic General Queries.
++ *
++ *   The default value is (10 * USER_HZ).
++ *
++ * @IFLA_BR_MCAST_STARTUP_QUERY_INTVL
++ *   The interval between queries in the startup phase.
++ *
++ *   The default value is (125 * USER_HZ) / 4. The minimum value is (1 * USER_HZ).
++ *
++ * @IFLA_BR_NF_CALL_IPTABLES
++ *   Enable (*NF_CALL_IPTABLES* > 0) or disable (*NF_CALL_IPTABLES* == 0)
++ *   iptables hooks on the bridge.
++ *
++ *   The default value is 0 (disabled).
++ *
++ * @IFLA_BR_NF_CALL_IP6TABLES
++ *   Enable (*NF_CALL_IP6TABLES* > 0) or disable (*NF_CALL_IP6TABLES* == 0)
++ *   ip6tables hooks on the bridge.
++ *
++ *   The default value is 0 (disabled).
++ *
++ * @IFLA_BR_NF_CALL_ARPTABLES
++ *   Enable (*NF_CALL_ARPTABLES* > 0) or disable (*NF_CALL_ARPTABLES* == 0)
++ *   arptables hooks on the bridge.
++ *
++ *   The default value is 0 (disabled).
++ *
++ * @IFLA_BR_VLAN_DEFAULT_PVID
++ *   VLAN ID applied to untagged and priority-tagged incoming packets.
++ *
++ *   The default value is 1. Setting to the special value 0 makes all ports of
++ *   this bridge not have a PVID by default, which means that they will
++ *   not accept VLAN-untagged traffic.
++ *
++ * @IFLA_BR_PAD
++ *   Bridge attribute padding type for netlink message.
++ *
++ * @IFLA_BR_VLAN_STATS_ENABLED
++ *   Enable (*IFLA_BR_VLAN_STATS_ENABLED* == 1) or disable
++ *   (*IFLA_BR_VLAN_STATS_ENABLED* == 0) per-VLAN stats accounting.
++ *
++ *   The default value is 0 (disabled).
++ *
++ * @IFLA_BR_MCAST_STATS_ENABLED
++ *   Enable (*IFLA_BR_MCAST_STATS_ENABLED* > 0) or disable
++ *   (*IFLA_BR_MCAST_STATS_ENABLED* == 0) multicast (IGMP/MLD) stats
++ *   accounting.
++ *
++ *   The default value is 0 (disabled).
++ *
++ * @IFLA_BR_MCAST_IGMP_VERSION
++ *   Set the IGMP version.
++ *
++ *   The valid values are 2 and 3. The default value is 2.
++ *
++ * @IFLA_BR_MCAST_MLD_VERSION
++ *   Set the MLD version.
++ *
++ *   The valid values are 1 and 2. The default value is 1.
++ *
++ * @IFLA_BR_VLAN_STATS_PER_PORT
++ *   Enable (*IFLA_BR_VLAN_STATS_PER_PORT* == 1) or disable
++ *   (*IFLA_BR_VLAN_STATS_PER_PORT* == 0) per-VLAN per-port stats accounting.
++ *   Can be changed only when there are no port VLANs configured.
++ *
++ *   The default value is 0 (disabled).
++ *
++ * @IFLA_BR_MULTI_BOOLOPT
++ *   The multi_boolopt is used to control new boolean options to avoid adding
++ *   new netlink attributes. You can look at ``enum br_boolopt_id`` for those
++ *   options.
++ *
++ * @IFLA_BR_MCAST_QUERIER_STATE
++ *   Bridge mcast querier states, read only.
++ *
++ * @IFLA_BR_FDB_N_LEARNED
++ *   The number of dynamically learned FDB entries for the current bridge,
++ *   read only.
++ *
++ * @IFLA_BR_FDB_MAX_LEARNED
++ *   Set the number of max dynamically learned FDB entries for the current
++ *   bridge.
++ *
++ * @IFLA_BR_STP_MODE
++ *   Set the STP mode for the bridge, which controls how the bridge
++ *   selects between userspace and kernel STP. The valid values are
++ *   documented below in the ``BR_STP_MODE_*`` constants.
++ */
++enum {
++	IFLA_BR_UNSPEC,
++	IFLA_BR_FORWARD_DELAY,
++	IFLA_BR_HELLO_TIME,
++	IFLA_BR_MAX_AGE,
++	IFLA_BR_AGEING_TIME,
++	IFLA_BR_STP_STATE,
++	IFLA_BR_PRIORITY,
++	IFLA_BR_VLAN_FILTERING,
++	IFLA_BR_VLAN_PROTOCOL,
++	IFLA_BR_GROUP_FWD_MASK,
++	IFLA_BR_ROOT_ID,
++	IFLA_BR_BRIDGE_ID,
++	IFLA_BR_ROOT_PORT,
++	IFLA_BR_ROOT_PATH_COST,
++	IFLA_BR_TOPOLOGY_CHANGE,
++	IFLA_BR_TOPOLOGY_CHANGE_DETECTED,
++	IFLA_BR_HELLO_TIMER,
++	IFLA_BR_TCN_TIMER,
++	IFLA_BR_TOPOLOGY_CHANGE_TIMER,
++	IFLA_BR_GC_TIMER,
++	IFLA_BR_GROUP_ADDR,
++	IFLA_BR_FDB_FLUSH,
++	IFLA_BR_MCAST_ROUTER,
++	IFLA_BR_MCAST_SNOOPING,
++	IFLA_BR_MCAST_QUERY_USE_IFADDR,
++	IFLA_BR_MCAST_QUERIER,
++	IFLA_BR_MCAST_HASH_ELASTICITY,
++	IFLA_BR_MCAST_HASH_MAX,
++	IFLA_BR_MCAST_LAST_MEMBER_CNT,
++	IFLA_BR_MCAST_STARTUP_QUERY_CNT,
++	IFLA_BR_MCAST_LAST_MEMBER_INTVL,
++	IFLA_BR_MCAST_MEMBERSHIP_INTVL,
++	IFLA_BR_MCAST_QUERIER_INTVL,
++	IFLA_BR_MCAST_QUERY_INTVL,
++	IFLA_BR_MCAST_QUERY_RESPONSE_INTVL,
++	IFLA_BR_MCAST_STARTUP_QUERY_INTVL,
++	IFLA_BR_NF_CALL_IPTABLES,
++	IFLA_BR_NF_CALL_IP6TABLES,
++	IFLA_BR_NF_CALL_ARPTABLES,
++	IFLA_BR_VLAN_DEFAULT_PVID,
++	IFLA_BR_PAD,
++	IFLA_BR_VLAN_STATS_ENABLED,
++	IFLA_BR_MCAST_STATS_ENABLED,
++	IFLA_BR_MCAST_IGMP_VERSION,
++	IFLA_BR_MCAST_MLD_VERSION,
++	IFLA_BR_VLAN_STATS_PER_PORT,
++	IFLA_BR_MULTI_BOOLOPT,
++	IFLA_BR_MCAST_QUERIER_STATE,
++	IFLA_BR_FDB_N_LEARNED,
++	IFLA_BR_FDB_MAX_LEARNED,
++	IFLA_BR_STP_MODE,
++	__IFLA_BR_MAX,
++};
++
++#define IFLA_BR_MAX	(__IFLA_BR_MAX - 1)
++
++/**
++ * DOC: Bridge STP mode values
++ *
++ * @BR_STP_MODE_AUTO
++ *   Default. The kernel invokes the ``/sbin/bridge-stp`` helper to hand
++ *   the bridge to a userspace STP daemon (e.g. mstpd). Only attempted in
++ *   the initial network namespace; in other namespaces this falls back to
++ *   kernel STP.
++ *
++ * @BR_STP_MODE_USER
++ *   Directly enable userspace STP (``BR_USER_STP``) without invoking the
++ *   ``/sbin/bridge-stp`` helper. Works in any network namespace.
++ *   Userspace is responsible for ensuring an STP daemon manages the
++ *   bridge.
++ *
++ * @BR_STP_MODE_KERNEL
++ *   Directly enable kernel STP (``BR_KERNEL_STP``) without invoking the
++ *   helper.
++ *
++ * The mode controls how the bridge selects between userspace and kernel
++ * STP when STP is enabled via ``IFLA_BR_STP_STATE``. It can only be
++ * changed while STP is disabled (``IFLA_BR_STP_STATE`` == 0), returns
++ * ``-EBUSY`` otherwise. The default value is ``BR_STP_MODE_AUTO``.
++ */
++enum br_stp_mode {
++	BR_STP_MODE_AUTO,
++	BR_STP_MODE_USER,
++	BR_STP_MODE_KERNEL,
++	__BR_STP_MODE_MAX
++};
++
++#define BR_STP_MODE_MAX (__BR_STP_MODE_MAX - 1)
++
++struct ifla_bridge_id {
++	__u8	prio[2];
++	__u8	addr[6]; /* ETH_ALEN */
++};
++
++/**
++ * DOC: Bridge mode enum definition
++ *
++ * @BRIDGE_MODE_HAIRPIN
++ *   Controls whether traffic may be sent back out of the port on which it
++ *   was received. This option is also called reflective relay mode, and is
++ *   used to support basic VEPA (Virtual Ethernet Port Aggregator)
++ *   capabilities. By default, this flag is turned off and the bridge will
++ *   not forward traffic back out of the receiving port.
++ */
++enum {
++	BRIDGE_MODE_UNSPEC,
++	BRIDGE_MODE_HAIRPIN,
++};
++
++/**
++ * DOC: Bridge port enum definition
++ *
++ * @IFLA_BRPORT_STATE
++ *   The operation state of the port. Here are the valid values.
++ *
++ *     * 0 - port is in STP *DISABLED* state. Make this port completely
++ *       inactive for STP. This is also called BPDU filter and could be used
++ *       to disable STP on an untrusted port, like a leaf virtual device.
++ *       The traffic forwarding is also stopped on this port.
++ *     * 1 - port is in STP *LISTENING* state. Only valid if STP is enabled
++ *       on the bridge. In this state the port listens for STP BPDUs and
++ *       drops all other traffic frames.
++ *     * 2 - port is in STP *LEARNING* state. Only valid if STP is enabled on
++ *       the bridge. In this state the port will accept traffic only for the
++ *       purpose of updating MAC address tables.
++ *     * 3 - port is in STP *FORWARDING* state. Port is fully active.
++ *     * 4 - port is in STP *BLOCKING* state. Only valid if STP is enabled on
++ *       the bridge. This state is used during the STP election process.
++ *       In this state, port will only process STP BPDUs.
++ *
++ * @IFLA_BRPORT_PRIORITY
++ *   The STP port priority. The valid values are between 0 and 255.
++ *
++ * @IFLA_BRPORT_COST
++ *   The STP path cost of the port. The valid values are between 1 and 65535.
++ *
++ * @IFLA_BRPORT_MODE
++ *   Set the bridge port mode. See *BRIDGE_MODE_HAIRPIN* for more details.
++ *
++ * @IFLA_BRPORT_GUARD
++ *   Controls whether STP BPDUs will be processed by the bridge port. By
++ *   default, the flag is turned off to allow BPDU processing. Turning this
++ *   flag on will disable the bridge port if a STP BPDU packet is received.
++ *
++ *   If the bridge has Spanning Tree enabled, hostile devices on the network
++ *   may send BPDU on a port and cause network failure. Setting *guard on*
++ *   will detect and stop this by disabling the port. The port will be
++ *   restarted if the link is brought down, or removed and reattached.
++ *
++ * @IFLA_BRPORT_PROTECT
++ *   Controls whether a given port is allowed to become a root port or not.
++ *   Only used when STP is enabled on the bridge. By default the flag is off.
++ *
++ *   This feature is also called root port guard. If BPDU is received from a
++ *   leaf (edge) port, it should not be elected as root port. This could
++ *   be used if using STP on a bridge and the downstream bridges are not fully
++ *   trusted; this prevents a hostile guest from rerouting traffic.
++ *
++ * @IFLA_BRPORT_FAST_LEAVE
++ *   This flag allows the bridge to immediately stop multicast traffic
++ *   forwarding on a port that receives an IGMP Leave message. It is only used
++ *   when IGMP snooping is enabled on the bridge. By default the flag is off.
++ *
++ * @IFLA_BRPORT_LEARNING
++ *   Controls whether a given port will learn *source* MAC addresses from
++ *   received traffic or not. Also controls whether dynamic FDB entries
++ *   (which can also be added by software) will be refreshed by incoming
++ *   traffic. By default this flag is on.
++ *
++ * @IFLA_BRPORT_UNICAST_FLOOD
++ *   Controls whether unicast traffic for which there is no FDB entry will
++ *   be flooded towards this port. By default this flag is on.
++ *
++ * @IFLA_BRPORT_PROXYARP
++ *   Enable proxy ARP on this port.
++ *
++ * @IFLA_BRPORT_LEARNING_SYNC
++ *   Controls whether a given port will sync MAC addresses learned on device
++ *   port to bridge FDB.
++ *
++ * @IFLA_BRPORT_PROXYARP_WIFI
++ *   Enable proxy ARP on this port which meets extended requirements by
++ *   IEEE 802.11 and Hotspot 2.0 specifications.
++ *
++ * @IFLA_BRPORT_ROOT_ID
++ *
++ * @IFLA_BRPORT_BRIDGE_ID
++ *
++ * @IFLA_BRPORT_DESIGNATED_PORT
++ *
++ * @IFLA_BRPORT_DESIGNATED_COST
++ *
++ * @IFLA_BRPORT_ID
++ *
++ * @IFLA_BRPORT_NO
++ *
++ * @IFLA_BRPORT_TOPOLOGY_CHANGE_ACK
++ *
++ * @IFLA_BRPORT_CONFIG_PENDING
++ *
++ * @IFLA_BRPORT_MESSAGE_AGE_TIMER
++ *
++ * @IFLA_BRPORT_FORWARD_DELAY_TIMER
++ *
++ * @IFLA_BRPORT_HOLD_TIMER
++ *
++ * @IFLA_BRPORT_FLUSH
++ *   Flush bridge ports' fdb dynamic entries.
++ *
++ * @IFLA_BRPORT_MULTICAST_ROUTER
++ *   Configure the port's multicast router presence. A port with
++ *   a multicast router will receive all multicast traffic.
++ *   The valid values are:
++ *
++ *     * 0 disable multicast routers on this port
++ *     * 1 let the system detect the presence of routers (default)
++ *     * 2 permanently enable multicast traffic forwarding on this port
++ *     * 3 enable multicast routers temporarily on this port, not depending
++ *         on incoming queries.
++ *
++ * @IFLA_BRPORT_PAD
++ *
++ * @IFLA_BRPORT_MCAST_FLOOD
++ *   Controls whether a given port will flood multicast traffic for which
++ *   there is no MDB entry. By default this flag is on.
++ *
++ * @IFLA_BRPORT_MCAST_TO_UCAST
++ *   Controls whether a given port will replicate packets using unicast
++ *   instead of multicast. By default this flag is off.
++ *
++ *   This is done by copying the packet per host and changing the multicast
++ *   destination MAC to a unicast one accordingly.
++ *
++ *   *mcast_to_unicast* works on top of the multicast snooping feature of the
++ *   bridge. Which means unicast copies are only delivered to hosts which
++ *   are interested in unicast and signaled this via IGMP/MLD reports previously.
++ *
++ *   This feature is intended for interface types which have a more reliable
++ *   and/or efficient way to deliver unicast packets than broadcast ones
++ *   (e.g. WiFi).
++ *
++ *   However, it should only be enabled on interfaces where no IGMPv2/MLDv1
++ *   report suppression takes place. IGMP/MLD report suppression issue is
++ *   usually overcome by the network daemon (supplicant) enabling AP isolation
++ *   and by that separating all STAs.
++ *
++ *   Delivery of STA-to-STA IP multicast is made possible again by enabling
++ *   and utilizing the bridge hairpin mode, which considers the incoming port
++ *   as a potential outgoing port, too (see *BRIDGE_MODE_HAIRPIN* option).
++ *   Hairpin mode is performed after multicast snooping, therefore leading
++ *   to only deliver reports to STAs running a multicast router.
++ *
++ * @IFLA_BRPORT_VLAN_TUNNEL
++ *   Controls whether vlan to tunnel mapping is enabled on the port.
++ *   By default this flag is off.
++ *
++ * @IFLA_BRPORT_BCAST_FLOOD
++ *   Controls flooding of broadcast traffic on the given port. By default
++ *   this flag is on.
++ *
++ * @IFLA_BRPORT_GROUP_FWD_MASK
++ *   Set the group forward mask. This is a bitmask that is applied to
++ *   decide whether to forward incoming frames destined to link-local
++ *   addresses. The addresses of the form are 01:80:C2:00:00:0X (defaults
++ *   to 0, which means the bridge does not forward any link-local frames
++ *   coming on this port).
++ *
++ * @IFLA_BRPORT_NEIGH_SUPPRESS
++ *   Controls whether neighbor discovery (arp and nd) proxy and suppression
++ *   is enabled on the port. By default this flag is off.
++ *
++ * @IFLA_BRPORT_ISOLATED
++ *   Controls whether a given port will be isolated, which means it will be
++ *   able to communicate with non-isolated ports only. By default this
++ *   flag is off.
++ *
++ * @IFLA_BRPORT_BACKUP_PORT
++ *   Set a backup port. If the port loses carrier all traffic will be
++ *   redirected to the configured backup port. Set the value to 0 to disable
++ *   it.
++ *
++ * @IFLA_BRPORT_MRP_RING_OPEN
++ *
++ * @IFLA_BRPORT_MRP_IN_OPEN
++ *
++ * @IFLA_BRPORT_MCAST_EHT_HOSTS_LIMIT
++ *   The number of per-port EHT hosts limit. The default value is 512.
++ *   Setting to 0 is not allowed.
++ *
++ * @IFLA_BRPORT_MCAST_EHT_HOSTS_CNT
++ *   The current number of tracked hosts, read only.
++ *
++ * @IFLA_BRPORT_LOCKED
++ *   Controls whether a port will be locked, meaning that hosts behind the
++ *   port will not be able to communicate through the port unless an FDB
++ *   entry with the unit's MAC address is in the FDB. The common use case is
++ *   that hosts are allowed access through authentication with the IEEE 802.1X
++ *   protocol or based on whitelists. By default this flag is off.
++ *
++ *   Please note that secure 802.1X deployments should always use the
++ *   *BR_BOOLOPT_NO_LL_LEARN* flag, to not permit the bridge to populate its
++ *   FDB based on link-local (EAPOL) traffic received on the port.
++ *
++ * @IFLA_BRPORT_MAB
++ *   Controls whether a port will use MAC Authentication Bypass (MAB), a
++ *   technique through which select MAC addresses may be allowed on a locked
++ *   port, without using 802.1X authentication. Packets with an unknown source
++ *   MAC address generates a "locked" FDB entry on the incoming bridge port.
++ *   The common use case is for user space to react to these bridge FDB
++ *   notifications and optionally replace the locked FDB entry with a normal
++ *   one, allowing traffic to pass for whitelisted MAC addresses.
++ *
++ *   Setting this flag also requires *IFLA_BRPORT_LOCKED* and
++ *   *IFLA_BRPORT_LEARNING*. *IFLA_BRPORT_LOCKED* ensures that unauthorized
++ *   data packets are dropped, and *IFLA_BRPORT_LEARNING* allows the dynamic
++ *   FDB entries installed by user space (as replacements for the locked FDB
++ *   entries) to be refreshed and/or aged out.
++ *
++ * @IFLA_BRPORT_MCAST_N_GROUPS
++ *
++ * @IFLA_BRPORT_MCAST_MAX_GROUPS
++ *   Sets the maximum number of MDB entries that can be registered for a
++ *   given port. Attempts to register more MDB entries at the port than this
++ *   limit allows will be rejected, whether they are done through netlink
++ *   (e.g. the bridge tool), or IGMP or MLD membership reports. Setting a
++ *   limit of 0 disables the limit. The default value is 0.
++ *
++ * @IFLA_BRPORT_NEIGH_VLAN_SUPPRESS
++ *   Controls whether neighbor discovery (arp and nd) proxy and suppression is
++ *   enabled for a given port. By default this flag is off.
++ *
++ *   Note that this option only takes effect when *IFLA_BRPORT_NEIGH_SUPPRESS*
++ *   is enabled for a given port.
++ *
++ * @IFLA_BRPORT_BACKUP_NHID
++ *   The FDB nexthop object ID to attach to packets being redirected to a
++ *   backup port that has VLAN tunnel mapping enabled (via the
++ *   *IFLA_BRPORT_VLAN_TUNNEL* option). Setting a value of 0 (default) has
++ *   the effect of not attaching any ID.
++ */
++enum {
++	IFLA_BRPORT_UNSPEC,
++	IFLA_BRPORT_STATE,	/* Spanning tree state     */
++	IFLA_BRPORT_PRIORITY,	/* "             priority  */
++	IFLA_BRPORT_COST,	/* "             cost      */
++	IFLA_BRPORT_MODE,	/* mode (hairpin)          */
++	IFLA_BRPORT_GUARD,	/* bpdu guard              */
++	IFLA_BRPORT_PROTECT,	/* root port protection    */
++	IFLA_BRPORT_FAST_LEAVE,	/* multicast fast leave    */
++	IFLA_BRPORT_LEARNING,	/* mac learning */
++	IFLA_BRPORT_UNICAST_FLOOD, /* flood unicast traffic */
++	IFLA_BRPORT_PROXYARP,	/* proxy ARP */
++	IFLA_BRPORT_LEARNING_SYNC, /* mac learning sync from device */
++	IFLA_BRPORT_PROXYARP_WIFI, /* proxy ARP for Wi-Fi */
++	IFLA_BRPORT_ROOT_ID,	/* designated root */
++	IFLA_BRPORT_BRIDGE_ID,	/* designated bridge */
++	IFLA_BRPORT_DESIGNATED_PORT,
++	IFLA_BRPORT_DESIGNATED_COST,
++	IFLA_BRPORT_ID,
++	IFLA_BRPORT_NO,
++	IFLA_BRPORT_TOPOLOGY_CHANGE_ACK,
++	IFLA_BRPORT_CONFIG_PENDING,
++	IFLA_BRPORT_MESSAGE_AGE_TIMER,
++	IFLA_BRPORT_FORWARD_DELAY_TIMER,
++	IFLA_BRPORT_HOLD_TIMER,
++	IFLA_BRPORT_FLUSH,
++	IFLA_BRPORT_MULTICAST_ROUTER,
++	IFLA_BRPORT_PAD,
++	IFLA_BRPORT_MCAST_FLOOD,
++	IFLA_BRPORT_MCAST_TO_UCAST,
++	IFLA_BRPORT_VLAN_TUNNEL,
++	IFLA_BRPORT_BCAST_FLOOD,
++	IFLA_BRPORT_GROUP_FWD_MASK,
++	IFLA_BRPORT_NEIGH_SUPPRESS,
++	IFLA_BRPORT_ISOLATED,
++	IFLA_BRPORT_BACKUP_PORT,
++	IFLA_BRPORT_MRP_RING_OPEN,
++	IFLA_BRPORT_MRP_IN_OPEN,
++	IFLA_BRPORT_MCAST_EHT_HOSTS_LIMIT,
++	IFLA_BRPORT_MCAST_EHT_HOSTS_CNT,
++	IFLA_BRPORT_LOCKED,
++	IFLA_BRPORT_MAB,
++	IFLA_BRPORT_MCAST_N_GROUPS,
++	IFLA_BRPORT_MCAST_MAX_GROUPS,
++	IFLA_BRPORT_NEIGH_VLAN_SUPPRESS,
++	IFLA_BRPORT_BACKUP_NHID,
++	__IFLA_BRPORT_MAX
++};
++#define IFLA_BRPORT_MAX (__IFLA_BRPORT_MAX - 1)
++
++struct ifla_cacheinfo {
++	__u32	max_reasm_len;
++	__u32	tstamp;		/* ipv6InterfaceTable updated timestamp */
++	__u32	reachable_time;
++	__u32	retrans_time;
++};
++
++enum {
++	IFLA_INFO_UNSPEC,
++	IFLA_INFO_KIND,
++	IFLA_INFO_DATA,
++	IFLA_INFO_XSTATS,
++	IFLA_INFO_SLAVE_KIND,
++	IFLA_INFO_SLAVE_DATA,
++	__IFLA_INFO_MAX,
++};
++
++#define IFLA_INFO_MAX	(__IFLA_INFO_MAX - 1)
++
++/* VLAN section */
++
++enum {
++	IFLA_VLAN_UNSPEC,
++	IFLA_VLAN_ID,
++	IFLA_VLAN_FLAGS,
++	IFLA_VLAN_EGRESS_QOS,
++	IFLA_VLAN_INGRESS_QOS,
++	IFLA_VLAN_PROTOCOL,
++	__IFLA_VLAN_MAX,
++};
++
++#define IFLA_VLAN_MAX	(__IFLA_VLAN_MAX - 1)
++
++struct ifla_vlan_flags {
++	__u32	flags;
++	__u32	mask;
++};
++
++enum {
++	IFLA_VLAN_QOS_UNSPEC,
++	IFLA_VLAN_QOS_MAPPING,
++	__IFLA_VLAN_QOS_MAX
++};
++
++#define IFLA_VLAN_QOS_MAX	(__IFLA_VLAN_QOS_MAX - 1)
++
++struct ifla_vlan_qos_mapping {
++	__u32 from;
++	__u32 to;
++};
++
++/* MACVLAN section */
++enum {
++	IFLA_MACVLAN_UNSPEC,
++	IFLA_MACVLAN_MODE,
++	IFLA_MACVLAN_FLAGS,
++	IFLA_MACVLAN_MACADDR_MODE,
++	IFLA_MACVLAN_MACADDR,
++	IFLA_MACVLAN_MACADDR_DATA,
++	IFLA_MACVLAN_MACADDR_COUNT,
++	IFLA_MACVLAN_BC_QUEUE_LEN,
++	IFLA_MACVLAN_BC_QUEUE_LEN_USED,
++	IFLA_MACVLAN_BC_CUTOFF,
++	__IFLA_MACVLAN_MAX,
++};
++
++#define IFLA_MACVLAN_MAX (__IFLA_MACVLAN_MAX - 1)
++
++enum macvlan_mode {
++	MACVLAN_MODE_PRIVATE = 1, /* don't talk to other macvlans */
++	MACVLAN_MODE_VEPA    = 2, /* talk to other ports through ext bridge */
++	MACVLAN_MODE_BRIDGE  = 4, /* talk to bridge ports directly */
++	MACVLAN_MODE_PASSTHRU = 8,/* take over the underlying device */
++	MACVLAN_MODE_SOURCE  = 16,/* use source MAC address list to assign */
++};
++
++enum macvlan_macaddr_mode {
++	MACVLAN_MACADDR_ADD,
++	MACVLAN_MACADDR_DEL,
++	MACVLAN_MACADDR_FLUSH,
++	MACVLAN_MACADDR_SET,
++};
++
++#define MACVLAN_FLAG_NOPROMISC	1
++#define MACVLAN_FLAG_NODST	2 /* skip dst macvlan if matching src macvlan */
++
++/* VRF section */
++enum {
++	IFLA_VRF_UNSPEC,
++	IFLA_VRF_TABLE,
++	__IFLA_VRF_MAX
++};
++
++#define IFLA_VRF_MAX (__IFLA_VRF_MAX - 1)
++
++enum {
++	IFLA_VRF_PORT_UNSPEC,
++	IFLA_VRF_PORT_TABLE,
++	__IFLA_VRF_PORT_MAX
++};
++
++#define IFLA_VRF_PORT_MAX (__IFLA_VRF_PORT_MAX - 1)
++
++/* MACSEC section */
++enum {
++	IFLA_MACSEC_UNSPEC,
++	IFLA_MACSEC_SCI,
++	IFLA_MACSEC_PORT,
++	IFLA_MACSEC_ICV_LEN,
++	IFLA_MACSEC_CIPHER_SUITE,
++	IFLA_MACSEC_WINDOW,
++	IFLA_MACSEC_ENCODING_SA,
++	IFLA_MACSEC_ENCRYPT,
++	IFLA_MACSEC_PROTECT,
++	IFLA_MACSEC_INC_SCI,
++	IFLA_MACSEC_ES,
++	IFLA_MACSEC_SCB,
++	IFLA_MACSEC_REPLAY_PROTECT,
++	IFLA_MACSEC_VALIDATION,
++	IFLA_MACSEC_PAD,
++	IFLA_MACSEC_OFFLOAD,
++	__IFLA_MACSEC_MAX,
++};
++
++#define IFLA_MACSEC_MAX (__IFLA_MACSEC_MAX - 1)
++
++/* XFRM section */
++enum {
++	IFLA_XFRM_UNSPEC,
++	IFLA_XFRM_LINK,
++	IFLA_XFRM_IF_ID,
++	IFLA_XFRM_COLLECT_METADATA,
++	__IFLA_XFRM_MAX
++};
++
++#define IFLA_XFRM_MAX (__IFLA_XFRM_MAX - 1)
++
++enum macsec_validation_type {
++	MACSEC_VALIDATE_DISABLED = 0,
++	MACSEC_VALIDATE_CHECK = 1,
++	MACSEC_VALIDATE_STRICT = 2,
++	__MACSEC_VALIDATE_END,
++	MACSEC_VALIDATE_MAX = __MACSEC_VALIDATE_END - 1,
++};
++
++enum macsec_offload {
++	MACSEC_OFFLOAD_OFF = 0,
++	MACSEC_OFFLOAD_PHY = 1,
++	MACSEC_OFFLOAD_MAC = 2,
++	__MACSEC_OFFLOAD_END,
++	MACSEC_OFFLOAD_MAX = __MACSEC_OFFLOAD_END - 1,
++};
++
++/* IPVLAN section */
++enum {
++	IFLA_IPVLAN_UNSPEC,
++	IFLA_IPVLAN_MODE,
++	IFLA_IPVLAN_FLAGS,
++	__IFLA_IPVLAN_MAX
++};
++
++#define IFLA_IPVLAN_MAX (__IFLA_IPVLAN_MAX - 1)
++
++enum ipvlan_mode {
++	IPVLAN_MODE_L2 = 0,
++	IPVLAN_MODE_L3,
++	IPVLAN_MODE_L3S,
++	IPVLAN_MODE_MAX
++};
++
++#define IPVLAN_F_PRIVATE	0x01
++#define IPVLAN_F_VEPA		0x02
++
++/* Tunnel RTM header */
++struct tunnel_msg {
++	__u8 family;
++	__u8 flags;
++	__u16 reserved2;
++	__u32 ifindex;
++};
++
++/* netkit section */
++enum netkit_action {
++	NETKIT_NEXT	= -1,
++	NETKIT_PASS	= 0,
++	NETKIT_DROP	= 2,
++	NETKIT_REDIRECT	= 7,
++};
++
++enum netkit_mode {
++	NETKIT_L2,
++	NETKIT_L3,
++};
++
++enum netkit_pairing {
++	NETKIT_DEVICE_PAIR,
++	NETKIT_DEVICE_SINGLE,
++};
++
++/* NETKIT_SCRUB_NONE leaves clearing skb->{mark,priority} up to
++ * the BPF program if attached. This also means the latter can
++ * consume the two fields if they were populated earlier.
++ *
++ * NETKIT_SCRUB_DEFAULT zeroes skb->{mark,priority} fields before
++ * invoking the attached BPF program when the peer device resides
++ * in a different network namespace. This is the default behavior.
++ */
++enum netkit_scrub {
++	NETKIT_SCRUB_NONE,
++	NETKIT_SCRUB_DEFAULT,
++};
++
++enum {
++	IFLA_NETKIT_UNSPEC,
++	IFLA_NETKIT_PEER_INFO,
++	IFLA_NETKIT_PRIMARY,
++	IFLA_NETKIT_POLICY,
++	IFLA_NETKIT_PEER_POLICY,
++	IFLA_NETKIT_MODE,
++	IFLA_NETKIT_SCRUB,
++	IFLA_NETKIT_PEER_SCRUB,
++	IFLA_NETKIT_HEADROOM,
++	IFLA_NETKIT_TAILROOM,
++	IFLA_NETKIT_PAIRING,
++	__IFLA_NETKIT_MAX,
++};
++#define IFLA_NETKIT_MAX	(__IFLA_NETKIT_MAX - 1)
++
++/* VXLAN section */
++
++/* include statistics in the dump */
++#define TUNNEL_MSG_FLAG_STATS	0x01
++
++#define TUNNEL_MSG_VALID_USER_FLAGS TUNNEL_MSG_FLAG_STATS
++
++/* Embedded inside VXLAN_VNIFILTER_ENTRY_STATS */
++enum {
++	VNIFILTER_ENTRY_STATS_UNSPEC,
++	VNIFILTER_ENTRY_STATS_RX_BYTES,
++	VNIFILTER_ENTRY_STATS_RX_PKTS,
++	VNIFILTER_ENTRY_STATS_RX_DROPS,
++	VNIFILTER_ENTRY_STATS_RX_ERRORS,
++	VNIFILTER_ENTRY_STATS_TX_BYTES,
++	VNIFILTER_ENTRY_STATS_TX_PKTS,
++	VNIFILTER_ENTRY_STATS_TX_DROPS,
++	VNIFILTER_ENTRY_STATS_TX_ERRORS,
++	VNIFILTER_ENTRY_STATS_PAD,
++	__VNIFILTER_ENTRY_STATS_MAX
++};
++#define VNIFILTER_ENTRY_STATS_MAX (__VNIFILTER_ENTRY_STATS_MAX - 1)
++
++enum {
++	VXLAN_VNIFILTER_ENTRY_UNSPEC,
++	VXLAN_VNIFILTER_ENTRY_START,
++	VXLAN_VNIFILTER_ENTRY_END,
++	VXLAN_VNIFILTER_ENTRY_GROUP,
++	VXLAN_VNIFILTER_ENTRY_GROUP6,
++	VXLAN_VNIFILTER_ENTRY_STATS,
++	__VXLAN_VNIFILTER_ENTRY_MAX
++};
++#define VXLAN_VNIFILTER_ENTRY_MAX	(__VXLAN_VNIFILTER_ENTRY_MAX - 1)
++
++enum {
++	VXLAN_VNIFILTER_UNSPEC,
++	VXLAN_VNIFILTER_ENTRY,
++	__VXLAN_VNIFILTER_MAX
++};
++#define VXLAN_VNIFILTER_MAX	(__VXLAN_VNIFILTER_MAX - 1)
++
++enum {
++	IFLA_VXLAN_UNSPEC,
++	IFLA_VXLAN_ID,
++	IFLA_VXLAN_GROUP,	/* group or remote address */
++	IFLA_VXLAN_LINK,
++	IFLA_VXLAN_LOCAL,
++	IFLA_VXLAN_TTL,
++	IFLA_VXLAN_TOS,
++	IFLA_VXLAN_LEARNING,
++	IFLA_VXLAN_AGEING,
++	IFLA_VXLAN_LIMIT,
++	IFLA_VXLAN_PORT_RANGE,	/* source port */
++	IFLA_VXLAN_PROXY,
++	IFLA_VXLAN_RSC,
++	IFLA_VXLAN_L2MISS,
++	IFLA_VXLAN_L3MISS,
++	IFLA_VXLAN_PORT,	/* destination port */
++	IFLA_VXLAN_GROUP6,
++	IFLA_VXLAN_LOCAL6,
++	IFLA_VXLAN_UDP_CSUM,
++	IFLA_VXLAN_UDP_ZERO_CSUM6_TX,
++	IFLA_VXLAN_UDP_ZERO_CSUM6_RX,
++	IFLA_VXLAN_REMCSUM_TX,
++	IFLA_VXLAN_REMCSUM_RX,
++	IFLA_VXLAN_GBP,
++	IFLA_VXLAN_REMCSUM_NOPARTIAL,
++	IFLA_VXLAN_COLLECT_METADATA,
++	IFLA_VXLAN_LABEL,
++	IFLA_VXLAN_GPE,
++	IFLA_VXLAN_TTL_INHERIT,
++	IFLA_VXLAN_DF,
++	IFLA_VXLAN_VNIFILTER, /* only applicable with COLLECT_METADATA mode */
++	IFLA_VXLAN_LOCALBYPASS,
++	IFLA_VXLAN_LABEL_POLICY, /* IPv6 flow label policy; ifla_vxlan_label_policy */
++	IFLA_VXLAN_RESERVED_BITS,
++	IFLA_VXLAN_MC_ROUTE,
++	__IFLA_VXLAN_MAX
++};
++#define IFLA_VXLAN_MAX	(__IFLA_VXLAN_MAX - 1)
++
++struct ifla_vxlan_port_range {
++	__be16	low;
++	__be16	high;
++};
++
++enum ifla_vxlan_df {
++	VXLAN_DF_UNSET = 0,
++	VXLAN_DF_SET,
++	VXLAN_DF_INHERIT,
++	__VXLAN_DF_END,
++	VXLAN_DF_MAX = __VXLAN_DF_END - 1,
++};
++
++enum ifla_vxlan_label_policy {
++	VXLAN_LABEL_FIXED = 0,
++	VXLAN_LABEL_INHERIT = 1,
++	__VXLAN_LABEL_END,
++	VXLAN_LABEL_MAX = __VXLAN_LABEL_END - 1,
++};
++
++/* GENEVE section */
++enum {
++	IFLA_GENEVE_UNSPEC,
++	IFLA_GENEVE_ID,
++	IFLA_GENEVE_REMOTE,
++	IFLA_GENEVE_TTL,
++	IFLA_GENEVE_TOS,
++	IFLA_GENEVE_PORT,	/* destination port */
++	IFLA_GENEVE_COLLECT_METADATA,
++	IFLA_GENEVE_REMOTE6,
++	IFLA_GENEVE_UDP_CSUM,
++	IFLA_GENEVE_UDP_ZERO_CSUM6_TX,
++	IFLA_GENEVE_UDP_ZERO_CSUM6_RX,
++	IFLA_GENEVE_LABEL,
++	IFLA_GENEVE_TTL_INHERIT,
++	IFLA_GENEVE_DF,
++	IFLA_GENEVE_INNER_PROTO_INHERIT,
++	IFLA_GENEVE_PORT_RANGE,
++	IFLA_GENEVE_GRO_HINT,
++	__IFLA_GENEVE_MAX
++};
++#define IFLA_GENEVE_MAX	(__IFLA_GENEVE_MAX - 1)
++
++enum ifla_geneve_df {
++	GENEVE_DF_UNSET = 0,
++	GENEVE_DF_SET,
++	GENEVE_DF_INHERIT,
++	__GENEVE_DF_END,
++	GENEVE_DF_MAX = __GENEVE_DF_END - 1,
++};
++
++struct ifla_geneve_port_range {
++	__be16 low;
++	__be16 high;
++};
++
++/* Bareudp section  */
++enum {
++	IFLA_BAREUDP_UNSPEC,
++	IFLA_BAREUDP_PORT,
++	IFLA_BAREUDP_ETHERTYPE,
++	IFLA_BAREUDP_SRCPORT_MIN,
++	IFLA_BAREUDP_MULTIPROTO_MODE,
++	__IFLA_BAREUDP_MAX
++};
++
++#define IFLA_BAREUDP_MAX (__IFLA_BAREUDP_MAX - 1)
++
++/* PPP section */
++enum {
++	IFLA_PPP_UNSPEC,
++	IFLA_PPP_DEV_FD,
++	__IFLA_PPP_MAX
++};
++#define IFLA_PPP_MAX (__IFLA_PPP_MAX - 1)
++
++/* GTP section */
++
++enum ifla_gtp_role {
++	GTP_ROLE_GGSN = 0,
++	GTP_ROLE_SGSN,
++};
++
++enum {
++	IFLA_GTP_UNSPEC,
++	IFLA_GTP_FD0,
++	IFLA_GTP_FD1,
++	IFLA_GTP_PDP_HASHSIZE,
++	IFLA_GTP_ROLE,
++	IFLA_GTP_CREATE_SOCKETS,
++	IFLA_GTP_RESTART_COUNT,
++	IFLA_GTP_LOCAL,
++	IFLA_GTP_LOCAL6,
++	__IFLA_GTP_MAX,
++};
++#define IFLA_GTP_MAX (__IFLA_GTP_MAX - 1)
++
++/* Bonding section */
++
++enum {
++	IFLA_BOND_UNSPEC,
++	IFLA_BOND_MODE,
++	IFLA_BOND_ACTIVE_SLAVE,
++	IFLA_BOND_MIIMON,
++	IFLA_BOND_UPDELAY,
++	IFLA_BOND_DOWNDELAY,
++	IFLA_BOND_USE_CARRIER,
++	IFLA_BOND_ARP_INTERVAL,
++	IFLA_BOND_ARP_IP_TARGET,
++	IFLA_BOND_ARP_VALIDATE,
++	IFLA_BOND_ARP_ALL_TARGETS,
++	IFLA_BOND_PRIMARY,
++	IFLA_BOND_PRIMARY_RESELECT,
++	IFLA_BOND_FAIL_OVER_MAC,
++	IFLA_BOND_XMIT_HASH_POLICY,
++	IFLA_BOND_RESEND_IGMP,
++	IFLA_BOND_NUM_PEER_NOTIF,
++	IFLA_BOND_ALL_SLAVES_ACTIVE,
++	IFLA_BOND_MIN_LINKS,
++	IFLA_BOND_LP_INTERVAL,
++	IFLA_BOND_PACKETS_PER_SLAVE,
++	IFLA_BOND_AD_LACP_RATE,
++	IFLA_BOND_AD_SELECT,
++	IFLA_BOND_AD_INFO,
++	IFLA_BOND_AD_ACTOR_SYS_PRIO,
++	IFLA_BOND_AD_USER_PORT_KEY,
++	IFLA_BOND_AD_ACTOR_SYSTEM,
++	IFLA_BOND_TLB_DYNAMIC_LB,
++	IFLA_BOND_PEER_NOTIF_DELAY,
++	IFLA_BOND_AD_LACP_ACTIVE,
++	IFLA_BOND_MISSED_MAX,
++	IFLA_BOND_NS_IP6_TARGET,
++	IFLA_BOND_COUPLED_CONTROL,
++	IFLA_BOND_BROADCAST_NEIGH,
++	__IFLA_BOND_MAX,
++};
++
++#define IFLA_BOND_MAX	(__IFLA_BOND_MAX - 1)
++
++enum {
++	IFLA_BOND_AD_INFO_UNSPEC,
++	IFLA_BOND_AD_INFO_AGGREGATOR,
++	IFLA_BOND_AD_INFO_NUM_PORTS,
++	IFLA_BOND_AD_INFO_ACTOR_KEY,
++	IFLA_BOND_AD_INFO_PARTNER_KEY,
++	IFLA_BOND_AD_INFO_PARTNER_MAC,
++	__IFLA_BOND_AD_INFO_MAX,
++};
++
++#define IFLA_BOND_AD_INFO_MAX	(__IFLA_BOND_AD_INFO_MAX - 1)
++
++enum {
++	IFLA_BOND_SLAVE_UNSPEC,
++	IFLA_BOND_SLAVE_STATE,
++	IFLA_BOND_SLAVE_MII_STATUS,
++	IFLA_BOND_SLAVE_LINK_FAILURE_COUNT,
++	IFLA_BOND_SLAVE_PERM_HWADDR,
++	IFLA_BOND_SLAVE_QUEUE_ID,
++	IFLA_BOND_SLAVE_AD_AGGREGATOR_ID,
++	IFLA_BOND_SLAVE_AD_ACTOR_OPER_PORT_STATE,
++	IFLA_BOND_SLAVE_AD_PARTNER_OPER_PORT_STATE,
++	IFLA_BOND_SLAVE_PRIO,
++	IFLA_BOND_SLAVE_ACTOR_PORT_PRIO,
++	IFLA_BOND_SLAVE_AD_CHURN_ACTOR_STATE,
++	IFLA_BOND_SLAVE_AD_CHURN_PARTNER_STATE,
++	__IFLA_BOND_SLAVE_MAX,
++};
++
++#define IFLA_BOND_SLAVE_MAX	(__IFLA_BOND_SLAVE_MAX - 1)
++
++/* SR-IOV virtual function management section */
++
++enum {
++	IFLA_VF_INFO_UNSPEC,
++	IFLA_VF_INFO,
++	__IFLA_VF_INFO_MAX,
++};
++
++#define IFLA_VF_INFO_MAX (__IFLA_VF_INFO_MAX - 1)
++
++enum {
++	IFLA_VF_UNSPEC,
++	IFLA_VF_MAC,		/* Hardware queue specific attributes */
++	IFLA_VF_VLAN,		/* VLAN ID and QoS */
++	IFLA_VF_TX_RATE,	/* Max TX Bandwidth Allocation */
++	IFLA_VF_SPOOFCHK,	/* Spoof Checking on/off switch */
++	IFLA_VF_LINK_STATE,	/* link state enable/disable/auto switch */
++	IFLA_VF_RATE,		/* Min and Max TX Bandwidth Allocation */
++	IFLA_VF_RSS_QUERY_EN,	/* RSS Redirection Table and Hash Key query
++				 * on/off switch
++				 */
++	IFLA_VF_STATS,		/* network device statistics */
++	IFLA_VF_TRUST,		/* Trust VF */
++	IFLA_VF_IB_NODE_GUID,	/* VF Infiniband node GUID */
++	IFLA_VF_IB_PORT_GUID,	/* VF Infiniband port GUID */
++	IFLA_VF_VLAN_LIST,	/* nested list of vlans, option for QinQ */
++	IFLA_VF_BROADCAST,	/* VF broadcast */
++	__IFLA_VF_MAX,
++};
++
++#define IFLA_VF_MAX (__IFLA_VF_MAX - 1)
++
++struct ifla_vf_mac {
++	__u32 vf;
++	__u8 mac[32]; /* MAX_ADDR_LEN */
++};
++
++struct ifla_vf_broadcast {
++	__u8 broadcast[32];
++};
++
++struct ifla_vf_vlan {
++	__u32 vf;
++	__u32 vlan; /* 0 - 4095, 0 disables VLAN filter */
++	__u32 qos;
++};
++
++enum {
++	IFLA_VF_VLAN_INFO_UNSPEC,
++	IFLA_VF_VLAN_INFO,	/* VLAN ID, QoS and VLAN protocol */
++	__IFLA_VF_VLAN_INFO_MAX,
++};
++
++#define IFLA_VF_VLAN_INFO_MAX (__IFLA_VF_VLAN_INFO_MAX - 1)
++#define MAX_VLAN_LIST_LEN 1
++
++struct ifla_vf_vlan_info {
++	__u32 vf;
++	__u32 vlan; /* 0 - 4095, 0 disables VLAN filter */
++	__u32 qos;
++	__be16 vlan_proto; /* VLAN protocol either 802.1Q or 802.1ad */
++};
++
++struct ifla_vf_tx_rate {
++	__u32 vf;
++	__u32 rate; /* Max TX bandwidth in Mbps, 0 disables throttling */
++};
++
++struct ifla_vf_rate {
++	__u32 vf;
++	__u32 min_tx_rate; /* Min Bandwidth in Mbps */
++	__u32 max_tx_rate; /* Max Bandwidth in Mbps */
++};
++
++struct ifla_vf_spoofchk {
++	__u32 vf;
++	__u32 setting;
++};
++
++struct ifla_vf_guid {
++	__u32 vf;
++	__u64 guid;
++};
++
++enum {
++	IFLA_VF_LINK_STATE_AUTO,	/* link state of the uplink */
++	IFLA_VF_LINK_STATE_ENABLE,	/* link always up */
++	IFLA_VF_LINK_STATE_DISABLE,	/* link always down */
++	__IFLA_VF_LINK_STATE_MAX,
++};
++
++struct ifla_vf_link_state {
++	__u32 vf;
++	__u32 link_state;
++};
++
++struct ifla_vf_rss_query_en {
++	__u32 vf;
++	__u32 setting;
++};
++
++enum {
++	IFLA_VF_STATS_RX_PACKETS,
++	IFLA_VF_STATS_TX_PACKETS,
++	IFLA_VF_STATS_RX_BYTES,
++	IFLA_VF_STATS_TX_BYTES,
++	IFLA_VF_STATS_BROADCAST,
++	IFLA_VF_STATS_MULTICAST,
++	IFLA_VF_STATS_PAD,
++	IFLA_VF_STATS_RX_DROPPED,
++	IFLA_VF_STATS_TX_DROPPED,
++	__IFLA_VF_STATS_MAX,
++};
++
++#define IFLA_VF_STATS_MAX (__IFLA_VF_STATS_MAX - 1)
++
++struct ifla_vf_trust {
++	__u32 vf;
++	__u32 setting;
++};
++
++/* VF ports management section
++ *
++ *	Nested layout of set/get msg is:
++ *
++ *		[IFLA_NUM_VF]
++ *		[IFLA_VF_PORTS]
++ *			[IFLA_VF_PORT]
++ *				[IFLA_PORT_*], ...
++ *			[IFLA_VF_PORT]
++ *				[IFLA_PORT_*], ...
++ *			...
++ *		[IFLA_PORT_SELF]
++ *			[IFLA_PORT_*], ...
++ */
++
++enum {
++	IFLA_VF_PORT_UNSPEC,
++	IFLA_VF_PORT,			/* nest */
++	__IFLA_VF_PORT_MAX,
++};
++
++#define IFLA_VF_PORT_MAX (__IFLA_VF_PORT_MAX - 1)
++
++enum {
++	IFLA_PORT_UNSPEC,
++	IFLA_PORT_VF,			/* __u32 */
++	IFLA_PORT_PROFILE,		/* string */
++	IFLA_PORT_VSI_TYPE,		/* 802.1Qbg (pre-)standard VDP */
++	IFLA_PORT_INSTANCE_UUID,	/* binary UUID */
++	IFLA_PORT_HOST_UUID,		/* binary UUID */
++	IFLA_PORT_REQUEST,		/* __u8 */
++	IFLA_PORT_RESPONSE,		/* __u16, output only */
++	__IFLA_PORT_MAX,
++};
++
++#define IFLA_PORT_MAX (__IFLA_PORT_MAX - 1)
++
++#define PORT_PROFILE_MAX	40
++#define PORT_UUID_MAX		16
++#define PORT_SELF_VF		-1
++
++enum {
++	PORT_REQUEST_PREASSOCIATE = 0,
++	PORT_REQUEST_PREASSOCIATE_RR,
++	PORT_REQUEST_ASSOCIATE,
++	PORT_REQUEST_DISASSOCIATE,
++};
++
++enum {
++	PORT_VDP_RESPONSE_SUCCESS = 0,
++	PORT_VDP_RESPONSE_INVALID_FORMAT,
++	PORT_VDP_RESPONSE_INSUFFICIENT_RESOURCES,
++	PORT_VDP_RESPONSE_UNUSED_VTID,
++	PORT_VDP_RESPONSE_VTID_VIOLATION,
++	PORT_VDP_RESPONSE_VTID_VERSION_VIOALTION,
++	PORT_VDP_RESPONSE_OUT_OF_SYNC,
++	/* 0x08-0xFF reserved for future VDP use */
++	PORT_PROFILE_RESPONSE_SUCCESS = 0x100,
++	PORT_PROFILE_RESPONSE_INPROGRESS,
++	PORT_PROFILE_RESPONSE_INVALID,
++	PORT_PROFILE_RESPONSE_BADSTATE,
++	PORT_PROFILE_RESPONSE_INSUFFICIENT_RESOURCES,
++	PORT_PROFILE_RESPONSE_ERROR,
++};
++
++struct ifla_port_vsi {
++	__u8 vsi_mgr_id;
++	__u8 vsi_type_id[3];
++	__u8 vsi_type_version;
++	__u8 pad[3];
++};
++
++
++/* IPoIB section */
++
++enum {
++	IFLA_IPOIB_UNSPEC,
++	IFLA_IPOIB_PKEY,
++	IFLA_IPOIB_MODE,
++	IFLA_IPOIB_UMCAST,
++	__IFLA_IPOIB_MAX
++};
++
++enum {
++	IPOIB_MODE_DATAGRAM  = 0, /* using unreliable datagram QPs */
++	IPOIB_MODE_CONNECTED = 1, /* using connected QPs */
++};
++
++#define IFLA_IPOIB_MAX (__IFLA_IPOIB_MAX - 1)
++
++
++/* HSR/PRP section, both uses same interface */
++
++/* Different redundancy protocols for hsr device */
++enum {
++	HSR_PROTOCOL_HSR,
++	HSR_PROTOCOL_PRP,
++	HSR_PROTOCOL_MAX,
++};
++
++enum {
++	IFLA_HSR_UNSPEC,
++	IFLA_HSR_SLAVE1,
++	IFLA_HSR_SLAVE2,
++	IFLA_HSR_MULTICAST_SPEC,	/* Last byte of supervision addr */
++	IFLA_HSR_SUPERVISION_ADDR,	/* Supervision frame multicast addr */
++	IFLA_HSR_SEQ_NR,
++	IFLA_HSR_VERSION,		/* HSR version */
++	IFLA_HSR_PROTOCOL,		/* Indicate different protocol than
++					 * HSR. For example PRP.
++					 */
++	IFLA_HSR_INTERLINK,		/* HSR interlink network device */
++	__IFLA_HSR_MAX,
++};
++
++#define IFLA_HSR_MAX (__IFLA_HSR_MAX - 1)
++
++/* STATS section */
++
++struct if_stats_msg {
++	__u8  family;
++	__u8  pad1;
++	__u16 pad2;
++	__u32 ifindex;
++	__u32 filter_mask;
++};
++
++/* A stats attribute can be netdev specific or a global stat.
++ * For netdev stats, lets use the prefix IFLA_STATS_LINK_*
++ */
++enum {
++	IFLA_STATS_UNSPEC, /* also used as 64bit pad attribute */
++	IFLA_STATS_LINK_64,
++	IFLA_STATS_LINK_XSTATS,
++	IFLA_STATS_LINK_XSTATS_SLAVE,
++	IFLA_STATS_LINK_OFFLOAD_XSTATS,
++	IFLA_STATS_AF_SPEC,
++	__IFLA_STATS_MAX,
++};
++
++#define IFLA_STATS_MAX (__IFLA_STATS_MAX - 1)
++
++#define IFLA_STATS_FILTER_BIT(ATTR)	(1 << (ATTR - 1))
++
++enum {
++	IFLA_STATS_GETSET_UNSPEC,
++	IFLA_STATS_GET_FILTERS, /* Nest of IFLA_STATS_LINK_xxx, each a u32 with
++				 * a filter mask for the corresponding group.
++				 */
++	IFLA_STATS_SET_OFFLOAD_XSTATS_L3_STATS, /* 0 or 1 as u8 */
++	__IFLA_STATS_GETSET_MAX,
++};
++
++#define IFLA_STATS_GETSET_MAX (__IFLA_STATS_GETSET_MAX - 1)
++
++/* These are embedded into IFLA_STATS_LINK_XSTATS:
++ * [IFLA_STATS_LINK_XSTATS]
++ * -> [LINK_XSTATS_TYPE_xxx]
++ *    -> [rtnl link type specific attributes]
++ */
++enum {
++	LINK_XSTATS_TYPE_UNSPEC,
++	LINK_XSTATS_TYPE_BRIDGE,
++	LINK_XSTATS_TYPE_BOND,
++	__LINK_XSTATS_TYPE_MAX
++};
++#define LINK_XSTATS_TYPE_MAX (__LINK_XSTATS_TYPE_MAX - 1)
++
++/* These are stats embedded into IFLA_STATS_LINK_OFFLOAD_XSTATS */
++enum {
++	IFLA_OFFLOAD_XSTATS_UNSPEC,
++	IFLA_OFFLOAD_XSTATS_CPU_HIT, /* struct rtnl_link_stats64 */
++	IFLA_OFFLOAD_XSTATS_HW_S_INFO,	/* HW stats info. A nest */
++	IFLA_OFFLOAD_XSTATS_L3_STATS,	/* struct rtnl_hw_stats64 */
++	__IFLA_OFFLOAD_XSTATS_MAX
++};
++#define IFLA_OFFLOAD_XSTATS_MAX (__IFLA_OFFLOAD_XSTATS_MAX - 1)
++
++enum {
++	IFLA_OFFLOAD_XSTATS_HW_S_INFO_UNSPEC,
++	IFLA_OFFLOAD_XSTATS_HW_S_INFO_REQUEST,		/* u8 */
++	IFLA_OFFLOAD_XSTATS_HW_S_INFO_USED,		/* u8 */
++	__IFLA_OFFLOAD_XSTATS_HW_S_INFO_MAX,
++};
++#define IFLA_OFFLOAD_XSTATS_HW_S_INFO_MAX \
++	(__IFLA_OFFLOAD_XSTATS_HW_S_INFO_MAX - 1)
++
++/* XDP section */
++
++#define XDP_FLAGS_UPDATE_IF_NOEXIST	(1U << 0)
++#define XDP_FLAGS_SKB_MODE		(1U << 1)
++#define XDP_FLAGS_DRV_MODE		(1U << 2)
++#define XDP_FLAGS_HW_MODE		(1U << 3)
++#define XDP_FLAGS_REPLACE		(1U << 4)
++#define XDP_FLAGS_MODES			(XDP_FLAGS_SKB_MODE | \
++					 XDP_FLAGS_DRV_MODE | \
++					 XDP_FLAGS_HW_MODE)
++#define XDP_FLAGS_MASK			(XDP_FLAGS_UPDATE_IF_NOEXIST | \
++					 XDP_FLAGS_MODES | XDP_FLAGS_REPLACE)
++
++/* These are stored into IFLA_XDP_ATTACHED on dump. */
++enum {
++	XDP_ATTACHED_NONE = 0,
++	XDP_ATTACHED_DRV,
++	XDP_ATTACHED_SKB,
++	XDP_ATTACHED_HW,
++	XDP_ATTACHED_MULTI,
++};
++
++enum {
++	IFLA_XDP_UNSPEC,
++	IFLA_XDP_FD,
++	IFLA_XDP_ATTACHED,
++	IFLA_XDP_FLAGS,
++	IFLA_XDP_PROG_ID,
++	IFLA_XDP_DRV_PROG_ID,
++	IFLA_XDP_SKB_PROG_ID,
++	IFLA_XDP_HW_PROG_ID,
++	IFLA_XDP_EXPECTED_FD,
++	__IFLA_XDP_MAX,
++};
++
++#define IFLA_XDP_MAX (__IFLA_XDP_MAX - 1)
++
++enum {
++	IFLA_EVENT_NONE,
++	IFLA_EVENT_REBOOT,		/* internal reset / reboot */
++	IFLA_EVENT_FEATURES,		/* change in offload features */
++	IFLA_EVENT_BONDING_FAILOVER,	/* change in active slave */
++	IFLA_EVENT_NOTIFY_PEERS,	/* re-sent grat. arp/ndisc */
++	IFLA_EVENT_IGMP_RESEND,		/* re-sent IGMP JOIN */
++	IFLA_EVENT_BONDING_OPTIONS,	/* change in bonding options */
++};
++
++/* tun section */
++
++enum {
++	IFLA_TUN_UNSPEC,
++	IFLA_TUN_OWNER,
++	IFLA_TUN_GROUP,
++	IFLA_TUN_TYPE,
++	IFLA_TUN_PI,
++	IFLA_TUN_VNET_HDR,
++	IFLA_TUN_PERSIST,
++	IFLA_TUN_MULTI_QUEUE,
++	IFLA_TUN_NUM_QUEUES,
++	IFLA_TUN_NUM_DISABLED_QUEUES,
++	__IFLA_TUN_MAX,
++};
++
++#define IFLA_TUN_MAX (__IFLA_TUN_MAX - 1)
++
++/* rmnet section */
++
++#define RMNET_FLAGS_INGRESS_DEAGGREGATION         (1U << 0)
++#define RMNET_FLAGS_INGRESS_MAP_COMMANDS          (1U << 1)
++#define RMNET_FLAGS_INGRESS_MAP_CKSUMV4           (1U << 2)
++#define RMNET_FLAGS_EGRESS_MAP_CKSUMV4            (1U << 3)
++#define RMNET_FLAGS_INGRESS_MAP_CKSUMV5           (1U << 4)
++#define RMNET_FLAGS_EGRESS_MAP_CKSUMV5            (1U << 5)
++
++enum {
++	IFLA_RMNET_UNSPEC,
++	IFLA_RMNET_MUX_ID,
++	IFLA_RMNET_FLAGS,
++	__IFLA_RMNET_MAX,
++};
++
++#define IFLA_RMNET_MAX	(__IFLA_RMNET_MAX - 1)
++
++struct ifla_rmnet_flags {
++	__u32	flags;
++	__u32	mask;
++};
++
++/* MCTP section */
++
++enum {
++	IFLA_MCTP_UNSPEC,
++	IFLA_MCTP_NET,
++	IFLA_MCTP_PHYS_BINDING,
++	__IFLA_MCTP_MAX,
++};
++
++#define IFLA_MCTP_MAX (__IFLA_MCTP_MAX - 1)
++
++/* DSA section */
++
++enum {
++	IFLA_DSA_UNSPEC,
++	IFLA_DSA_CONDUIT,
++	/* Deprecated, use IFLA_DSA_CONDUIT instead */
++	IFLA_DSA_MASTER = IFLA_DSA_CONDUIT,
++	__IFLA_DSA_MAX,
++};
++
++#define IFLA_DSA_MAX	(__IFLA_DSA_MAX - 1)
++
++/* OVPN section */
++
++enum ovpn_mode {
++	OVPN_MODE_P2P,
++	OVPN_MODE_MP,
++};
++
++enum {
++	IFLA_OVPN_UNSPEC,
++	IFLA_OVPN_MODE,
++	__IFLA_OVPN_MAX,
++};
++
++#define IFLA_OVPN_MAX	(__IFLA_OVPN_MAX - 1)
++
++#endif /* _LINUX_IF_LINK_H */
+diff --git a/src/linux-headers-darwin/linux/if_vlan.h b/src/linux-headers-darwin/linux/if_vlan.h
+new file mode 100644
+index 0000000..04bca79
+--- /dev/null
++++ b/src/linux-headers-darwin/linux/if_vlan.h
+@@ -0,0 +1,66 @@
++/* SPDX-License-Identifier: GPL-2.0+ WITH Linux-syscall-note */
++/*
++ * VLAN		An implementation of 802.1Q VLAN tagging.
++ *
++ * Authors:	Ben Greear <greearb@candelatech.com>
++ *
++ *		This program is free software; you can redistribute it and/or
++ *		modify it under the terms of the GNU General Public License
++ *		as published by the Free Software Foundation; either version
++ *		2 of the License, or (at your option) any later version.
++ *
++ */
++
++#ifndef _LINUX_IF_VLAN_H_
++#define _LINUX_IF_VLAN_H_
++
++
++/* VLAN IOCTLs are found in sockios.h */
++
++/* Passed in vlan_ioctl_args structure to determine behaviour. */
++enum vlan_ioctl_cmds {
++	ADD_VLAN_CMD,
++	DEL_VLAN_CMD,
++	SET_VLAN_INGRESS_PRIORITY_CMD,
++	SET_VLAN_EGRESS_PRIORITY_CMD,
++	GET_VLAN_INGRESS_PRIORITY_CMD,
++	GET_VLAN_EGRESS_PRIORITY_CMD,
++	SET_VLAN_NAME_TYPE_CMD,
++	SET_VLAN_FLAG_CMD,
++	GET_VLAN_REALDEV_NAME_CMD, /* If this works, you know it's a VLAN device, btw */
++	GET_VLAN_VID_CMD /* Get the VID of this VLAN (specified by name) */
++};
++
++enum vlan_flags {
++	VLAN_FLAG_REORDER_HDR		= 0x1,
++	VLAN_FLAG_GVRP			= 0x2,
++	VLAN_FLAG_LOOSE_BINDING		= 0x4,
++	VLAN_FLAG_MVRP			= 0x8,
++	VLAN_FLAG_BRIDGE_BINDING	= 0x10,
++};
++
++enum vlan_name_types {
++	VLAN_NAME_TYPE_PLUS_VID, /* Name will look like:  vlan0005 */
++	VLAN_NAME_TYPE_RAW_PLUS_VID, /* name will look like:  eth1.0005 */
++	VLAN_NAME_TYPE_PLUS_VID_NO_PAD, /* Name will look like:  vlan5 */
++	VLAN_NAME_TYPE_RAW_PLUS_VID_NO_PAD, /* Name will look like:  eth0.5 */
++	VLAN_NAME_TYPE_HIGHEST
++};
++
++struct vlan_ioctl_args {
++	int cmd; /* Should be one of the vlan_ioctl_cmds enum above. */
++	char device1[24];
++
++        union {
++		char device2[24];
++		int VID;
++		unsigned int skb_priority;
++		unsigned int name_type;
++		unsigned int bind_type;
++		unsigned int flag; /* Matches vlan_dev_priv flags */
++        } u;
++
++	short vlan_qos;   
++};
++
++#endif /* _LINUX_IF_VLAN_H_ */
+diff --git a/src/linux-headers-darwin/linux/neighbour.h b/src/linux-headers-darwin/linux/neighbour.h
+new file mode 100644
+index 0000000..1401f57
+--- /dev/null
++++ b/src/linux-headers-darwin/linux/neighbour.h
+@@ -0,0 +1,229 @@
++/* SPDX-License-Identifier: GPL-2.0 WITH Linux-syscall-note */
++#ifndef __LINUX_NEIGHBOUR_H
++#define __LINUX_NEIGHBOUR_H
++
++#include <linux/types.h>
++#include <linux/netlink.h>
++
++struct ndmsg {
++	__u8		ndm_family;
++	__u8		ndm_pad1;
++	__u16		ndm_pad2;
++	__s32		ndm_ifindex;
++	__u16		ndm_state;
++	__u8		ndm_flags;
++	__u8		ndm_type;
++};
++
++enum {
++	NDA_UNSPEC,
++	NDA_DST,
++	NDA_LLADDR,
++	NDA_CACHEINFO,
++	NDA_PROBES,
++	NDA_VLAN,
++	NDA_PORT,
++	NDA_VNI,
++	NDA_IFINDEX,
++	NDA_MASTER,
++	NDA_LINK_NETNSID,
++	NDA_SRC_VNI,
++	NDA_PROTOCOL,  /* Originator of entry */
++	NDA_NH_ID,
++	NDA_FDB_EXT_ATTRS,
++	NDA_FLAGS_EXT,
++	NDA_NDM_STATE_MASK,
++	NDA_NDM_FLAGS_MASK,
++	__NDA_MAX
++};
++
++#define NDA_MAX (__NDA_MAX - 1)
++
++/*
++ *	Neighbor Cache Entry Flags
++ */
++
++#define NTF_USE		(1 << 0)
++#define NTF_SELF	(1 << 1)
++#define NTF_MASTER	(1 << 2)
++#define NTF_PROXY	(1 << 3)	/* == ATF_PUBL */
++#define NTF_EXT_LEARNED	(1 << 4)
++#define NTF_OFFLOADED   (1 << 5)
++#define NTF_STICKY	(1 << 6)
++#define NTF_ROUTER	(1 << 7)
++/* Extended flags under NDA_FLAGS_EXT: */
++#define NTF_EXT_MANAGED		(1 << 0)
++#define NTF_EXT_LOCKED		(1 << 1)
++#define NTF_EXT_EXT_VALIDATED	(1 << 2)
++
++/*
++ *	Neighbor Cache Entry States.
++ */
++
++#define NUD_INCOMPLETE	0x01
++#define NUD_REACHABLE	0x02
++#define NUD_STALE	0x04
++#define NUD_DELAY	0x08
++#define NUD_PROBE	0x10
++#define NUD_FAILED	0x20
++
++/* Dummy states */
++#define NUD_NOARP	0x40
++#define NUD_PERMANENT	0x80
++#define NUD_NONE	0x00
++
++/* NUD_NOARP & NUD_PERMANENT are pseudostates, they never change and make no
++ * address resolution or NUD.
++ *
++ * NUD_PERMANENT also cannot be deleted by garbage collectors. This holds true
++ * for dynamic entries with NTF_EXT_LEARNED flag as well. However, upon carrier
++ * down event, NUD_PERMANENT entries are not flushed whereas NTF_EXT_LEARNED
++ * flagged entries explicitly are (which is also consistent with the routing
++ * subsystem).
++ *
++ * When NTF_EXT_LEARNED is set for a bridge fdb entry the different cache entry
++ * states don't make sense and thus are ignored. Such entries don't age and
++ * can roam.
++ *
++ * NTF_EXT_MANAGED flagged neigbor entries are managed by the kernel on behalf
++ * of a user space control plane, and automatically refreshed so that (if
++ * possible) they remain in NUD_REACHABLE state.
++ *
++ * NTF_EXT_LOCKED flagged bridge FDB entries are entries generated by the
++ * bridge in response to a host trying to communicate via a locked bridge port
++ * with MAB enabled. Their purpose is to notify user space that a host requires
++ * authentication.
++ *
++ * NTF_EXT_EXT_VALIDATED flagged neighbor entries were externally validated by
++ * a user space control plane. The kernel will not remove or invalidate them,
++ * but it can probe them and notify user space when they become reachable.
++ */
++
++struct nda_cacheinfo {
++	__u32		ndm_confirmed;
++	__u32		ndm_used;
++	__u32		ndm_updated;
++	__u32		ndm_refcnt;
++};
++
++/*****************************************************************
++ *		Neighbour tables specific messages.
++ *
++ * To retrieve the neighbour tables send RTM_GETNEIGHTBL with the
++ * NLM_F_DUMP flag set. Every neighbour table configuration is
++ * spread over multiple messages to avoid running into message
++ * size limits on systems with many interfaces. The first message
++ * in the sequence transports all not device specific data such as
++ * statistics, configuration, and the default parameter set.
++ * This message is followed by 0..n messages carrying device
++ * specific parameter sets.
++ * Although the ordering should be sufficient, NDTA_NAME can be
++ * used to identify sequences. The initial message can be identified
++ * by checking for NDTA_CONFIG. The device specific messages do
++ * not contain this TLV but have NDTPA_IFINDEX set to the
++ * corresponding interface index.
++ *
++ * To change neighbour table attributes, send RTM_SETNEIGHTBL
++ * with NDTA_NAME set. Changeable attribute include NDTA_THRESH[1-3],
++ * NDTA_GC_INTERVAL, and all TLVs in NDTA_PARMS unless marked
++ * otherwise. Device specific parameter sets can be changed by
++ * setting NDTPA_IFINDEX to the interface index of the corresponding
++ * device.
++ ****/
++
++struct ndt_stats {
++	__u64		ndts_allocs;
++	__u64		ndts_destroys;
++	__u64		ndts_hash_grows;
++	__u64		ndts_res_failed;
++	__u64		ndts_lookups;
++	__u64		ndts_hits;
++	__u64		ndts_rcv_probes_mcast;
++	__u64		ndts_rcv_probes_ucast;
++	__u64		ndts_periodic_gc_runs;
++	__u64		ndts_forced_gc_runs;
++	__u64		ndts_table_fulls;
++};
++
++enum {
++	NDTPA_UNSPEC,
++	NDTPA_IFINDEX,			/* u32, unchangeable */
++	NDTPA_REFCNT,			/* u32, read-only */
++	NDTPA_REACHABLE_TIME,		/* u64, read-only, msecs */
++	NDTPA_BASE_REACHABLE_TIME,	/* u64, msecs */
++	NDTPA_RETRANS_TIME,		/* u64, msecs */
++	NDTPA_GC_STALETIME,		/* u64, msecs */
++	NDTPA_DELAY_PROBE_TIME,		/* u64, msecs */
++	NDTPA_QUEUE_LEN,		/* u32 */
++	NDTPA_APP_PROBES,		/* u32 */
++	NDTPA_UCAST_PROBES,		/* u32 */
++	NDTPA_MCAST_PROBES,		/* u32 */
++	NDTPA_ANYCAST_DELAY,		/* u64, msecs */
++	NDTPA_PROXY_DELAY,		/* u64, msecs */
++	NDTPA_PROXY_QLEN,		/* u32 */
++	NDTPA_LOCKTIME,			/* u64, msecs */
++	NDTPA_QUEUE_LENBYTES,		/* u32 */
++	NDTPA_MCAST_REPROBES,		/* u32 */
++	NDTPA_PAD,
++	NDTPA_INTERVAL_PROBE_TIME_MS,	/* u64, msecs */
++	__NDTPA_MAX
++};
++#define NDTPA_MAX (__NDTPA_MAX - 1)
++
++struct ndtmsg {
++	__u8		ndtm_family;
++	__u8		ndtm_pad1;
++	__u16		ndtm_pad2;
++};
++
++struct ndt_config {
++	__u16		ndtc_key_len;
++	__u16		ndtc_entry_size;
++	__u32		ndtc_entries;
++	__u32		ndtc_last_flush;	/* delta to now in msecs */
++	__u32		ndtc_last_rand;		/* delta to now in msecs */
++	__u32		ndtc_hash_rnd;
++	__u32		ndtc_hash_mask;
++	__u32		ndtc_hash_chain_gc;
++	__u32		ndtc_proxy_qlen;
++};
++
++enum {
++	NDTA_UNSPEC,
++	NDTA_NAME,			/* char *, unchangeable */
++	NDTA_THRESH1,			/* u32 */
++	NDTA_THRESH2,			/* u32 */
++	NDTA_THRESH3,			/* u32 */
++	NDTA_CONFIG,			/* struct ndt_config, read-only */
++	NDTA_PARMS,			/* nested TLV NDTPA_* */
++	NDTA_STATS,			/* struct ndt_stats, read-only */
++	NDTA_GC_INTERVAL,		/* u64, msecs */
++	NDTA_PAD,
++	__NDTA_MAX
++};
++#define NDTA_MAX (__NDTA_MAX - 1)
++
++ /* FDB activity notification bits used in NFEA_ACTIVITY_NOTIFY:
++  * - FDB_NOTIFY_BIT - notify on activity/expire for any entry
++  * - FDB_NOTIFY_INACTIVE_BIT - mark as inactive to avoid multiple notifications
++  */
++enum {
++	FDB_NOTIFY_BIT		= (1 << 0),
++	FDB_NOTIFY_INACTIVE_BIT	= (1 << 1)
++};
++
++/* embedded into NDA_FDB_EXT_ATTRS:
++ * [NDA_FDB_EXT_ATTRS] = {
++ *     [NFEA_ACTIVITY_NOTIFY]
++ *     ...
++ * }
++ */
++enum {
++	NFEA_UNSPEC,
++	NFEA_ACTIVITY_NOTIFY,
++	NFEA_DONT_REFRESH,
++	__NFEA_MAX
++};
++#define NFEA_MAX (__NFEA_MAX - 1)
++
++#endif
+diff --git a/src/linux-headers-darwin/linux/netlink.h b/src/linux-headers-darwin/linux/netlink.h
+new file mode 100644
+index 0000000..ff64eb1
+--- /dev/null
++++ b/src/linux-headers-darwin/linux/netlink.h
+@@ -0,0 +1,379 @@
++/* SPDX-License-Identifier: GPL-2.0 WITH Linux-syscall-note */
++#ifndef __LINUX_NETLINK_H
++#define __LINUX_NETLINK_H
++
++#include <linux/const.h>
++#include <linux/socket.h> /* for __kernel_sa_family_t */
++#include <linux/types.h>
++
++#define NETLINK_ROUTE		0	/* Routing/device hook				*/
++#define NETLINK_UNUSED		1	/* Unused number				*/
++#define NETLINK_USERSOCK	2	/* Reserved for user mode socket protocols 	*/
++#define NETLINK_FIREWALL	3	/* Unused number, formerly ip_queue		*/
++#define NETLINK_SOCK_DIAG	4	/* socket monitoring				*/
++#define NETLINK_NFLOG		5	/* netfilter/iptables ULOG */
++#define NETLINK_XFRM		6	/* ipsec */
++#define NETLINK_SELINUX		7	/* SELinux event notifications */
++#define NETLINK_ISCSI		8	/* Open-iSCSI */
++#define NETLINK_AUDIT		9	/* auditing */
++#define NETLINK_FIB_LOOKUP	10	
++#define NETLINK_CONNECTOR	11
++#define NETLINK_NETFILTER	12	/* netfilter subsystem */
++#define NETLINK_IP6_FW		13
++#define NETLINK_DNRTMSG		14	/* DECnet routing messages (obsolete) */
++#define NETLINK_KOBJECT_UEVENT	15	/* Kernel messages to userspace */
++#define NETLINK_GENERIC		16
++/* leave room for NETLINK_DM (DM Events) */
++#define NETLINK_SCSITRANSPORT	18	/* SCSI Transports */
++#define NETLINK_ECRYPTFS	19
++#define NETLINK_RDMA		20
++#define NETLINK_CRYPTO		21	/* Crypto layer */
++#define NETLINK_SMC		22	/* SMC monitoring */
++
++#define NETLINK_INET_DIAG	NETLINK_SOCK_DIAG
++
++#define MAX_LINKS 32		
++
++struct sockaddr_nl {
++	__kernel_sa_family_t	nl_family;	/* AF_NETLINK	*/
++	unsigned short	nl_pad;		/* zero		*/
++	__u32		nl_pid;		/* port ID	*/
++       	__u32		nl_groups;	/* multicast groups mask */
++};
++
++/**
++ * struct nlmsghdr - fixed format metadata header of Netlink messages
++ * @nlmsg_len:   Length of message including header
++ * @nlmsg_type:  Message content type
++ * @nlmsg_flags: Additional flags
++ * @nlmsg_seq:   Sequence number
++ * @nlmsg_pid:   Sending process port ID
++ */
++struct nlmsghdr {
++	__u32		nlmsg_len;
++	__u16		nlmsg_type;
++	__u16		nlmsg_flags;
++	__u32		nlmsg_seq;
++	__u32		nlmsg_pid;
++};
++
++/* Flags values */
++
++#define NLM_F_REQUEST		0x01	/* It is request message. 	*/
++#define NLM_F_MULTI		0x02	/* Multipart message, terminated by NLMSG_DONE */
++#define NLM_F_ACK		0x04	/* Reply with ack, with zero or error code */
++#define NLM_F_ECHO		0x08	/* Receive resulting notifications */
++#define NLM_F_DUMP_INTR		0x10	/* Dump was inconsistent due to sequence change */
++#define NLM_F_DUMP_FILTERED	0x20	/* Dump was filtered as requested */
++
++/* Modifiers to GET request */
++#define NLM_F_ROOT	0x100	/* specify tree	root	*/
++#define NLM_F_MATCH	0x200	/* return all matching	*/
++#define NLM_F_ATOMIC	0x400	/* atomic GET		*/
++#define NLM_F_DUMP	(NLM_F_ROOT|NLM_F_MATCH)
++
++/* Modifiers to NEW request */
++#define NLM_F_REPLACE	0x100	/* Override existing		*/
++#define NLM_F_EXCL	0x200	/* Do not touch, if it exists	*/
++#define NLM_F_CREATE	0x400	/* Create, if it does not exist	*/
++#define NLM_F_APPEND	0x800	/* Add to end of list		*/
++
++/* Modifiers to DELETE request */
++#define NLM_F_NONREC	0x100	/* Do not delete recursively	*/
++#define NLM_F_BULK	0x200	/* Delete multiple objects	*/
++
++/* Flags for ACK message */
++#define NLM_F_CAPPED	0x100	/* request was capped */
++#define NLM_F_ACK_TLVS	0x200	/* extended ACK TVLs were included */
++
++/*
++   4.4BSD ADD		NLM_F_CREATE|NLM_F_EXCL
++   4.4BSD CHANGE	NLM_F_REPLACE
++
++   True CHANGE		NLM_F_CREATE|NLM_F_REPLACE
++   Append		NLM_F_CREATE
++   Check		NLM_F_EXCL
++ */
++
++#define NLMSG_ALIGNTO	4U
++#define NLMSG_ALIGN(len) ( ((len)+NLMSG_ALIGNTO-1) & ~(NLMSG_ALIGNTO-1) )
++#define NLMSG_HDRLEN	 ((int) NLMSG_ALIGN(sizeof(struct nlmsghdr)))
++#define NLMSG_LENGTH(len) ((len) + NLMSG_HDRLEN)
++#define NLMSG_SPACE(len) NLMSG_ALIGN(NLMSG_LENGTH(len))
++#define NLMSG_DATA(nlh)  ((void *)(((char *)nlh) + NLMSG_HDRLEN))
++#define NLMSG_NEXT(nlh,len)	 ((len) -= NLMSG_ALIGN((nlh)->nlmsg_len), \
++				  (struct nlmsghdr *)(((char *)(nlh)) + \
++				  NLMSG_ALIGN((nlh)->nlmsg_len)))
++#define NLMSG_OK(nlh,len) ((len) >= (int)sizeof(struct nlmsghdr) && \
++			   (nlh)->nlmsg_len >= sizeof(struct nlmsghdr) && \
++			   (nlh)->nlmsg_len <= (len))
++#define NLMSG_PAYLOAD(nlh,len) ((nlh)->nlmsg_len - NLMSG_SPACE((len)))
++
++#define NLMSG_NOOP		0x1	/* Nothing.		*/
++#define NLMSG_ERROR		0x2	/* Error		*/
++#define NLMSG_DONE		0x3	/* End of a dump	*/
++#define NLMSG_OVERRUN		0x4	/* Data lost		*/
++
++#define NLMSG_MIN_TYPE		0x10	/* < 0x10: reserved control messages */
++
++struct nlmsgerr {
++	int		error;
++	struct nlmsghdr msg;
++	/*
++	 * followed by the message contents unless NETLINK_CAP_ACK was set
++	 * or the ACK indicates success (error == 0)
++	 * message length is aligned with NLMSG_ALIGN()
++	 */
++	/*
++	 * followed by TLVs defined in enum nlmsgerr_attrs
++	 * if NETLINK_EXT_ACK was set
++	 */
++};
++
++/**
++ * enum nlmsgerr_attrs - nlmsgerr attributes
++ * @NLMSGERR_ATTR_UNUSED: unused
++ * @NLMSGERR_ATTR_MSG: error message string (string)
++ * @NLMSGERR_ATTR_OFFS: offset of the invalid attribute in the original
++ *	 message, counting from the beginning of the header (u32)
++ * @NLMSGERR_ATTR_COOKIE: arbitrary subsystem specific cookie to
++ *	be used - in the success case - to identify a created
++ *	object or operation or similar (binary)
++ * @NLMSGERR_ATTR_POLICY: policy for a rejected attribute
++ * @NLMSGERR_ATTR_MISS_TYPE: type of a missing required attribute,
++ *	%NLMSGERR_ATTR_MISS_NEST will not be present if the attribute was
++ *	missing at the message level
++ * @NLMSGERR_ATTR_MISS_NEST: offset of the nest where attribute was missing
++ * @__NLMSGERR_ATTR_MAX: number of attributes
++ * @NLMSGERR_ATTR_MAX: highest attribute number
++ */
++enum nlmsgerr_attrs {
++	NLMSGERR_ATTR_UNUSED,
++	NLMSGERR_ATTR_MSG,
++	NLMSGERR_ATTR_OFFS,
++	NLMSGERR_ATTR_COOKIE,
++	NLMSGERR_ATTR_POLICY,
++	NLMSGERR_ATTR_MISS_TYPE,
++	NLMSGERR_ATTR_MISS_NEST,
++
++	__NLMSGERR_ATTR_MAX,
++	NLMSGERR_ATTR_MAX = __NLMSGERR_ATTR_MAX - 1
++};
++
++#define NETLINK_ADD_MEMBERSHIP		1
++#define NETLINK_DROP_MEMBERSHIP		2
++#define NETLINK_PKTINFO			3
++#define NETLINK_BROADCAST_ERROR		4
++#define NETLINK_NO_ENOBUFS		5
++#define NETLINK_RX_RING			6
++#define NETLINK_TX_RING			7
++#define NETLINK_LISTEN_ALL_NSID		8
++#define NETLINK_LIST_MEMBERSHIPS	9
++#define NETLINK_CAP_ACK			10
++#define NETLINK_EXT_ACK			11
++#define NETLINK_GET_STRICT_CHK		12
++
++struct nl_pktinfo {
++	__u32	group;
++};
++
++struct nl_mmap_req {
++	unsigned int	nm_block_size;
++	unsigned int	nm_block_nr;
++	unsigned int	nm_frame_size;
++	unsigned int	nm_frame_nr;
++};
++
++struct nl_mmap_hdr {
++	unsigned int	nm_status;
++	unsigned int	nm_len;
++	__u32		nm_group;
++	/* credentials */
++	__u32		nm_pid;
++	__u32		nm_uid;
++	__u32		nm_gid;
++};
++
++enum nl_mmap_status {
++	NL_MMAP_STATUS_UNUSED,
++	NL_MMAP_STATUS_RESERVED,
++	NL_MMAP_STATUS_VALID,
++	NL_MMAP_STATUS_COPY,
++	NL_MMAP_STATUS_SKIP,
++};
++
++#define NL_MMAP_MSG_ALIGNMENT		NLMSG_ALIGNTO
++#define NL_MMAP_MSG_ALIGN(sz)		__ALIGN_KERNEL(sz, NL_MMAP_MSG_ALIGNMENT)
++#define NL_MMAP_HDRLEN			NL_MMAP_MSG_ALIGN(sizeof(struct nl_mmap_hdr))
++
++#define NET_MAJOR 36		/* Major 36 is reserved for networking 						*/
++
++enum {
++	NETLINK_UNCONNECTED = 0,
++	NETLINK_CONNECTED,
++};
++
++/*
++ *  <------- NLA_HDRLEN ------> <-- NLA_ALIGN(payload)-->
++ * +---------------------+- - -+- - - - - - - - - -+- - -+
++ * |        Header       | Pad |     Payload       | Pad |
++ * |   (struct nlattr)   | ing |                   | ing |
++ * +---------------------+- - -+- - - - - - - - - -+- - -+
++ *  <-------------- nlattr->nla_len -------------->
++ */
++
++struct nlattr {
++	__u16           nla_len;
++	__u16           nla_type;
++};
++
++/*
++ * nla_type (16 bits)
++ * +---+---+-------------------------------+
++ * | N | O | Attribute Type                |
++ * +---+---+-------------------------------+
++ * N := Carries nested attributes
++ * O := Payload stored in network byte order
++ *
++ * Note: The N and O flag are mutually exclusive.
++ */
++#define NLA_F_NESTED		(1 << 15)
++#define NLA_F_NET_BYTEORDER	(1 << 14)
++#define NLA_TYPE_MASK		~(NLA_F_NESTED | NLA_F_NET_BYTEORDER)
++
++#define NLA_ALIGNTO		4
++#define NLA_ALIGN(len)		(((len) + NLA_ALIGNTO - 1) & ~(NLA_ALIGNTO - 1))
++#define NLA_HDRLEN		((int) NLA_ALIGN(sizeof(struct nlattr)))
++
++/* Generic 32 bitflags attribute content sent to the kernel.
++ *
++ * The value is a bitmap that defines the values being set
++ * The selector is a bitmask that defines which value is legit
++ *
++ * Examples:
++ *  value = 0x0, and selector = 0x1
++ *  implies we are selecting bit 1 and we want to set its value to 0.
++ *
++ *  value = 0x2, and selector = 0x2
++ *  implies we are selecting bit 2 and we want to set its value to 1.
++ *
++ */
++struct nla_bitfield32 {
++	__u32 value;
++	__u32 selector;
++};
++
++/*
++ * policy descriptions - it's specific to each family how this is used
++ * Normally, it should be retrieved via a dump inside another attribute
++ * specifying where it applies.
++ */
++
++/**
++ * enum netlink_attribute_type - type of an attribute
++ * @NL_ATTR_TYPE_INVALID: unused
++ * @NL_ATTR_TYPE_FLAG: flag attribute (present/not present)
++ * @NL_ATTR_TYPE_U8: 8-bit unsigned attribute
++ * @NL_ATTR_TYPE_U16: 16-bit unsigned attribute
++ * @NL_ATTR_TYPE_U32: 32-bit unsigned attribute
++ * @NL_ATTR_TYPE_U64: 64-bit unsigned attribute
++ * @NL_ATTR_TYPE_S8: 8-bit signed attribute
++ * @NL_ATTR_TYPE_S16: 16-bit signed attribute
++ * @NL_ATTR_TYPE_S32: 32-bit signed attribute
++ * @NL_ATTR_TYPE_S64: 64-bit signed attribute
++ * @NL_ATTR_TYPE_BINARY: binary data, min/max length may be specified
++ * @NL_ATTR_TYPE_STRING: string, min/max length may be specified
++ * @NL_ATTR_TYPE_NUL_STRING: NUL-terminated string,
++ *	min/max length may be specified
++ * @NL_ATTR_TYPE_NESTED: nested, i.e. the content of this attribute
++ *	consists of sub-attributes. The nested policy and maxtype
++ *	inside may be specified.
++ * @NL_ATTR_TYPE_NESTED_ARRAY: nested array, i.e. the content of this
++ *	attribute contains sub-attributes whose type is irrelevant
++ *	(just used to separate the array entries) and each such array
++ *	entry has attributes again, the policy for those inner ones
++ *	and the corresponding maxtype may be specified.
++ * @NL_ATTR_TYPE_BITFIELD32: &struct nla_bitfield32 attribute
++ * @NL_ATTR_TYPE_SINT: 32-bit or 64-bit signed attribute, aligned to 4B
++ * @NL_ATTR_TYPE_UINT: 32-bit or 64-bit unsigned attribute, aligned to 4B
++ */
++enum netlink_attribute_type {
++	NL_ATTR_TYPE_INVALID,
++
++	NL_ATTR_TYPE_FLAG,
++
++	NL_ATTR_TYPE_U8,
++	NL_ATTR_TYPE_U16,
++	NL_ATTR_TYPE_U32,
++	NL_ATTR_TYPE_U64,
++
++	NL_ATTR_TYPE_S8,
++	NL_ATTR_TYPE_S16,
++	NL_ATTR_TYPE_S32,
++	NL_ATTR_TYPE_S64,
++
++	NL_ATTR_TYPE_BINARY,
++	NL_ATTR_TYPE_STRING,
++	NL_ATTR_TYPE_NUL_STRING,
++
++	NL_ATTR_TYPE_NESTED,
++	NL_ATTR_TYPE_NESTED_ARRAY,
++
++	NL_ATTR_TYPE_BITFIELD32,
++
++	NL_ATTR_TYPE_SINT,
++	NL_ATTR_TYPE_UINT,
++};
++
++/**
++ * enum netlink_policy_type_attr - policy type attributes
++ * @NL_POLICY_TYPE_ATTR_UNSPEC: unused
++ * @NL_POLICY_TYPE_ATTR_TYPE: type of the attribute,
++ *	&enum netlink_attribute_type (U32)
++ * @NL_POLICY_TYPE_ATTR_MIN_VALUE_S: minimum value for signed
++ *	integers (S64)
++ * @NL_POLICY_TYPE_ATTR_MAX_VALUE_S: maximum value for signed
++ *	integers (S64)
++ * @NL_POLICY_TYPE_ATTR_MIN_VALUE_U: minimum value for unsigned
++ *	integers (U64)
++ * @NL_POLICY_TYPE_ATTR_MAX_VALUE_U: maximum value for unsigned
++ *	integers (U64)
++ * @NL_POLICY_TYPE_ATTR_MIN_LENGTH: minimum length for binary
++ *	attributes, no minimum if not given (U32)
++ * @NL_POLICY_TYPE_ATTR_MAX_LENGTH: maximum length for binary
++ *	attributes, no maximum if not given (U32)
++ * @NL_POLICY_TYPE_ATTR_POLICY_IDX: sub policy for nested and
++ *	nested array types (U32)
++ * @NL_POLICY_TYPE_ATTR_POLICY_MAXTYPE: maximum sub policy
++ *	attribute for nested and nested array types, this can
++ *	in theory be < the size of the policy pointed to by
++ *	the index, if limited inside the nesting (U32)
++ * @NL_POLICY_TYPE_ATTR_BITFIELD32_MASK: valid mask for the
++ *	bitfield32 type (U32)
++ * @NL_POLICY_TYPE_ATTR_MASK: mask of valid bits for unsigned integers (U64)
++ * @NL_POLICY_TYPE_ATTR_PAD: pad attribute for 64-bit alignment
++ *
++ * @__NL_POLICY_TYPE_ATTR_MAX: number of attributes
++ * @NL_POLICY_TYPE_ATTR_MAX: highest attribute number
++ */
++enum netlink_policy_type_attr {
++	NL_POLICY_TYPE_ATTR_UNSPEC,
++	NL_POLICY_TYPE_ATTR_TYPE,
++	NL_POLICY_TYPE_ATTR_MIN_VALUE_S,
++	NL_POLICY_TYPE_ATTR_MAX_VALUE_S,
++	NL_POLICY_TYPE_ATTR_MIN_VALUE_U,
++	NL_POLICY_TYPE_ATTR_MAX_VALUE_U,
++	NL_POLICY_TYPE_ATTR_MIN_LENGTH,
++	NL_POLICY_TYPE_ATTR_MAX_LENGTH,
++	NL_POLICY_TYPE_ATTR_POLICY_IDX,
++	NL_POLICY_TYPE_ATTR_POLICY_MAXTYPE,
++	NL_POLICY_TYPE_ATTR_BITFIELD32_MASK,
++	NL_POLICY_TYPE_ATTR_PAD,
++	NL_POLICY_TYPE_ATTR_MASK,
++
++	/* keep last */
++	__NL_POLICY_TYPE_ATTR_MAX,
++	NL_POLICY_TYPE_ATTR_MAX = __NL_POLICY_TYPE_ATTR_MAX - 1
++};
++
++#endif /* __LINUX_NETLINK_H */
+diff --git a/src/linux-headers-darwin/linux/pkt_sched.h b/src/linux-headers-darwin/linux/pkt_sched.h
+new file mode 100644
+index 0000000..fb07a88
+--- /dev/null
++++ b/src/linux-headers-darwin/linux/pkt_sched.h
+@@ -0,0 +1,1283 @@
++/* SPDX-License-Identifier: GPL-2.0 WITH Linux-syscall-note */
++#ifndef __LINUX_PKT_SCHED_H
++#define __LINUX_PKT_SCHED_H
++
++#include <linux/const.h>
++#include <linux/types.h>
++
++/* Logical priority bands not depending on specific packet scheduler.
++   Every scheduler will map them to real traffic classes, if it has
++   no more precise mechanism to classify packets.
++
++   These numbers have no special meaning, though their coincidence
++   with obsolete IPv6 values is not occasional :-). New IPv6 drafts
++   preferred full anarchy inspired by diffserv group.
++
++   Note: TC_PRIO_BESTEFFORT does not mean that it is the most unhappy
++   class, actually, as rule it will be handled with more care than
++   filler or even bulk.
++ */
++
++#define TC_PRIO_BESTEFFORT		0
++#define TC_PRIO_FILLER			1
++#define TC_PRIO_BULK			2
++#define TC_PRIO_INTERACTIVE_BULK	4
++#define TC_PRIO_INTERACTIVE		6
++#define TC_PRIO_CONTROL			7
++
++#define TC_PRIO_MAX			15
++
++/* Generic queue statistics, available for all the elements.
++   Particular schedulers may have also their private records.
++ */
++
++struct tc_stats {
++	__u64	bytes;			/* Number of enqueued bytes */
++	__u32	packets;		/* Number of enqueued packets	*/
++	__u32	drops;			/* Packets dropped because of lack of resources */
++	__u32	overlimits;		/* Number of throttle events when this
++					 * flow goes out of allocated bandwidth */
++	__u32	bps;			/* Current flow byte rate */
++	__u32	pps;			/* Current flow packet rate */
++	__u32	qlen;
++	__u32	backlog;
++};
++
++struct tc_estimator {
++	signed char	interval;
++	unsigned char	ewma_log;
++};
++
++/* "Handles"
++   ---------
++
++    All the traffic control objects have 32bit identifiers, or "handles".
++
++    They can be considered as opaque numbers from user API viewpoint,
++    but actually they always consist of two fields: major and
++    minor numbers, which are interpreted by kernel specially,
++    that may be used by applications, though not recommended.
++
++    F.e. qdisc handles always have minor number equal to zero,
++    classes (or flows) have major equal to parent qdisc major, and
++    minor uniquely identifying class inside qdisc.
++
++    Macros to manipulate handles:
++ */
++
++#define TC_H_MAJ_MASK (0xFFFF0000U)
++#define TC_H_MIN_MASK (0x0000FFFFU)
++#define TC_H_MAJ(h) ((h)&TC_H_MAJ_MASK)
++#define TC_H_MIN(h) ((h)&TC_H_MIN_MASK)
++#define TC_H_MAKE(maj,min) (((maj)&TC_H_MAJ_MASK)|((min)&TC_H_MIN_MASK))
++
++#define TC_H_UNSPEC	(0U)
++#define TC_H_ROOT	(0xFFFFFFFFU)
++#define TC_H_INGRESS    (0xFFFFFFF1U)
++#define TC_H_CLSACT	TC_H_INGRESS
++
++#define TC_H_MIN_PRIORITY	0xFFE0U
++#define TC_H_MIN_INGRESS	0xFFF2U
++#define TC_H_MIN_EGRESS		0xFFF3U
++
++/* Need to corrospond to iproute2 tc/tc_core.h "enum link_layer" */
++enum tc_link_layer {
++	TC_LINKLAYER_UNAWARE, /* Indicate unaware old iproute2 util */
++	TC_LINKLAYER_ETHERNET,
++	TC_LINKLAYER_ATM,
++};
++#define TC_LINKLAYER_MASK 0x0F /* limit use to lower 4 bits */
++
++struct tc_ratespec {
++	unsigned char	cell_log;
++	__u8		linklayer; /* lower 4 bits */
++	unsigned short	overhead;
++	short		cell_align;
++	unsigned short	mpu;
++	__u32		rate;
++};
++
++#define TC_RTAB_SIZE	1024
++
++struct tc_sizespec {
++	unsigned char	cell_log;
++	unsigned char	size_log;
++	short		cell_align;
++	int		overhead;
++	unsigned int	linklayer;
++	unsigned int	mpu;
++	unsigned int	mtu;
++	unsigned int	tsize;
++};
++
++enum {
++	TCA_STAB_UNSPEC,
++	TCA_STAB_BASE,
++	TCA_STAB_DATA,
++	__TCA_STAB_MAX
++};
++
++#define TCA_STAB_MAX (__TCA_STAB_MAX - 1)
++
++/* FIFO section */
++
++struct tc_fifo_qopt {
++	__u32	limit;	/* Queue length: bytes for bfifo, packets for pfifo */
++};
++
++/* SKBPRIO section */
++
++/*
++ * Priorities go from zero to (SKBPRIO_MAX_PRIORITY - 1).
++ * SKBPRIO_MAX_PRIORITY should be at least 64 in order for skbprio to be able
++ * to map one to one the DS field of IPV4 and IPV6 headers.
++ * Memory allocation grows linearly with SKBPRIO_MAX_PRIORITY.
++ */
++
++#define SKBPRIO_MAX_PRIORITY 64
++
++struct tc_skbprio_qopt {
++	__u32	limit;		/* Queue length in packets. */
++};
++
++/* PRIO section */
++
++#define TCQ_PRIO_BANDS	16
++#define TCQ_MIN_PRIO_BANDS 2
++
++struct tc_prio_qopt {
++	int	bands;			/* Number of bands */
++	__u8	priomap[TC_PRIO_MAX+1];	/* Map: logical priority -> PRIO band */
++};
++
++/* MULTIQ section */
++
++struct tc_multiq_qopt {
++	__u16	bands;			/* Number of bands */
++	__u16	max_bands;		/* Maximum number of queues */
++};
++
++/* PLUG section */
++
++#define TCQ_PLUG_BUFFER                0
++#define TCQ_PLUG_RELEASE_ONE           1
++#define TCQ_PLUG_RELEASE_INDEFINITE    2
++#define TCQ_PLUG_LIMIT                 3
++
++struct tc_plug_qopt {
++	/* TCQ_PLUG_BUFFER: Inset a plug into the queue and
++	 *  buffer any incoming packets
++	 * TCQ_PLUG_RELEASE_ONE: Dequeue packets from queue head
++	 *   to beginning of the next plug.
++	 * TCQ_PLUG_RELEASE_INDEFINITE: Dequeue all packets from queue.
++	 *   Stop buffering packets until the next TCQ_PLUG_BUFFER
++	 *   command is received (just act as a pass-thru queue).
++	 * TCQ_PLUG_LIMIT: Increase/decrease queue size
++	 */
++	int             action;
++	__u32           limit;
++};
++
++/* TBF section */
++
++struct tc_tbf_qopt {
++	struct tc_ratespec rate;
++	struct tc_ratespec peakrate;
++	__u32		limit;
++	__u32		buffer;
++	__u32		mtu;
++};
++
++enum {
++	TCA_TBF_UNSPEC,
++	TCA_TBF_PARMS,
++	TCA_TBF_RTAB,
++	TCA_TBF_PTAB,
++	TCA_TBF_RATE64,
++	TCA_TBF_PRATE64,
++	TCA_TBF_BURST,
++	TCA_TBF_PBURST,
++	TCA_TBF_PAD,
++	__TCA_TBF_MAX,
++};
++
++#define TCA_TBF_MAX (__TCA_TBF_MAX - 1)
++
++
++/* TEQL section */
++
++/* TEQL does not require any parameters */
++
++/* SFQ section */
++
++struct tc_sfq_qopt {
++	unsigned	quantum;	/* Bytes per round allocated to flow */
++	int		perturb_period;	/* Period of hash perturbation */
++	__u32		limit;		/* Maximal packets in queue */
++	unsigned	divisor;	/* Hash divisor  */
++	unsigned	flows;		/* Maximal number of flows  */
++};
++
++struct tc_sfqred_stats {
++	__u32           prob_drop;      /* Early drops, below max threshold */
++	__u32           forced_drop;	/* Early drops, after max threshold */
++	__u32           prob_mark;      /* Marked packets, below max threshold */
++	__u32           forced_mark;    /* Marked packets, after max threshold */
++	__u32           prob_mark_head; /* Marked packets, below max threshold */
++	__u32           forced_mark_head;/* Marked packets, after max threshold */
++};
++
++struct tc_sfq_qopt_v1 {
++	struct tc_sfq_qopt v0;
++	unsigned int	depth;		/* max number of packets per flow */
++	unsigned int	headdrop;
++/* SFQRED parameters */
++	__u32		limit;		/* HARD maximal flow queue length (bytes) */
++	__u32		qth_min;	/* Min average length threshold (bytes) */
++	__u32		qth_max;	/* Max average length threshold (bytes) */
++	unsigned char   Wlog;		/* log(W)		*/
++	unsigned char   Plog;		/* log(P_max/(qth_max-qth_min))	*/
++	unsigned char   Scell_log;	/* cell size for idle damping */
++	unsigned char	flags;
++	__u32		max_P;		/* probability, high resolution */
++/* SFQRED stats */
++	struct tc_sfqred_stats stats;
++};
++
++
++struct tc_sfq_xstats {
++	__s32		allot;
++};
++
++/* RED section */
++
++enum {
++	TCA_RED_UNSPEC,
++	TCA_RED_PARMS,
++	TCA_RED_STAB,
++	TCA_RED_MAX_P,
++	TCA_RED_FLAGS,		/* bitfield32 */
++	TCA_RED_EARLY_DROP_BLOCK, /* u32 */
++	TCA_RED_MARK_BLOCK,	/* u32 */
++	__TCA_RED_MAX,
++};
++
++#define TCA_RED_MAX (__TCA_RED_MAX - 1)
++
++struct tc_red_qopt {
++	__u32		limit;		/* HARD maximal queue length (bytes)	*/
++	__u32		qth_min;	/* Min average length threshold (bytes) */
++	__u32		qth_max;	/* Max average length threshold (bytes) */
++	unsigned char   Wlog;		/* log(W)		*/
++	unsigned char   Plog;		/* log(P_max/(qth_max-qth_min))	*/
++	unsigned char   Scell_log;	/* cell size for idle damping */
++
++	/* This field can be used for flags that a RED-like qdisc has
++	 * historically supported. E.g. when configuring RED, it can be used for
++	 * ECN, HARDDROP and ADAPTATIVE. For SFQ it can be used for ECN,
++	 * HARDDROP. Etc. Because this field has not been validated, and is
++	 * copied back on dump, any bits besides those to which a given qdisc
++	 * has assigned a historical meaning need to be considered for free use
++	 * by userspace tools.
++	 *
++	 * Any further flags need to be passed differently, e.g. through an
++	 * attribute (such as TCA_RED_FLAGS above). Such attribute should allow
++	 * passing both recent and historic flags in one value.
++	 */
++	unsigned char	flags;
++#define TC_RED_ECN		1
++#define TC_RED_HARDDROP		2
++#define TC_RED_ADAPTATIVE	4
++#define TC_RED_NODROP		8
++};
++
++#define TC_RED_HISTORIC_FLAGS (TC_RED_ECN | TC_RED_HARDDROP | TC_RED_ADAPTATIVE)
++
++struct tc_red_xstats {
++	__u32           early;          /* Early drops */
++	__u32           pdrop;          /* Drops due to queue limits */
++	__u32           other;          /* Drops due to drop() calls */
++	__u32           marked;         /* Marked packets */
++};
++
++/* GRED section */
++
++#define MAX_DPs 16
++
++enum {
++       TCA_GRED_UNSPEC,
++       TCA_GRED_PARMS,
++       TCA_GRED_STAB,
++       TCA_GRED_DPS,
++       TCA_GRED_MAX_P,
++       TCA_GRED_LIMIT,
++       TCA_GRED_VQ_LIST,	/* nested TCA_GRED_VQ_ENTRY */
++       __TCA_GRED_MAX,
++};
++
++#define TCA_GRED_MAX (__TCA_GRED_MAX - 1)
++
++enum {
++	TCA_GRED_VQ_ENTRY_UNSPEC,
++	TCA_GRED_VQ_ENTRY,	/* nested TCA_GRED_VQ_* */
++	__TCA_GRED_VQ_ENTRY_MAX,
++};
++#define TCA_GRED_VQ_ENTRY_MAX (__TCA_GRED_VQ_ENTRY_MAX - 1)
++
++enum {
++	TCA_GRED_VQ_UNSPEC,
++	TCA_GRED_VQ_PAD,
++	TCA_GRED_VQ_DP,			/* u32 */
++	TCA_GRED_VQ_STAT_BYTES,		/* u64 */
++	TCA_GRED_VQ_STAT_PACKETS,	/* u32 */
++	TCA_GRED_VQ_STAT_BACKLOG,	/* u32 */
++	TCA_GRED_VQ_STAT_PROB_DROP,	/* u32 */
++	TCA_GRED_VQ_STAT_PROB_MARK,	/* u32 */
++	TCA_GRED_VQ_STAT_FORCED_DROP,	/* u32 */
++	TCA_GRED_VQ_STAT_FORCED_MARK,	/* u32 */
++	TCA_GRED_VQ_STAT_PDROP,		/* u32 */
++	TCA_GRED_VQ_STAT_OTHER,		/* u32 */
++	TCA_GRED_VQ_FLAGS,		/* u32 */
++	__TCA_GRED_VQ_MAX
++};
++
++#define TCA_GRED_VQ_MAX (__TCA_GRED_VQ_MAX - 1)
++
++struct tc_gred_qopt {
++	__u32		limit;        /* HARD maximal queue length (bytes)    */
++	__u32		qth_min;      /* Min average length threshold (bytes) */
++	__u32		qth_max;      /* Max average length threshold (bytes) */
++	__u32		DP;           /* up to 2^32 DPs */
++	__u32		backlog;
++	__u32		qave;
++	__u32		forced;
++	__u32		early;
++	__u32		other;
++	__u32		pdrop;
++	__u8		Wlog;         /* log(W)               */
++	__u8		Plog;         /* log(P_max/(qth_max-qth_min)) */
++	__u8		Scell_log;    /* cell size for idle damping */
++	__u8		prio;         /* prio of this VQ */
++	__u32		packets;
++	__u32		bytesin;
++};
++
++/* gred setup */
++struct tc_gred_sopt {
++	__u32		DPs;
++	__u32		def_DP;
++	__u8		grio;
++	__u8		flags;
++	__u16		pad1;
++};
++
++/* CHOKe section */
++
++enum {
++	TCA_CHOKE_UNSPEC,
++	TCA_CHOKE_PARMS,
++	TCA_CHOKE_STAB,
++	TCA_CHOKE_MAX_P,
++	__TCA_CHOKE_MAX,
++};
++
++#define TCA_CHOKE_MAX (__TCA_CHOKE_MAX - 1)
++
++struct tc_choke_qopt {
++	__u32		limit;		/* Hard queue length (packets)	*/
++	__u32		qth_min;	/* Min average threshold (packets) */
++	__u32		qth_max;	/* Max average threshold (packets) */
++	unsigned char   Wlog;		/* log(W)		*/
++	unsigned char   Plog;		/* log(P_max/(qth_max-qth_min))	*/
++	unsigned char   Scell_log;	/* cell size for idle damping */
++	unsigned char	flags;		/* see RED flags */
++};
++
++struct tc_choke_xstats {
++	__u32		early;          /* Early drops */
++	__u32		pdrop;          /* Drops due to queue limits */
++	__u32		other;          /* Drops due to drop() calls */
++	__u32		marked;         /* Marked packets */
++	__u32		matched;	/* Drops due to flow match */
++};
++
++/* HTB section */
++#define TC_HTB_NUMPRIO		8
++#define TC_HTB_MAXDEPTH		8
++#define TC_HTB_PROTOVER		3 /* the same as HTB and TC's major */
++
++struct tc_htb_opt {
++	struct tc_ratespec 	rate;
++	struct tc_ratespec 	ceil;
++	__u32	buffer;
++	__u32	cbuffer;
++	__u32	quantum;
++	__u32	level;		/* out only */
++	__u32	prio;
++};
++struct tc_htb_glob {
++	__u32 version;		/* to match HTB/TC */
++    	__u32 rate2quantum;	/* bps->quantum divisor */
++    	__u32 defcls;		/* default class number */
++	__u32 debug;		/* debug flags */
++
++	/* stats */
++	__u32 direct_pkts; /* count of non shaped packets */
++};
++enum {
++	TCA_HTB_UNSPEC,
++	TCA_HTB_PARMS,
++	TCA_HTB_INIT,
++	TCA_HTB_CTAB,
++	TCA_HTB_RTAB,
++	TCA_HTB_DIRECT_QLEN,
++	TCA_HTB_RATE64,
++	TCA_HTB_CEIL64,
++	TCA_HTB_PAD,
++	TCA_HTB_OFFLOAD,
++	__TCA_HTB_MAX,
++};
++
++#define TCA_HTB_MAX (__TCA_HTB_MAX - 1)
++
++struct tc_htb_xstats {
++	__u32 lends;
++	__u32 borrows;
++	__u32 giants;	/* unused since 'Make HTB scheduler work with TSO.' */
++	__s32 tokens;
++	__s32 ctokens;
++};
++
++/* HFSC section */
++
++struct tc_hfsc_qopt {
++	__u16	defcls;		/* default class */
++};
++
++struct tc_service_curve {
++	__u32	m1;		/* slope of the first segment in bps */
++	__u32	d;		/* x-projection of the first segment in us */
++	__u32	m2;		/* slope of the second segment in bps */
++};
++
++struct tc_hfsc_stats {
++	__u64	work;		/* total work done */
++	__u64	rtwork;		/* work done by real-time criteria */
++	__u32	period;		/* current period */
++	__u32	level;		/* class level in hierarchy */
++};
++
++enum {
++	TCA_HFSC_UNSPEC,
++	TCA_HFSC_RSC,
++	TCA_HFSC_FSC,
++	TCA_HFSC_USC,
++	__TCA_HFSC_MAX,
++};
++
++#define TCA_HFSC_MAX (__TCA_HFSC_MAX - 1)
++
++/* Network emulator */
++
++enum {
++	TCA_NETEM_UNSPEC,
++	TCA_NETEM_CORR,
++	TCA_NETEM_DELAY_DIST,
++	TCA_NETEM_REORDER,
++	TCA_NETEM_CORRUPT,
++	TCA_NETEM_LOSS,
++	TCA_NETEM_RATE,
++	TCA_NETEM_ECN,
++	TCA_NETEM_RATE64,
++	TCA_NETEM_PAD,
++	TCA_NETEM_LATENCY64,
++	TCA_NETEM_JITTER64,
++	TCA_NETEM_SLOT,
++	TCA_NETEM_SLOT_DIST,
++	TCA_NETEM_PRNG_SEED,
++	__TCA_NETEM_MAX,
++};
++
++#define TCA_NETEM_MAX (__TCA_NETEM_MAX - 1)
++
++struct tc_netem_qopt {
++	__u32	latency;	/* added delay (us) */
++	__u32   limit;		/* fifo limit (packets) */
++	__u32	loss;		/* random packet loss (0=none ~0=100%) */
++	__u32	gap;		/* re-ordering gap (0 for none) */
++	__u32   duplicate;	/* random packet dup  (0=none ~0=100%) */
++	__u32	jitter;		/* random jitter in latency (us) */
++};
++
++struct tc_netem_corr {
++	__u32	delay_corr;	/* delay correlation */
++	__u32	loss_corr;	/* packet loss correlation */
++	__u32	dup_corr;	/* duplicate correlation  */
++};
++
++struct tc_netem_reorder {
++	__u32	probability;
++	__u32	correlation;
++};
++
++struct tc_netem_corrupt {
++	__u32	probability;
++	__u32	correlation;
++};
++
++struct tc_netem_rate {
++	__u32	rate;	/* byte/s */
++	__s32	packet_overhead;
++	__u32	cell_size;
++	__s32	cell_overhead;
++};
++
++struct tc_netem_slot {
++	__s64   min_delay; /* nsec */
++	__s64   max_delay;
++	__s32   max_packets;
++	__s32   max_bytes;
++	__s64	dist_delay; /* nsec */
++	__s64	dist_jitter; /* nsec */
++};
++
++enum {
++	NETEM_LOSS_UNSPEC,
++	NETEM_LOSS_GI,		/* General Intuitive - 4 state model */
++	NETEM_LOSS_GE,		/* Gilbert Elliot models */
++	__NETEM_LOSS_MAX
++};
++#define NETEM_LOSS_MAX (__NETEM_LOSS_MAX - 1)
++
++/* State transition probabilities for 4 state model */
++struct tc_netem_gimodel {
++	__u32	p13;
++	__u32	p31;
++	__u32	p32;
++	__u32	p14;
++	__u32	p23;
++};
++
++/* Gilbert-Elliot models */
++struct tc_netem_gemodel {
++	__u32 p;
++	__u32 r;
++	__u32 h;
++	__u32 k1;
++};
++
++#define NETEM_DIST_SCALE	8192
++#define NETEM_DIST_MAX		16384
++
++/* DRR */
++
++enum {
++	TCA_DRR_UNSPEC,
++	TCA_DRR_QUANTUM,
++	__TCA_DRR_MAX
++};
++
++#define TCA_DRR_MAX	(__TCA_DRR_MAX - 1)
++
++struct tc_drr_stats {
++	__u32	deficit;
++};
++
++/* MQPRIO */
++#define TC_QOPT_BITMASK 15
++#define TC_QOPT_MAX_QUEUE 16
++
++enum {
++	TC_MQPRIO_HW_OFFLOAD_NONE,	/* no offload requested */
++	TC_MQPRIO_HW_OFFLOAD_TCS,	/* offload TCs, no queue counts */
++	__TC_MQPRIO_HW_OFFLOAD_MAX
++};
++
++#define TC_MQPRIO_HW_OFFLOAD_MAX (__TC_MQPRIO_HW_OFFLOAD_MAX - 1)
++
++enum {
++	TC_MQPRIO_MODE_DCB,
++	TC_MQPRIO_MODE_CHANNEL,
++	__TC_MQPRIO_MODE_MAX
++};
++
++#define __TC_MQPRIO_MODE_MAX (__TC_MQPRIO_MODE_MAX - 1)
++
++enum {
++	TC_MQPRIO_SHAPER_DCB,
++	TC_MQPRIO_SHAPER_BW_RATE,	/* Add new shapers below */
++	__TC_MQPRIO_SHAPER_MAX
++};
++
++#define __TC_MQPRIO_SHAPER_MAX (__TC_MQPRIO_SHAPER_MAX - 1)
++
++enum {
++	TC_FP_EXPRESS = 1,
++	TC_FP_PREEMPTIBLE = 2,
++};
++
++struct tc_mqprio_qopt {
++	__u8	num_tc;
++	__u8	prio_tc_map[TC_QOPT_BITMASK + 1];
++	__u8	hw;
++	__u16	count[TC_QOPT_MAX_QUEUE];
++	__u16	offset[TC_QOPT_MAX_QUEUE];
++};
++
++#define TC_MQPRIO_F_MODE		0x1
++#define TC_MQPRIO_F_SHAPER		0x2
++#define TC_MQPRIO_F_MIN_RATE		0x4
++#define TC_MQPRIO_F_MAX_RATE		0x8
++
++enum {
++	TCA_MQPRIO_TC_ENTRY_UNSPEC,
++	TCA_MQPRIO_TC_ENTRY_INDEX,		/* u32 */
++	TCA_MQPRIO_TC_ENTRY_FP,			/* u32 */
++
++	/* add new constants above here */
++	__TCA_MQPRIO_TC_ENTRY_CNT,
++	TCA_MQPRIO_TC_ENTRY_MAX = (__TCA_MQPRIO_TC_ENTRY_CNT - 1)
++};
++
++enum {
++	TCA_MQPRIO_UNSPEC,
++	TCA_MQPRIO_MODE,
++	TCA_MQPRIO_SHAPER,
++	TCA_MQPRIO_MIN_RATE64,
++	TCA_MQPRIO_MAX_RATE64,
++	TCA_MQPRIO_TC_ENTRY,
++	__TCA_MQPRIO_MAX,
++};
++
++#define TCA_MQPRIO_MAX (__TCA_MQPRIO_MAX - 1)
++
++/* SFB */
++
++enum {
++	TCA_SFB_UNSPEC,
++	TCA_SFB_PARMS,
++	__TCA_SFB_MAX,
++};
++
++#define TCA_SFB_MAX (__TCA_SFB_MAX - 1)
++
++/*
++ * Note: increment, decrement are Q0.16 fixed-point values.
++ */
++struct tc_sfb_qopt {
++	__u32 rehash_interval;	/* delay between hash move, in ms */
++	__u32 warmup_time;	/* double buffering warmup time in ms (warmup_time < rehash_interval) */
++	__u32 max;		/* max len of qlen_min */
++	__u32 bin_size;		/* maximum queue length per bin */
++	__u32 increment;	/* probability increment, (d1 in Blue) */
++	__u32 decrement;	/* probability decrement, (d2 in Blue) */
++	__u32 limit;		/* max SFB queue length */
++	__u32 penalty_rate;	/* inelastic flows are rate limited to 'rate' pps */
++	__u32 penalty_burst;
++};
++
++struct tc_sfb_xstats {
++	__u32 earlydrop;
++	__u32 penaltydrop;
++	__u32 bucketdrop;
++	__u32 queuedrop;
++	__u32 childdrop; /* drops in child qdisc */
++	__u32 marked;
++	__u32 maxqlen;
++	__u32 maxprob;
++	__u32 avgprob;
++};
++
++#define SFB_MAX_PROB 0xFFFF
++
++/* QFQ */
++enum {
++	TCA_QFQ_UNSPEC,
++	TCA_QFQ_WEIGHT,
++	TCA_QFQ_LMAX,
++	__TCA_QFQ_MAX
++};
++
++#define TCA_QFQ_MAX	(__TCA_QFQ_MAX - 1)
++
++struct tc_qfq_stats {
++	__u32 weight;
++	__u32 lmax;
++};
++
++/* CODEL */
++
++enum {
++	TCA_CODEL_UNSPEC,
++	TCA_CODEL_TARGET,
++	TCA_CODEL_LIMIT,
++	TCA_CODEL_INTERVAL,
++	TCA_CODEL_ECN,
++	TCA_CODEL_CE_THRESHOLD,
++	__TCA_CODEL_MAX
++};
++
++#define TCA_CODEL_MAX	(__TCA_CODEL_MAX - 1)
++
++struct tc_codel_xstats {
++	__u32	maxpacket; /* largest packet we've seen so far */
++	__u32	count;	   /* how many drops we've done since the last time we
++			    * entered dropping state
++			    */
++	__u32	lastcount; /* count at entry to dropping state */
++	__u32	ldelay;    /* in-queue delay seen by most recently dequeued packet */
++	__s32	drop_next; /* time to drop next packet */
++	__u32	drop_overlimit; /* number of time max qdisc packet limit was hit */
++	__u32	ecn_mark;  /* number of packets we ECN marked instead of dropped */
++	__u32	dropping;  /* are we in dropping state ? */
++	__u32	ce_mark;   /* number of CE marked packets because of ce_threshold */
++};
++
++/* FQ_CODEL */
++
++#define FQ_CODEL_QUANTUM_MAX (1 << 20)
++
++enum {
++	TCA_FQ_CODEL_UNSPEC,
++	TCA_FQ_CODEL_TARGET,
++	TCA_FQ_CODEL_LIMIT,
++	TCA_FQ_CODEL_INTERVAL,
++	TCA_FQ_CODEL_ECN,
++	TCA_FQ_CODEL_FLOWS,
++	TCA_FQ_CODEL_QUANTUM,
++	TCA_FQ_CODEL_CE_THRESHOLD,
++	TCA_FQ_CODEL_DROP_BATCH_SIZE,
++	TCA_FQ_CODEL_MEMORY_LIMIT,
++	TCA_FQ_CODEL_CE_THRESHOLD_SELECTOR,
++	TCA_FQ_CODEL_CE_THRESHOLD_MASK,
++	__TCA_FQ_CODEL_MAX
++};
++
++#define TCA_FQ_CODEL_MAX	(__TCA_FQ_CODEL_MAX - 1)
++
++enum {
++	TCA_FQ_CODEL_XSTATS_QDISC,
++	TCA_FQ_CODEL_XSTATS_CLASS,
++};
++
++struct tc_fq_codel_qd_stats {
++	__u32	maxpacket;	/* largest packet we've seen so far */
++	__u32	drop_overlimit; /* number of time max qdisc
++				 * packet limit was hit
++				 */
++	__u32	ecn_mark;	/* number of packets we ECN marked
++				 * instead of being dropped
++				 */
++	__u32	new_flow_count; /* number of time packets
++				 * created a 'new flow'
++				 */
++	__u32	new_flows_len;	/* count of flows in new list */
++	__u32	old_flows_len;	/* count of flows in old list */
++	__u32	ce_mark;	/* packets above ce_threshold */
++	__u32	memory_usage;	/* in bytes */
++	__u32	drop_overmemory;
++};
++
++struct tc_fq_codel_cl_stats {
++	__s32	deficit;
++	__u32	ldelay;		/* in-queue delay seen by most recently
++				 * dequeued packet
++				 */
++	__u32	count;
++	__u32	lastcount;
++	__u32	dropping;
++	__s32	drop_next;
++};
++
++struct tc_fq_codel_xstats {
++	__u32	type;
++	union {
++		struct tc_fq_codel_qd_stats qdisc_stats;
++		struct tc_fq_codel_cl_stats class_stats;
++	};
++};
++
++/* FQ */
++
++enum {
++	TCA_FQ_UNSPEC,
++
++	TCA_FQ_PLIMIT,		/* limit of total number of packets in queue */
++
++	TCA_FQ_FLOW_PLIMIT,	/* limit of packets per flow */
++
++	TCA_FQ_QUANTUM,		/* RR quantum */
++
++	TCA_FQ_INITIAL_QUANTUM,		/* RR quantum for new flow */
++
++	TCA_FQ_RATE_ENABLE,	/* enable/disable rate limiting */
++
++	TCA_FQ_FLOW_DEFAULT_RATE,/* obsolete, do not use */
++
++	TCA_FQ_FLOW_MAX_RATE,	/* per flow max rate */
++
++	TCA_FQ_BUCKETS_LOG,	/* log2(number of buckets) */
++
++	TCA_FQ_FLOW_REFILL_DELAY,	/* flow credit refill delay in usec */
++
++	TCA_FQ_ORPHAN_MASK,	/* mask applied to orphaned skb hashes */
++
++	TCA_FQ_LOW_RATE_THRESHOLD, /* per packet delay under this rate */
++
++	TCA_FQ_CE_THRESHOLD,	/* DCTCP-like CE-marking threshold */
++
++	TCA_FQ_TIMER_SLACK,	/* timer slack */
++
++	TCA_FQ_HORIZON,		/* time horizon in us */
++
++	TCA_FQ_HORIZON_DROP,	/* drop packets beyond horizon, or cap their EDT */
++
++	TCA_FQ_PRIOMAP,		/* prio2band */
++
++	TCA_FQ_WEIGHTS,		/* Weights for each band */
++
++	TCA_FQ_OFFLOAD_HORIZON, /* dequeue paced packets within this horizon immediately (us units) */
++
++	__TCA_FQ_MAX
++};
++
++#define TCA_FQ_MAX	(__TCA_FQ_MAX - 1)
++
++#define FQ_BANDS 3
++#define FQ_MIN_WEIGHT 16384
++
++struct tc_fq_qd_stats {
++	__u64	gc_flows;
++	__u64	highprio_packets;	/* obsolete */
++	__u64	tcp_retrans;		/* obsolete */
++	__u64	throttled;
++	__u64	flows_plimit;
++	__u64	pkts_too_long;
++	__u64	allocation_errors;
++	__s64	time_next_delayed_flow;
++	__u32	flows;
++	__u32	inactive_flows;
++	__u32	throttled_flows;
++	__u32	unthrottle_latency_ns;
++	__u64	ce_mark;		/* packets above ce_threshold */
++	__u64	horizon_drops;
++	__u64	horizon_caps;
++	__u64	fastpath_packets;
++	__u64	band_drops[FQ_BANDS];
++	__u32	band_pkt_count[FQ_BANDS];
++	__u32	pad;
++};
++
++/* Heavy-Hitter Filter */
++
++enum {
++	TCA_HHF_UNSPEC,
++	TCA_HHF_BACKLOG_LIMIT,
++	TCA_HHF_QUANTUM,
++	TCA_HHF_HH_FLOWS_LIMIT,
++	TCA_HHF_RESET_TIMEOUT,
++	TCA_HHF_ADMIT_BYTES,
++	TCA_HHF_EVICT_TIMEOUT,
++	TCA_HHF_NON_HH_WEIGHT,
++	__TCA_HHF_MAX
++};
++
++#define TCA_HHF_MAX	(__TCA_HHF_MAX - 1)
++
++struct tc_hhf_xstats {
++	__u32	drop_overlimit; /* number of times max qdisc packet limit
++				 * was hit
++				 */
++	__u32	hh_overlimit;   /* number of times max heavy-hitters was hit */
++	__u32	hh_tot_count;   /* number of captured heavy-hitters so far */
++	__u32	hh_cur_count;   /* number of current heavy-hitters */
++};
++
++/* PIE */
++enum {
++	TCA_PIE_UNSPEC,
++	TCA_PIE_TARGET,
++	TCA_PIE_LIMIT,
++	TCA_PIE_TUPDATE,
++	TCA_PIE_ALPHA,
++	TCA_PIE_BETA,
++	TCA_PIE_ECN,
++	TCA_PIE_BYTEMODE,
++	TCA_PIE_DQ_RATE_ESTIMATOR,
++	__TCA_PIE_MAX
++};
++#define TCA_PIE_MAX   (__TCA_PIE_MAX - 1)
++
++struct tc_pie_xstats {
++	__u64 prob;			/* current probability */
++	__u32 delay;			/* current delay in ms */
++	__u32 avg_dq_rate;		/* current average dq_rate in
++					 * bits/pie_time
++					 */
++	__u32 dq_rate_estimating;	/* is avg_dq_rate being calculated? */
++	__u32 packets_in;		/* total number of packets enqueued */
++	__u32 dropped;			/* packets dropped due to pie_action */
++	__u32 overlimit;		/* dropped due to lack of space
++					 * in queue
++					 */
++	__u32 maxq;			/* maximum queue size */
++	__u32 ecn_mark;			/* packets marked with ecn*/
++};
++
++/* FQ PIE */
++enum {
++	TCA_FQ_PIE_UNSPEC,
++	TCA_FQ_PIE_LIMIT,
++	TCA_FQ_PIE_FLOWS,
++	TCA_FQ_PIE_TARGET,
++	TCA_FQ_PIE_TUPDATE,
++	TCA_FQ_PIE_ALPHA,
++	TCA_FQ_PIE_BETA,
++	TCA_FQ_PIE_QUANTUM,
++	TCA_FQ_PIE_MEMORY_LIMIT,
++	TCA_FQ_PIE_ECN_PROB,
++	TCA_FQ_PIE_ECN,
++	TCA_FQ_PIE_BYTEMODE,
++	TCA_FQ_PIE_DQ_RATE_ESTIMATOR,
++	__TCA_FQ_PIE_MAX
++};
++#define TCA_FQ_PIE_MAX   (__TCA_FQ_PIE_MAX - 1)
++
++struct tc_fq_pie_xstats {
++	__u32 packets_in;	/* total number of packets enqueued */
++	__u32 dropped;		/* packets dropped due to fq_pie_action */
++	__u32 overlimit;	/* dropped due to lack of space in queue */
++	__u32 overmemory;	/* dropped due to lack of memory in queue */
++	__u32 ecn_mark;		/* packets marked with ecn */
++	__u32 new_flow_count;	/* count of new flows created by packets */
++	__u32 new_flows_len;	/* count of flows in new list */
++	__u32 old_flows_len;	/* count of flows in old list */
++	__u32 memory_usage;	/* total memory across all queues */
++};
++
++/* CBS */
++struct tc_cbs_qopt {
++	__u8 offload;
++	__u8 _pad[3];
++	__s32 hicredit;
++	__s32 locredit;
++	__s32 idleslope;
++	__s32 sendslope;
++};
++
++enum {
++	TCA_CBS_UNSPEC,
++	TCA_CBS_PARMS,
++	__TCA_CBS_MAX,
++};
++
++#define TCA_CBS_MAX (__TCA_CBS_MAX - 1)
++
++
++/* ETF */
++struct tc_etf_qopt {
++	__s32 delta;
++	__s32 clockid;
++	__u32 flags;
++#define TC_ETF_DEADLINE_MODE_ON	_BITUL(0)
++#define TC_ETF_OFFLOAD_ON	_BITUL(1)
++#define TC_ETF_SKIP_SOCK_CHECK	_BITUL(2)
++};
++
++enum {
++	TCA_ETF_UNSPEC,
++	TCA_ETF_PARMS,
++	__TCA_ETF_MAX,
++};
++
++#define TCA_ETF_MAX (__TCA_ETF_MAX - 1)
++
++
++/* CAKE */
++enum {
++	TCA_CAKE_UNSPEC,
++	TCA_CAKE_PAD,
++	TCA_CAKE_BASE_RATE64,
++	TCA_CAKE_DIFFSERV_MODE,
++	TCA_CAKE_ATM,
++	TCA_CAKE_FLOW_MODE,
++	TCA_CAKE_OVERHEAD,
++	TCA_CAKE_RTT,
++	TCA_CAKE_TARGET,
++	TCA_CAKE_AUTORATE,
++	TCA_CAKE_MEMORY,
++	TCA_CAKE_NAT,
++	TCA_CAKE_RAW,
++	TCA_CAKE_WASH,
++	TCA_CAKE_MPU,
++	TCA_CAKE_INGRESS,
++	TCA_CAKE_ACK_FILTER,
++	TCA_CAKE_SPLIT_GSO,
++	TCA_CAKE_FWMARK,
++	__TCA_CAKE_MAX
++};
++#define TCA_CAKE_MAX	(__TCA_CAKE_MAX - 1)
++
++enum {
++	__TCA_CAKE_STATS_INVALID,
++	TCA_CAKE_STATS_PAD,
++	TCA_CAKE_STATS_CAPACITY_ESTIMATE64,
++	TCA_CAKE_STATS_MEMORY_LIMIT,
++	TCA_CAKE_STATS_MEMORY_USED,
++	TCA_CAKE_STATS_AVG_NETOFF,
++	TCA_CAKE_STATS_MIN_NETLEN,
++	TCA_CAKE_STATS_MAX_NETLEN,
++	TCA_CAKE_STATS_MIN_ADJLEN,
++	TCA_CAKE_STATS_MAX_ADJLEN,
++	TCA_CAKE_STATS_TIN_STATS,
++	TCA_CAKE_STATS_DEFICIT,
++	TCA_CAKE_STATS_COBALT_COUNT,
++	TCA_CAKE_STATS_DROPPING,
++	TCA_CAKE_STATS_DROP_NEXT_US,
++	TCA_CAKE_STATS_P_DROP,
++	TCA_CAKE_STATS_BLUE_TIMER_US,
++	TCA_CAKE_STATS_ACTIVE_QUEUES,
++	__TCA_CAKE_STATS_MAX
++};
++#define TCA_CAKE_STATS_MAX (__TCA_CAKE_STATS_MAX - 1)
++
++enum {
++	__TCA_CAKE_TIN_STATS_INVALID,
++	TCA_CAKE_TIN_STATS_PAD,
++	TCA_CAKE_TIN_STATS_SENT_PACKETS,
++	TCA_CAKE_TIN_STATS_SENT_BYTES64,
++	TCA_CAKE_TIN_STATS_DROPPED_PACKETS,
++	TCA_CAKE_TIN_STATS_DROPPED_BYTES64,
++	TCA_CAKE_TIN_STATS_ACKS_DROPPED_PACKETS,
++	TCA_CAKE_TIN_STATS_ACKS_DROPPED_BYTES64,
++	TCA_CAKE_TIN_STATS_ECN_MARKED_PACKETS,
++	TCA_CAKE_TIN_STATS_ECN_MARKED_BYTES64,
++	TCA_CAKE_TIN_STATS_BACKLOG_PACKETS,
++	TCA_CAKE_TIN_STATS_BACKLOG_BYTES,
++	TCA_CAKE_TIN_STATS_THRESHOLD_RATE64,
++	TCA_CAKE_TIN_STATS_TARGET_US,
++	TCA_CAKE_TIN_STATS_INTERVAL_US,
++	TCA_CAKE_TIN_STATS_WAY_INDIRECT_HITS,
++	TCA_CAKE_TIN_STATS_WAY_MISSES,
++	TCA_CAKE_TIN_STATS_WAY_COLLISIONS,
++	TCA_CAKE_TIN_STATS_PEAK_DELAY_US,
++	TCA_CAKE_TIN_STATS_AVG_DELAY_US,
++	TCA_CAKE_TIN_STATS_BASE_DELAY_US,
++	TCA_CAKE_TIN_STATS_SPARSE_FLOWS,
++	TCA_CAKE_TIN_STATS_BULK_FLOWS,
++	TCA_CAKE_TIN_STATS_UNRESPONSIVE_FLOWS,
++	TCA_CAKE_TIN_STATS_MAX_SKBLEN,
++	TCA_CAKE_TIN_STATS_FLOW_QUANTUM,
++	__TCA_CAKE_TIN_STATS_MAX
++};
++#define TCA_CAKE_TIN_STATS_MAX (__TCA_CAKE_TIN_STATS_MAX - 1)
++#define TC_CAKE_MAX_TINS (8)
++
++enum {
++	CAKE_FLOW_NONE = 0,
++	CAKE_FLOW_SRC_IP,
++	CAKE_FLOW_DST_IP,
++	CAKE_FLOW_HOSTS,    /* = CAKE_FLOW_SRC_IP | CAKE_FLOW_DST_IP */
++	CAKE_FLOW_FLOWS,
++	CAKE_FLOW_DUAL_SRC, /* = CAKE_FLOW_SRC_IP | CAKE_FLOW_FLOWS */
++	CAKE_FLOW_DUAL_DST, /* = CAKE_FLOW_DST_IP | CAKE_FLOW_FLOWS */
++	CAKE_FLOW_TRIPLE,   /* = CAKE_FLOW_HOSTS  | CAKE_FLOW_FLOWS */
++	CAKE_FLOW_MAX,
++};
++
++enum {
++	CAKE_DIFFSERV_DIFFSERV3 = 0,
++	CAKE_DIFFSERV_DIFFSERV4,
++	CAKE_DIFFSERV_DIFFSERV8,
++	CAKE_DIFFSERV_BESTEFFORT,
++	CAKE_DIFFSERV_PRECEDENCE,
++	CAKE_DIFFSERV_MAX
++};
++
++enum {
++	CAKE_ACK_NONE = 0,
++	CAKE_ACK_FILTER,
++	CAKE_ACK_AGGRESSIVE,
++	CAKE_ACK_MAX
++};
++
++enum {
++	CAKE_ATM_NONE = 0,
++	CAKE_ATM_ATM,
++	CAKE_ATM_PTM,
++	CAKE_ATM_MAX
++};
++
++
++/* TAPRIO */
++enum {
++	TC_TAPRIO_CMD_SET_GATES = 0x00,
++	TC_TAPRIO_CMD_SET_AND_HOLD = 0x01,
++	TC_TAPRIO_CMD_SET_AND_RELEASE = 0x02,
++};
++
++enum {
++	TCA_TAPRIO_SCHED_ENTRY_UNSPEC,
++	TCA_TAPRIO_SCHED_ENTRY_INDEX, /* u32 */
++	TCA_TAPRIO_SCHED_ENTRY_CMD, /* u8 */
++	TCA_TAPRIO_SCHED_ENTRY_GATE_MASK, /* u32 */
++	TCA_TAPRIO_SCHED_ENTRY_INTERVAL, /* u32 */
++	__TCA_TAPRIO_SCHED_ENTRY_MAX,
++};
++#define TCA_TAPRIO_SCHED_ENTRY_MAX (__TCA_TAPRIO_SCHED_ENTRY_MAX - 1)
++
++/* The format for schedule entry list is:
++ * [TCA_TAPRIO_SCHED_ENTRY_LIST]
++ *   [TCA_TAPRIO_SCHED_ENTRY]
++ *     [TCA_TAPRIO_SCHED_ENTRY_CMD]
++ *     [TCA_TAPRIO_SCHED_ENTRY_GATES]
++ *     [TCA_TAPRIO_SCHED_ENTRY_INTERVAL]
++ */
++enum {
++	TCA_TAPRIO_SCHED_UNSPEC,
++	TCA_TAPRIO_SCHED_ENTRY,
++	__TCA_TAPRIO_SCHED_MAX,
++};
++
++#define TCA_TAPRIO_SCHED_MAX (__TCA_TAPRIO_SCHED_MAX - 1)
++
++/* The format for the admin sched (dump only):
++ * [TCA_TAPRIO_SCHED_ADMIN_SCHED]
++ *   [TCA_TAPRIO_ATTR_SCHED_BASE_TIME]
++ *   [TCA_TAPRIO_ATTR_SCHED_ENTRY_LIST]
++ *     [TCA_TAPRIO_ATTR_SCHED_ENTRY]
++ *       [TCA_TAPRIO_ATTR_SCHED_ENTRY_CMD]
++ *       [TCA_TAPRIO_ATTR_SCHED_ENTRY_GATES]
++ *       [TCA_TAPRIO_ATTR_SCHED_ENTRY_INTERVAL]
++ */
++
++#define TCA_TAPRIO_ATTR_FLAG_TXTIME_ASSIST	_BITUL(0)
++#define TCA_TAPRIO_ATTR_FLAG_FULL_OFFLOAD	_BITUL(1)
++
++enum {
++	TCA_TAPRIO_TC_ENTRY_UNSPEC,
++	TCA_TAPRIO_TC_ENTRY_INDEX,		/* u32 */
++	TCA_TAPRIO_TC_ENTRY_MAX_SDU,		/* u32 */
++	TCA_TAPRIO_TC_ENTRY_FP,			/* u32 */
++
++	/* add new constants above here */
++	__TCA_TAPRIO_TC_ENTRY_CNT,
++	TCA_TAPRIO_TC_ENTRY_MAX = (__TCA_TAPRIO_TC_ENTRY_CNT - 1)
++};
++
++enum {
++	TCA_TAPRIO_OFFLOAD_STATS_PAD = 1,	/* u64 */
++	TCA_TAPRIO_OFFLOAD_STATS_WINDOW_DROPS,	/* u64 */
++	TCA_TAPRIO_OFFLOAD_STATS_TX_OVERRUNS,	/* u64 */
++
++	/* add new constants above here */
++	__TCA_TAPRIO_OFFLOAD_STATS_CNT,
++	TCA_TAPRIO_OFFLOAD_STATS_MAX = (__TCA_TAPRIO_OFFLOAD_STATS_CNT - 1)
++};
++
++enum {
++	TCA_TAPRIO_ATTR_UNSPEC,
++	TCA_TAPRIO_ATTR_PRIOMAP, /* struct tc_mqprio_qopt */
++	TCA_TAPRIO_ATTR_SCHED_ENTRY_LIST, /* nested of entry */
++	TCA_TAPRIO_ATTR_SCHED_BASE_TIME, /* s64 */
++	TCA_TAPRIO_ATTR_SCHED_SINGLE_ENTRY, /* single entry */
++	TCA_TAPRIO_ATTR_SCHED_CLOCKID, /* s32 */
++	TCA_TAPRIO_PAD,
++	TCA_TAPRIO_ATTR_PAD = TCA_TAPRIO_PAD,
++	TCA_TAPRIO_ATTR_ADMIN_SCHED, /* The admin sched, only used in dump */
++	TCA_TAPRIO_ATTR_SCHED_CYCLE_TIME, /* s64 */
++	TCA_TAPRIO_ATTR_SCHED_CYCLE_TIME_EXTENSION, /* s64 */
++	TCA_TAPRIO_ATTR_FLAGS, /* u32 */
++	TCA_TAPRIO_ATTR_TXTIME_DELAY, /* u32 */
++	TCA_TAPRIO_ATTR_TC_ENTRY, /* nest */
++	__TCA_TAPRIO_ATTR_MAX,
++};
++
++#define TCA_TAPRIO_ATTR_MAX (__TCA_TAPRIO_ATTR_MAX - 1)
++
++/* ETS */
++
++#define TCQ_ETS_MAX_BANDS 16
++
++enum {
++	TCA_ETS_UNSPEC,
++	TCA_ETS_NBANDS,		/* u8 */
++	TCA_ETS_NSTRICT,	/* u8 */
++	TCA_ETS_QUANTA,		/* nested TCA_ETS_QUANTA_BAND */
++	TCA_ETS_QUANTA_BAND,	/* u32 */
++	TCA_ETS_PRIOMAP,	/* nested TCA_ETS_PRIOMAP_BAND */
++	TCA_ETS_PRIOMAP_BAND,	/* u8 */
++	__TCA_ETS_MAX,
++};
++
++#define TCA_ETS_MAX (__TCA_ETS_MAX - 1)
++
++/* DUALPI2 */
++enum tc_dualpi2_drop_overload {
++	TC_DUALPI2_DROP_OVERLOAD_OVERFLOW = 0,
++	TC_DUALPI2_DROP_OVERLOAD_DROP = 1,
++	__TCA_DUALPI2_DROP_OVERLOAD_MAX,
++};
++#define TCA_DUALPI2_DROP_OVERLOAD_MAX (__TCA_DUALPI2_DROP_OVERLOAD_MAX - 1)
++
++enum tc_dualpi2_drop_early {
++	TC_DUALPI2_DROP_EARLY_DROP_DEQUEUE = 0,
++	TC_DUALPI2_DROP_EARLY_DROP_ENQUEUE = 1,
++	__TCA_DUALPI2_DROP_EARLY_MAX,
++};
++#define TCA_DUALPI2_DROP_EARLY_MAX (__TCA_DUALPI2_DROP_EARLY_MAX - 1)
++
++enum tc_dualpi2_ecn_mask {
++	TC_DUALPI2_ECN_MASK_L4S_ECT = 1,
++	TC_DUALPI2_ECN_MASK_CLA_ECT = 2,
++	TC_DUALPI2_ECN_MASK_ANY_ECT = 3,
++	__TCA_DUALPI2_ECN_MASK_MAX,
++};
++#define TCA_DUALPI2_ECN_MASK_MAX (__TCA_DUALPI2_ECN_MASK_MAX - 1)
++
++enum tc_dualpi2_split_gso {
++	TC_DUALPI2_SPLIT_GSO_NO_SPLIT_GSO = 0,
++	TC_DUALPI2_SPLIT_GSO_SPLIT_GSO = 1,
++	__TCA_DUALPI2_SPLIT_GSO_MAX,
++};
++#define TCA_DUALPI2_SPLIT_GSO_MAX (__TCA_DUALPI2_SPLIT_GSO_MAX - 1)
++
++enum {
++	TCA_DUALPI2_UNSPEC,
++	TCA_DUALPI2_LIMIT,		/* Packets */
++	TCA_DUALPI2_MEMORY_LIMIT,	/* Bytes */
++	TCA_DUALPI2_TARGET,		/* us */
++	TCA_DUALPI2_TUPDATE,		/* us */
++	TCA_DUALPI2_ALPHA,		/* Hz scaled up by 256 */
++	TCA_DUALPI2_BETA,		/* Hz scaled up by 256 */
++	TCA_DUALPI2_STEP_THRESH_PKTS,	/* Step threshold in packets */
++	TCA_DUALPI2_STEP_THRESH_US,	/* Step threshold in microseconds */
++	TCA_DUALPI2_MIN_QLEN_STEP,	/* Minimum qlen to apply STEP_THRESH */
++	TCA_DUALPI2_COUPLING,		/* Coupling factor between queues */
++	TCA_DUALPI2_DROP_OVERLOAD,	/* Whether to drop on overload */
++	TCA_DUALPI2_DROP_EARLY,		/* Whether to drop on enqueue */
++	TCA_DUALPI2_C_PROTECTION,	/* Percentage */
++	TCA_DUALPI2_ECN_MASK,		/* L4S queue classification mask */
++	TCA_DUALPI2_SPLIT_GSO,		/* Split GSO packets at enqueue */
++	TCA_DUALPI2_PAD,
++	__TCA_DUALPI2_MAX
++};
++
++#define TCA_DUALPI2_MAX   (__TCA_DUALPI2_MAX - 1)
++
++struct tc_dualpi2_xstats {
++	__u32 prob;		/* current probability */
++	__u32 delay_c;		/* current delay in C queue */
++	__u32 delay_l;		/* current delay in L queue */
++	__u32 packets_in_c;	/* number of packets enqueued in C queue */
++	__u32 packets_in_l;	/* number of packets enqueued in L queue */
++	__u32 maxq;		/* maximum queue size */
++	__u32 ecn_mark;		/* packets marked with ecn*/
++	__u32 step_marks;	/* ECN marks due to the step AQM */
++	__s32 credit;		/* current c_protection credit */
++	__u32 memory_used;	/* Memory used by both queues */
++	__u32 max_memory_used;	/* Maximum used memory */
++	__u32 memory_limit;	/* Memory limit of both queues */
++};
++
++#endif
+diff --git a/src/linux-headers-darwin/linux/random.h b/src/linux-headers-darwin/linux/random.h
+new file mode 100644
+index 0000000..08737e6
+--- /dev/null
++++ b/src/linux-headers-darwin/linux/random.h
+@@ -0,0 +1,4 @@
++/* SPDX-License-Identifier: LGPL-2.1-or-later */
++/* Darwin: no getrandom(); nm-random-utils.c falls back to /dev/urandom. getentropy() is in
++ * <sys/random.h>. */
++#include <sys/random.h>
+diff --git a/src/linux-headers-darwin/linux/rtnetlink.h b/src/linux-headers-darwin/linux/rtnetlink.h
+new file mode 100644
+index 0000000..085bb13
+--- /dev/null
++++ b/src/linux-headers-darwin/linux/rtnetlink.h
+@@ -0,0 +1,846 @@
++/* SPDX-License-Identifier: GPL-2.0 WITH Linux-syscall-note */
++#ifndef __LINUX_RTNETLINK_H
++#define __LINUX_RTNETLINK_H
++
++#include <linux/types.h>
++#include <linux/netlink.h>
++#include <linux/if_link.h>
++#include <linux/if_addr.h>
++#include <linux/neighbour.h>
++
++/* rtnetlink families. Values up to 127 are reserved for real address
++ * families, values above 128 may be used arbitrarily.
++ */
++#define RTNL_FAMILY_IPMR		128
++#define RTNL_FAMILY_IP6MR		129
++#define RTNL_FAMILY_MAX			129
++
++/****
++ *		Routing/neighbour discovery messages.
++ ****/
++
++/* Types of messages */
++
++enum {
++	RTM_BASE	= 16,
++#define RTM_BASE	RTM_BASE
++
++	RTM_NEWLINK	= 16,
++#define RTM_NEWLINK	RTM_NEWLINK
++	RTM_DELLINK,
++#define RTM_DELLINK	RTM_DELLINK
++	RTM_GETLINK,
++#define RTM_GETLINK	RTM_GETLINK
++	RTM_SETLINK,
++#define RTM_SETLINK	RTM_SETLINK
++
++	RTM_NEWADDR	= 20,
++#define RTM_NEWADDR	RTM_NEWADDR
++	RTM_DELADDR,
++#define RTM_DELADDR	RTM_DELADDR
++	RTM_GETADDR,
++#define RTM_GETADDR	RTM_GETADDR
++
++	RTM_NEWROUTE	= 24,
++#define RTM_NEWROUTE	RTM_NEWROUTE
++	RTM_DELROUTE,
++#define RTM_DELROUTE	RTM_DELROUTE
++	RTM_GETROUTE,
++#define RTM_GETROUTE	RTM_GETROUTE
++
++	RTM_NEWNEIGH	= 28,
++#define RTM_NEWNEIGH	RTM_NEWNEIGH
++	RTM_DELNEIGH,
++#define RTM_DELNEIGH	RTM_DELNEIGH
++	RTM_GETNEIGH,
++#define RTM_GETNEIGH	RTM_GETNEIGH
++
++	RTM_NEWRULE	= 32,
++#define RTM_NEWRULE	RTM_NEWRULE
++	RTM_DELRULE,
++#define RTM_DELRULE	RTM_DELRULE
++	RTM_GETRULE,
++#define RTM_GETRULE	RTM_GETRULE
++
++	RTM_NEWQDISC	= 36,
++#define RTM_NEWQDISC	RTM_NEWQDISC
++	RTM_DELQDISC,
++#define RTM_DELQDISC	RTM_DELQDISC
++	RTM_GETQDISC,
++#define RTM_GETQDISC	RTM_GETQDISC
++
++	RTM_NEWTCLASS	= 40,
++#define RTM_NEWTCLASS	RTM_NEWTCLASS
++	RTM_DELTCLASS,
++#define RTM_DELTCLASS	RTM_DELTCLASS
++	RTM_GETTCLASS,
++#define RTM_GETTCLASS	RTM_GETTCLASS
++
++	RTM_NEWTFILTER	= 44,
++#define RTM_NEWTFILTER	RTM_NEWTFILTER
++	RTM_DELTFILTER,
++#define RTM_DELTFILTER	RTM_DELTFILTER
++	RTM_GETTFILTER,
++#define RTM_GETTFILTER	RTM_GETTFILTER
++
++	RTM_NEWACTION	= 48,
++#define RTM_NEWACTION   RTM_NEWACTION
++	RTM_DELACTION,
++#define RTM_DELACTION   RTM_DELACTION
++	RTM_GETACTION,
++#define RTM_GETACTION   RTM_GETACTION
++
++	RTM_NEWPREFIX	= 52,
++#define RTM_NEWPREFIX	RTM_NEWPREFIX
++
++	RTM_NEWMULTICAST = 56,
++#define RTM_NEWMULTICAST RTM_NEWMULTICAST
++	RTM_DELMULTICAST,
++#define RTM_DELMULTICAST RTM_DELMULTICAST
++	RTM_GETMULTICAST,
++#define RTM_GETMULTICAST RTM_GETMULTICAST
++
++	RTM_NEWANYCAST	= 60,
++#define RTM_NEWANYCAST RTM_NEWANYCAST
++	RTM_DELANYCAST,
++#define RTM_DELANYCAST RTM_DELANYCAST
++	RTM_GETANYCAST,
++#define RTM_GETANYCAST	RTM_GETANYCAST
++
++	RTM_NEWNEIGHTBL	= 64,
++#define RTM_NEWNEIGHTBL	RTM_NEWNEIGHTBL
++	RTM_GETNEIGHTBL	= 66,
++#define RTM_GETNEIGHTBL	RTM_GETNEIGHTBL
++	RTM_SETNEIGHTBL,
++#define RTM_SETNEIGHTBL	RTM_SETNEIGHTBL
++
++	RTM_NEWNDUSEROPT = 68,
++#define RTM_NEWNDUSEROPT RTM_NEWNDUSEROPT
++
++	RTM_NEWADDRLABEL = 72,
++#define RTM_NEWADDRLABEL RTM_NEWADDRLABEL
++	RTM_DELADDRLABEL,
++#define RTM_DELADDRLABEL RTM_DELADDRLABEL
++	RTM_GETADDRLABEL,
++#define RTM_GETADDRLABEL RTM_GETADDRLABEL
++
++	RTM_GETDCB = 78,
++#define RTM_GETDCB RTM_GETDCB
++	RTM_SETDCB,
++#define RTM_SETDCB RTM_SETDCB
++
++	RTM_NEWNETCONF = 80,
++#define RTM_NEWNETCONF RTM_NEWNETCONF
++	RTM_DELNETCONF,
++#define RTM_DELNETCONF RTM_DELNETCONF
++	RTM_GETNETCONF = 82,
++#define RTM_GETNETCONF RTM_GETNETCONF
++
++	RTM_NEWMDB = 84,
++#define RTM_NEWMDB RTM_NEWMDB
++	RTM_DELMDB = 85,
++#define RTM_DELMDB RTM_DELMDB
++	RTM_GETMDB = 86,
++#define RTM_GETMDB RTM_GETMDB
++
++	RTM_NEWNSID = 88,
++#define RTM_NEWNSID RTM_NEWNSID
++	RTM_DELNSID = 89,
++#define RTM_DELNSID RTM_DELNSID
++	RTM_GETNSID = 90,
++#define RTM_GETNSID RTM_GETNSID
++
++	RTM_NEWSTATS = 92,
++#define RTM_NEWSTATS RTM_NEWSTATS
++	RTM_GETSTATS = 94,
++#define RTM_GETSTATS RTM_GETSTATS
++	RTM_SETSTATS,
++#define RTM_SETSTATS RTM_SETSTATS
++
++	RTM_NEWCACHEREPORT = 96,
++#define RTM_NEWCACHEREPORT RTM_NEWCACHEREPORT
++
++	RTM_NEWCHAIN = 100,
++#define RTM_NEWCHAIN RTM_NEWCHAIN
++	RTM_DELCHAIN,
++#define RTM_DELCHAIN RTM_DELCHAIN
++	RTM_GETCHAIN,
++#define RTM_GETCHAIN RTM_GETCHAIN
++
++	RTM_NEWNEXTHOP = 104,
++#define RTM_NEWNEXTHOP	RTM_NEWNEXTHOP
++	RTM_DELNEXTHOP,
++#define RTM_DELNEXTHOP	RTM_DELNEXTHOP
++	RTM_GETNEXTHOP,
++#define RTM_GETNEXTHOP	RTM_GETNEXTHOP
++
++	RTM_NEWLINKPROP = 108,
++#define RTM_NEWLINKPROP	RTM_NEWLINKPROP
++	RTM_DELLINKPROP,
++#define RTM_DELLINKPROP	RTM_DELLINKPROP
++	RTM_GETLINKPROP,
++#define RTM_GETLINKPROP	RTM_GETLINKPROP
++
++	RTM_NEWVLAN = 112,
++#define RTM_NEWVLAN	RTM_NEWVLAN
++	RTM_DELVLAN,
++#define RTM_DELVLAN	RTM_DELVLAN
++	RTM_GETVLAN,
++#define RTM_GETVLAN	RTM_GETVLAN
++
++	RTM_NEWNEXTHOPBUCKET = 116,
++#define RTM_NEWNEXTHOPBUCKET	RTM_NEWNEXTHOPBUCKET
++	RTM_DELNEXTHOPBUCKET,
++#define RTM_DELNEXTHOPBUCKET	RTM_DELNEXTHOPBUCKET
++	RTM_GETNEXTHOPBUCKET,
++#define RTM_GETNEXTHOPBUCKET	RTM_GETNEXTHOPBUCKET
++
++	RTM_NEWTUNNEL = 120,
++#define RTM_NEWTUNNEL	RTM_NEWTUNNEL
++	RTM_DELTUNNEL,
++#define RTM_DELTUNNEL	RTM_DELTUNNEL
++	RTM_GETTUNNEL,
++#define RTM_GETTUNNEL	RTM_GETTUNNEL
++
++	__RTM_MAX,
++#define RTM_MAX		(((__RTM_MAX + 3) & ~3) - 1)
++};
++
++#define RTM_NR_MSGTYPES	(RTM_MAX + 1 - RTM_BASE)
++#define RTM_NR_FAMILIES	(RTM_NR_MSGTYPES >> 2)
++#define RTM_FAM(cmd)	(((cmd) - RTM_BASE) >> 2)
++
++/* 
++   Generic structure for encapsulation of optional route information.
++   It is reminiscent of sockaddr, but with sa_family replaced
++   with attribute type.
++ */
++
++struct rtattr {
++	unsigned short	rta_len;
++	unsigned short	rta_type;
++};
++
++/* Macros to handle rtattributes */
++
++#define RTA_ALIGNTO	4U
++#define RTA_ALIGN(len) ( ((len)+RTA_ALIGNTO-1) & ~(RTA_ALIGNTO-1) )
++#define RTA_OK(rta,len) ((len) >= (int)sizeof(struct rtattr) && \
++			 (rta)->rta_len >= sizeof(struct rtattr) && \
++			 (rta)->rta_len <= (len))
++#define RTA_NEXT(rta,attrlen)	((attrlen) -= RTA_ALIGN((rta)->rta_len), \
++				 (struct rtattr*)(((char*)(rta)) + RTA_ALIGN((rta)->rta_len)))
++#define RTA_LENGTH(len)	(RTA_ALIGN(sizeof(struct rtattr)) + (len))
++#define RTA_SPACE(len)	RTA_ALIGN(RTA_LENGTH(len))
++#define RTA_DATA(rta)   ((void*)(((char*)(rta)) + RTA_LENGTH(0)))
++#define RTA_PAYLOAD(rta) ((int)((rta)->rta_len) - RTA_LENGTH(0))
++
++
++
++
++/******************************************************************************
++ *		Definitions used in routing table administration.
++ ****/
++
++struct rtmsg {
++	unsigned char		rtm_family;
++	unsigned char		rtm_dst_len;
++	unsigned char		rtm_src_len;
++	unsigned char		rtm_tos;
++
++	unsigned char		rtm_table;	/* Routing table id */
++	unsigned char		rtm_protocol;	/* Routing protocol; see below	*/
++	unsigned char		rtm_scope;	/* See below */	
++	unsigned char		rtm_type;	/* See below	*/
++
++	unsigned		rtm_flags;
++};
++
++/* rtm_type */
++
++enum {
++	RTN_UNSPEC,
++	RTN_UNICAST,		/* Gateway or direct route	*/
++	RTN_LOCAL,		/* Accept locally		*/
++	RTN_BROADCAST,		/* Accept locally as broadcast,
++				   send as broadcast */
++	RTN_ANYCAST,		/* Accept locally as broadcast,
++				   but send as unicast */
++	RTN_MULTICAST,		/* Multicast route		*/
++	RTN_BLACKHOLE,		/* Drop				*/
++	RTN_UNREACHABLE,	/* Destination is unreachable   */
++	RTN_PROHIBIT,		/* Administratively prohibited	*/
++	RTN_THROW,		/* Not in this table		*/
++	RTN_NAT,		/* Translate this address	*/
++	RTN_XRESOLVE,		/* Use external resolver	*/
++	__RTN_MAX
++};
++
++#define RTN_MAX (__RTN_MAX - 1)
++
++
++/* rtm_protocol */
++
++#define RTPROT_UNSPEC		0
++#define RTPROT_REDIRECT		1	/* Route installed by ICMP redirects;
++					   not used by current IPv4 */
++#define RTPROT_KERNEL		2	/* Route installed by kernel		*/
++#define RTPROT_BOOT		3	/* Route installed during boot		*/
++#define RTPROT_STATIC		4	/* Route installed by administrator	*/
++
++/* Values of protocol >= RTPROT_STATIC are not interpreted by kernel;
++   they are just passed from user and back as is.
++   It will be used by hypothetical multiple routing daemons.
++   Note that protocol values should be standardized in order to
++   avoid conflicts.
++ */
++
++#define RTPROT_GATED		8	/* Apparently, GateD */
++#define RTPROT_RA		9	/* RDISC/ND router advertisements */
++#define RTPROT_MRT		10	/* Merit MRT */
++#define RTPROT_ZEBRA		11	/* Zebra */
++#define RTPROT_BIRD		12	/* BIRD */
++#define RTPROT_DNROUTED		13	/* DECnet routing daemon */
++#define RTPROT_XORP		14	/* XORP */
++#define RTPROT_NTK		15	/* Netsukuku */
++#define RTPROT_DHCP		16	/* DHCP client */
++#define RTPROT_MROUTED		17	/* Multicast daemon */
++#define RTPROT_KEEPALIVED	18	/* Keepalived daemon */
++#define RTPROT_BABEL		42	/* Babel daemon */
++#define RTPROT_OVN		84	/* OVN daemon */
++#define RTPROT_OPENR		99	/* Open Routing (Open/R) Routes */
++#define RTPROT_BGP		186	/* BGP Routes */
++#define RTPROT_ISIS		187	/* ISIS Routes */
++#define RTPROT_OSPF		188	/* OSPF Routes */
++#define RTPROT_RIP		189	/* RIP Routes */
++#define RTPROT_EIGRP		192	/* EIGRP Routes */
++
++/* rtm_scope
++
++   Really it is not scope, but sort of distance to the destination.
++   NOWHERE are reserved for not existing destinations, HOST is our
++   local addresses, LINK are destinations, located on directly attached
++   link and UNIVERSE is everywhere in the Universe.
++
++   Intermediate values are also possible f.e. interior routes
++   could be assigned a value between UNIVERSE and LINK.
++*/
++
++enum rt_scope_t {
++	RT_SCOPE_UNIVERSE=0,
++/* User defined values  */
++	RT_SCOPE_SITE=200,
++	RT_SCOPE_LINK=253,
++	RT_SCOPE_HOST=254,
++	RT_SCOPE_NOWHERE=255
++};
++
++/* rtm_flags */
++
++#define RTM_F_NOTIFY		0x100	/* Notify user of route change	*/
++#define RTM_F_CLONED		0x200	/* This route is cloned		*/
++#define RTM_F_EQUALIZE		0x400	/* Multipath equalizer: NI	*/
++#define RTM_F_PREFIX		0x800	/* Prefix addresses		*/
++#define RTM_F_LOOKUP_TABLE	0x1000	/* set rtm_table to FIB lookup result */
++#define RTM_F_FIB_MATCH	        0x2000	/* return full fib lookup match */
++#define RTM_F_OFFLOAD		0x4000	/* route is offloaded */
++#define RTM_F_TRAP		0x8000	/* route is trapping packets */
++#define RTM_F_OFFLOAD_FAILED	0x20000000 /* route offload failed, this value
++					    * is chosen to avoid conflicts with
++					    * other flags defined in
++					    * include/uapi/linux/ipv6_route.h
++					    */
++
++/* Reserved table identifiers */
++
++enum rt_class_t {
++	RT_TABLE_UNSPEC=0,
++/* User defined values */
++	RT_TABLE_COMPAT=252,
++	RT_TABLE_DEFAULT=253,
++	RT_TABLE_MAIN=254,
++	RT_TABLE_LOCAL=255,
++	RT_TABLE_MAX=0xFFFFFFFF
++};
++
++
++/* Routing message attributes */
++
++enum rtattr_type_t {
++	RTA_UNSPEC,
++	RTA_DST,
++	RTA_SRC,
++	RTA_IIF,
++	RTA_OIF,
++	RTA_GATEWAY,
++	RTA_PRIORITY,
++	RTA_PREFSRC,
++	RTA_METRICS,
++	RTA_MULTIPATH,
++	RTA_PROTOINFO, /* no longer used */
++	RTA_FLOW,
++	RTA_CACHEINFO,
++	RTA_SESSION, /* no longer used */
++	RTA_MP_ALGO, /* no longer used */
++	RTA_TABLE,
++	RTA_MARK,
++	RTA_MFC_STATS,
++	RTA_VIA,
++	RTA_NEWDST,
++	RTA_PREF,
++	RTA_ENCAP_TYPE,
++	RTA_ENCAP,
++	RTA_EXPIRES,
++	RTA_PAD,
++	RTA_UID,
++	RTA_TTL_PROPAGATE,
++	RTA_IP_PROTO,
++	RTA_SPORT,
++	RTA_DPORT,
++	RTA_NH_ID,
++	RTA_FLOWLABEL,
++	__RTA_MAX
++};
++
++#define RTA_MAX (__RTA_MAX - 1)
++
++#define RTM_RTA(r)  ((struct rtattr*)(((char*)(r)) + NLMSG_ALIGN(sizeof(struct rtmsg))))
++#define RTM_PAYLOAD(n) NLMSG_PAYLOAD(n,sizeof(struct rtmsg))
++
++/* RTM_MULTIPATH --- array of struct rtnexthop.
++ *
++ * "struct rtnexthop" describes all necessary nexthop information,
++ * i.e. parameters of path to a destination via this nexthop.
++ *
++ * At the moment it is impossible to set different prefsrc, mtu, window
++ * and rtt for different paths from multipath.
++ */
++
++struct rtnexthop {
++	unsigned short		rtnh_len;
++	unsigned char		rtnh_flags;
++	unsigned char		rtnh_hops;
++	int			rtnh_ifindex;
++};
++
++/* rtnh_flags */
++
++#define RTNH_F_DEAD		1	/* Nexthop is dead (used by multipath)	*/
++#define RTNH_F_PERVASIVE	2	/* Do recursive gateway lookup	*/
++#define RTNH_F_ONLINK		4	/* Gateway is forced on link	*/
++#define RTNH_F_OFFLOAD		8	/* Nexthop is offloaded */
++#define RTNH_F_LINKDOWN		16	/* carrier-down on nexthop */
++#define RTNH_F_UNRESOLVED	32	/* The entry is unresolved (ipmr) */
++#define RTNH_F_TRAP		64	/* Nexthop is trapping packets */
++
++#define RTNH_COMPARE_MASK	(RTNH_F_DEAD | RTNH_F_LINKDOWN | \
++				 RTNH_F_OFFLOAD | RTNH_F_TRAP)
++
++/* Macros to handle hexthops */
++
++#define RTNH_ALIGNTO	4
++#define RTNH_ALIGN(len) ( ((len)+RTNH_ALIGNTO-1) & ~(RTNH_ALIGNTO-1) )
++#define RTNH_OK(rtnh,len) ((rtnh)->rtnh_len >= sizeof(struct rtnexthop) && \
++			   ((int)(rtnh)->rtnh_len) <= (len))
++#define RTNH_NEXT(rtnh)	((struct rtnexthop*)(((char*)(rtnh)) + RTNH_ALIGN((rtnh)->rtnh_len)))
++#define RTNH_LENGTH(len) (RTNH_ALIGN(sizeof(struct rtnexthop)) + (len))
++#define RTNH_SPACE(len)	RTNH_ALIGN(RTNH_LENGTH(len))
++#define RTNH_DATA(rtnh)   ((struct rtattr*)(((char*)(rtnh)) + RTNH_LENGTH(0)))
++
++/* RTA_VIA */
++struct rtvia {
++	__kernel_sa_family_t	rtvia_family;
++	__u8			rtvia_addr[];
++};
++
++/* RTM_CACHEINFO */
++
++struct rta_cacheinfo {
++	__u32	rta_clntref;
++	__u32	rta_lastuse;
++	__s32	rta_expires;
++	__u32	rta_error;
++	__u32	rta_used;
++
++#define RTNETLINK_HAVE_PEERINFO 1
++	__u32	rta_id;
++	__u32	rta_ts;
++	__u32	rta_tsage;
++};
++
++/* RTM_METRICS --- array of struct rtattr with types of RTAX_* */
++
++enum {
++	RTAX_UNSPEC,
++#define RTAX_UNSPEC RTAX_UNSPEC
++	RTAX_LOCK,
++#define RTAX_LOCK RTAX_LOCK
++	RTAX_MTU,
++#define RTAX_MTU RTAX_MTU
++	RTAX_WINDOW,
++#define RTAX_WINDOW RTAX_WINDOW
++	RTAX_RTT,
++#define RTAX_RTT RTAX_RTT
++	RTAX_RTTVAR,
++#define RTAX_RTTVAR RTAX_RTTVAR
++	RTAX_SSTHRESH,
++#define RTAX_SSTHRESH RTAX_SSTHRESH
++	RTAX_CWND,
++#define RTAX_CWND RTAX_CWND
++	RTAX_ADVMSS,
++#define RTAX_ADVMSS RTAX_ADVMSS
++	RTAX_REORDERING,
++#define RTAX_REORDERING RTAX_REORDERING
++	RTAX_HOPLIMIT,
++#define RTAX_HOPLIMIT RTAX_HOPLIMIT
++	RTAX_INITCWND,
++#define RTAX_INITCWND RTAX_INITCWND
++	RTAX_FEATURES,
++#define RTAX_FEATURES RTAX_FEATURES
++	RTAX_RTO_MIN,
++#define RTAX_RTO_MIN RTAX_RTO_MIN
++	RTAX_INITRWND,
++#define RTAX_INITRWND RTAX_INITRWND
++	RTAX_QUICKACK,
++#define RTAX_QUICKACK RTAX_QUICKACK
++	RTAX_CC_ALGO,
++#define RTAX_CC_ALGO RTAX_CC_ALGO
++	RTAX_FASTOPEN_NO_COOKIE,
++#define RTAX_FASTOPEN_NO_COOKIE RTAX_FASTOPEN_NO_COOKIE
++	__RTAX_MAX
++};
++
++#define RTAX_MAX (__RTAX_MAX - 1)
++
++#define RTAX_FEATURE_ECN		(1 << 0)
++#define RTAX_FEATURE_SACK		(1 << 1) /* unused */
++#define RTAX_FEATURE_TIMESTAMP		(1 << 2) /* unused */
++#define RTAX_FEATURE_ALLFRAG		(1 << 3) /* unused */
++#define RTAX_FEATURE_TCP_USEC_TS	(1 << 4)
++
++#define RTAX_FEATURE_MASK	(RTAX_FEATURE_ECN |		\
++				 RTAX_FEATURE_SACK |		\
++				 RTAX_FEATURE_TIMESTAMP |	\
++				 RTAX_FEATURE_ALLFRAG |		\
++				 RTAX_FEATURE_TCP_USEC_TS)
++
++struct rta_session {
++	__u8	proto;
++	__u8	pad1;
++	__u16	pad2;
++
++	union {
++		struct {
++			__u16	sport;
++			__u16	dport;
++		} ports;
++
++		struct {
++			__u8	type;
++			__u8	code;
++			__u16	ident;
++		} icmpt;
++
++		__u32		spi;
++	} u;
++};
++
++struct rta_mfc_stats {
++	__u64	mfcs_packets;
++	__u64	mfcs_bytes;
++	__u64	mfcs_wrong_if;
++};
++
++/****
++ *		General form of address family dependent message.
++ ****/
++
++struct rtgenmsg {
++	unsigned char		rtgen_family;
++};
++
++/*****************************************************************
++ *		Link layer specific messages.
++ ****/
++
++/* struct ifinfomsg
++ * passes link level specific information, not dependent
++ * on network protocol.
++ */
++
++struct ifinfomsg {
++	unsigned char	ifi_family;
++	unsigned char	__ifi_pad;
++	unsigned short	ifi_type;		/* ARPHRD_* */
++	int		ifi_index;		/* Link index	*/
++	unsigned	ifi_flags;		/* IFF_* flags	*/
++	unsigned	ifi_change;		/* IFF_* change mask */
++};
++
++/********************************************************************
++ *		prefix information 
++ ****/
++
++struct prefixmsg {
++	unsigned char	prefix_family;
++	unsigned char	prefix_pad1;
++	unsigned short	prefix_pad2;
++	int		prefix_ifindex;
++	unsigned char	prefix_type;
++	unsigned char	prefix_len;
++	unsigned char	prefix_flags;
++	unsigned char	prefix_pad3;
++};
++
++enum 
++{
++	PREFIX_UNSPEC,
++	PREFIX_ADDRESS,
++	PREFIX_CACHEINFO,
++	__PREFIX_MAX
++};
++
++#define PREFIX_MAX	(__PREFIX_MAX - 1)
++
++struct prefix_cacheinfo {
++	__u32	preferred_time;
++	__u32	valid_time;
++};
++
++
++/*****************************************************************
++ *		Traffic control messages.
++ ****/
++
++struct tcmsg {
++	unsigned char	tcm_family;
++	unsigned char	tcm__pad1;
++	unsigned short	tcm__pad2;
++	int		tcm_ifindex;
++	__u32		tcm_handle;
++	__u32		tcm_parent;
++/* tcm_block_index is used instead of tcm_parent
++ * in case tcm_ifindex == TCM_IFINDEX_MAGIC_BLOCK
++ */
++#define tcm_block_index tcm_parent
++	__u32		tcm_info;
++};
++
++/* For manipulation of filters in shared block, tcm_ifindex is set to
++ * TCM_IFINDEX_MAGIC_BLOCK, and tcm_parent is aliased to tcm_block_index
++ * which is the block index.
++ */
++#define TCM_IFINDEX_MAGIC_BLOCK (0xFFFFFFFFU)
++
++enum {
++	TCA_UNSPEC,
++	TCA_KIND,
++	TCA_OPTIONS,
++	TCA_STATS,
++	TCA_XSTATS,
++	TCA_RATE,
++	TCA_FCNT,
++	TCA_STATS2,
++	TCA_STAB,
++	TCA_PAD,
++	TCA_DUMP_INVISIBLE,
++	TCA_CHAIN,
++	TCA_HW_OFFLOAD,
++	TCA_INGRESS_BLOCK,
++	TCA_EGRESS_BLOCK,
++	TCA_DUMP_FLAGS,
++	TCA_EXT_WARN_MSG,
++	__TCA_MAX
++};
++
++#define TCA_MAX (__TCA_MAX - 1)
++
++#define TCA_DUMP_FLAGS_TERSE (1 << 0) /* Means that in dump user gets only basic
++				       * data necessary to identify the objects
++				       * (handle, cookie, etc.) and stats.
++				       */
++
++#define TCA_RTA(r)  ((struct rtattr*)(((char*)(r)) + NLMSG_ALIGN(sizeof(struct tcmsg))))
++#define TCA_PAYLOAD(n) NLMSG_PAYLOAD(n,sizeof(struct tcmsg))
++
++/********************************************************************
++ *		Neighbor Discovery userland options
++ ****/
++
++struct nduseroptmsg {
++	unsigned char	nduseropt_family;
++	unsigned char	nduseropt_pad1;
++	unsigned short	nduseropt_opts_len;	/* Total length of options */
++	int		nduseropt_ifindex;
++	__u8		nduseropt_icmp_type;
++	__u8		nduseropt_icmp_code;
++	unsigned short	nduseropt_pad2;
++	unsigned int	nduseropt_pad3;
++	/* Followed by one or more ND options */
++};
++
++enum {
++	NDUSEROPT_UNSPEC,
++	NDUSEROPT_SRCADDR,
++	__NDUSEROPT_MAX
++};
++
++#define NDUSEROPT_MAX	(__NDUSEROPT_MAX - 1)
++
++/* RTnetlink multicast groups - backwards compatibility for userspace */
++#define RTMGRP_LINK		1
++#define RTMGRP_NOTIFY		2
++#define RTMGRP_NEIGH		4
++#define RTMGRP_TC		8
++
++#define RTMGRP_IPV4_IFADDR	0x10
++#define RTMGRP_IPV4_MROUTE	0x20
++#define RTMGRP_IPV4_ROUTE	0x40
++#define RTMGRP_IPV4_RULE	0x80
++
++#define RTMGRP_IPV6_IFADDR	0x100
++#define RTMGRP_IPV6_MROUTE	0x200
++#define RTMGRP_IPV6_ROUTE	0x400
++#define RTMGRP_IPV6_IFINFO	0x800
++
++#define RTMGRP_DECnet_IFADDR    0x1000
++#define RTMGRP_DECnet_ROUTE     0x4000
++
++#define RTMGRP_IPV6_PREFIX	0x20000
++
++/* RTnetlink multicast groups */
++enum rtnetlink_groups {
++	RTNLGRP_NONE,
++#define RTNLGRP_NONE		RTNLGRP_NONE
++	RTNLGRP_LINK,
++#define RTNLGRP_LINK		RTNLGRP_LINK
++	RTNLGRP_NOTIFY,
++#define RTNLGRP_NOTIFY		RTNLGRP_NOTIFY
++	RTNLGRP_NEIGH,
++#define RTNLGRP_NEIGH		RTNLGRP_NEIGH
++	RTNLGRP_TC,
++#define RTNLGRP_TC		RTNLGRP_TC
++	RTNLGRP_IPV4_IFADDR,
++#define RTNLGRP_IPV4_IFADDR	RTNLGRP_IPV4_IFADDR
++	RTNLGRP_IPV4_MROUTE,
++#define	RTNLGRP_IPV4_MROUTE	RTNLGRP_IPV4_MROUTE
++	RTNLGRP_IPV4_ROUTE,
++#define RTNLGRP_IPV4_ROUTE	RTNLGRP_IPV4_ROUTE
++	RTNLGRP_IPV4_RULE,
++#define RTNLGRP_IPV4_RULE	RTNLGRP_IPV4_RULE
++	RTNLGRP_IPV6_IFADDR,
++#define RTNLGRP_IPV6_IFADDR	RTNLGRP_IPV6_IFADDR
++	RTNLGRP_IPV6_MROUTE,
++#define RTNLGRP_IPV6_MROUTE	RTNLGRP_IPV6_MROUTE
++	RTNLGRP_IPV6_ROUTE,
++#define RTNLGRP_IPV6_ROUTE	RTNLGRP_IPV6_ROUTE
++	RTNLGRP_IPV6_IFINFO,
++#define RTNLGRP_IPV6_IFINFO	RTNLGRP_IPV6_IFINFO
++	RTNLGRP_DECnet_IFADDR,
++#define RTNLGRP_DECnet_IFADDR	RTNLGRP_DECnet_IFADDR
++	RTNLGRP_NOP2,
++	RTNLGRP_DECnet_ROUTE,
++#define RTNLGRP_DECnet_ROUTE	RTNLGRP_DECnet_ROUTE
++	RTNLGRP_DECnet_RULE,
++#define RTNLGRP_DECnet_RULE	RTNLGRP_DECnet_RULE
++	RTNLGRP_NOP4,
++	RTNLGRP_IPV6_PREFIX,
++#define RTNLGRP_IPV6_PREFIX	RTNLGRP_IPV6_PREFIX
++	RTNLGRP_IPV6_RULE,
++#define RTNLGRP_IPV6_RULE	RTNLGRP_IPV6_RULE
++	RTNLGRP_ND_USEROPT,
++#define RTNLGRP_ND_USEROPT	RTNLGRP_ND_USEROPT
++	RTNLGRP_PHONET_IFADDR,
++#define RTNLGRP_PHONET_IFADDR	RTNLGRP_PHONET_IFADDR
++	RTNLGRP_PHONET_ROUTE,
++#define RTNLGRP_PHONET_ROUTE	RTNLGRP_PHONET_ROUTE
++	RTNLGRP_DCB,
++#define RTNLGRP_DCB		RTNLGRP_DCB
++	RTNLGRP_IPV4_NETCONF,
++#define RTNLGRP_IPV4_NETCONF	RTNLGRP_IPV4_NETCONF
++	RTNLGRP_IPV6_NETCONF,
++#define RTNLGRP_IPV6_NETCONF	RTNLGRP_IPV6_NETCONF
++	RTNLGRP_MDB,
++#define RTNLGRP_MDB		RTNLGRP_MDB
++	RTNLGRP_MPLS_ROUTE,
++#define RTNLGRP_MPLS_ROUTE	RTNLGRP_MPLS_ROUTE
++	RTNLGRP_NSID,
++#define RTNLGRP_NSID		RTNLGRP_NSID
++	RTNLGRP_MPLS_NETCONF,
++#define RTNLGRP_MPLS_NETCONF	RTNLGRP_MPLS_NETCONF
++	RTNLGRP_IPV4_MROUTE_R,
++#define RTNLGRP_IPV4_MROUTE_R	RTNLGRP_IPV4_MROUTE_R
++	RTNLGRP_IPV6_MROUTE_R,
++#define RTNLGRP_IPV6_MROUTE_R	RTNLGRP_IPV6_MROUTE_R
++	RTNLGRP_NEXTHOP,
++#define RTNLGRP_NEXTHOP		RTNLGRP_NEXTHOP
++	RTNLGRP_BRVLAN,
++#define RTNLGRP_BRVLAN		RTNLGRP_BRVLAN
++	RTNLGRP_MCTP_IFADDR,
++#define RTNLGRP_MCTP_IFADDR	RTNLGRP_MCTP_IFADDR
++	RTNLGRP_TUNNEL,
++#define RTNLGRP_TUNNEL		RTNLGRP_TUNNEL
++	RTNLGRP_STATS,
++#define RTNLGRP_STATS		RTNLGRP_STATS
++	RTNLGRP_IPV4_MCADDR,
++#define RTNLGRP_IPV4_MCADDR	RTNLGRP_IPV4_MCADDR
++	RTNLGRP_IPV6_MCADDR,
++#define RTNLGRP_IPV6_MCADDR	RTNLGRP_IPV6_MCADDR
++	RTNLGRP_IPV6_ACADDR,
++#define RTNLGRP_IPV6_ACADDR	RTNLGRP_IPV6_ACADDR
++	__RTNLGRP_MAX
++};
++#define RTNLGRP_MAX	(__RTNLGRP_MAX - 1)
++
++/* TC action piece */
++struct tcamsg {
++	unsigned char	tca_family;
++	unsigned char	tca__pad1;
++	unsigned short	tca__pad2;
++};
++
++enum {
++	TCA_ROOT_UNSPEC,
++	TCA_ROOT_TAB,
++#define TCA_ACT_TAB TCA_ROOT_TAB
++#define TCAA_MAX TCA_ROOT_TAB
++	TCA_ROOT_FLAGS,
++	TCA_ROOT_COUNT,
++	TCA_ROOT_TIME_DELTA, /* in msecs */
++	TCA_ROOT_EXT_WARN_MSG,
++	__TCA_ROOT_MAX,
++#define	TCA_ROOT_MAX (__TCA_ROOT_MAX - 1)
++};
++
++#define TA_RTA(r)  ((struct rtattr*)(((char*)(r)) + NLMSG_ALIGN(sizeof(struct tcamsg))))
++#define TA_PAYLOAD(n) NLMSG_PAYLOAD(n,sizeof(struct tcamsg))
++/* tcamsg flags stored in attribute TCA_ROOT_FLAGS
++ *
++ * TCA_ACT_FLAG_LARGE_DUMP_ON user->kernel to request for larger than
++ * TCA_ACT_MAX_PRIO actions in a dump. All dump responses will contain the
++ * number of actions being dumped stored in for user app's consumption in
++ * TCA_ROOT_COUNT
++ *
++ * TCA_ACT_FLAG_TERSE_DUMP user->kernel to request terse (brief) dump that only
++ * includes essential action info (kind, index, etc.)
++ *
++ */
++#define TCA_FLAG_LARGE_DUMP_ON		(1 << 0)
++#define TCA_ACT_FLAG_LARGE_DUMP_ON	TCA_FLAG_LARGE_DUMP_ON
++#define TCA_ACT_FLAG_TERSE_DUMP		(1 << 1)
++
++/* New extended info filters for IFLA_EXT_MASK */
++#define RTEXT_FILTER_VF		(1 << 0)
++#define RTEXT_FILTER_BRVLAN	(1 << 1)
++#define RTEXT_FILTER_BRVLAN_COMPRESSED	(1 << 2)
++#define	RTEXT_FILTER_SKIP_STATS	(1 << 3)
++#define RTEXT_FILTER_MRP	(1 << 4)
++#define RTEXT_FILTER_CFM_CONFIG	(1 << 5)
++#define RTEXT_FILTER_CFM_STATUS	(1 << 6)
++#define RTEXT_FILTER_MST	(1 << 7)
++
++/* End of information exported to user level */
++
++
++
++#endif /* __LINUX_RTNETLINK_H */
+diff --git a/src/linux-headers-darwin/linux/socket.h b/src/linux-headers-darwin/linux/socket.h
+new file mode 100644
+index 0000000..89c227f
+--- /dev/null
++++ b/src/linux-headers-darwin/linux/socket.h
+@@ -0,0 +1,38 @@
++/* SPDX-License-Identifier: GPL-2.0 WITH Linux-syscall-note */
++#ifndef _LINUX_SOCKET_H
++#define _LINUX_SOCKET_H
++
++/*
++ * Desired design of maximum size and alignment (see RFC2553)
++ */
++#define _K_SS_MAXSIZE	128	/* Implementation specific max size */
++
++typedef unsigned short __kernel_sa_family_t;
++
++/*
++ * The definition uses anonymous union and struct in order to control the
++ * default alignment.
++ */
++struct __kernel_sockaddr_storage {
++	union {
++		struct {
++			__kernel_sa_family_t	ss_family; /* address family */
++			/* Following field(s) are implementation specific */
++			char __data[_K_SS_MAXSIZE - sizeof(unsigned short)];
++				/* space to achieve desired size, */
++				/* _SS_MAXSIZE value minus size of ss_family */
++		};
++		void *__align; /* implementation specific desired alignment */
++	};
++};
++
++#define SOCK_SNDBUF_LOCK	1
++#define SOCK_RCVBUF_LOCK	2
++
++#define SOCK_BUF_LOCK_MASK (SOCK_SNDBUF_LOCK | SOCK_RCVBUF_LOCK)
++
++#define SOCK_TXREHASH_DEFAULT	255
++#define SOCK_TXREHASH_DISABLED	0
++#define SOCK_TXREHASH_ENABLED	1
++
++#endif /* _LINUX_SOCKET_H */
+diff --git a/src/linux-headers-darwin/linux/stddef.h b/src/linux-headers-darwin/linux/stddef.h
+new file mode 100644
+index 0000000..4574982
+--- /dev/null
++++ b/src/linux-headers-darwin/linux/stddef.h
+@@ -0,0 +1,78 @@
++/* SPDX-License-Identifier: GPL-2.0 WITH Linux-syscall-note */
++#ifndef _LINUX_STDDEF_H
++#define _LINUX_STDDEF_H
++
++
++#ifndef __always_inline
++#define __always_inline __inline__
++#endif
++
++/* Not all C++ standards support type declarations inside an anonymous union */
++#ifndef __cplusplus
++#define __struct_group_tag(TAG)		TAG
++#else
++#define __struct_group_tag(TAG)
++#endif
++
++/**
++ * __struct_group() - Create a mirrored named and anonyomous struct
++ *
++ * @TAG: The tag name for the named sub-struct (usually empty)
++ * @NAME: The identifier name of the mirrored sub-struct
++ * @ATTRS: Any struct attributes (usually empty)
++ * @MEMBERS: The member declarations for the mirrored structs
++ *
++ * Used to create an anonymous union of two structs with identical layout
++ * and size: one anonymous and one named. The former's members can be used
++ * normally without sub-struct naming, and the latter can be used to
++ * reason about the start, end, and size of the group of struct members.
++ * The named struct can also be explicitly tagged for layer reuse (C only),
++ * as well as both having struct attributes appended.
++ */
++#define __struct_group(TAG, NAME, ATTRS, MEMBERS...) \
++	union { \
++		struct { MEMBERS } ATTRS; \
++		struct __struct_group_tag(TAG) { MEMBERS } ATTRS NAME; \
++	} ATTRS
++
++#ifdef __cplusplus
++/* sizeof(struct{}) is 1 in C++, not 0, can't use C version of the macro. */
++#define __DECLARE_FLEX_ARRAY(T, member)	\
++	T member[0]
++#else
++/**
++ * __DECLARE_FLEX_ARRAY() - Declare a flexible array usable in a union
++ *
++ * @TYPE: The type of each flexible array element
++ * @NAME: The name of the flexible array member
++ *
++ * In order to have a flexible array member in a union or alone in a
++ * struct, it needs to be wrapped in an anonymous struct with at least 1
++ * named member, but that member can be empty.
++ */
++#define __DECLARE_FLEX_ARRAY(TYPE, NAME)	\
++	struct { \
++		struct { } __empty_ ## NAME; \
++		TYPE NAME[]; \
++	}
++#endif
++
++#ifndef __counted_by
++#define __counted_by(m)
++#endif
++
++#ifndef __counted_by_le
++#define __counted_by_le(m)
++#endif
++
++#ifndef __counted_by_be
++#define __counted_by_be(m)
++#endif
++
++#ifndef __counted_by_ptr
++#define __counted_by_ptr(m)
++#endif
++
++#define __kernel_nonstring
++
++#endif /* _LINUX_STDDEF_H */
+diff --git a/src/linux-headers-darwin/linux/types.h b/src/linux-headers-darwin/linux/types.h
+new file mode 100644
+index 0000000..2e1b405
+--- /dev/null
++++ b/src/linux-headers-darwin/linux/types.h
+@@ -0,0 +1,35 @@
++/* SPDX-License-Identifier: GPL-2.0 WITH Linux-syscall-note */
++/* Darwin stand-in for <linux/types.h> (no <asm/types.h> there): the fixed-width kernel
++ * types the other headers here need. NetworkManager libnm_only builds only. */
++#ifndef _LINUX_TYPES_H
++#define _LINUX_TYPES_H
++
++#include <stdint.h>
++
++typedef int8_t   __s8;
++typedef uint8_t  __u8;
++typedef int16_t  __s16;
++typedef uint16_t __u16;
++typedef int32_t  __s32;
++typedef uint32_t __u32;
++typedef int64_t  __s64;
++typedef uint64_t __u64;
++
++#define __bitwise
++typedef __u16 __bitwise __le16;
++typedef __u16 __bitwise __be16;
++typedef __u32 __bitwise __le32;
++typedef __u32 __bitwise __be32;
++typedef __u64 __bitwise __le64;
++typedef __u64 __bitwise __be64;
++typedef __u16 __bitwise __sum16;
++typedef __u32 __bitwise __wsum;
++
++#define __aligned_u64 __u64 __attribute__((aligned(8)))
++#define __aligned_be64 __be64 __attribute__((aligned(8)))
++#define __aligned_le64 __le64 __attribute__((aligned(8)))
++
++typedef unsigned long __kernel_ulong_t;
++typedef long          __kernel_long_t;
++
++#endif
+diff --git a/src/linux-headers-darwin/malloc.h b/src/linux-headers-darwin/malloc.h
+new file mode 100644
+index 0000000..611cf6c
+--- /dev/null
++++ b/src/linux-headers-darwin/malloc.h
+@@ -0,0 +1,4 @@
++/* SPDX-License-Identifier: LGPL-2.1-or-later */
++/* Darwin has <malloc/malloc.h>, not glibc's <malloc.h>. */
++#include <stdlib.h>
++#include <malloc/malloc.h>
+diff --git a/src/linux-headers-darwin/nm-darwin-compat.h b/src/linux-headers-darwin/nm-darwin-compat.h
+new file mode 100644
+index 0000000..a7f6a2d
+--- /dev/null
++++ b/src/linux-headers-darwin/nm-darwin-compat.h
+@@ -0,0 +1,88 @@
++/* SPDX-License-Identifier: LGPL-2.1-or-later */
++/* Force-included in NetworkManager's libnm_only build on Darwin: Linux/glibc names libnm's
++ * shared helpers use, mapped to what Darwin has. */
++#ifndef __NM_DARWIN_COMPAT_H__
++#define __NM_DARWIN_COMPAT_H__
++
++#include <errno.h>
++#include <time.h>
++#include <netinet/in.h>
++
++#ifndef ETH_ALEN
++#define ETH_ALEN 6
++#endif
++
++/* Darwin's CLOCK_MONOTONIC keeps counting while asleep, which is what Linux's
++ * CLOCK_BOOTTIME means. */
++#ifndef CLOCK_BOOTTIME
++#define CLOCK_BOOTTIME CLOCK_MONOTONIC
++#endif
++
++/* "Machine is not on the network": the nearest Darwin errno. */
++#ifndef ENONET
++#define ENONET EHOSTDOWN
++#endif
++
++#ifndef s6_addr32
++#define s6_addr32 __u6_addr.__u6_addr32
++#endif
++
++/* Include before NetworkManager's own headers: Darwin's <net/ethernet.h> #defines
++ * ether_addr_octet to octet, and NMEtherAddr's field must be renamed the same way
++ * everywhere. */
++#include <sys/types.h>
++#include <net/ethernet.h>
++#include <string.h>
++#include <poll.h>
++#include <signal.h>
++#include <libkern/OSByteOrder.h>
++
++#ifndef ARPHRD_INFINIBAND
++#define ARPHRD_INFINIBAND 32 /* Linux's value; libnm only compares hardware types. */
++#endif
++
++/* Darwin's socket() rejects SOCK_CLOEXEC; libnm's two uses (sd_notify, the priv
++ * helper) are daemon-side and never reached by a client. */
++#ifndef SOCK_CLOEXEC
++#define SOCK_CLOEXEC 0
++#endif
++
++#ifndef htobe32
++#define htobe16(x) OSSwapHostToBigInt16(x)
++#define htole16(x) OSSwapHostToLittleInt16(x)
++#define be16toh(x) OSSwapBigToHostInt16(x)
++#define le16toh(x) OSSwapLittleToHostInt16(x)
++#define htobe32(x) OSSwapHostToBigInt32(x)
++#define htole32(x) OSSwapHostToLittleInt32(x)
++#define be32toh(x) OSSwapBigToHostInt32(x)
++#define le32toh(x) OSSwapLittleToHostInt32(x)
++#define htobe64(x) OSSwapHostToBigInt64(x)
++#define htole64(x) OSSwapHostToLittleInt64(x)
++#define be64toh(x) OSSwapBigToHostInt64(x)
++#define le64toh(x) OSSwapLittleToHostInt64(x)
++#endif
++
++/* strchrnul() is in Darwin's libc only from iOS 18.4. */
++static inline char *
++_nm_darwin_strchrnul(const char *s, int c)
++{
++    while (*s && *s != (char) c)
++        s++;
++    return (char *) s;
++}
++#define strchrnul _nm_darwin_strchrnul
++
++/* ppoll() without the signal mask (libnm passes NULL), on top of poll(). */
++static inline int
++_nm_darwin_ppoll(struct pollfd *fds, nfds_t nfds, const struct timespec *ts, const sigset_t *sigmask)
++{
++    int ms = -1;
++
++    (void) sigmask;
++    if (ts)
++        ms = (int) (ts->tv_sec * 1000 + (ts->tv_nsec + 999999) / 1000000);
++    return poll(fds, nfds, ms);
++}
++#define ppoll _nm_darwin_ppoll
++
++#endif
+diff --git a/src/linux-headers-darwin/sys/auxv.h b/src/linux-headers-darwin/sys/auxv.h
+new file mode 100644
+index 0000000..9ac5edd
+--- /dev/null
++++ b/src/linux-headers-darwin/sys/auxv.h
+@@ -0,0 +1,2 @@
++/* SPDX-License-Identifier: LGPL-2.1-or-later */
++/* Darwin: no auxiliary vector API. nm-random-utils.c includes this without using it. */
+diff --git a/src/meson.build b/src/meson.build
+index 4c9f473..62a64ce 100644
+--- a/src/meson.build
++++ b/src/meson.build
+@@ -18,6 +18,7 @@ libc_rbtree = static_library(
+   c_args: '-std=c11',
+ )
+ 
++if not libnm_only
+ libn_acd = static_library(
+   'n-acd',
+   sources: files(
+@@ -66,6 +67,7 @@ libn_dhcp4 = static_library(
+     '-Wno-pointer-arith',
+   ],
+ )
++endif
+ 
+ ###############################################################################
+ 
+@@ -80,22 +82,35 @@ libnm_systemd_common_cflags += cc.get_supported_arguments([
+ subdir('libnm-std-aux')
+ subdir('libnm-glib-aux')
+ subdir('libnm-log-null')
++if not libnm_only
+ subdir('libnm-log-core')
++endif
+ subdir('libnm-systemd-shared')
++if not libnm_only
+ subdir('libnm-systemd-core')
++endif
+ subdir('libnm-udev-aux')
+ subdir('libnm-base')
++if not libnm_only
+ subdir('libnm-platform')
++endif
++if not libnm_only
+ subdir('libnm-lldp')
++endif
+ subdir('libnm-crypto')
+ subdir('libnm-core-public')
+ subdir('libnm-core-intern')
+ subdir('libnm-core-aux-intern')
+ subdir('libnm-core-impl')
++if not libnm_only
+ subdir('libnm-core-aux-extern')
++endif
+ subdir('libnm-client-public')
+ subdir('libnm-client-impl')
++if not libnm_only
+ subdir('libnm-client-aux-extern')
++endif
++if not libnm_only
+ subdir('libnmc-base')
+ subdir('libnmc-setting')
+ if enable_nmtui
+@@ -114,6 +129,7 @@ if enable_nm_cloud_setup
+ endif
+ subdir('core')
+ subdir('contrib')
++endif
+ 
+ if enable_tests
+   subdir('libnm-client-test')
+diff --git a/tools/libnm-ver-to-exports.py b/tools/libnm-ver-to-exports.py
+new file mode 100644
+index 0000000..5167291
+--- /dev/null
++++ b/tools/libnm-ver-to-exports.py
+@@ -0,0 +1,28 @@
++#!/usr/bin/env python3
++# SPDX-License-Identifier: LGPL-2.1-or-later
++# Turn libnm.ver (a GNU ld version script) into an ld64 -exported_symbols_list: every name
++# listed under "global:", with Mach-O's leading underscore. Darwin builds only.
++import re
++import sys
++
++src, dst = sys.argv[1], sys.argv[2]
++names = []
++scope = None
++for line in open(src):
++    line = line.split('#', 1)[0].strip()
++    if not line:
++        continue
++    if line.startswith('global:'):
++        scope = 'global'
++        line = line[len('global:'):].strip()
++    elif line.startswith('local:'):
++        scope = 'local'
++        continue
++    elif '{' in line or '}' in line:
++        scope = None
++        continue
++    if scope == 'global':
++        for name in re.findall(r'([A-Za-z_][A-Za-z0-9_]*)\s*;', line):
++            names.append('_' + name)
++with open(dst, 'w') as f:
++    f.write('\n'.join(sorted(set(names))) + '\n')

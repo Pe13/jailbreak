@@ -1,0 +1,19 @@
+libnm-dev (1.58.1+ios2) iphoneos-arm64-rootless; urgency=medium
+
+  * NM-1.0 introspection data, scanned on the iPad against libnm0
+    1.58.1+ios1 (x11/linux-build/gir-data/regen.sh, with libnm's .c files
+    for the annotations, as upstream's meson does): NM-1.0.typelib in the
+    new gir1.2-nm-1.0 package, for gnome-shell's Quick Settings, and
+    NM-1.0.gir in libnm-dev. libnm itself is unchanged.
+
+ -- Xios <root@localhost>  Thu, 10 Dec 2026 15:50:00 +0100
+
+libnm-dev (1.58.1+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * First Xios build: libnm only (meson option libnm_only from port patch
+    0001), for the NetworkManager clients of KDE and GNOME. Darwin port:
+    Linux UAPI headers for constants, no udev, Darwin libc names, exported
+    symbols from libnm.ver. The daemon is not built; xios-nm-bridge serves
+    org.freedesktop.NetworkManager.
+
+ -- Xios <root@localhost>  Thu, 10 Dec 2026 15:00:00 +0100

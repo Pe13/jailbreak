@@ -44,6 +44,8 @@ while porting, and says which. Read it before patching a port around a guess.
 | `/proc/<pid>/cwd` missing; a new terminal window opens in the home folder instead of the shell's | [processes-and-ipc.md](processes-and-ipc.md) |
 | FreeType error 1 and SQLite error 14 together (too many open files) | [platform-basics.md](platform-basics.md) |
 | `mobile` can't replace a file root left in `/var/jb/tmp`; a test binary is killed (exit 137); socket path too long | [filesystem-and-users.md](filesystem-and-users.md) |
+| `EXC_BAD_ACCESS` in `CFErrorGetCode` from a MobileWiFi scan or associate callback (`_wifi_manager_client_dispatch_scan_results`); `WiFiDeviceClientScanAsync called 0.00s ago, rejecting` | [libsystem-and-frameworks.md](libsystem-and-frameworks.md) |
+| MobileWiFi lists no devices, `BluetoothManager` not available; `WiFiManagerClientSetPower` does nothing | [libsystem-and-frameworks.md](libsystem-and-frameworks.md) |
 | `-12906` (`kVTCouldNotFindVideoDecoderErr`) for VP9; `-12900` asking whether decode is in hardware | [videotoolbox.md](videotoolbox.md) |
 | "Allow Paste" for every copy; `pbpaste` prints `(null)`; `pasteboard name ... is not valid` | [pasteboard.md](pasteboard.md) |
 | A sandboxed helper can't `poll`/`kevent` or look up its app's Mach service | [sandbox-profiles.md](sandbox-profiles.md) |
@@ -53,7 +55,7 @@ while porting, and says which. Read it before patching a port around a guess.
 | Page | What it covers |
 |---|---|
 | [platform-basics.md](platform-basics.md) | Limits (open files, stacks), what Linux subsystems don't exist, ptys, semaphores |
-| [libsystem-and-frameworks.md](libsystem-and-frameworks.md) | Which libSystem functions and frameworks exist and work, against what the SDK says |
+| [libsystem-and-frameworks.md](libsystem-and-frameworks.md) | Which libSystem functions and frameworks exist and work, against what the SDK says, MobileWiFi and BluetoothManager entitlements |
 | [filesystem-and-users.md](filesystem-and-users.md) | The `/var/jb` prefix, no `/bin/sh`, `/var/jb/tmp`, root versus `mobile` |
 | [apple-target-in-upstream-code.md](apple-target-in-upstream-code.md) | How macros, CMake, Meson, ECM and Qt treat an iOS target, and what that breaks |
 | [sdk-availability.md](sdk-availability.md) | The SDKs in use, wrong availability annotations, header gaps, how the SDK is patched |
