@@ -29,6 +29,24 @@ Trimmed 2026-11-26: finished work and superseded notes were removed and live in 
 
 ---
 
+## Owner questions outside a track file
+
+Questions that don't belong to a track with its own handoff file go here (owner, 2026-12-10). The
+numbers continue the shared counter used in `niri-noctalia.md`: the next free number is 62.
+
+58. **Security updates:** answered (owner, 2026-12-13): yes, in the order webkitgtk, firefox,
+   openssh, openssl, curl, then the rest; the nightly updater (59-61) does them.
+59. **Auto-builder, where:** answered (owner, 2026-12-13): on this host, at 02:00. Done:
+   `x11/tools/nightly-updates/` (runner, agent instructions, systemd user timer, enabled). It runs
+   `audit-upstream-versions.py --security-only` (security set marked `"security": true` in
+   `upstream-version-policy.json`) and starts one headless `claude -p` per package, serially, none
+   after 07:00. The user manager has no lingering, so it runs only while `pi` is logged in.
+60. **Auto-builder, what:** answered (owner, 2026-12-13): (a), fix releases of the shipped series.
+61. **Auto-builder, how far:** answered (owner, 2026-12-13): package, test on the iPad for
+   regressions (upstream-documented changes excepted), commit only when the device tests ran and
+   passed, otherwise leave uncommitted until they do. One report per package and version in
+   `x11/docs/update-reports/` (README there).
+
 ## P1: Open after the owner's tests
 
 - **R2:** neofetch's `Terminal Font` line is missing because `qdbus` and `qtpaths` aren't on the device.

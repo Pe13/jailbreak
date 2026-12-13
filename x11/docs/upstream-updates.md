@@ -18,6 +18,12 @@ The auditor reads recipe assignments and official upstream archive indexes or
 git tags. It has no PyPI dependency. Results are cached for six hours under
 `~/.cache/xios-upstream-versions`; `--refresh` bypasses the cache.
 
+`--security-only` limits the report to the recipes the policy marks
+`"security": true`; the nightly updater (`tools/nightly-updates/`) builds the
+`update` rows of that list, one fix release at a time, and writes its reports to
+`docs/update-reports/`. `"release_train": true` marks an upstream with a single
+release line (Firefox, OpenSSH, Poppler), where any newer release is the update.
+
 ## Reading the report
 
 - `update`: a newer stable version exists inside the maintained track. This is

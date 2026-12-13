@@ -19,9 +19,7 @@
         "linux-build/recipes/kcalc.mk:*_VERSION",
         "linux-build/recipes/konsole.mk:*_VERSION",
         "linux-build/recipes/kwrite.mk:*_VERSION",
-        "linux-build/recipes/okular.mk:*_VERSION",
-        "linux-build/recipes/poppler.mk:*_VERSION",
-        "linux-build/recipes/poppler-qt6.mk:*_VERSION"
+        "linux-build/recipes/okular.mk:*_VERSION"
       ],
       "track": "26.08",
       "hold": "KDE release-service applications must move together with the Qt/KF6 cohort."
@@ -29,13 +27,24 @@
     {
       "match": "linux-build/recipes/mozjs*.mk:*_VERSION",
       "track": "115",
-      "hold": "SpiderMonkey 115 is the GNOME 46 ESR/toolchain cohort."
+      "hold": "SpiderMonkey 115 is the GNOME 46 ESR/toolchain cohort.",
+      "source": {
+        "kind": "html",
+        "url": "https://product-details.mozilla.org/1.0/firefox_versions.json",
+        "regex": "\"FIREFOX_ESR115\":\\s*\"(?P<version>[0-9.]+)esr\""
+      },
+      "note": "ESR 115 point releases keep the SpiderMonkey 115 API; when FIREFOX_ESR115 disappears from Mozilla's feed the series has ended (track-missing)."
     },
     {
       "match": "linux-build/recipes/webkitgtk.mk:WEBKITGTK_VERSION",
-      "track": "2.44",
+      "track": "2.54",
       "security": true,
-      "hold": "SECURITY: 2.44 is end-of-life. WebKitGTK backports fixes only to the current stable series, so every advisory since the 2.46 branch is unapplied here -- and this engine renders untrusted web content for epiphany and untrusted HTML email for geary. Held because 2.46+ need C++23 features the iOS Clang 14 lane does not have, which makes that lane the thing to fix. This is not a scheduling hold that can just wait."
+      "note": "Renders untrusted web content (epiphany) and HTML mail (geary). WebKitGTK fixes only the current stable series (even minor); move to the next one when it ships.",
+      "source": {
+        "kind": "html",
+        "url": "https://webkitgtk.org/releases/",
+        "regex": "webkitgtk-(?P<version>2\\.[0-9]*[02468]\\.[0-9]+)\\.tar\\.xz"
+      }
     },
     {
       "match": "linux-build/recipes/xwayland.mk:XWAYLAND_VERSION",
@@ -44,16 +53,18 @@
     },
     {
       "match": "linux-build/recipes/ffmpeg.mk:FFMPEG_VERSION",
-      "track": "5.1",
-      "hold": "FFmpeg is an ABI-sensitive shared dependency; upgrade its consumers as a cohort."
+      "track": "7.1",
+      "security": true,
+      "note": "Point releases of the shipped series (7.1.x) keep the ABI; a new series is an ABI change for every consumer and moves as a cohort."
     },
     {
       "match": [
-        "linux-build/recipes-ladybird/openssl.mk:OPENSSL_VERSION",
-        "linux-build/recipes-ladybird/curl.mk:CURL_VERSION",
-        "linux-build/recipes-ladybird/nghttp2.mk:NGHTTP2_VERSION"
+        "linux-build/recipes/openssl.mk:OPENSSL_VERSION",
+        "linux-build/recipes/curl.mk:CURL_VERSION",
+        "linux-build/recipes/nghttp2.mk:NGHTTP2_VERSION"
       ],
-      "note": "Security-relevant: keep updating, but this TLS stack is VENDORED as ladybird-tls precisely so it stops shadowing base openssl (a base libssl3 3.5.x once broke sshd and apt on device). A bump must stay vendored and keep resolving via DYLD_LIBRARY_PATH, and must not reintroduce a Procursus shadow."
+      "note": "Security-relevant: keep updating, but this TLS stack is VENDORED as ladybird-tls precisely so it stops shadowing base openssl (a base libssl3 3.5.x once broke sshd and apt on device). A bump must stay vendored and keep resolving via DYLD_LIBRARY_PATH, and must not reintroduce a Procursus shadow.",
+      "security": true
     },
     {
       "match": "linux-build/recipes/krita.mk:KRITA_*",
@@ -66,6 +77,153 @@
     {
       "match": "linux-build/recipes/*:XIOS_*_VERSION",
       "ignore": "Xios-owned package version, not an upstream dependency."
+    },
+    {
+      "match": "linux-build/recipes/firefox.mk:FIREFOX_VERSION",
+      "release_train": true,
+      "security": true,
+      "note": "One release train: each Firefox release carries the security fixes.",
+      "source": {
+        "kind": "html",
+        "url": "https://product-details.mozilla.org/1.0/firefox_versions.json",
+        "regex": "\"LATEST_FIREFOX_VERSION\":\\s*\"(?P<version>[0-9.]+)\""
+      }
+    },
+    {
+      "match": "linux-build/recipes/openssh.mk:OPENSSH_VERSION",
+      "release_train": true,
+      "security": true,
+      "note": "One release train; sshd listens on the network on the iPad.",
+      "source": {
+        "kind": "html",
+        "url": "https://cdn.openbsd.org/pub/OpenBSD/OpenSSH/portable/",
+        "regex": "openssh-(?P<version>[0-9]+\\.[0-9]+p[0-9]+)\\.tar\\.gz"
+      }
+    },
+    {
+      "match": "linux-build/recipes/sudo.mk:SUDO_VERSION",
+      "track": "1.9",
+      "security": true,
+      "source": {
+        "kind": "html",
+        "url": "https://www.sudo.ws/dist/",
+        "regex": "sudo-(?P<version>1\\.[0-9]+\\.[0-9]+(?:p[0-9]+)?)\\.tar\\.gz"
+      }
+    },
+    {
+      "match": "linux-build/recipes/curl.mk:CURL_VERSION",
+      "security": true,
+      "source": {
+        "kind": "html",
+        "url": "https://curl.se/download/",
+        "regex": "curl-(?P<version>[0-9]+\\.[0-9]+\\.[0-9]+)\\.tar\\.xz"
+      }
+    },
+    {
+      "match": "linux-build/recipes/libtiff.mk:LIBTIFF_VERSION",
+      "track": "4",
+      "security": true,
+      "source": {
+        "kind": "html",
+        "url": "https://download.osgeo.org/libtiff/",
+        "regex": "tiff-(?P<version>[0-9]+\\.[0-9]+\\.[0-9]+)\\.tar\\.xz"
+      }
+    },
+    {
+      "match": [
+        "linux-build/recipes/poppler.mk:POPPLER_VERSION",
+        "linux-build/recipes/poppler-qt6.mk:*_VERSION"
+      ],
+      "release_train": true,
+      "security": true,
+      "note": "PDF parser for untrusted files; one monthly release train. poppler and poppler-qt6 must stay on the same version."
+    },
+    {
+      "match": [
+        "linux-build/recipes/gnutls.mk:GNUTLS_VERSION",
+        "linux-build/recipes/libsoup3.mk:*_VERSION",
+        "linux-build/recipes/glib-networking.mk:*_VERSION",
+        "linux-build/recipes/zlib.mk:ZLIB_VERSION",
+        "linux-build/recipes/libxml2.mk:LIBXML2_VERSION",
+        "linux-build/recipes/libpng16.mk:*_VERSION",
+        "linux-build/recipes/libwebp.mk:*_VERSION",
+        "linux-build/recipes/libjpeg-turbo.mk:*_VERSION",
+        "linux-build/recipes/epiphany.mk:*_VERSION",
+        "linux-build/recipes/geary.mk:*_VERSION",
+        "linux-build/recipes/freetype.mk:*_VERSION",
+        "linux-build/recipes/harfbuzz.mk:*_VERSION",
+        "linux-build/recipes/sqlite3.mk:*_VERSION",
+        "linux-build/recipes/brotli.mk:*_VERSION",
+        "linux-build/recipes/woff2.mk:*_VERSION"
+      ],
+      "security": true
+    },
+    {
+      "match": "linux-build/recipes/ladybird.mk:LADYBIRD_*",
+      "ignore": "Ladybird has no releases (pre-alpha, commit-pinned); it moves with its port patches, not by the nightly updater."
+    },
+    {
+      "match": "linux-build/recipes/zlib.mk:ZLIB_VERSION",
+      "track": "1.3"
+    },
+    {
+      "match": "linux-build/recipes/libjpeg-turbo.mk:*_VERSION",
+      "track": "3.1",
+      "source": {
+        "kind": "git",
+        "url": "https://github.com/libjpeg-turbo/libjpeg-turbo.git",
+        "regex": "(?P<version>[0-9]+\\.[0-9]+\\.(?:[0-8]?[0-9])(?:\\.[0-9]+)?)"
+      },
+      "note": "x.y.90 and above are pre-releases (3.1.90 is the 3.2 beta)."
+    },
+    {
+      "match": "linux-build/recipes/libpng16.mk:*_VERSION",
+      "track": "1.6",
+      "source": {
+        "kind": "git",
+        "url": "https://github.com/pnggroup/libpng.git",
+        "regex": "v(?P<version>1\\.6\\.[0-9]+)"
+      }
+    },
+    {
+      "match": "linux-build/recipes/libwebp.mk:*_VERSION",
+      "source": {
+        "kind": "git",
+        "url": "https://github.com/webmproject/libwebp.git",
+        "regex": "v(?P<version>[0-9]+\\.[0-9]+\\.[0-9]+)"
+      }
+    },
+    {
+      "match": "linux-build/recipes/brotli.mk:*_VERSION",
+      "source": {
+        "kind": "git",
+        "url": "https://github.com/google/brotli.git",
+        "regex": "v(?P<version>[0-9]+\\.[0-9]+\\.[0-9]+)"
+      }
+    },
+    {
+      "match": "linux-build/recipes/harfbuzz.mk:*_VERSION",
+      "source": {
+        "kind": "git",
+        "url": "https://github.com/harfbuzz/harfbuzz.git",
+        "regex": "(?P<version>[0-9]+\\.[0-9]+\\.[0-9]+)"
+      }
+    },
+    {
+      "match": "linux-build/recipes/sqlite3.mk:*_VERSION",
+      "source": {
+        "kind": "git",
+        "url": "https://github.com/sqlite/sqlite.git",
+        "regex": "version-(?P<version>3\\.[0-9]+\\.[0-9]+)"
+      }
+    },
+    {
+      "match": "linux-build/recipes/woff2.mk:*_VERSION",
+      "source": {
+        "kind": "git",
+        "url": "https://github.com/google/woff2.git",
+        "regex": "v(?P<version>[0-9]+\\.[0-9]+\\.[0-9]+)"
+      }
     }
   ],
   "overrides": {

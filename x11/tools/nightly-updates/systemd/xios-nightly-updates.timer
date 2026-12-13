@@ -1,0 +1,10 @@
+[Unit]
+Description=Start the Xios nightly security updates at 02:00
+
+[Timer]
+OnCalendar=*-*-* 02:00:00
+# A night missed while the machine was off is skipped, not run in the daytime.
+Persistent=false
+
+[Install]
+WantedBy=timers.target

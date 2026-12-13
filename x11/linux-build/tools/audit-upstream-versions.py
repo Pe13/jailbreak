@@ -11,7 +11,11 @@ desktop release cohorts, Procursus ABI shadows, and the iOS toolchain all make a
 blind "latest wins" policy unsafe.  linux-build/upstream-version-policy.json
 declares the exceptional tracks and holds.
 
-A policy rule may set "security": true alongside its "hold".  Most holds are a
+A policy rule may set "security": true to mark a package as security-critical
+(the nightly updater, x11/tools/nightly-updates/, builds only those), and
+"release_train": true for an upstream with a single release line.
+
+A "security" rule may also carry a "hold".  Most holds are a
 scheduling choice -- an ABI cohort that has to move as one lane -- and reading
 "held" as "fine for now" is correct for those.  It is not correct for a pin that
 ships parsing code for untrusted input on an upstream that no longer receives
@@ -302,8 +306,11 @@ def audit_one(record: dict, policy: dict, refresh: bool) -> dict:
     key = record["key"]
     rule = policy_for(key, policy)
     result = {**record, "status": "unknown", "latest": None,
-              "candidate": None, "track": rule.get("track") or record.get("track")
-              or default_track(record["current"], record.get("source_url")),
+              "candidate": None,
+              # release_train: upstream has one line and every release carries the
+              # fixes (Firefox, OpenSSH, Poppler), so any newer stable one is the update
+              "track": None if rule.get("release_train") else (rule.get("track") or record.get("track")
+              or default_track(record["current"], record.get("source_url"))),
               "note": rule.get("hold") or rule.get("note"),
               "security": bool(rule.get("security")), "error": None}
     if rule.get("ignore"):
@@ -450,11 +457,15 @@ def main() -> int:
     parser.add_argument("--include", help="fnmatch filter for recipe-pin keys")
     parser.add_argument("--strict-coverage", action="store_true", help="fail if a non-ignored pin cannot be resolved")
     parser.add_argument("--fail-on-update", action="store_true")
+    parser.add_argument("--security-only", action="store_true",
+                        help="only pins whose policy marks them security-critical")
     args = parser.parse_args()
     policy = json.loads(POLICY_PATH.read_text())
     records = inventory()
     if args.include:
         records = [r for r in records if fnmatch.fnmatch(r["key"], args.include)]
+    if args.security_only:
+        records = [r for r in records if policy_for(r["key"], policy).get("security")]
     with concurrent.futures.ThreadPoolExecutor(max_workers=8) as executor:
         results = list(executor.map(lambda r: audit_one(r, policy, args.refresh), records))
     results.sort(key=sort_key)
