@@ -3,3 +3,9 @@
 0003-lldb-no-codesign-check-on-ios.patch
 0004-lldb-ios-build.patch
 0005-lldb-static-clang-with-swift.patch
+0006-xios-tool-wrapper-deployment-target.patch
+0007-clang-target-linker-version.patch
+0008-xios-tool-wrapper-warn-without-sdk.patch
+0009-xios-tool-wrapper-foreign-targets.patch
+0010-xios-ld-wrapper-short-entitlements.patch
+0011-xios-clangxx-experimental-library.patch

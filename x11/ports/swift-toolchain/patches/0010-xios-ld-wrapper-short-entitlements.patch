@@ -1,0 +1,67 @@
+Xios: programs linked on the iPad get a short entitlement set.
+
+The linker wrapper signed every program with Procursus's general.xml: 193 keys, among them
+com.apple.rootless.install, raw disk access and about 160 private storage keys reaching other
+apps' and daemons' data. Programs built from arbitrary sources don't need that (owner,
+2026-12-13, PORT_REVIEW question 67). The default is now share/xios/default.xml:
+platform-application, no-container, skip-library-validation and get-task-allow.
+XIOS_SIGN_ENTITLEMENTS=<plist> picks a file, XIOS_SIGN_FULL=1 restores general.xml,
+XIOS_SIGN_DEBUG=1 keeps its meaning (debug.xml).
+
+Measured on the iPad (iOS 16.6, Dopamine, 2026-12-13): a C program signed with no
+entitlements at all, with this set, with it minus platform-application, and with general.xml
+behaved the same as root and as mobile (files in ~ and /var/jb, dlopen of a dylib built on
+the iPad, fork, posix_spawn, TCP to localhost, getaddrinfo, listing
+/var/mobile/Library/Preferences, lldb launch); a Swift Foundation program ran with none and
+with this set, and lldb attached to a running program with none. The four keys are kept as
+the agreed safe margin, not because a test needed them.
+
+diff -urN a/xios/ld-wrapper.c b/xios/ld-wrapper.c
+--- a/xios/ld-wrapper.c	2026-12-13 01:53:35.000090667 +0100
++++ b/xios/ld-wrapper.c	2026-12-13 01:53:35.051970196 +0100
+@@ -2,8 +2,11 @@
+  * Xios: the linker clang and swiftc of this toolchain run (clang looks for `ld` next to
+  * itself first). Runs ld64 with -rpath <PREFIX>/usr/lib added, then signs what it wrote
+  * with ldid, so programs built on the iPad run without a separate step. Entitlements:
+- * Procursus's general.xml; XIOS_SIGN_DEBUG=1 uses debug.xml (adds get-task-allow, lets a
+- * debugger attach). Relocatable links (-r) are passed through unchanged.
++ * share/xios/default.xml, a short set (platform-application, no-container,
++ * skip-library-validation, get-task-allow); XIOS_SIGN_ENTITLEMENTS=<plist> signs with that
++ * file instead, XIOS_SIGN_FULL=1 with Procursus's general.xml (193 keys, the old default),
++ * XIOS_SIGN_DEBUG=1 with debug.xml (general.xml plus get-task-allow). Relocatable links
++ * (-r) are passed through unchanged.
+  *
+  * A compiled program, not a script: iOS refuses to posix_spawn a #! script (EPERM), and
+  * clang spawns the linker directly, without libiosexec.
+@@ -19,6 +22,13 @@
+ 
+ extern char **environ;
+ 
++/* An environment switch: set, not empty and not "0". */
++static int env_on(const char *name)
++{
++	const char *v = getenv(name);
++	return v && *v && strcmp(v, "0");
++}
++
+ static int run(char *const argv[])
+ {
+ 	pid_t pid;
+@@ -62,9 +72,14 @@
+ 	if (rc || relocatable)
+ 		return rc;
+ 
+-	const char *debug = getenv("XIOS_SIGN_DEBUG");
+-	const char *ent = (debug && *debug && strcmp(debug, "0")) ? XIOS_TC "/share/xios/debug.xml"
+-								   : XIOS_TC "/share/xios/general.xml";
++	const char *ent = XIOS_TC "/share/xios/default.xml";
++	const char *own = getenv("XIOS_SIGN_ENTITLEMENTS");
++	if (own && *own)
++		ent = own;
++	else if (env_on("XIOS_SIGN_DEBUG"))
++		ent = XIOS_TC "/share/xios/debug.xml";
++	else if (env_on("XIOS_SIGN_FULL"))
++		ent = XIOS_TC "/share/xios/general.xml";
+ 	char flag[1024];
+ 	if (library)
+ 		snprintf(flag, sizeof flag, "-S");

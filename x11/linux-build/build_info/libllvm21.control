@@ -2,7 +2,7 @@ Package: libllvm21
 Version: @DEB_SWIFT_TOOLCHAIN_LLVM_V@
 Architecture: @DEB_ARCH@
 Maintainer: @DEB_MAINTAINER@
-Depends: libzstd1
+Depends: libzstd1, libedit0
 Replaces: swift-6.4.3 (<< 6.4.3+ios4)
 Breaks: swift-6.4.3 (<< 6.4.3+ios4)
 Section: Libraries

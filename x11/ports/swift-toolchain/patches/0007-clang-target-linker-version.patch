@@ -1,0 +1,21 @@
+Xios: clang records the linker version it was built for (HOST_LINK_VERSION) and adds
+linker flags by it: -lto_library <clang>/../lib/libLTO.dylib from 133, -platform_version
+from 520. Cross-built on Linux, CMake ran the host's GNU ld and stored 2.47, so ld64 on the
+iPad loaded the stock LLVM 16 libLTO.dylib and every -flto link failed ("Unknown attribute
+kind (86)"). CLANG_TARGET_LINK_VERSION names the iPad's ld64 instead.
+
+--- a/clang/CMakeLists.txt	2026-12-03 16:31:21.556295454 +0100
++++ b/clang/CMakeLists.txt	2026-12-03 16:31:21.568494836 +0100
+@@ -363,8 +363,10 @@
+ endif ()
+ 
+ # Determine HOST_LINK_VERSION on Darwin.
+-set(HOST_LINK_VERSION)
+-if (APPLE AND NOT CMAKE_LINKER MATCHES ".*lld.*")
++# Xios: a cross build names the target's linker version (CLANG_TARGET_LINK_VERSION, the
++# iPad's ld64); detecting it would run the build host's linker.
++set(HOST_LINK_VERSION ${CLANG_TARGET_LINK_VERSION})
++if (APPLE AND NOT HOST_LINK_VERSION AND NOT CMAKE_LINKER MATCHES ".*lld.*")
+   get_darwin_linker_version(HOST_LINK_VERSION)
+   message(STATUS "Host linker version: ${HOST_LINK_VERSION}")
+ endif()

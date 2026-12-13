@@ -16,7 +16,13 @@ endif
 #     swift-compatibility-symbols.
 #   - LLVM projects: clang, clang-tools-extra, lld, lldb (no debugserver yet: building it
 #     needs Apple's mig; lldb finds the installed debugserver-16). Not built: flang, mlir,
-#     bolt, polly, openmp, libclc. Not yet: swift-driver, SwiftPM.
+#     bolt, polly, openmp, libclc. swift-driver and SwiftPM are their own recipes.
+#   - Targets: AArch64, ARM, X86 and WebAssembly (wasm-ld is lld's). lldb has libedit,
+#     curses (`gui`), Python 3.14 scripting and libxml2 (the SDK's); LLVM has libedit and
+#     libxml2. SourceKit is built in-process (sourcekitdInProc, for sourcekit-lsp), on the
+#     system's libdispatch. Not the XPC service (HAVE_XPC_H=OFF): the SDK has xpc.h, but
+#     xpc_main and xpc_transaction_* are "not available on iOS". Man pages come from Sphinx
+#     (LLVM_BUILD_DOCS, man only).
 #   - Packages: small ones, split by recipes/swift-toolchain/packages.txt (every staged file
 #     must be assigned): libllvm21, libclang-cpp21, libclang1-21, libclang-common-21-dev
 #     (built-in headers, Apple's compiler-rt, the signing ld), clang-21, clangd-21,
@@ -26,7 +32,7 @@ endif
 #     clang-tidy, lldb and swift make the unversioned names update-alternatives between
 #     these and Procursus's 16/5.9.2 (owner, 2026-11-26: highest version by default). The
 #     commands default SDKROOT to Theos's iPhoneOS27.2 SDK (not packaged; ~/theos/sdks on
-#     the iPad). Programs linked on the iPad are signed by the toolchain's ld
+#     the iPad) and IPHONEOS_DEPLOYMENT_TARGET to the running iOS version. Programs linked on the iPad are signed by the toolchain's ld
 #     (xios/ld-wrapper.sh).
 #   - Target C and C++ use the toolchain's clang 21 and the patched iPhoneOS27.2 SDK, the
 #     same headers swiftc's C++ interop sees, with iOS 16.0 as the deployment target.
@@ -35,8 +41,8 @@ SUBPROJECTS                 += swift-toolchain
 SWIFT_TOOLCHAIN_VERSION     := 6.4.3
 SWIFT_TOOLCHAIN_TAG         := swift-$(SWIFT_TOOLCHAIN_VERSION)-RELEASE
 SWIFT_TOOLCHAIN_LLVM_MAJOR  := 21
-DEB_SWIFT_TOOLCHAIN_V       ?= $(SWIFT_TOOLCHAIN_VERSION)+ios4
-DEB_SWIFT_TOOLCHAIN_LLVM_V  ?= 21.1.6+ios3
+DEB_SWIFT_TOOLCHAIN_V       ?= $(SWIFT_TOOLCHAIN_VERSION)+ios7
+DEB_SWIFT_TOOLCHAIN_LLVM_V  ?= 21.1.6+ios9
 SWIFT_TOOLCHAIN_STAGE       := $(BUILD_STAGE)/swift-toolchain$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/swift-$(SWIFT_TOOLCHAIN_VERSION)
 # Commands put in /usr/bin as <tool>-21 (LLVM) and <tool>-6.4.3 (Swift). The unversioned
 # names are update-alternatives links (build_info/{clang,lldb,swift}.postinst).
@@ -66,6 +72,17 @@ SWIFT_TOOLCHAIN_WRAPPER_DEFS :='-DXIOS_PREFIX="$(MEMO_PREFIX)"' '-DXIOS_TC="$(SW
 # dynamic_lookup): -dylib_file maps it for the link only.
 SWIFT_TOOLCHAIN_LDFLAGS     := -L$(BUILD_BASE)$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib \
                                -Wl,-dylib_file,@rpath/libzstd.1.dylib:$(BUILD_BASE)$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/libzstd.1.dylib
+# Executables get an 8 MiB main-thread stack. With none set iOS gives the main thread far
+# less, and clang (which compiles on it) overflowed in deep codegen: its own guard reads
+# RLIMIT_STACK, 8 MiB as on macOS, and never moved to a bigger stack (SIGSEGV on LLVM's
+# BinaryFormat/Dwarf.cpp; docs/handoff/ipad-toolchain-issues.md T2).
+SWIFT_TOOLCHAIN_EXE_LDFLAGS := $(SWIFT_TOOLCHAIN_LDFLAGS) -Wl,-stack_size,0x800000
+# The iPad's linker (ld64 package): clang adds linker flags by its version (patch 0007).
+SWIFT_TOOLCHAIN_TARGET_LD64 := 951.9
+# lldb's Python scripting: the iPad's python3.14 (our recipe). SWIG and the scripts that lay
+# out lldb's Python package run on this machine, with a host Python of the same version.
+SWIFT_TOOLCHAIN_PYTHON_V    := 3.14
+SWIFT_TOOLCHAIN_HOST_PYTHON := $(shell command -v python$(SWIFT_TOOLCHAIN_PYTHON_V))
 
 # Each repository is a GitHub archive of the same release tag, saved as
 # swifttc-<repo>-<version>.tar.gz and unpacked to <repo>-<tag>/.
@@ -90,7 +107,7 @@ ifneq ($(wildcard $(SWIFT_TOOLCHAIN_WORK)/.build_complete),)
 swift-toolchain:
 	@echo "Using previously built swift-toolchain."
 else
-swift-toolchain: swift-toolchain-setup zstd
+swift-toolchain: swift-toolchain-setup zstd libedit ncurses python3.14
 	# 1. Native tools, run on this machine during the build (host clang, no Swift).
 	# llvm-config too: without a native one the cross build configures a second native
 	# LLVM of its own (build/NATIVE, Swift included), which fails on this host.
@@ -133,10 +150,15 @@ ifeq ($(wildcard $(SWIFT_TOOLCHAIN_NATIVE)/.build_complete),)
 endif
 	# 2. The compiler for iOS. build_base's usr/include also holds macOS libc headers
 	# copied for the 16.4 SDK, which break against the 27.2 SDK, so the only
-	# dependency headers it sees are zstd's, from a private directory.
+	# dependency headers it sees are zstd's, libedit's and ncurses's, from a private directory.
+	# lldb needs libedit for its interactive prompt: without it, it reads lines with fgets,
+	# so Tab inserts a tab instead of completing and the cursor ends up in the wrong
+	# column. The SDK has a system libedit.tbd but no histedit.h: lldb links Procursus's.
+	# lldb's `gui` command needs curses and panel: Procursus's ncursesw.
 ifeq ($(wildcard $(SWIFT_TOOLCHAIN_BUILD)/.build_complete),)
 	mkdir -p $(SWIFT_TOOLCHAIN_WORK)/deps-include
-	cp -a $(BUILD_BASE)$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/include/{zstd,zdict,zstd_errors}.h $(SWIFT_TOOLCHAIN_WORK)/deps-include/
+	cp -a $(BUILD_BASE)$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/include/{zstd,zdict,zstd_errors,histedit,curses,panel}.h $(SWIFT_TOOLCHAIN_WORK)/deps-include/
+	cp -a $(BUILD_BASE)$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/include/ncursesw $(SWIFT_TOOLCHAIN_WORK)/deps-include/
 	cd $(SWIFT_TOOLCHAIN_BUILD) && unset CFLAGS CPPFLAGS CXXFLAGS LDFLAGS && cmake -G Ninja \
 		-DCMAKE_BUILD_TYPE=Release \
 		-DCMAKE_CROSSCOMPILING=ON \
@@ -149,8 +171,9 @@ ifeq ($(wildcard $(SWIFT_TOOLCHAIN_BUILD)/.build_complete),)
 		-DCMAKE_CXX_COMPILER="$(SWIFT_TOOLCHAIN_CXX)" \
 		-DCMAKE_C_FLAGS="" \
 		-DCMAKE_CXX_FLAGS="" \
-		-DCMAKE_EXE_LINKER_FLAGS="$(SWIFT_TOOLCHAIN_LDFLAGS)" \
+		-DCMAKE_EXE_LINKER_FLAGS="$(SWIFT_TOOLCHAIN_EXE_LDFLAGS)" \
 		-DCMAKE_SHARED_LINKER_FLAGS="$(SWIFT_TOOLCHAIN_LDFLAGS)" \
+		-DCLANG_TARGET_LINK_VERSION=$(SWIFT_TOOLCHAIN_TARGET_LD64) \
 		-DCMAKE_MODULE_LINKER_FLAGS="$(SWIFT_TOOLCHAIN_LDFLAGS)" \
 		-DCMAKE_Swift_COMPILER="$(XIOS_SWIFTC)" \
 		-DCMAKE_Swift_COMPILER_TARGET=$(SWIFT_TOOLCHAIN_TARGET) \
@@ -170,7 +193,7 @@ ifeq ($(wildcard $(SWIFT_TOOLCHAIN_BUILD)/.build_complete),)
 		-DCMAKE_BUILD_WITH_INSTALL_RPATH=ON \
 		-DLLVM_HOST_TRIPLE=$(SWIFT_TOOLCHAIN_TARGET) \
 		-DLLVM_DEFAULT_TARGET_TRIPLE=$(SWIFT_TOOLCHAIN_TARGET) \
-		-DLLVM_TARGETS_TO_BUILD="AArch64;ARM;X86" \
+		-DLLVM_TARGETS_TO_BUILD="AArch64;ARM;X86;WebAssembly" \
 		-DLLVM_ENABLE_PROJECTS="clang;clang-tools-extra;lld;lldb" \
 		-DLLVM_EXTERNAL_PROJECTS="cmark;swift" \
 		-DLLVM_EXTERNAL_SWIFT_SOURCE_DIR="$(SWIFT_TOOLCHAIN_WORK)/swift" \
@@ -178,12 +201,23 @@ ifeq ($(wildcard $(SWIFT_TOOLCHAIN_BUILD)/.build_complete),)
 		-DAPPLE_EMBEDDED=ON \
 		-DLLDB_USE_SYSTEM_DEBUGSERVER=ON \
 		-DLLDB_BUILD_FRAMEWORK=OFF \
-		-DLLDB_ENABLE_PYTHON=OFF \
+		-DLLDB_ENABLE_PYTHON=ON \
+		-DPython3_EXECUTABLE="$(SWIFT_TOOLCHAIN_HOST_PYTHON)" \
+		-DPython3_INCLUDE_DIRS="$(BUILD_BASE)$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/include/python$(SWIFT_TOOLCHAIN_PYTHON_V)" \
+		-DPython3_LIBRARIES="$(BUILD_BASE)$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/libpython$(SWIFT_TOOLCHAIN_PYTHON_V).dylib" \
+		-DLLDB_PYTHON_RELATIVE_PATH=lib/python$(SWIFT_TOOLCHAIN_PYTHON_V)/site-packages \
+		-DLLDB_PYTHON_EXE_RELATIVE_PATH=bin/python$(SWIFT_TOOLCHAIN_PYTHON_V) \
+		-DLLDB_PYTHON_EXT_SUFFIX=.cpython-$(subst .,,$(SWIFT_TOOLCHAIN_PYTHON_V))-arm64-iphoneos.so \
 		-DLLDB_ENABLE_LUA=OFF \
-		-DLLDB_ENABLE_LIBEDIT=OFF \
-		-DLLDB_ENABLE_CURSES=OFF \
+		-DLLDB_ENABLE_LIBEDIT=ON \
+		-DLibEdit_INCLUDE_DIRS="$(SWIFT_TOOLCHAIN_WORK)/deps-include" \
+		-DLibEdit_LIBRARIES="$(BUILD_BASE)$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/libedit.dylib" \
+		-DLLDB_ENABLE_CURSES=ON \
+		-DCURSES_INCLUDE_DIRS="$(SWIFT_TOOLCHAIN_WORK)/deps-include" \
+		-DCURSES_LIBRARIES="$(BUILD_BASE)$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/libncursesw.dylib" \
+		-DPANEL_LIBRARIES="$(BUILD_BASE)$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/libpanelw.dylib" \
 		-DLLDB_ENABLE_LZMA=OFF \
-		-DLLDB_ENABLE_LIBXML2=OFF \
+		-DLLDB_ENABLE_LIBXML2=ON \
 		-DLLDB_INCLUDE_TESTS=OFF \
 		-DLLDB_SKIP_STRIP=ON \
 		-DLLVM_NATIVE_TOOL_DIR="$(SWIFT_TOOLCHAIN_NATIVE)/bin" \
@@ -195,14 +229,19 @@ ifeq ($(wildcard $(SWIFT_TOOLCHAIN_BUILD)/.build_complete),)
 		-DLLVM_INCLUDE_TESTS=OFF \
 		-DLLVM_INCLUDE_BENCHMARKS=OFF \
 		-DLLVM_INCLUDE_EXAMPLES=OFF \
+		-DLLVM_BUILD_DOCS=ON \
+		-DLLVM_ENABLE_SPHINX=ON \
+		-DSPHINX_OUTPUT_MAN=ON \
+		-DSPHINX_OUTPUT_HTML=OFF \
+		-DSPHINX_WARNINGS_AS_ERRORS=OFF \
 		-DLLVM_ENABLE_RTTI=ON \
 		-DLLVM_ENABLE_EH=ON \
 		-DLLVM_ENABLE_FFI=OFF \
 		-DLLVM_ENABLE_ZSTD=FORCE_ON \
 		-Dzstd_INCLUDE_DIR="$(SWIFT_TOOLCHAIN_WORK)/deps-include" \
 		-Dzstd_LIBRARY="$(BUILD_BASE)$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/libzstd.dylib" \
-		-DLLVM_ENABLE_LIBXML2=OFF \
-		-DLLVM_ENABLE_LIBEDIT=OFF \
+		-DLLVM_ENABLE_LIBXML2=ON \
+		-DLLVM_ENABLE_LIBEDIT=ON \
 		-DLLVM_ENABLE_ZLIB=FORCE_ON \
 		-DLLVM_BUILD_LLVM_DYLIB=ON \
 		-DLLVM_LINK_LLVM_DYLIB=ON \
@@ -238,8 +277,11 @@ ifeq ($(wildcard $(SWIFT_TOOLCHAIN_BUILD)/.build_complete),)
 		-DSWIFT_BUILD_STATIC_SDK_OVERLAY=OFF \
 		-DSWIFT_BUILD_REMOTE_MIRROR=OFF \
 		-DSWIFT_BUILD_STDLIB_CXX_MODULE=OFF \
-		-DSWIFT_BUILD_SOURCEKIT=OFF \
-		-DSWIFT_ENABLE_DISPATCH=OFF \
+		-DSWIFT_BUILD_SOURCEKIT=ON \
+		-DSWIFT_ENABLE_DISPATCH=ON \
+		-DSWIFT_SOURCEKIT_USE_INPROC_LIBRARY=ON \
+		-DHAVE_XPC_H=OFF \
+		-DBUILD_SOURCEKIT_XPC_SERVICE=OFF \
 		-DPACKAGE_VENDOR="Xios" \
 		$(SWIFT_TOOLCHAIN_WORK)/llvm
 	ninja -C $(SWIFT_TOOLCHAIN_BUILD)
@@ -272,10 +314,16 @@ endif
 			[ -e "$$S$$n" ] || ln -s "$$(realpath --relative-to="$$(dirname "$$S$$n")" "$$f")" "$$S$$n";; \
 		esac; \
 	done
+	# sourcekitd-repl links Procursus's libedit (@rpath/libedit.0.dylib) but has only the
+	# toolchain's @executable_path/../lib run path: "Library not loaded" on the iPad.
+	$(OTOOL) -l $(SWIFT_TOOLCHAIN_STAGE)/bin/sourcekitd-repl | grep -q 'path $(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib (offset' || \
+		$(I_N_T) -add_rpath $(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib $(SWIFT_TOOLCHAIN_STAGE)/bin/sourcekitd-repl
 	$(SWIFT_TOOLCHAIN_CC) -O2 -Wall -Wno-fuse-ld-path $(SWIFT_TOOLCHAIN_WRAPPER_DEFS) \
 		$(SWIFT_TOOLCHAIN_WORK)/xios/ld-wrapper.c -o $(SWIFT_TOOLCHAIN_STAGE)/bin/ld
 	cp $(BUILD_MISC)/entitlements/general.xml $(SWIFT_TOOLCHAIN_STAGE)/share/xios/general.xml
 	sed 's|^</dict>|    <key>get-task-allow</key>\n    <true/>\n</dict>|' $(BUILD_MISC)/entitlements/general.xml > $(SWIFT_TOOLCHAIN_STAGE)/share/xios/debug.xml
+	# What the ld wrapper signs user programs with by default (patch 0010).
+	cp $(BUILD_FIXES)/swift-toolchain/default-entitlements.xml $(SWIFT_TOOLCHAIN_STAGE)/share/xios/default.xml
 	# Commands in /usr/bin
 	mkdir -p $(BUILD_STAGE)/swift-toolchain$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/bin
 	$(SWIFT_TOOLCHAIN_CC) -O2 -Wall -Wno-fuse-ld-path $(SWIFT_TOOLCHAIN_WRAPPER_DEFS) \
@@ -291,6 +339,18 @@ endif
 	for t in $(SWIFT_TOOLCHAIN_SWIFT_CMDS); do \
 		[ -e $(SWIFT_TOOLCHAIN_STAGE)/bin/$$t ] || { echo "missing $$t"; exit 1; }; \
 		ln -sf ../lib/swift-$(SWIFT_TOOLCHAIN_VERSION)/bin/xios-tool-wrapper $$t-$(SWIFT_TOOLCHAIN_VERSION); \
+	done
+	# Man pages: LLVM's come from Sphinx (LLVM_BUILD_DOCS), Swift's from its pod source
+	# (SWIFT_INCLUDE_DOCS would build only its HTML design notes). man looks in
+	# /usr/share/man, where they are linked under the versioned command names.
+	pod2man --section=1 --center="Swift Documentation" --release="Swift $(SWIFT_TOOLCHAIN_VERSION)" \
+		$(SWIFT_TOOLCHAIN_WORK)/swift/docs/tools/swift.pod > $(SWIFT_TOOLCHAIN_STAGE)/share/man/man1/swift.1
+	mkdir -p $(BUILD_STAGE)/swift-toolchain$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share/man/man1
+	cd $(SWIFT_TOOLCHAIN_STAGE)/share/man/man1 && for f in *.1; do \
+		n=$${f%.1}; v=$(SWIFT_TOOLCHAIN_LLVM_MAJOR); \
+		case $$n in cmark-gfm) continue;; swift) v=$(SWIFT_TOOLCHAIN_VERSION);; esac; \
+		ln -sf ../../../lib/swift-$(SWIFT_TOOLCHAIN_VERSION)/share/man/man1/$$f \
+			$(BUILD_STAGE)/swift-toolchain$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share/man/man1/$$n-$$v.1; \
 	done
 	# lldb finds debugserver next to itself; ours is not built yet (needs mig): Procursus's.
 	ln -sf ../../llvm-16/bin/debugserver $(SWIFT_TOOLCHAIN_STAGE)/bin/debugserver

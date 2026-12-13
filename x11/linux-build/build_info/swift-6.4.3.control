@@ -4,12 +4,15 @@ Architecture: @DEB_ARCH@
 Maintainer: @DEB_MAINTAINER@
 Depends: libllvm21 (>= 21.1.6+ios2), clang-21 (>= 21.1.6+ios2), libclang-common-21-dev (>= 21.1.6+ios2)
 Suggests: swift-6.4.3-embedded, lldb-21
+Replaces: llvm-21 (<< 21.1.6+ios7)
+Breaks: llvm-21 (<< 21.1.6+ios7)
 Section: Development
 Priority: optional
 Homepage: https://swift.org/
 Description: Swift 6.4.3 compiler
  swiftc and swift-frontend 6.4.3 (with swift-syntax, macros and the regex parser),
- the Swift tools, Apple's iOS runtime pieces and the macro plugins, for iOS 16
+ the Swift tools, Apple's iOS runtime pieces, the macro plugins, in-process
+ SourceKit (for sourcekit-lsp) and dsymutil (debug links run it), for iOS 16
  and up, as swiftc-6.4.3 and swift-6.4.3. Builds against Theos's
  iPhoneOS27.2.sdk by default (~/theos/sdks, not included); programs it links are
  signed by the toolchain's linker. Install the swift package for the unversioned

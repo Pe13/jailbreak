@@ -1,0 +1,50 @@
+Xios: xios-tool-wrapper defaults IPHONEOS_DEPLOYMENT_TARGET to the running iOS version
+(sysctl kern.osproductversion). Without it, clang on the iPad built for the SDK's version,
+27.2 (LC_BUILD_VERSION minos 27.2), and never warned about APIs newer than the device.
+
+--- a/xios/tool-wrapper.c	2026-12-03 16:31:21.554432976 +0100
++++ b/xios/tool-wrapper.c	2026-12-03 16:31:21.568367187 +0100
+@@ -4,6 +4,10 @@
+  * -<Swift version> suffix, and defaults SDKROOT, which swiftc and clang read when no
+  * -sdk/-isysroot is given, to Theos's iPhoneOS27.2 SDK (sdk.h).
+  *
++ * It also defaults IPHONEOS_DEPLOYMENT_TARGET to the running iOS version, so what is
++ * built here targets this device and the compiler warns about anything newer; without
++ * it clang takes the SDK's version (27.2). -target and -m*-version-min still win.
++ *
+  * For clang, clang++, clang-cpp and clangd it also adds <XIOS_PREFIX>/usr/include and
+  * /usr/local/include to CPATH and the matching lib directories to LIBRARY_PATH, as
+  * Procursus's clang wrapper does, so headers and libraries installed with apt are found
+@@ -20,6 +24,7 @@
+ #include <stdlib.h>
+ #include <string.h>
+ #include <unistd.h>
++#include <sys/sysctl.h>
+ 
+ #include "sdk.h"
+ 
+@@ -60,6 +65,16 @@
+ 	return 0;
+ }
+ 
++static void default_deployment_target(void)
++{
++	char version[32];
++	size_t n = sizeof version;
++	if (getenv("IPHONEOS_DEPLOYMENT_TARGET"))
++		return;
++	if (sysctlbyname("kern.osproductversion", version, &n, NULL, 0) == 0 && n > 1)
++		setenv("IPHONEOS_DEPLOYMENT_TARGET", version, 1);
++}
++
+ int main(int argc, char **argv)
+ {
+ 	const char *base = strrchr(argv[0], '/');
+@@ -73,6 +88,7 @@
+ 		if (sdk)
+ 			setenv("SDKROOT", sdk, 1);
+ 	}
++	default_deployment_target();
+ 	if (is_clang(name) && !own_paths(argc, argv)) {
+ 		append_env("CPATH", XIOS_PREFIX "/usr/include:" XIOS_PREFIX "/usr/local/include");
+ 		append_env("LIBRARY_PATH", XIOS_PREFIX "/usr/lib:" XIOS_PREFIX "/usr/local/lib");

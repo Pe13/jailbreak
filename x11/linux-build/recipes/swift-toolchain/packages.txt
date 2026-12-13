@@ -29,6 +29,47 @@
 -  T/share/man/man1/cmark-gfm.1
 -  T/share/man/man3/cmark-gfm.3
 
+# Man pages (Sphinx), in the package of their program; usr/share/man/man1/<name>-21.1 links
+# them for `man <name>-21`. Test tools' pages are left out with the tools.
+-                       T/share/man/man1/lit.1
+-                       share/man/man1/lit-21.1
+-                       T/share/man/man1/FileCheck.1
+-                       share/man/man1/FileCheck-21.1
+-                       T/share/man/man1/llvm-stress.1
+-                       share/man/man1/llvm-stress-21.1
+-                       T/share/man/man1/llvm-test-mustache-spec.1
+-                       share/man/man1/llvm-test-mustache-spec-21.1
+clang-21                T/share/man/man1/clang.1
+clang-21                share/man/man1/clang-21.1
+clang-tools-21          T/share/man/man1/diagtool.1
+clang-tools-21          share/man/man1/diagtool-21.1
+clang-tools-21          T/share/man/man1/extraclangtools.1
+clang-tools-21          share/man/man1/extraclangtools-21.1
+clang-tools-21          T/share/man/man1/scan-build.1
+clang-tools-21          share/man/man1/scan-build-21.1
+lldb-21                 T/share/man/man1/lldb.1
+lldb-21                 share/man/man1/lldb-21.1
+liblldb-21              T/share/man/man1/lldb-server.1
+liblldb-21              share/man/man1/lldb-server-21.1
+swift-6.4.3             T/share/man/man1/dsymutil.1
+swift-6.4.3             share/man/man1/dsymutil-21.1
+llvm-21-dev             T/share/man/man1/*tblgen.1
+llvm-21-dev             share/man/man1/*tblgen-21.1
+llvm-21-dev             T/share/man/man1/llvm-config.1
+llvm-21-dev             share/man/man1/llvm-config-21.1
+llvm-21                 T/share/man/man1/llvm-*.1
+llvm-21                 share/man/man1/llvm-*-21.1
+llvm-21                 T/share/man/man1/bugpoint.1
+llvm-21                 share/man/man1/bugpoint-21.1
+llvm-21                 T/share/man/man1/llc.1
+llvm-21                 share/man/man1/llc-21.1
+llvm-21                 T/share/man/man1/lli.1
+llvm-21                 share/man/man1/lli-21.1
+llvm-21                 T/share/man/man1/opt.1
+llvm-21                 share/man/man1/opt-21.1
+swift-6.4.3             T/share/man/man1/swift.1
+swift-6.4.3             share/man/man1/swift-6.4.3.1
+
 # Shared libraries
 libllvm21               T/lib/libLLVM.dylib
 libllvm21               T/lib/libLLVM-21.dylib
@@ -109,6 +150,7 @@ lld-21                  bin/ld64.lld-21
 # Debugger
 liblldb-21              T/lib/liblldb*
 liblldb-21              T/lib/lldb/*
+liblldb-21              T/lib/python3.14/site-packages/*
 liblldb-21              T/bin/lldb-argdumper
 liblldb-21              T/bin/lldb-server
 lldb-21                 T/bin/debugserver
@@ -140,7 +182,13 @@ liblldb-21-dev          T/include/lldb/*
 # Embedded Swift's standard library for bare-metal targets (900 MB, optional)
 swift-6.4.3-embedded    T/lib/swift/embedded/*
 
-# Swift: compiler and tools, Apple's iOS runtime pieces, swift-syntax and macro plugins
+# Swift: compiler and tools, Apple's iOS runtime pieces, swift-syntax and macro plugins,
+# in-process SourceKit, and dsymutil: swift-driver runs it for every debug link on Darwin
+# ("unableToFind(tool: dsymutil)" in SwiftPM without it; was llvm-21's until +ios7)
+swift-6.4.3             T/bin/dsymutil
+swift-6.4.3             bin/dsymutil-21
+swift-6.4.3             T/lib/sourcekitdInProc.framework/*
+swift-6.4.3             T/bin/sourcekitd-repl
 swift-6.4.3             T/bin/swift*
 swift-6.4.3             T/bin/repl_swift
 swift-6.4.3             T/bin/sdk-module-lists/*
@@ -156,16 +204,14 @@ swift-6.4.3             T/share/swift/*
 swift-6.4.3             T/share/doc/swift/*
 swift-6.4.3             bin/swift*-6.4.3
 
-# LLVM tools (llvm-ar, llvm-nm, llvm-objdump, llc, opt, dsymutil, ...)
+# LLVM tools (llvm-ar, llvm-nm, llvm-objdump, llc, opt, ...; dsymutil is swift-6.4.3's)
 llvm-21                 T/bin/llvm-*
 llvm-21                 T/bin/llc
 llvm-21                 T/bin/lli
 llvm-21                 T/bin/opt
 llvm-21                 T/bin/bugpoint
-llvm-21                 T/bin/dsymutil
 llvm-21                 T/bin/sancov
 llvm-21                 T/bin/sanstats
 llvm-21                 T/bin/verify-uselistorder
 llvm-21                 T/share/opt-viewer/*
 llvm-21                 bin/llvm-*-21
-llvm-21                 bin/dsymutil-21

@@ -1,3 +1,58 @@
+clang-21 (21.1.6+ios9) iphoneos-arm64-rootless; urgency=medium
+
+  * No change to this package: version bumped with the rest of LLVM 21, which share
+    one build.
+
+ -- Xios <root@localhost>  Sun, 13 Dec 2026 08:51:14 +0100
+
+clang-21 (21.1.6+ios8) iphoneos-arm64-rootless; urgency=medium
+
+  * Depends on libc++experimental-dev: clang++ passes -fexperimental-library by
+    default (the command wrapper, in libllvm21).
+
+ -- Xios <root@localhost>  Sun, 13 Dec 2026 05:33:57 +0100
+
+clang-21 (21.1.6+ios7) iphoneos-arm64-rootless; urgency=medium
+
+  * Compiles for WebAssembly (--target=wasm32-wasip1 with the wasi-libc
+    package, which supplies wasm32-wasip1.cfg); man pages (clang-21(1)).
+    The wrapper warns when no iOS SDK is found (see libllvm21).
+  * Programs the toolchain's linker (bin/ld, in libclang-common-21-dev) signs
+    get a short default entitlement set, share/xios/default.xml
+    (platform-application, no-container, skip-library-validation,
+    get-task-allow), measured on iOS 16.6 to cover files, dlopen,
+    fork/posix_spawn, sockets and lldb. XIOS_SIGN_FULL=1 signs with the
+    previous full set, XIOS_SIGN_DEBUG=1 with debug.xml,
+    XIOS_SIGN_ENTITLEMENTS=<plist> with your own.
+
+ -- Xios <root@localhost>  Sun, 13 Dec 2026 04:22:15 +0100
+
+clang-21 (21.1.6+ios6) iphoneos-arm64-rootless; urgency=medium
+
+  * No change to this package: version bumped with the rest of LLVM 21, which share
+    one version, for lldb's `gui` command (see lldb-21).
+
+ -- Xios <root@localhost>  Sun, 13 Dec 2026 12:00:00 +0100
+
+clang-21 (21.1.6+ios5) iphoneos-arm64-rootless; urgency=medium
+
+  * No change to this package: version bumped with the rest of LLVM 21, which share
+    one version, for the lldb libedit fix (see lldb-21).
+
+ -- Xios <root@localhost>  Sun, 13 Dec 2026 00:30:00 +0100
+
+clang-21 (21.1.6+ios4) iphoneos-arm64-rootless; urgency=medium
+
+  * Toolchain rebuilt: executables get an 8 MiB main-thread stack (clang
+    crashed with a stack overflow compiling deeply nested code, LLVM's
+    Dwarf.cpp among it); clang knows the iPad's linker version (ld64 951.9),
+    so -flto links use LLVM 21's libLTO instead of the stock LLVM 16 one and
+    the linker gets -platform_version; clang-21, swiftc-6.4.3 and the other
+    commands default IPHONEOS_DEPLOYMENT_TARGET to the running iOS version
+    instead of building for the SDK's (27.2).
+
+ -- Xios <root@localhost>  Thu, 03 Dec 2026 17:00:00 +0100
+
 clang-21 (21.1.6+ios3) iphoneos-arm64-rootless; urgency=medium
 
   * clang-21, clang++-21, clang-cpp-21: when no -isysroot, --sysroot or -nostdinc

@@ -1,0 +1,57 @@
+Xios: clang++ links libc++experimental by default.
+
+clang++ gets -fexperimental-library as its first argument, so the C++17 parallel algorithms
+(std::execution::par), the C++20 time zone database and the rest of libc++experimental work
+without the flag (owner, 2026-12-13). Its library is the shared libc++experimental1
+(libcxx-experimental recipe), marked dead-strippable, so a program that uses none of it does
+not load it. Not with another target or system root (own_paths): their libc++ has no such
+library. clang has no -fno-experimental-library (it accepts it but ignores it, warning that
+it is unused), so the wrapper reads it: when it is the last of the two flags the default is
+left out, and it is not passed on.
+
+diff -urN a/xios/tool-wrapper.c b/xios/tool-wrapper.c
+--- a/xios/tool-wrapper.c	2026-12-13 08:50:46.351867858 +0100
++++ b/xios/tool-wrapper.c	2026-12-13 08:50:40.943347172 +0100
+@@ -14,6 +14,12 @@
+  * without -I/-L. Not when the command picks its own system root or include paths
+  * (-isysroot, --sysroot, -nostdinc, ...).
+  *
++ * clang++ also gets -fexperimental-library: C++17 parallel algorithms, the C++20 time
++ * zone database and the rest of libc++experimental (libc++experimental1, a
++ * dead-strippable dylib, so programs that use none of it don't load it). Not when the
++ * last of the two flags is -fno-experimental-library, which clang itself ignores, and
++ * not for other targets or system roots, whose libc++ has no such library.
++ *
+  * A compiled program, not a script: iOS refuses to exec a #! script for programs that
+  * do not use libiosexec (build tools starting clang-21 directly, for instance).
+  *
+@@ -124,6 +130,29 @@
+ 	char path[PATH_MAX];
+ 	snprintf(path, sizeof path, XIOS_TC "/bin/%s", name);
+ 	argv[0] = path; /* clang picks its mode (clang, clang++, clang-cpp) from argv[0] */
++	if (!strcmp(name, "clang++") && !own_paths(argc, argv)) {
++		/* clang has no -fno-experimental-library (it only warns that it is unused), so the
++		 * wrapper reads it: the last of the two wins, and -fno-... is not passed on. */
++		int on = 1;
++		for (int i = 1; i < argc; i++) {
++			if (!strcmp(argv[i], "-fexperimental-library"))
++				on = 1;
++			else if (!strcmp(argv[i], "-fno-experimental-library"))
++				on = 0;
++		}
++		char **args = calloc(argc + 2, sizeof *args);
++		if (args) {
++			int n = 0;
++			args[n++] = path;
++			if (on)
++				args[n++] = "-fexperimental-library";
++			for (int i = 1; i < argc; i++)
++				if (strcmp(argv[i], "-fno-experimental-library") &&
++				    strcmp(argv[i], "-fexperimental-library"))
++					args[n++] = argv[i];
++			argv = args;
++		}
++	}
+ 	execv(path, argv);
+ 	fprintf(stderr, "xios: %s: ", path);
+ 	perror(NULL);

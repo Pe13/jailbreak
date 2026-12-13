@@ -1,0 +1,39 @@
+Xios: the tool wrapper leaves non-Apple targets alone.
+
+The wrapper adds <prefix>/usr/include and <prefix>/usr/lib to clang's CPATH and LIBRARY_PATH
+so that apt's iOS headers and libraries are found. For another target, such as
+--target=wasm32-wasip1 with the WASI sysroot (wasi-sysroot recipe), those iOS headers would
+be picked up first and break the build. A --target/-target without "-apple-" now counts as a
+command that brings its own paths (no CPATH, no missing-SDK warning).
+
+diff -urN a/xios/tool-wrapper.c b/xios/tool-wrapper.c
+--- a/xios/tool-wrapper.c	2026-12-13 01:45:35.878244849 +0100
++++ b/xios/tool-wrapper.c	2026-12-13 01:45:35.927259636 +0100
+@@ -60,9 +60,27 @@
+ 	       !strcmp(name, "swift") || !strcmp(name, "swiftc");
+ }
+ 
++/* The command compiles for something other than an Apple OS (--target=wasm32-wasip1, ...):
++   the prefix's iOS headers and libraries must not be added. */
++static int foreign_target(int argc, char **argv)
++{
++	for (int i = 1; i < argc; i++) {
++		const char *t = NULL;
++		if (!strncmp(argv[i], "--target=", 9))
++			t = argv[i] + 9;
++		else if ((!strcmp(argv[i], "-target") || !strcmp(argv[i], "--target")) && i + 1 < argc)
++			t = argv[i + 1];
++		if (t && !strstr(t, "-apple-"))
++			return 1;
++	}
++	return 0;
++}
++
+ /* The command sets its own system root or include paths: leave the environment alone. */
+ static int own_paths(int argc, char **argv)
+ {
++	if (foreign_target(argc, argv))
++		return 1;
+ 	static const char *const own[] = { "-isysroot", "--sysroot", "-syslibroot", "-Wl,-syslibroot",
+ 					   "-nostdinc", "-nostdsysteminc", "-sdk" };
+ 	for (int i = 1; i < argc; i++)

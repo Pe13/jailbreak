@@ -1,3 +1,38 @@
+swift-6.4.3 (6.4.3+ios7) iphoneos-arm64-rootless; urgency=medium
+
+  * sourcekitd-repl finds Procursus's libedit (it had no run path to
+    <prefix>/usr/lib and stopped at launch).
+
+ -- Xios <root@localhost>  Sun, 13 Dec 2026 05:33:57 +0100
+
+swift-6.4.3 (6.4.3+ios6) iphoneos-arm64-rootless; urgency=medium
+
+  * Full toolchain rebuild. In-process SourceKit (libsourcekitdInProc, for
+    sourcekit-lsp; the XPC service needs xpc_main, unavailable on iOS).
+    dsymutil moved here from llvm-21: swift-driver runs it for every debug
+    link. Man page swift-6.4.3(1).
+  * Programs the toolchain's linker (bin/ld, in libclang-common-21-dev) signs
+    get a short default entitlement set, share/xios/default.xml
+    (platform-application, no-container, skip-library-validation,
+    get-task-allow), measured on iOS 16.6 to cover files, dlopen,
+    fork/posix_spawn, sockets and lldb. XIOS_SIGN_FULL=1 signs with the
+    previous full set, XIOS_SIGN_DEBUG=1 with debug.xml,
+    XIOS_SIGN_ENTITLEMENTS=<plist> with your own.
+
+ -- Xios <root@localhost>  Sun, 13 Dec 2026 04:22:15 +0100
+
+swift-6.4.3 (6.4.3+ios5) iphoneos-arm64-rootless; urgency=medium
+
+  * Toolchain rebuilt: executables get an 8 MiB main-thread stack (clang
+    crashed with a stack overflow compiling deeply nested code, LLVM's
+    Dwarf.cpp among it); clang knows the iPad's linker version (ld64 951.9),
+    so -flto links use LLVM 21's libLTO instead of the stock LLVM 16 one and
+    the linker gets -platform_version; clang-21, swiftc-6.4.3 and the other
+    commands default IPHONEOS_DEPLOYMENT_TARGET to the running iOS version
+    instead of building for the SDK's (27.2).
+
+ -- Xios <root@localhost>  Thu, 03 Dec 2026 17:00:00 +0100
+
 swift-6.4.3 (6.4.3+ios4) iphoneos-arm64-rootless; urgency=medium
 
   * Split into small packages: swift-6.4.3 now holds only Swift; clang, clangd,
