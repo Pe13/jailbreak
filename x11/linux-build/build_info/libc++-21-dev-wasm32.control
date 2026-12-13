@@ -1,0 +1,11 @@
+Package: libc++-21-dev-wasm32
+Version: @DEB_WASI_SYSROOT_LLVM_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Depends: wasi-libc
+Section: Development
+Priority: optional
+Homepage: https://libcxx.llvm.org/
+Description: LLVM 21 C++ standard library for WebAssembly (WASI)
+ libc++ and libc++abi 21.1.6 for wasm32-wasip1 (static, no exceptions), in the WASI
+ sysroot.

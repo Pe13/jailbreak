@@ -1,0 +1,12 @@
+libclang-rt-21-dev-wasm32 (21.1.6+ios2) iphoneos-arm64-rootless; urgency=medium
+
+  * No change to this package: version bumped with libc++-21-dev-wasm32.
+
+ -- Xios <root@localhost>  Sun, 13 Dec 2026 04:49:03 +0100
+
+libclang-rt-21-dev-wasm32 (21.1.6+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * First build: the WASI sysroot for clang 21 (wasm32-wasip1), built here from
+    wasi-libc wasi-sdk-31 and LLVM 21.1.6 (compiler-rt builtins, libc++, libc++abi).
+
+ -- Xios <root@localhost>  Sun, 13 Dec 2026 03:00:00 +0100

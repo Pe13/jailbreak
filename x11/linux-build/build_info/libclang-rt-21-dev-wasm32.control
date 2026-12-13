@@ -1,0 +1,9 @@
+Package: libclang-rt-21-dev-wasm32
+Version: @DEB_WASI_SYSROOT_LLVM_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Section: Development
+Priority: optional
+Homepage: https://compiler-rt.llvm.org/
+Description: LLVM 21 compiler runtime builtins for WebAssembly
+ compiler-rt's builtins 21.1.6 for wasm32-wasip1, in clang 21's resource directory.

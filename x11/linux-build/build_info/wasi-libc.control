@@ -1,0 +1,12 @@
+Package: wasi-libc
+Version: @DEB_WASI_LIBC_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Recommends: clang-21, lld-21, libclang-rt-21-dev-wasm32
+Section: Development
+Priority: optional
+Homepage: https://github.com/WebAssembly/wasi-libc
+Description: C library for WebAssembly (WASI)
+ The WASI sysroot (wasi-libc of wasi-sdk 31) in /var/jb/usr/share/wasi-sysroot, for
+ clang-21 --target=wasm32-wasip1. A clang config file makes that target use the sysroot
+ without --sysroot. C++ needs libc++-21-dev-wasm32.

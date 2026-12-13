@@ -1,0 +1,14 @@
+libc++-21-dev-wasm32 (21.1.6+ios2) iphoneos-arm64-rootless; urgency=medium
+
+  * C++ for wasm32-wasip1 finds libc++: an empty include/c++/v1 lets clang's
+    WebAssembly driver detect the libc++ version before it adds the per-target
+    headers ("'vector' file not found" before).
+
+ -- Xios <root@localhost>  Sun, 13 Dec 2026 04:49:03 +0100
+
+libc++-21-dev-wasm32 (21.1.6+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * First build: the WASI sysroot for clang 21 (wasm32-wasip1), built here from
+    wasi-libc wasi-sdk-31 and LLVM 21.1.6 (compiler-rt builtins, libc++, libc++abi).
+
+ -- Xios <root@localhost>  Sun, 13 Dec 2026 03:00:00 +0100
