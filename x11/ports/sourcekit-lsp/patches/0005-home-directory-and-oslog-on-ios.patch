@@ -1,0 +1,82 @@
+sourcekit-lsp: home directory and system log on iOS.
+
+Symptom: "'homeDirectoryForCurrentUser' is unavailable in iOS" (DiagnoseCommand.swift,
+SourceKitLSP.swift) and "'local()' is unavailable in iOS" (OSLogScraper.swift).
+Cause: both are macOS-only Foundation/OSLog API.
+Fix: FileManager.currentUserHomeDirectory (NSHomeDirectory() on iOS, i.e. /var/mobile for
+mobile) for ~/.sourcekit-lsp/{config.json,logs}; the OSLog crash scraper of
+`sourcekit-lsp diagnose` only on macOS, as on Linux.
+
+diff -urN a/Sources/Diagnose/DiagnoseCommand.swift b/Sources/Diagnose/DiagnoseCommand.swift
+--- a/Sources/Diagnose/DiagnoseCommand.swift	2026-12-13 05:02:26.172524779 +0100
++++ b/Sources/Diagnose/DiagnoseCommand.swift	2026-12-13 05:02:26.195694423 +0100
+@@ -103,7 +103,7 @@
+ 
+   /// Request infos of crashes that should be diagnosed.
+   func requestInfos() throws -> [(name: String, info: RequestInfo)] {
+-    #if canImport(OSLog)
++    #if canImport(OSLog) && os(macOS)
+     return try OSLogScraper(searchDuration: TimeInterval(osLogScrapeDuration * 60)).getCrashedRequests()
+     #else
+     throw GenericError("Reduction of sourcekitd crashes is not supported on platforms other than macOS")
+@@ -269,7 +269,7 @@
+     let destinationDir = bundlePath.appending(component: "logs")
+     try FileManager.default.createDirectory(at: destinationDir, withIntermediateDirectories: true)
+ 
+-    let logFileDirectoryURL = FileManager.default.homeDirectoryForCurrentUser
++    let logFileDirectoryURL = FileManager.default.currentUserHomeDirectory
+       .appending(components: ".sourcekit-lsp", "logs")
+     let enumerator = FileManager.default.enumerator(at: logFileDirectoryURL, includingPropertiesForKeys: nil)
+     while let fileUrl = enumerator?.nextObject() as? URL {
+diff -urN a/Sources/Diagnose/OSLogScraper.swift b/Sources/Diagnose/OSLogScraper.swift
+--- a/Sources/Diagnose/OSLogScraper.swift	2026-12-13 05:02:26.177223692 +0100
++++ b/Sources/Diagnose/OSLogScraper.swift	2026-12-13 05:02:26.195478376 +0100
+@@ -10,7 +10,7 @@
+ //
+ //===----------------------------------------------------------------------===//
+ 
+-#if canImport(OSLog)
++#if canImport(OSLog) && os(macOS)  // Xios: OSLogStore.local() is macOS only
+ import OSLog
+ @_spi(SourceKitLSP) import SKLogging
+ import RegexBuilder
+diff -urN a/Sources/sourcekit-lsp/SourceKitLSP.swift b/Sources/sourcekit-lsp/SourceKitLSP.swift
+--- a/Sources/sourcekit-lsp/SourceKitLSP.swift	2026-12-13 05:02:26.181540915 +0100
++++ b/Sources/sourcekit-lsp/SourceKitLSP.swift	2026-12-13 05:02:26.195749572 +0100
+@@ -178,7 +178,7 @@
+     var options = SourceKitLSPOptions.merging(
+       base: commandLineOptions(),
+       override: SourceKitLSPOptions(
+-        path: FileManager.default.homeDirectoryForCurrentUser
++        path: FileManager.default.currentUserHomeDirectory
+           .appending(components: ".sourcekit-lsp", "config.json")
+       )
+     )
+@@ -253,7 +253,7 @@
+     let realStdoutHandle = FileHandle(fileDescriptor: realStdout, closeOnDealloc: false)
+ 
+     // Directory should match the directory we are searching for logs in `DiagnoseCommand.addNonDarwinLogs`.
+-    let logFileDirectoryURL = FileManager.default.homeDirectoryForCurrentUser
++    let logFileDirectoryURL = FileManager.default.currentUserHomeDirectory
+       .appending(components: ".sourcekit-lsp", "logs")
+     await setUpGlobalLogFileHandler(
+       logFileDirectory: logFileDirectoryURL,
+diff -urN a/Sources/SwiftExtensions/FileManagerExtensions.swift b/Sources/SwiftExtensions/FileManagerExtensions.swift
+--- a/Sources/SwiftExtensions/FileManagerExtensions.swift	2026-12-13 05:02:26.168200203 +0100
++++ b/Sources/SwiftExtensions/FileManagerExtensions.swift	2026-12-13 05:02:26.195791940 +0100
+@@ -49,3 +49,15 @@
+     }
+   }
+ }
++
++extension FileManager {
++  /// The current user's home directory. Xios: `homeDirectoryForCurrentUser` is unavailable on
++  /// iOS; there `NSHomeDirectory()` gives the user's home for a process without a container.
++  package var currentUserHomeDirectory: URL {
++    #if canImport(Darwin) && !os(macOS)
++    return URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true)
++    #else
++    return homeDirectoryForCurrentUser
++    #endif
++  }
++}

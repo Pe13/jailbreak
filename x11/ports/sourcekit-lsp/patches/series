@@ -1,0 +1,5 @@
+0001-find-sourcekitdinproc-framework.patch
+0002-indexstore-db-no-fsevents-on-ios.patch
+0003-process-on-ios.patch
+0004-commentxml-without-xmldocument.patch
+0005-home-directory-and-oslog-on-ios.patch

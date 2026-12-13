@@ -1,0 +1,295 @@
+sourcekit-lsp: run clangd and external build servers on iOS (no Foundation.Process).
+
+Symptom: "no type named 'Process' in module 'Foundation'" (SwiftExtensions/Process+terminate.swift),
+and JSONRPCConnection.start(executable:...) missing for ClangLanguageService and
+ExternalBuildServerAdapter.
+Cause: Apple's Foundation has Process only on macOS; swift-tools-protocols builds
+JSONRPCConnection.start, which runs clangd and build servers, only where it has.
+Fix: XiosProcess (SwiftExtensions), the subset of Foundation.Process sourcekit-lsp uses, on
+posix_spawn (only fds 0-2 reach the child; a thread waits for it), FoundationProcess naming
+the platform's process type, and JSONRPCConnection.start on XiosProcess for iOS
+(LanguageServerProtocolExtensions). Other platforms are unchanged. Other subprocesses already
+go through swift-tools-support-core's Process, which runs on iOS.
+
+diff -urN a/Sources/BuildServerIntegration/ExternalBuildServerAdapter.swift b/Sources/BuildServerIntegration/ExternalBuildServerAdapter.swift
+--- a/Sources/BuildServerIntegration/ExternalBuildServerAdapter.swift	2026-12-13 04:55:46.147446620 +0100
++++ b/Sources/BuildServerIntegration/ExternalBuildServerAdapter.swift	2026-12-13 04:55:46.161412012 +0100
+@@ -197,7 +197,7 @@
+   private var initializeRequest: InitializeBuildRequest?
+ 
+   /// The process that runs the external BSP server.
+-  private var process: Process?
++  private var process: FoundationProcess?
+ 
+   /// The date at which `clangd` was last restarted.
+   /// Used to delay restarting in case of a crash loop.
+diff -urN a/Sources/ClangLanguageService/ClangLanguageService.swift b/Sources/ClangLanguageService/ClangLanguageService.swift
+--- a/Sources/ClangLanguageService/ClangLanguageService.swift	2026-12-13 04:55:46.143223938 +0100
++++ b/Sources/ClangLanguageService/ClangLanguageService.swift	2026-12-13 04:55:46.161341590 +0100
+@@ -104,7 +104,7 @@
+   private var semanticTokensTranslator: SemanticTokensLegendTranslator? = nil
+ 
+   /// While `clangd` is running, its `Process` object.
+-  private var clangdProcess: Process?
++  private var clangdProcess: FoundationProcess?
+ 
+   package static var builtInCommands: [String] { [] }
+ 
+diff -urN a/Sources/LanguageServerProtocolExtensions/CMakeLists.txt b/Sources/LanguageServerProtocolExtensions/CMakeLists.txt
+--- a/Sources/LanguageServerProtocolExtensions/CMakeLists.txt	2026-12-13 04:55:46.138994920 +0100
++++ b/Sources/LanguageServerProtocolExtensions/CMakeLists.txt	2026-12-13 04:55:46.161227103 +0100
+@@ -2,6 +2,7 @@
+ add_library(LanguageServerProtocolExtensions STATIC
+   Connection+Send.swift
+   DocumentURI+symlinkTarget.swift
++  JSONRPCConnection+StartOnIOS.swift
+   Language+Inference.swift
+   ResponseError+Init.swift
+   WorkDoneProgressManager.swift
+diff -urN a/Sources/LanguageServerProtocolExtensions/JSONRPCConnection+StartOnIOS.swift b/Sources/LanguageServerProtocolExtensions/JSONRPCConnection+StartOnIOS.swift
+--- a/Sources/LanguageServerProtocolExtensions/JSONRPCConnection+StartOnIOS.swift	1970-01-01 01:00:00.000000000 +0100
++++ b/Sources/LanguageServerProtocolExtensions/JSONRPCConnection+StartOnIOS.swift	2026-12-13 04:55:46.161460551 +0100
+@@ -0,0 +1,73 @@
++//===----------------------------------------------------------------------===//
++//
++// Xios: swift-tools-protocols builds JSONRPCConnection.start(executable:...) only where
++// Foundation has Process (macOS and non-Apple platforms). The same function on XiosProcess
++// for iOS, so sourcekit-lsp can run clangd and external build servers there.
++//
++//===----------------------------------------------------------------------===//
++
++#if canImport(Darwin) && !os(macOS)
++package import Foundation
++@_spi(SourceKitLSP) package import LanguageServerProtocol
++@_spi(SourceKitLSP) package import LanguageServerProtocolTransport
++@_spi(SourceKitLSP) import SKLogging
++package import SwiftExtensions
++
++extension JSONRPCConnection {
++  package static func start(
++    executable: URL,
++    arguments: [String],
++    name: StaticString,
++    protocol messageRegistry: MessageRegistry,
++    stderrLoggingCategory: String,
++    client: any MessageHandler,
++    terminationHandler: @Sendable @escaping (_ terminationReason: TerminationReason) -> Void
++  ) throws -> (connection: JSONRPCConnection, process: XiosProcess) {
++    let clientToServer = Pipe()
++    let serverToClient = Pipe()
++
++    let connection = JSONRPCConnection(
++      name: "\(name)",
++      protocol: messageRegistry,
++      receiveFD: serverToClient.fileHandleForReading,
++      sendFD: clientToServer.fileHandleForWriting
++    )
++    connection.start(receiveHandler: client) {
++      // Keep the pipes alive until we close the connection.
++      withExtendedLifetime((clientToServer, serverToClient)) {}
++    }
++    let process = XiosProcess()
++    logger.log(
++      "Launching JSON-RPC connection to \(executable.description) with options [\(arguments.joined(separator: " "))]"
++    )
++    process.executableURL = executable
++    process.arguments = arguments
++    process.standardOutput = serverToClient
++    process.standardInput = clientToServer
++    let stderrLogger = Logger(subsystem: LoggingScope.subsystem, category: stderrLoggingCategory)
++    let stderrPipe = Pipe()
++    stderrPipe.fileHandleForReading.readabilityHandler = { fileHandle in
++      let data = fileHandle.availableData
++      if data.isEmpty {
++        fileHandle.readabilityHandler = nil
++      } else {
++        stderrLogger.info("\(String(decoding: data, as: UTF8.self))")
++      }
++    }
++    process.standardError = stderrPipe
++    let processName = "\(name)"
++    process.terminationHandler = { process in
++      logger.log("\(processName) exited: \(process.terminationReason.rawValue) \(process.terminationStatus)")
++      connection.close()
++      switch process.terminationReason {
++      case .exit:
++        terminationHandler(.exited(exitCode: process.terminationStatus))
++      case .uncaughtSignal:
++        terminationHandler(.uncaughtSignal)
++      }
++    }
++    try process.run()
++    return (connection, process)
++  }
++}
++#endif
+diff -urN a/Sources/SwiftExtensions/CMakeLists.txt b/Sources/SwiftExtensions/CMakeLists.txt
+--- a/Sources/SwiftExtensions/CMakeLists.txt	2026-12-13 04:55:46.130163660 +0100
++++ b/Sources/SwiftExtensions/CMakeLists.txt	2026-12-13 04:55:46.161137399 +0100
+@@ -10,6 +10,7 @@
+   Duration+Seconds.swift
+   FileManagerExtensions.swift
+   LazyValue.swift
++  XiosProcess.swift
+   NSLock+WithLock.swift
+   PipeAsStringHandler.swift
+   Platform.swift
+diff -urN a/Sources/SwiftExtensions/Process+terminate.swift b/Sources/SwiftExtensions/Process+terminate.swift
+--- a/Sources/SwiftExtensions/Process+terminate.swift	2026-12-13 04:55:46.134789947 +0100
++++ b/Sources/SwiftExtensions/Process+terminate.swift	2026-12-13 04:55:46.161187457 +0100
+@@ -12,7 +12,7 @@
+ 
+ package import Foundation
+ 
+-extension Foundation.Process {
++extension FoundationProcess {
+   /// If the process has not exited after `duration`, terminate it.
+   package func terminateIfRunning(after duration: Duration, pollInterval: Duration = .milliseconds(5)) async throws {
+     for _ in 0..<Int(duration.seconds / pollInterval.seconds) {
+diff -urN a/Sources/SwiftExtensions/XiosProcess.swift b/Sources/SwiftExtensions/XiosProcess.swift
+--- a/Sources/SwiftExtensions/XiosProcess.swift	1970-01-01 01:00:00.000000000 +0100
++++ b/Sources/SwiftExtensions/XiosProcess.swift	2026-12-13 04:55:46.161438964 +0100
+@@ -0,0 +1,143 @@
++//===----------------------------------------------------------------------===//
++//
++// Xios: the part of Foundation.Process that sourcekit-lsp uses, for iOS, where Apple's
++// Foundation has no Process (macOS only). Runs the program with posix_spawn.
++//
++//===----------------------------------------------------------------------===//
++
++package import Foundation
++
++#if canImport(Darwin) && !os(macOS)
++import Darwin
++
++/// A subset of `Foundation.Process` on `posix_spawn`, for running clangd and external build
++/// servers on iOS.
++package final class XiosProcess: @unchecked Sendable {
++  package enum TerminationReason: Int, Sendable {
++    case exit = 1
++    case uncaughtSignal = 2
++  }
++
++  package var executableURL: URL?
++  package var arguments: [String]?
++  package var environment: [String: String]?
++  package var currentDirectoryURL: URL?
++  /// A `Pipe` or a `FileHandle`, as with `Foundation.Process`.
++  package var standardInput: Any?
++  package var standardOutput: Any?
++  package var standardError: Any?
++  package var terminationHandler: (@Sendable (XiosProcess) -> Void)?
++
++  private let lock = NSLock()
++  private var pid: pid_t = 0
++  private var running = false
++  private var status: Int32 = 0
++  private var reason: TerminationReason = .exit
++
++  package init() {}
++
++  // NSLocking.withLock needs iOS 17.
++  private func locked<T>(_ body: () -> T) -> T {
++    lock.lock()
++    defer { lock.unlock() }
++    return body()
++  }
++
++  package var processIdentifier: Int32 { locked { pid } }
++  package var isRunning: Bool { locked { running } }
++  package var terminationStatus: Int32 { locked { status } }
++  package var terminationReason: TerminationReason { locked { reason } }
++
++  package func terminate() {
++    let child = processIdentifier
++    if child > 0 && isRunning {
++      kill(child, SIGTERM)
++    }
++  }
++
++  private static func fileDescriptor(_ value: Any?, childReads: Bool) -> Int32? {
++    if let pipe = value as? Pipe {
++      return childReads ? pipe.fileHandleForReading.fileDescriptor : pipe.fileHandleForWriting.fileDescriptor
++    }
++    if let handle = value as? FileHandle {
++      return handle.fileDescriptor
++    }
++    return nil
++  }
++
++  package func run() throws {
++    guard let executable = executableURL?.path else {
++      throw CocoaError(.fileNoSuchFile)
++    }
++    var actions: posix_spawn_file_actions_t? = nil
++    posix_spawn_file_actions_init(&actions)
++    defer { posix_spawn_file_actions_destroy(&actions) }
++    let redirects: [(Int32?, Int32)] = [
++      (Self.fileDescriptor(standardInput, childReads: true), 0),
++      (Self.fileDescriptor(standardOutput, childReads: false), 1),
++      (Self.fileDescriptor(standardError, childReads: false), 2),
++    ]
++    for (source, target) in redirects {
++      if let source {
++        posix_spawn_file_actions_adddup2(&actions, source, target)
++      } else {
++        posix_spawn_file_actions_addinherit_np(&actions, target)
++      }
++    }
++    if let directory = currentDirectoryURL?.path {
++      posix_spawn_file_actions_addchdir_np(&actions, directory)
++    }
++    var attributes: posix_spawnattr_t? = nil
++    posix_spawnattr_init(&attributes)
++    defer { posix_spawnattr_destroy(&attributes) }
++    // Only descriptors 0, 1 and 2 reach the child, as with Foundation.Process.
++    posix_spawnattr_setflags(&attributes, Int16(POSIX_SPAWN_CLOEXEC_DEFAULT))
++
++    let argv: [UnsafeMutablePointer<CChar>?] = ([executable] + (arguments ?? [])).map { strdup($0) } + [nil]
++    let envp: [UnsafeMutablePointer<CChar>?] =
++      (environment ?? ProcessInfo.processInfo.environment).map { strdup("\($0.key)=\($0.value)") } + [nil]
++    defer {
++      argv.forEach { free($0) }
++      envp.forEach { free($0) }
++    }
++    var spawned: pid_t = 0
++    let result = posix_spawn(&spawned, executable, &actions, &attributes, argv, envp)
++    guard result == 0 else {
++      throw NSError(domain: NSPOSIXErrorDomain, code: Int(result), userInfo: [NSFilePathErrorKey: executable])
++    }
++    let child = spawned
++    locked {
++      pid = child
++      running = true
++    }
++    // Close the parent's copies of the child's ends, as Foundation.Process does, so that the
++    // reading side sees end-of-file when the child exits.
++    if let pipe = standardInput as? Pipe { try? pipe.fileHandleForReading.close() }
++    if let pipe = standardOutput as? Pipe { try? pipe.fileHandleForWriting.close() }
++    if let pipe = standardError as? Pipe { try? pipe.fileHandleForWriting.close() }
++
++    // A thread that waits for this child: no race with a child that exits at once.
++    Thread.detachNewThread { [self] in
++      var waitStatus: Int32 = 0
++      while waitpid(child, &waitStatus, 0) == -1 && errno == EINTR {}
++      let signal = waitStatus & 0x7f
++      locked {
++        running = false
++        if signal != 0 && signal != 0x7f {
++          reason = .uncaughtSignal
++          status = signal
++        } else {
++          reason = .exit
++          status = (waitStatus >> 8) & 0xff
++        }
++      }
++      terminationHandler?(self)
++    }
++  }
++}
++
++/// The process type `JSONRPCConnection.start` returns on this platform.
++package typealias FoundationProcess = XiosProcess
++#else
++package typealias FoundationProcess = Foundation.Process
++#endif

@@ -1,0 +1,110 @@
+sourcekit-lsp: documentation comments to Markdown on iOS (no XMLDocument).
+
+Symptom: "cannot find 'XMLDocument' in scope", "cannot find type 'XMLNode'/'XMLElement'"
+(SwiftLanguageService/CommentXML.swift).
+Cause: Apple's Foundation has XMLDocument, XMLElement and XMLNode only on macOS; this file
+turns SourceKit's documentation XML (hover, completion docs) into Markdown with them.
+Fix: on Apple platforms other than macOS, file-private XMLDocument/XMLElement/XMLNode with
+the members the converter uses, built with XMLParser; the conversion code is unchanged.
+Other platforms keep Foundation's (or FoundationXML's) classes.
+
+--- a/Sources/SwiftLanguageService/CommentXML.swift	2026-12-13 04:57:47.746570429 +0100
++++ b/Sources/SwiftLanguageService/CommentXML.swift	2026-12-13 04:57:47.758992841 +0100
+@@ -21,6 +21,97 @@
+   case noRootElement
+ }
+ 
++#if canImport(Darwin) && !os(macOS)
++// Xios: Apple's Foundation has XMLDocument, XMLElement and XMLNode only on macOS. The part of
++// them used below, as a small tree built with XMLParser (which iOS has).
++fileprivate class XMLNode {
++  enum Kind {
++    case element
++    case text
++  }
++
++  let kind: Kind
++  var name: String?
++  var stringValue: String?
++  var children: [XMLNode]?
++
++  init(kind: Kind, name: String? = nil, stringValue: String? = nil) {
++    self.kind = kind
++    self.name = name
++    self.stringValue = stringValue
++  }
++}
++
++fileprivate final class XMLElement: XMLNode {
++  /// Attributes as nodes with a name and a string value, as XMLElement.attributes.
++  var attributes: [XMLNode]?
++
++  init(name: String, attributes: [String: String]) {
++    super.init(kind: .element, name: name)
++    self.attributes = attributes.map { XMLNode(kind: .text, name: $0.key, stringValue: $0.value) }
++  }
++
++  func elements(forName name: String) -> [XMLElement] {
++    return (children ?? []).compactMap { $0 as? XMLElement }.filter { $0.name == name }
++  }
++}
++
++fileprivate final class XMLDocument: NSObject, XMLParserDelegate {
++  private var stack: [XMLElement] = []
++  private var root: XMLElement?
++
++  init(xmlString: String) throws {
++    super.init()
++    let parser = XMLParser(data: Data(xmlString.utf8))
++    parser.delegate = self
++    guard parser.parse() else {
++      throw parser.parserError ?? CommentXMLError.noRootElement
++    }
++  }
++
++  func rootElement() -> XMLElement? {
++    return root
++  }
++
++  func parser(
++    _ parser: XMLParser,
++    didStartElement elementName: String,
++    namespaceURI: String?,
++    qualifiedName qName: String?,
++    attributes attributeDict: [String: String] = [:]
++  ) {
++    let element = XMLElement(name: elementName, attributes: attributeDict)
++    if let parent = stack.last {
++      parent.children = (parent.children ?? []) + [element]
++    } else {
++      root = element
++    }
++    stack.append(element)
++  }
++
++  func parser(_ parser: XMLParser, didEndElement elementName: String, namespaceURI: String?, qualifiedName qName: String?) {
++    _ = stack.popLast()
++  }
++
++  func parser(_ parser: XMLParser, foundCharacters string: String) {
++    appendText(string)
++  }
++
++  func parser(_ parser: XMLParser, foundCDATA CDATABlock: Data) {
++    appendText(String(decoding: CDATABlock, as: UTF8.self))
++  }
++
++  private func appendText(_ text: String) {
++    guard let parent = stack.last else { return }
++    if let last = parent.children?.last, last.kind == .text {
++      last.stringValue = (last.stringValue ?? "") + text
++    } else {
++      parent.children = (parent.children ?? []) + [XMLNode(kind: .text, stringValue: text)]
++    }
++  }
++}
++#endif
++
+ /// Converts from sourcekit's XML documentation format to Markdown.
+ ///
+ /// This code should go away and sourcekitd should return the Markdown directly.

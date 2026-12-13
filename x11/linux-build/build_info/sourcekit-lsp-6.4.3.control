@@ -1,0 +1,16 @@
+Package: sourcekit-lsp-6.4.3
+Version: @DEB_SOURCEKIT_LSP_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Depends: swift-6.4.3 (>= 6.4.3+ios6), swiftpm-6.4.3 (>= 6.4.3+ios3)
+Recommends: clangd-21
+Section: Development
+Priority: optional
+Homepage: https://github.com/swiftlang/sourcekit-lsp
+Description: Swift 6.4.3 language server (sourcekit-lsp)
+ The Language Server Protocol server for Swift, C, C++ and Objective-C, for
+ editors with LSP support: completion, diagnostics, jump to definition, find
+ references and rename, for SwiftPM packages and compile_commands.json
+ projects. Uses swift-6.4.3's in-process SourceKit and, for C languages,
+ clangd. As sourcekit-lsp-6.4.3, and sourcekit-lsp through
+ update-alternatives.

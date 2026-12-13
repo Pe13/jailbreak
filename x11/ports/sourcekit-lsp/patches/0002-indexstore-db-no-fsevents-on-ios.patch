@@ -1,0 +1,25 @@
+indexstore-db: no FSEvents file watcher on iOS.
+
+Symptom: FilePathWatcher.cpp fails for iOS: "unknown type name 'FSEventStreamRef'",
+"use of undeclared identifier 'kFSEventStreamEventIdSinceNow'".
+Cause: the file uses FSEvents whenever <CoreServices/CoreServices.h> exists; the iOS SDK
+has that header but no FSEvents API (iOS has FSEvents only as a private framework).
+Fix: on iOS, the fallback other platforms without CoreServices use (no watcher, as on
+Linux): the index doesn't pick up unit files written by other processes while it runs;
+sourcekit-lsp's own background indexing is unaffected.
+
+--- a/indexstore-db/Sources/IndexStoreDB_Support/FilePathWatcher.cpp	2026-12-13 04:52:59.639620612 +0100
++++ b/indexstore-db/Sources/IndexStoreDB_Support/FilePathWatcher.cpp	2026-12-13 04:52:59.651781742 +0100
+@@ -13,7 +13,11 @@
+ #include <IndexStoreDB_Support/FilePathWatcher.h>
+ #include <IndexStoreDB_Support/Logging.h>
+ 
+-#if __has_include(<CoreServices/CoreServices.h>)
++#if defined(__APPLE__)
++#include <TargetConditionals.h>
++#endif
++// Xios: iOS's SDK has CoreServices.h but no FSEvents API; use the no-watcher fallback there.
++#if __has_include(<CoreServices/CoreServices.h>) && !(defined(TARGET_OS_IPHONE) && TARGET_OS_IPHONE)
+ #import <CoreServices/CoreServices.h>
+ 
+ using namespace IndexStoreDB;

@@ -1,0 +1,18 @@
+sourcekit-lsp: find the in-process SourceKit framework.
+
+swift-6.4.3 on iOS ships SourceKit in-process only, as lib/sourcekitdInProc.framework (the
+XPC sourcekitd needs xpc_main, unavailable on iOS). Toolchain.swift looks for the XPC
+sourcekitd as a library or a framework, but for sourcekitdInProc only as
+lib/libsourcekitdInProc.dylib, so it found no SourceKit. Search the framework too.
+
+--- a/Sources/ToolchainRegistry/Toolchain.swift	2026-12-13 04:51:59.620010719 +0100
++++ b/Sources/ToolchainRegistry/Toolchain.swift	2026-12-13 04:51:59.621135809 +0100
+@@ -379,7 +379,7 @@
+       }
+ 
+       if let sourcekitdPath = findDylib(named: "sourcekitd", searchFramework: true)
+-        ?? findDylib(named: "sourcekitdInProc")
++        ?? findDylib(named: "sourcekitdInProc", searchFramework: true)
+       {
+         sourcekitd = sourcekitdPath
+         foundAny = true
