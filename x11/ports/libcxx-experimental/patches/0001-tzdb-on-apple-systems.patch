@@ -1,0 +1,175 @@
+libc++ time zone database on Apple systems (iOS).
+
+Symptom: tzdb.cpp stops at `#error "unknown path to the IANA Time Zone Database"` on
+anything but Linux; on iOS, current_zone() would find no /etc/localtime, and leap seconds
+would be empty (no leap-seconds.list).
+Cause: upstream implements the database for Linux only.
+Fix:
+  - __libcpp_tzdb_directory() on Apple systems: the newer of /usr/share/zoneinfo/ and
+    <prefix>/usr/share/zoneinfo/ (the tzdata package), by the version line of their
+    tzdata.zi, the system's when equal. iOS's time zone updates
+    (/var/db/timezone/tz/<version>/zoneinfo, which /usr/share/zoneinfo links to) ship
+    tzdata.zi, but the OS image's copy (/usr/share/zoneinfo.default, 2022a on iOS 16.6)
+    does not. The prefix comes from -DXIOS_TZDB_PREFIX=<MEMO_PREFIX>, or jbroot() with
+    -DXIOS_TZDB_JBROOT (roothide).
+  - The current zone also comes from /var/db/timezone/localtime (iOS's zone setting, a
+    link into /var/db/timezone/zoneinfo), taking what follows the last zoneinfo/ in the
+    link's target.
+  - Without leap-seconds.list, leap seconds come from zic's leapseconds file, which Apple
+    ships.
+Checked on the iPad (iOS 16.6, system 2026f): x11/linux-build/probes-ios-platform/
+cxx-tzdb-full.cpp, with the prefix's copy newer, older and absent.
+
+diff -urN a/libcxx/src/experimental/tzdb.cpp b/libcxx/src/experimental/tzdb.cpp
+--- a/libcxx/src/experimental/tzdb.cpp	2026-12-13 05:27:51.956767963 +0100
++++ b/libcxx/src/experimental/tzdb.cpp	2026-12-13 05:37:24.413793813 +0100
+@@ -14,11 +14,21 @@
+ #include <chrono>
+ #include <filesystem>
+ #include <fstream>
++#include <sstream>
+ #include <stdexcept>
+ #include <string>
+ #include <string_view>
+ #include <vector>
+ 
++#if defined(__APPLE__)
++#  if defined(XIOS_TZDB_JBROOT)
++#    include <roothide.h>
++#  else
++#    define XIOS_STR2(x) #x
++#    define XIOS_STR(x) XIOS_STR2(x)
++#  endif
++#endif
++
+ #include "include/tzdb/time_zone_private.h"
+ #include "include/tzdb/types_private.h"
+ #include "include/tzdb/tzdb_list_private.h"
+@@ -53,9 +63,35 @@
+ _LIBCPP_CLANG_DIAGNOSTIC_IGNORED("-Wmissing-prototypes")
+ // This function is weak so it can be overriden in the tests. The
+ // declaration is in the test header test/support/test_tzdb.h
++#if defined(__APPLE__)
++// Xios: the version on the first line of <__dir>tzdata.zi ("# version 2026f"), without a
++// suffix such as "-rearguard"; empty when there is no such file.
++static string __xios_tzdata_version(const char* __dir) {
++  ifstream __f{string{__dir} + "tzdata.zi"};
++  string __hash, __word, __version;
++  if (!(__f >> __hash >> __word >> __version) || __hash != "#" || __word != "version")
++    return {};
++  return __version.substr(0, __version.find('-'));
++}
++#endif
++
+ _LIBCPP_WEAK string_view __libcpp_tzdb_directory() {
+ #if defined(__linux__)
+   return "/usr/share/zoneinfo/";
++#elif defined(__APPLE__)
++  // Xios: iOS's time zone updates (/var/db/timezone/tz/<version>/zoneinfo, which
++  // /usr/share/zoneinfo links to) ship tzdata.zi, but the OS image's own copy
++  // (/usr/share/zoneinfo.default) does not, so a device that never had an update has none.
++  // The tzdata package installs one in the jailbreak prefix. The newer of the two is used,
++  // the system's when they are the same version (tz versions sort as text: 2026f > 2026e).
++#  if defined(XIOS_TZDB_JBROOT)
++  static const string __prefix = string{jbroot("/usr/share/zoneinfo")} + "/";
++#  else
++  static const string __prefix = XIOS_STR(XIOS_TZDB_PREFIX) "/usr/share/zoneinfo/"; // -DXIOS_TZDB_PREFIX=/var/jb
++#  endif
++  static const bool __use_prefix =
++      __xios_tzdata_version(__prefix.c_str()) > __xios_tzdata_version("/usr/share/zoneinfo/");
++  return __use_prefix ? string_view{__prefix} : string_view{"/usr/share/zoneinfo/"};
+ #else
+ #  error "unknown path to the IANA Time Zone Database"
+ #endif
+@@ -687,6 +723,33 @@
+   });
+ }
+ 
++// Xios: zic's leapseconds file, for systems that don't ship leap-seconds.list (Apple's).
++// Each line `Leap YEAR MONTH DAY HH:MM:SS CORR R/S` is one leap second, inserted (+) or
++// removed (-) at the end of the given UTC day; the date stored is the start of the next
++// day, as in leap-seconds.list.
++static void __parse_zic_leap_seconds(vector<leap_second>& __leap_seconds, istream&& __input) {
++  static constexpr const char* __months[] = {
++      "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
++  string __line;
++  while (std::getline(__input, __line)) {
++    istringstream __fields{__line};
++    string __keyword, __month, __time, __correction;
++    int __year = 0;
++    unsigned __day = 0;
++    if (!(__fields >> __keyword >> __year >> __month >> __day >> __time >> __correction) || __keyword != "Leap")
++      continue;
++    unsigned __m = 0;
++    while (__m < 12 && __month != __months[__m])
++      ++__m;
++    if (__m == 12 || (__correction != "+" && __correction != "-"))
++      continue;
++    sys_days __next = sys_days{year{__year} / month{__m + 1} / day{__day}} + days{1};
++    __leap_seconds.emplace_back(
++        std::__private_constructor_tag{}, sys_seconds{__next}, seconds{__correction == "+" ? 1 : -1});
++  }
++  ranges::sort(__leap_seconds);
++}
++
+ void __init_tzdb(tzdb& __tzdb, __tz::__rules_storage_type& __rules) {
+   filesystem::path __root = chrono::__libcpp_tzdb_directory();
+   ifstream __tzdata{__root / "tzdata.zi"};
+@@ -702,7 +765,12 @@
+   // - leap-seconds.list the source data
+   // The latter is much easier to parse, it seems Howard shares that
+   // opinion.
+-  chrono::__parse_leap_seconds(__tzdb.leap_seconds, ifstream{__root / "leap-seconds.list"});
++  ifstream __leap_seconds_list{__root / "leap-seconds.list"};
++  if (__leap_seconds_list.is_open())
++    chrono::__parse_leap_seconds(__tzdb.leap_seconds, std::move(__leap_seconds_list));
++  else
++    // Xios: Apple ships only zic's leapseconds file.
++    chrono::__parse_zic_leap_seconds(__tzdb.leap_seconds, ifstream{__root / "leapseconds"});
+ }
+ 
+ #ifdef _WIN32
+@@ -719,18 +787,37 @@
+   return {};
+ }
+ 
+-[[nodiscard]] static string __current_zone_etc_localtime() {
+-  filesystem::path __path = "/etc/localtime";
+-  if (!filesystem::exists(__path) || !filesystem::is_symlink(__path))
++[[nodiscard]] static string __current_zone_localtime_link(const filesystem::path& __path) {
++  error_code __ec;
++  if (!filesystem::is_symlink(__path, __ec))
+     return {};
+ 
+-  filesystem::path __tz = filesystem::read_symlink(__path);
++  filesystem::path __tz = filesystem::read_symlink(__path, __ec);
++  if (__ec)
++    return {};
+   // The path may be a relative path, in that case convert it to an absolute
+   // path based on the proper initial directory.
+   if (__tz.is_relative())
+-    __tz = filesystem::canonical("/etc" / __tz);
++    __tz = __path.parent_path() / __tz;
+ 
+-  return filesystem::relative(__tz, "/usr/share/zoneinfo/");
++  // Xios: the zone is what follows the last zoneinfo directory: on iOS the link points
++  // into /var/db/timezone/zoneinfo, which /usr/share/zoneinfo itself links to, so a path
++  // relative to /usr/share/zoneinfo/ would not do.
++  string __s = __tz.lexically_normal().generic_string();
++  size_t __pos = __s.rfind("/zoneinfo/");
++  if (__pos != string::npos)
++    return __s.substr(__pos + 10);
++  return filesystem::relative(__tz, "/usr/share/zoneinfo/", __ec).generic_string();
++}
++
++[[nodiscard]] static string __current_zone_etc_localtime() {
++  string __name = chrono::__current_zone_localtime_link("/etc/localtime");
++#  if defined(__APPLE__)
++  // Xios: iOS has no /etc/localtime; the system's zone setting is this link.
++  if (__name.empty())
++    __name = chrono::__current_zone_localtime_link("/var/db/timezone/localtime");
++#  endif
++  return __name;
+ }
+ 
+ [[nodiscard]] static string __current_zone_etc_timezone() {

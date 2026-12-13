@@ -1,0 +1,6 @@
+tzdata (2026f+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * First Xios package: IANA tzdata 2026f, as tzdata.zi and leap-seconds.list
+    in <prefix>/usr/share/zoneinfo, for libc++experimental1.
+
+ -- Xios <root@localhost>  Sun, 13 Dec 2026 05:39:22 +0100

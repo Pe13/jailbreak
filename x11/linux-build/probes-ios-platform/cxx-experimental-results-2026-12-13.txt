@@ -1,0 +1,19 @@
+libc++'s -fexperimental-library on iOS 16.6 (iPad13,16), iPhoneOS27.2 SDK, target arm64-apple-ios16.0.
+Built with ios-clang++ -std=c++26 -O2 -fexperimental-library (hardening probe adds
+-D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_EXTENSIVE
+-D_LIBCPP_ASSERTION_SEMANTIC=_LIBCPP_ASSERTION_SEMANTIC_OBSERVE), signed with ldid -S, run as mobile.
+
+What the flag turns on (__configuration/experimental.h): PSTL, TZDB, SYNCSTREAM,
+HARDENING_OBSERVE_SEMANTIC, OPTIONAL_ITERATOR. It also links usr/lib/libc++experimental.a, whose
+three objects (keep.cpp.o, log_hardening_failure.cpp.o, libdispatch.cpp.o; minos 27.2) need only
+__cxa_begin_catch, __gxx_personality_v0, dispatch_apply_f, fputs, __stderrp, std::terminate.
+Every link prints three "built for newer iOS version (27.2)" ld warnings.
+
+cxx17-parallel-algorithms.cpp: works (see its header for timings).
+cxx-experimental-syncstream.cpp:   syncstream lines 8000 garbled 0            -> works
+cxx-experimental-optional-range.cpp: optional range sum 42                    -> works
+cxx-experimental-hardening-observe.cpp: logs "libc++ Hardening assertion __n < size() failed:
+  vector[] index out of bounds" and continues, exit 0                         -> works
+cxx-experimental-tzdb.cpp: compile error "no member named 'current_zone'": availability.h gives
+  TZDB to iOS 18.4+, and Apple's libc++.1.tbd exports no tzdb symbol even in the unpatched 27.2
+  SDK (only __internal_log_hardening_failure), so time zones are absent on iOS as shipped.

@@ -1,0 +1,22 @@
+libc++experimental1 (22.1.6+ios3) iphoneos-arm64-rootless; urgency=medium
+
+  * Time zones: reads the newer of the system's tzdata.zi and the tzdata
+    package's (the iOS image's own zoneinfo has none; only its time zone
+    updates do). Depends on tzdata.
+
+ -- Xios <root@localhost>  Sun, 13 Dec 2026 05:39:22 +0100
+
+libc++experimental1 (22.1.6+ios2) iphoneos-arm64-rootless; urgency=medium
+
+  * Dead-strippable dylib: programs linked with -fexperimental-library that
+    use none of it no longer load it.
+
+ -- Xios <root@localhost>  Sun, 13 Dec 2026 05:32:22 +0100
+
+libc++experimental1 (22.1.6+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * First Xios package: libc++experimental from LLVM 22.1.6 as a shared library
+    (PSTL on libdispatch, hardening observe, C++20 time zone database on the
+    system's tzdata).
+
+ -- Xios <root@localhost>  Sun, 13 Dec 2026 05:30:39 +0100

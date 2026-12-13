@@ -1,0 +1,16 @@
+Package: libc++experimental1
+Version: @DEB_LIBCXX_EXPERIMENTAL_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Depends: tzdata (>= 2026f+ios1)
+Section: Libraries
+Priority: optional
+Homepage: https://libcxx.llvm.org/
+Description: LLVM libc++ experimental library (shared)
+ The parts of libc++ that clang links with -fexperimental-library, from LLVM
+ 22.1.6, as a shared library over the system libc++: C++17 parallel algorithms
+ (std::execution::par, on libdispatch), the C++20 time zone database
+ (std::chrono::tzdb, zoned_time, utc_clock leap seconds), and the hardening
+ observe semantic. Apple's libc++ has no time zone database; this one reads
+ the newer of the system's (/usr/share/zoneinfo, kept current by iOS's time
+ zone updates) and the tzdata package's, and the zone set in Settings.

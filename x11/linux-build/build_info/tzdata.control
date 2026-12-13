@@ -1,0 +1,13 @@
+Package: tzdata
+Version: @DEB_TZDATA_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Section: Libraries
+Priority: optional
+Homepage: https://www.iana.org/time-zones
+Description: time zone database (IANA tzdata, text form)
+ IANA's time zone database as tzdata.zi and leap-seconds.list, the form the
+ C++20 time zone library of libc++experimental1 reads. iOS's time zone updates
+ ship their own tzdata.zi, which is used when it is at least as new; this copy
+ covers devices whose system has none (the iOS image's own zoneinfo has no
+ tzdata.zi). No compiled zoneinfo files: iOS has them.

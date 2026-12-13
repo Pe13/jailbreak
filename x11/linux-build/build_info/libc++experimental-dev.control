@@ -1,0 +1,13 @@
+Package: libc++experimental-dev
+Version: @DEB_LIBCXX_EXPERIMENTAL_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Depends: libc++experimental1 (= @DEB_LIBCXX_EXPERIMENTAL_V@)
+Section: Development
+Priority: optional
+Homepage: https://libcxx.llvm.org/
+Description: LLVM libc++ experimental library (development link)
+ The libc++experimental.dylib link that clang's -fexperimental-library
+ (-lc++experimental) finds, so programs link the shared libc++experimental1
+ rather than the SDK's static libc++experimental.a, which lacks the time zone
+ database. The headers are the SDK's.
