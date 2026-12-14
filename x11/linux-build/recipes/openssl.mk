@@ -8,8 +8,8 @@ endif
 # loading executable already put ladybird-tls first (ladybird-tls 3.5.3+wl2 does this).
 
 SUBPROJECTS     += openssl
-OPENSSL_VERSION := 3.6.3
-DEB_OPENSSL_V   ?= $(OPENSSL_VERSION)+ios2
+OPENSSL_VERSION := 3.6.5
+DEB_OPENSSL_V   ?= $(OPENSSL_VERSION)+ios1
 
 openssl-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://github.com/openssl/openssl/releases/download/openssl-$(OPENSSL_VERSION)/openssl-$(OPENSSL_VERSION).tar.gz)
