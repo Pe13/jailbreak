@@ -11,10 +11,29 @@ endif # ($(SSH_STRAP),1)
 else # ($(MEMO_TARGET),darwin-\*)
 SUBPROJECTS     += openssh
 endif
-OPENSSH_VERSION := 9.7p1
+OPENSSH_VERSION := 10.6p2
 # Built here against our OpenSSL. sshd refuses to start when the library's version status differs from the
 # headers it was compiled with ("OpenSSL version mismatch"), so the stock Procursus sshd cannot run on our libssl3.
 DEB_OPENSSH_V   ?= $(OPENSSH_VERSION)-1+ios1
+# Privilege separation can no longer be turned off (removed upstream in 9.8), so Procursus's
+# build_patch/openssh/ios.diff, which re-added "UsePrivilegeSeparation no", is not applied: its
+# servconf.c hunks target code that is gone. The pre-auth process (sshd-auth) drops to iOS's own
+# _sshd user (uid 75, in /etc/passwd) and chroots to $(MEMO_PREFIX)/var/empty. An installed
+# sshd_config that still says "UsePrivilegeSeparation no" only logs a deprecation notice.
+OPENSSH_CONFIGURE_ARGS += --with-privsep-user=_sshd --with-privsep-path=$(MEMO_PREFIX)/var/empty
+ifeq (,$(findstring darwin,$(MEMO_TARGET)))
+# configure picks the "darwin" privsep sandbox because the SDK has sandbox.h, but iOS has no
+# named profiles: sshd-auth dies with "sandbox_init: pure-computation: profile not found" and
+# every login fails (seen on the iPad, 10.6p2, 2026-12-14). No sandbox, as upstream now does on
+# macOS SDK >= 27; sshd-auth still runs as _sshd chrooted to the empty directory.
+OPENSSH_CONFIGURE_ARGS += --with-sandbox=no
+endif
+# The build drops HAVE_ENDIAN_H from config.h.in (the SDK has no <endian.h>), but configure's
+# declaration checks still see clang's own <endian.h> and report htobe32 and friends as declared,
+# so nothing defines them and libcrux (ML-KEM, new in 10.x) fails with "undeclared function
+# 'htobe32'". Say they are absent, so defines.h supplies its byte-swap fallbacks.
+OPENSSH_CONFIGURE_ARGS += ac_cv_have_decl_le32toh=no ac_cv_have_decl_le64toh=no \
+	ac_cv_have_decl_htole64=no ac_cv_have_decl_htobe32=no
 
 ifeq ($(shell [ "$(CFVER_WHOLE)" -lt 1700 ] && echo 1),1)
 OPENSSH_CONFIGURE_ARGS += ac_cv_func_strtonum=no
@@ -29,7 +48,9 @@ openssh-setup: setup
 	$(call PGP_VERIFY,openssh-$(OPENSSH_VERSION).tar.gz,asc)
 	$(call EXTRACT_TAR,openssh-$(OPENSSH_VERSION).tar.gz,openssh-$(OPENSSH_VERSION),openssh)
 ifeq (,$(findstring darwin,$(MEMO_TARGET)))
-	$(call DO_PATCH,openssh,openssh,-p1)
+	# What ios.diff did to the shipped sshd_config, minus the privsep switch.
+	grep -q '^#PermitRootLogin prohibit-password$$' $(BUILD_WORK)/openssh/sshd_config
+	sed -i 's/^#PermitRootLogin prohibit-password$$/PermitRootLogin yes/' $(BUILD_WORK)/openssh/sshd_config
 endif
 ifeq (,$(findstring ramdisk,$(MEMO_TARGET)))
 	sed -i 's/#UsePAM no/UsePAM yes/' $(BUILD_WORK)/openssh/sshd_config
@@ -96,6 +117,8 @@ endif #(,$(findstring ramdisk,$(MEMO_TARGET)))
 	cp $(BUILD_MISC)/openssh/com.openssh.sshd.plist $(BUILD_STAGE)/openssh/$(MEMO_PREFIX)/Library/LaunchDaemons
 	cp $(BUILD_MISC)/openssh/sshd-keygen-wrapper $(BUILD_STAGE)/openssh/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/libexec
 	sed -i -e 's|@MEMO_PREFIX@|$(MEMO_PREFIX)|g' -e 's|@MEMO_SUB_PREFIX@|$(MEMO_SUB_PREFIX)|g' $(BUILD_STAGE)/openssh/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/libexec/sshd-keygen-wrapper $(BUILD_STAGE)/openssh/$(MEMO_PREFIX)/Library/LaunchDaemons/com.openssh.sshd.plist
+	# DSA is gone since 10.0: ssh-keygen -t dsa fails, and the wrapper would retry it on every connection.
+	sed -i '/ssh_host_dsa_key/d' $(BUILD_STAGE)/openssh/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/libexec/sshd-keygen-wrapper
 	cp $(BUILD_WORK)/openssh/contrib/ssh-copy-id $(BUILD_STAGE)/openssh/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/bin
 	cp $(BUILD_WORK)/openssh/contrib/ssh-copy-id.1 $(BUILD_STAGE)/openssh/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share/man/man1/
 	chmod 0755 $(BUILD_STAGE)/openssh/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/bin/ssh-copy-id
@@ -135,7 +158,7 @@ ifeq (,$(findstring ramdisk,$(MEMO_TARGET)))
 endif
 endif
 	cp -a $(BUILD_STAGE)/openssh/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/sbin $(BUILD_DIST)/openssh-server/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)
-	cp -a $(BUILD_STAGE)/openssh/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/libexec/sshd-keygen-wrapper $(BUILD_DIST)/openssh-server/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/libexec
+	cp -a $(BUILD_STAGE)/openssh/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/libexec/{sshd-keygen-wrapper,sshd-session,sshd-auth} $(BUILD_DIST)/openssh-server/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/libexec
 ifeq (,$(findstring ramdisk,$(MEMO_TARGET)))
 	cp -a $(BUILD_STAGE)/openssh/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share/man/man5/{moduli.5,sshd_config.5}$(MEMO_MANPAGE_SUFFIX) $(BUILD_DIST)/openssh-server/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share/man/man5
 	cp -a $(BUILD_STAGE)/openssh/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share/man/man8/sshd.8$(MEMO_MANPAGE_SUFFIX) $(BUILD_DIST)/openssh-server/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share/man/man8
