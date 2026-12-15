@@ -1,0 +1,16 @@
+Package: com.pe13.keyremap
+Name: KeyRemap
+Version: @DEB_COM_PE13_KEYREMAP_V@
+Architecture: @DEB_ARCH@
+Maintainer: Xios <root@localhost>
+Author: Xios <root@localhost>
+Depends: firmware (>= 15.0), uikittools
+Section: Utilities
+Priority: optional
+Description: Remap hardware keyboard keys system-wide, with an Fn layer
+ Edits the list iOS applies to a hardware keyboard each time it connects (the
+ one Settings > Modifier Keys uses), so remaps of any key last across reboots
+ with nothing running. An optional Fn layer (hold a chosen Fn key, or Fn lock)
+ turns keys such as the media row into F1-F12; it is applied by a small helper,
+ keyremapd, started at boot by the jailbreak while a layer is switched on.
+ Includes a key tester.

@@ -1,0 +1,8 @@
+Package: com.pe13.keyremap
+Name: KeyRemap
+Version: 0.5.4
+Architecture: iphoneos-arm64
+Description: Remap hardware keyboard keys system-wide (TrollStore)
+Maintainer: Xios
+Author: Xios
+Section: Utilities

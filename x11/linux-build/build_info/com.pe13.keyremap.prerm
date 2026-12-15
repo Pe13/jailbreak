@@ -1,0 +1,13 @@
+#!/bin/sh
+# Stop keyremapd before its binary changes or goes. On removal also put back iOS's Modifier Keys
+# list as it was before the install (saved by postinst; set live too, no reconnect needed), drop
+# keyremapd's LaunchDaemon (the app adds it), and unregister the app.
+@MEMO_PREFIX@/usr/bin/launchctl bootout system/com.pe13.keyremapd 2>/dev/null || true
+# A helper that outlived its bootout kept running after an uninstall of 0.4.0 (2026-12-11).
+killall keyremapd 2>/dev/null || true
+if [ "$1" = remove ] || [ "$1" = purge ]; then
+  @MEMO_PREFIX@/usr/libexec/keyremapd restore || true
+  rm -f @MEMO_PREFIX@/Library/LaunchDaemons/com.pe13.keyremapd.plist
+  @MEMO_PREFIX@/usr/bin/uicache -u @MEMO_PREFIX@/Applications/KeyRemap.app >/dev/null 2>&1 || true
+fi
+exit 0

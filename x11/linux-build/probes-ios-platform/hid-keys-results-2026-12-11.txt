@@ -1,0 +1,46 @@
+hid-keys, iPad13,16, iOS 16.6, Dopamine; run as root, signed with hid-keys-ent.xml.
+Keyboard: vendor 1133 (Logitech) product 53521 (0xd111), transport AID (Smart Connector),
+one service, PrimaryUsage 13/12. Text keys were logged without their codes (privacy).
+
+list:  HIDKeyboardModifierMappingPairs = Settings' Modifier Keys remap (Globe 0xC0000029D ->
+       Escape 0x700000029, same as com.apple.keyboard.preferences ModifierKeysRemapping
+       "53521-1133"); UserKeyMapping: (none).
+watch: Home key   -> 0xC00000040 (consumer Menu)
+       Lock key   -> 0xC00000030 (consumer Power), then 0x700000066 (keyboard Power); the
+                     system also posts a Power event with vendor 0
+       Globe key  -> arrives as 0x700000029: the service remap is applied before
+                     event-system clients see the event
+       Ctrl+Space with the Xios app in front (no text field): KeyboardLastUsed unchanged
+       (it_IT@sw=QWERTY;hw=Automatic). In Notes: it changes within a second each time,
+       it_IT@sw=QWERTY;hw=Automatic <-> el_GR@sw=Greek;hw=Automatic (CFPreferencesCopyValue
+       for user mobile, through cfprefsd).
+map 1133 0xC00000040=0x700000029 0xC00000030=0x70000004C 0x700000066=0x70000004C:
+       IOHIDServiceClientSetProperty(UserKeyMapping) returned true; Settings' pair kept.
+       Then Home -> 0x700000029 (owner: acts as Esc, no longer goes Home), Lock ->
+       0x70000004C (owner: deletes forward in Notes, no longer locks), Globe still Esc.
+       Not tested: whether the mapping survives the keyboard reconnecting, a respring or a
+       change in Settings > Modifier Keys (expected lost on reconnect and reboot).
+
+prefmap 53521-1133 0xC0000029D=0x700000029 0xC00000040=0x700000029 0xC00000030=0x70000004C
+        0x700000066=0x70000004C (as root, CFPreferencesSetValue for user mobile + Synchronize):
+       written to com.apple.keyboard.preferences ModifierKeysRemapping; the live service did
+       not change. After the owner detached and reattached the keyboard,
+       HIDKeyboardModifierMappingPairs held all four pairs and Home/Lock acted as Esc/Canc
+       (owner). So iOS applies non-modifier pairs from Settings' own remap at connect, with no
+       daemon. Not tested: reboot (expected the same path), Settings > Modifier Keys edits
+       afterwards (may rewrite the entry).
+
+Top row, watch (owner pressing left to right, Home and Lock skipped), codes as delivered:
+  brightness down 0xC00000070, brightness up 0xC0000006F, on-screen keyboard 0xC000001AE,
+  search 0xC00000221, keyboard backlight down 0xC0000007A, keyboard backlight up 0xC00000079,
+  previous 0xC000000B6, play/pause 0xC000000CD, next 0xC000000B5, mute 0xC000000E2,
+  volume down 0xC000000EA, volume up 0xC000000E9  (12 keys between Home and Lock).
+Spontaneous keyboard Power: the keyboard sends 0x700000066 key-downs with no key-up and no key
+  pressed, in pairs about 40 ms apart, in bursts (dozens over 75 s while the owner used the
+  iPad; two at once with the remap removed). Not tied to a key; cause not identified (trackpad
+  or wake activity, unverified). With the pair 0x700000066 -> 0x70000004C each of them was a
+  Delete Forward. That pair was removed (saved setting and live list); Lock keeps
+  0xC00000030 -> 0x70000004C. Whether the Lock key now still locks: not tested.
+One unexplained event: right after a change of ModifierKeysRemapping (4 -> 3 pairs), a live
+  set of HIDKeyboardModifierMappingPairs read back as Settings' Globe pair only; setting it again
+  stuck. Two later pref changes (3 -> 2 -> 3 pairs) did not touch the live list. Not reproduced.

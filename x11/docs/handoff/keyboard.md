@@ -221,3 +221,58 @@ Probe for everything below: `x11/linux-build/probes-ios-platform/hid-keys.c` (`l
    (b) Alt+Shift (xkb `grp:alt_shift_toggle`), the common Linux choice, the same in niri, KDE
    and GNOME through xkb; (c) Cmd+Space in niri only (needs the Settings > Xios switch).
    Recommended: (b), one xkb option for every desktop and no clash with any app bind.
+
+12. **Works again, cause unknown (owner, 2026-12-13: remaps and the Fn layer both work; no
+    change made). KeyRemap stopped working (owner, 2026-12-13): a remap made in the app did not
+    remap, and the Fn layer did nothing.** Checked on the iPad (0.5.1, up since the
+    reboot of 2026-12-11 14:56): the app's settings and iOS's `ModifierKeysRemapping` hold
+    what the app wrote; the keyboard service is the same one as on 12-11 (Logitech 1133/53521,
+    AID, "Apple AM003", the only keyboard service); both lists set and read back on it; the
+    keyboard filter is attached (it answers `HIDCapsLockState`); keyremapd sees Globe and
+    switches the layer 4 ms later (`layer on (12 pairs) on 1/1 service(s)` in its log). No
+    keyboard-related package changed since 12-11, and no tweak injects into backboardd. Not
+    known yet: whether a real key comes out remapped. The owner confirmed F-keys with 0.4.0,
+    before that reboot; nothing since the reboot shows the remaps working.
+    **Test asked of the owner:** with `hid-keys watch` running and `UserKeyMapping` Mute -> Esc
+    set by hand, press Globe 3 times, then Mute 3 times, in Notes; say whether Mute muted.
+    **Result (2026-12-13 01:57-02:02):** remapping worked again: Esc arrived from the keyboard
+    11 times, and the owner says the Mute -> Esc mapping worked, then a `u` -> Esc remap made in
+    the app worked too. The manual Mute mapping disappeared when the owner recorded `u`. That is
+    by design: recording clears `UserKeyMapping` so it sees the real key, and only keyremapd puts
+    a layer back afterwards (it was not running, and the manual pair was not the app's). Why
+    nothing remapped earlier is not explained; nothing was changed on the iPad except the test
+    pair. At 02:02 the saved list held only Globe -> Esc (the owner removed `u`). Owner: "kinda"
+    meant only the vanished test pair; the Fn layer works. If it comes back: run `hid-keys
+    watch` first (remapped codes arrive already changed), then compare the live
+    `HIDKeyboardModifierMappingPairs` with `ModifierKeysRemapping`; the suspect is item 6's
+    unreproduced reset of the live list to iOS's saved pairs right after a settings change.
+13. **Remaps not applied after a reconnect, fixed in KeyRemap 0.5.2-0.5.4 (2026-12-15); owner:
+    everything works (a reattach was not reported separately).** Owner: Left Control as Fn and Globe ->
+    Left Control set in the app, not applied, while Home -> Esc and Lock -> Canc worked. Measured:
+    the saved list had all three pairs, the live one only Home and Lock (iOS had applied those at
+    the 17:52 reconnect; Globe was added after it). Cause, inferred from `keyremapd.log`: an HID
+    admin client made before the keyboard reconnected can no longer set properties on it (`on 0/1
+    service(s)`, starting after reconnects in two separate runs on 2026-12-13), and a restarted
+    process can. The app had been running since 2026-12-13 and ignored the failure. 0.5.2: app
+    and helper make new clients, and the app re-applies the saved list when it comes to the
+    front. This may also explain item 12 (not shown).
+    Second problem: the helper sees codes after iOS's pairs, so with Globe -> Left Control both
+    keys would have been Fn. An Fn key other than Globe now gets the pair Fn key -> Globe while
+    its layer is on, and the helper matches Globe. Checked on the iPad after the install: all
+    four pairs live, helper log `Fn arrives as 0xc0000029d`. `hidutil property --get` prints
+    `(null)` for the live pairs even when they are set: use `hid-keys list`.
+    **Owner test of 0.5.2 (2026-12-15):** Globe acts as Ctrl; Left Control as Fn did nothing, and as
+    Globe it only switches the layout (no Globe shortcuts). Cause (helper log, and
+    `IOHIDKeyboardFilter.mm` `resetModifiedKeyState`): setting `UserKeyMapping`, i.e. switching the
+    layer, makes the filter send a key-up for every held key that was remapped, so the Fn key looked
+    released 0-7 ms after the layer went on. No live-settable list avoids it. 0.5.3 (installed, not
+    yet tested with key presses): the helper ignores that key-up (it has no original event as a
+    child) and waits for the real one. The rest of iOS still sees the early key-up, so Left Control
+    looks like a tapped Globe: it can switch the layout on each Fn use, and cannot do Globe shortcuts.
+    **Owner test of 0.5.3:** F1-F12 work from Left Control. The keyboard switcher appearing is fine,
+    but it selects the emoji keyboard at once, and Globe shortcuts do not work: both because iOS
+    sees Globe released at once. **0.5.4 (2026-12-15, owner: everything works):** the app
+    remaps the Fn key to a private code (`KR_FN_CODE`, page 0xFF4B) and keyremapd sends iOS its own
+    Globe down/up (`IOHIDEventSystemClientDispatchEvent`, the keyboard's sender ID) for as long as
+    the key is held. The app must be opened once after the upgrade to change the pair. If iOS
+    had ignored the sent Globe, the fallback was a key that is only Fn.

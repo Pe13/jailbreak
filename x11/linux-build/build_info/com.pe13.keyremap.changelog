@@ -1,0 +1,75 @@
+com.pe13.keyremap (0.5.4) iphoneos-arm64-rootless; urgency=medium
+
+  * An Fn key other than Globe is a full Globe key for iOS: held as long as
+    the key is. Before, iOS released it at once when the layer switched, so
+    the keyboard switcher picked its entry immediately (owner: it selected
+    the emoji keyboard without waiting) and Globe shortcuts did not work.
+    The app remaps the key to a private code and keyremapd sends the Globe
+    press itself. Open the app once after the upgrade to change the remap.
+
+ -- Xios <root@localhost>  Tue, 15 Dec 2026 19:25:00 +0100
+
+com.pe13.keyremap (0.5.3) iphoneos-arm64-rootless; urgency=medium
+
+  * An Fn key other than Globe keeps its layer on while held. Switching the
+    layer makes iOS send a key-up for every remapped key that is down, and
+    since 0.5.2 such an Fn key is one (sent as Globe), so the layer went off
+    again within 10 ms. keyremapd now ignores that key-up and waits for the
+    real one.
+
+ -- Xios <root@localhost>  Tue, 15 Dec 2026 19:15:00 +0100
+
+com.pe13.keyremap (0.5.2) iphoneos-arm64-rootless; urgency=medium
+
+  * Remaps and the Fn layer work again after the keyboard reconnects. The
+    app and keyremapd each kept one HID client for their whole life, and
+    after a reconnect it could no longer set anything on the keyboard
+    ("layer on (12 pairs) on 0/1 service(s)" in keyremapd.log). Both now
+    make a new client; the app also re-applies the saved remaps when it
+    comes to the front and says so if the keyboard refuses a change.
+  * An Fn key other than Globe is sent as Globe while its layer is on, so
+    Left Control can be Fn while Globe is remapped to Left Control. Before,
+    both keys would have switched the layer.
+
+ -- Xios <root@localhost>  Tue, 15 Dec 2026 19:00:00 +0100
+
+com.pe13.keyremap (0.5.1) iphoneos-arm64-rootless; urgency=medium
+
+  * New icon: two keycaps, A and B, with swap arrows between them (owner:
+    the single keycap did not say "keys" clearly enough).
+  * prerm also kills keyremapd after its bootout: after an uninstall of
+    0.4.0 the old helper was still running.
+
+ -- Xios <root@localhost>  Fri, 11 Dec 2026 15:10:00 +0100
+
+com.pe13.keyremap (0.5.0) iphoneos-arm64-rootless; urgency=medium
+
+  * Removing the package puts back the keyboard remaps from before it was
+    installed (owner: uninstalling left the app's remaps in place).
+    postinst of a fresh install saves iOS's Modifier Keys list
+    (keyremapd snapshot, to /var/mobile/Library/KeyRemap/original.plist);
+    prerm on removal writes it back, sets it live on the connected
+    keyboards, clears any Fn layer and forgets the app's settings
+    (keyremapd restore). keyremapd can now write
+    com.apple.keyboard.preferences.
+
+ -- Xios <root@localhost>  Fri, 11 Dec 2026 15:00:00 +0100
+
+com.pe13.keyremap (0.4.0) iphoneos-arm64-rootless; urgency=medium
+
+  * First deb, served from the LAN repo. 0.1.0-0.3.0 were TrollStore .tipa
+    builds only (apps/KeyRemap); this one is a jailbreak app in
+    /var/jb/Applications, with keyremapd in /var/jb/usr/libexec. The app
+    only adds or removes keyremapd's LaunchDaemon; postinst restarts it if
+    enabled, prerm stops it.
+  * A normal remap of the Fn key is refused while its Fn layer is on: it
+    turned the Fn key into the other key, and the app showed it as both.
+  * App icon: a keycap with swap arrows (icon/icon.svg, icon/render.sh).
+  * Carried over from the .tipa builds: remaps in iOS's Modifier Keys list,
+    a switch per keyboard, key recording that skips codes with no key-up,
+    the Fn layer (keyremapd 0.3.0 saw Fn presses and switched the layer in
+    2-4 ms; whether the F-keys reach apps was not confirmed by the owner),
+    remaps removed for the Fn key restored when the layer is switched off,
+    and the Key Tester screen.
+
+ -- Xios <root@localhost>  Fri, 11 Dec 2026 13:10:00 +0100

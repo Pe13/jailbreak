@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- KeyRemap app icon: two keycaps, A and B, swapped by two arrows. Full-bleed square: iOS
+     rounds the corners. Rendered to Resources/AppIcon*.png by icon/render.sh. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4C6A85"/><stop offset="1" stop-color="#34495E"/></linearGradient>
+    <linearGradient id="cap" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F4F0E8"/><stop offset="1" stop-color="#E2DCD0"/></linearGradient>
+  </defs>
+  <rect width="1024" height="1024" fill="url(#bg)"/>
+  <!-- two keycaps: side, then top -->
+  <rect x="112" y="402" width="320" height="320" rx="60" fill="#B9B1A3"/>
+  <rect x="126" y="384" width="292" height="292" rx="52" fill="url(#cap)"/>
+  <rect x="592" y="402" width="320" height="320" rx="60" fill="#B9B1A3"/>
+  <rect x="606" y="384" width="292" height="292" rx="52" fill="url(#cap)"/>
+  <g font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-weight="bold" font-size="150" fill="#4A5868" text-anchor="middle">
+    <text x="272" y="584">A</text><text x="752" y="584">B</text>
+  </g>
+  <!-- swap arrows: half-ellipses centred between the keys, so each ends vertical, straight into
+       its head: over the top A to B, under the bottom B to A -->
+  <g stroke="#C9785B" stroke-linecap="round" stroke-linejoin="round" fill="#C9785B">
+    <path d="M272 300 A240 150 0 0 1 752 300" fill="none" stroke-width="48"/>
+    <path d="M688 290 L816 290 L752 368 Z" stroke-width="20"/>
+    <path d="M752 776 A240 150 0 0 1 272 776" fill="none" stroke-width="48"/>
+    <path d="M208 786 L336 786 L272 708 Z" stroke-width="20"/>
+  </g>
+</svg>

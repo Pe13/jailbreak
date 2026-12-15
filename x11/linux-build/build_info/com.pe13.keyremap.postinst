@@ -1,0 +1,17 @@
+#!/bin/sh
+# Save the keyboard remaps as they are on a fresh install, register the app, and restart
+# keyremapd if an Fn layer has it enabled (its LaunchDaemon is added by the app, not by the
+# package), so an upgrade runs the new binary.
+if [ "$1" = configure ]; then
+  # A fresh install: save iOS's Modifier Keys list before the app changes it, for prerm to
+  # put back on removal. Not on upgrades: by then the list holds the app's remaps.
+  if [ -z "$2" ]; then
+    @MEMO_PREFIX@/usr/libexec/keyremapd snapshot || true
+  fi
+  @MEMO_PREFIX@/usr/bin/uicache -p @MEMO_PREFIX@/Applications/KeyRemap.app >/dev/null 2>&1 || true
+  if [ -f @MEMO_PREFIX@/Library/LaunchDaemons/com.pe13.keyremapd.plist ]; then
+    @MEMO_PREFIX@/usr/bin/launchctl bootout system/com.pe13.keyremapd 2>/dev/null || true
+    @MEMO_PREFIX@/usr/bin/launchctl bootstrap system @MEMO_PREFIX@/Library/LaunchDaemons/com.pe13.keyremapd.plist || true
+  fi
+fi
+exit 0
