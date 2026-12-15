@@ -1,0 +1,9 @@
+libsqlite3-1 (3.53.4+ios4) iphoneos-arm64-rootless; urgency=medium
+
+  * Really 3.53.4. The +ios3 deb was built from a stale 3.52.0 tree left in
+    build_work: EXTRACT_TAR skipped the extraction because the directory existed
+    (FIX_STRATEGIES 8.78). Rebuilt from a fresh 3.53.4 extract.
+  * Earlier versions have no other changelog entries.
+
+ -- Xios <root@localhost>  Sun, 06 Dec 2026 06:00:00 +0100
+
