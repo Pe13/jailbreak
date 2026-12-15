@@ -1,0 +1,33 @@
+diff --git a/x11/linux-build/recipes/curl.mk b/x11/linux-build/recipes/curl.mk
+index 87d0b27..1b9d1b0 100644
+--- a/x11/linux-build/recipes/curl.mk
++++ b/x11/linux-build/recipes/curl.mk
+@@ -8,7 +8,7 @@ endif
+ # without pulling in the full dependency tree.
+ 
+ SUBPROJECTS  += curl
+-CURL_VERSION := 8.22.0
++CURL_VERSION := 8.24.0
+ DEB_CURL_V   ?= $(CURL_VERSION)+ios1
+ 
+ curl-setup: setup
+diff --git a/linux-build/build_info/curl.changelog b/linux-build/build_info/curl.changelog
+new file mode 100644
+index 0000000..07a4de2
+--- /dev/null
++++ b/linux-build/build_info/curl.changelog
+@@ -0,0 +1,14 @@
++curl (8.24.0+ios1) iphoneos-arm64-rootless; urgency=medium
++
++  * Update from 8.22.0 to 8.24.0, the same 8.x series (nightly security update).
++    8.23.0 fixes CVE-2026-111480, -111481, -111482, -111483, -111484, -111878,
++    -111950, -111951, -111952, -111953, -111954, -115528, -115529, -124332 to
++    -124335, -125700 and -125701 (https://curl.se/docs/security.html).
++  * 8.24.0 documents these behaviour changes: NTLM support is dropped, the
++    OpenSSL common-name certificate fallback is removed, truncated gzip,
++    deflate, brotli and zstd bodies are now an error, and idle connections are
++    health-checked on every reuse (https://curl.se/changes.html).
++  * Tested on the iPad against 8.22.0+ios1: HTTPS, HTTP/2, gzip, brotli,
++    zstd, POST, certificate mismatch, and git over HTTPS.
++
++ -- Xios <root@localhost>  Mon, 14 Dec 2026 06:30:00 +0100

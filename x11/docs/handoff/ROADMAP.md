@@ -32,7 +32,7 @@ Trimmed 2026-11-26: finished work and superseded notes were removed and live in 
 ## Owner questions outside a track file
 
 Questions that don't belong to a track with its own handoff file go here (owner, 2026-12-10). The
-numbers continue the shared counter used in `niri-noctalia.md`: the next free number is 62.
+numbers continue the shared counter used in `niri-noctalia.md`: the next free number is 72.
 
 53. **Generated data in git:** answered (owner, 2026-12-13): yes. `x11/linux-build/gir-data/`
    (the scanned GIR files, xz, and NM-1.0.typelib, pinned by `SHA256SUMS` and checked by the
@@ -50,6 +50,36 @@ numbers continue the shared counter used in `niri-noctalia.md`: the next free nu
    regressions (upstream-documented changes excepted), commit only when the device tests ran and
    passed, otherwise leave uncommitted until they do. One report per package and version in
    `x11/docs/update-reports/` (README there).
+62. **Nightly updates blocked by uncommitted work:** answered (owner, 2026-12-15): commit, one per
+   package. Done: firefox, nghttp2, webkitgtk (with the rename), ffmpeg, poppler, sqlite3, woff2.
+63. **Nightly runner fixes:** answered (owner, 2026-12-15): yes, and stop for the night at Claude's
+   usage limit. Done: full PATH with a check at the start; packages not reached stay queued
+   without a report; a half-done one is marked `interrupted` and finished first the next night; new
+   status `tested-uncommitted`; the agents stop when an update changes a library name that other
+   recipes' packages use. The 11 false reports are gone and curl is queued again.
+64. **libtiff 4.2.0 -> 4.7.2:** answered (owner, 2026-12-15): on hold in the nightly updater
+   (`hold` in `upstream-version-policy.json`) until it is bumped to the latest version as its own
+   task (soname 5 to 6: rebuild what links it), then remove the hold.
+65. **openssl's policy note:** answered (owner, 2026-12-15): packaging kept; the policy note and the
+   recipe's header corrected, the useless stale-tree check removed (EXTRACT_TAR does it).
+66. **sshd pre-login sandbox:** answered (owner, 2026-12-15): yes, as a low-priority task. To do:
+   openssh 10.6p2 is built with `--with-sandbox=no`; use `rlimit` (the pre-login process can open no
+   files and start no processes). Check on the iPad that `select()`/`poll()` work with
+   `RLIMIT_NOFILE` 0, override configure (it refuses `rlimit` when cross-compiling), and test logins
+   on a second port before replacing the running sshd.
+67. **Post-quantum ssh host key:** answered (owner, 2026-12-15): not yet.
+68. **Unsigned apt sources on the iPad:** answered (owner, 2026-12-15): leave them all. The nightly
+   agents refresh only the LAN source.
+69. **WebKitGTK/Epiphany on the iPad:** answered (owner, 2026-12-15): not kept; the agents remove
+   them after each test.
+70. **Packages that depend on a nightly update:** answered (owner, 2026-12-15): rebuild them when
+   needed, lose no feature upstream doesn't document as removed, update an incompatible one if a
+   newer version works. Otherwise take the main update only for a high-severity fix and let the
+   dependent wait; for low severity or no fix, the main update waits. No workaround patch while
+   the dependent's upstream is already on it. Written into `agent-prompt.md`.
+71. **Moderate-severity fixes when a dependent isn't ready:** 70 covers high and low only. Take the
+   update, or wait? Until answered the agents wait and list the CVEs in the report. Recommended:
+   wait.
 
 ## P1: Open after the owner's tests
 

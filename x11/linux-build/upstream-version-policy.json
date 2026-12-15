@@ -63,7 +63,7 @@
         "linux-build/recipes/curl.mk:CURL_VERSION",
         "linux-build/recipes/nghttp2.mk:NGHTTP2_VERSION"
       ],
-      "note": "Security-relevant: keep updating, but this TLS stack is VENDORED as ladybird-tls precisely so it stops shadowing base openssl (a base libssl3 3.5.x once broke sshd and apt on device). A bump must stay vendored and keep resolving via DYLD_LIBRARY_PATH, and must not reintroduce a Procursus shadow.",
+      "note": "Security-relevant: keep updating, but these are the iPad's system TLS packages: libssl3, libcurl4 and libnghttp2-14 replace Procursus's, and sshd, apt, curl, git and Ladybird use them (owner, 2026-12-15; the private ladybird-tls copy is gone). An early libssl3 3.5.x broke sshd and apt, so test both before and after installing, with a second way into the iPad open.",
       "security": true
     },
     {
@@ -122,6 +122,7 @@
     {
       "match": "linux-build/recipes/libtiff.mk:LIBTIFF_VERSION",
       "track": "4",
+      "hold": "4.5.0 changed the soname (libtiff.5 to libtiff.6), so the move from 4.2.0 rebuilds every package that links it. Owner, 2026-12-15: do that bump by hand, then remove this hold so the nightly updater takes the later fix releases.",
       "security": true,
       "source": {
         "kind": "html",

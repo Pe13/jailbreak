@@ -9,14 +9,55 @@ in `x11/docs/handoff/FIX_STRATEGIES.md`, iOS facts in `x11/docs/ios-wiki/`.
 
 ## What you may do (owner, 2026-12-13)
 
-- Update only the one recipe named in tonight's task, to the version named there: a fix release
-  of the series we already ship. Never move to a new series (new major, or new minor where the
+- Update the one recipe named in tonight's task, and the packages that depend on it when the
+  rules in "Packages that depend on it" call for it. The named recipe goes to the version named
+  there: a fix release of the series we already ship. Never move to a new series (new major, or new minor where the
   project's stable branches are major.minor). If the fix release needs a change of series in a
-  dependency, stop and report it.
+  package it depends on, stop and report it.
 - poppler and poppler-qt6 are one task: bump both to the same version.
 - Read the recipe's comments and the rule for it in `x11/linux-build/upstream-version-policy.json`
-  before changing anything: they record traps (openssl/curl/nghttp2 carry a note about not
-  shadowing the base TLS stack).
+  before changing anything: they record traps (openssl, curl and nghttp2 are the iPad's system
+  TLS packages: sshd and apt depend on them).
+- The build tools (cross compiler, cargo, po4a, pod2man) are on your PATH already. If one is
+  missing, say so in the report; don't conclude that the host lacks it without looking in
+  `~/cctools/bin`, `~/.cargo/bin` and `/usr/bin/{vendor,core}_perl`.
+
+## Packages that depend on it (owner, 2026-12-15)
+
+Decide as much of this as you can from release notes and source before building.
+
+1. **Find them.** `Depends:` in `x11/linux-build/build_info/`, the prerequisites of the recipes,
+   and what the built files really link (`x11/tools/scan-deb-links.py`, guide section 11).
+2. **Rebuild those that need it:** the library's soname / install name changed (`libtiff.5` ->
+   `libtiff.6`; compare with `aarch64-apple-darwin-otool -D`), symbols or struct layouts they use
+   changed, they link it statically, or their control pins its version or names a deb that was
+   renamed. If none of this holds, leave them alone. A rebuilt package gets a `+iosN` bump, a
+   changelog entry and its own tests on the iPad. Build in dependency order, one at a time.
+3. **No feature is lost,** in the updated package or in a rebuilt one, unless upstream documents
+   the removal as intended. Compare old and new: configure summary, programs and libraries in the
+   debs, options. Never switch a feature off to get a build through. New features are welcome:
+   keep them on when their dependencies are already here.
+4. **A dependent doesn't work with the new version:**
+   a. A newer version of the dependent works with it: update the dependent too. Stay on its track
+      in `upstream-version-policy.json`; one with a `hold` there moves only with its group, so
+      treat it as having no newer version.
+   b. Otherwise, a patch on our side could solve it: first look at the dependent's upstream
+      (issues, merge requests, main branch). If upstream is already working on it, do not write
+      the workaround: go to c. If nobody is, write the patch (guide section 15) and say so in the
+      report. A fix upstream has already merged can be backported: it is finished.
+   c. Otherwise the severity of what the main update fixes decides:
+      - **High or critical** (the project's own rating; CVSS 7.0 or more if it gives none): take
+        the main update. The dependent waits for its upstream. If the old library has another
+        deb name, keep it installed beside the new one so the dependent still runs, and say that
+        it still uses the vulnerable version. Never let apt remove a dependent to get the update
+        in. Name every package left broken or on the old library first in the report.
+      - **Low, or no security fix:** don't take the main update yet. Undo everything (step 4
+        below) and report `Status: waiting`.
+      - **Moderate:** the owner hasn't decided; do as for low, and list the CVEs under "For the
+        owner" so they can overrule it.
+   Whenever something waits, add a line `Recheck: <date two weeks from tonight, YYYY-MM-DD>`
+   right below the status line, and say what it waits for, with the upstream link. The runner
+   gives the report back to an agent on that date.
 
 ## Steps
 
@@ -33,30 +74,42 @@ in `x11/docs/handoff/FIX_STRATEGIES.md`, iOS facts in `x11/docs/ios-wiki/`.
    `pdftoppm`; an image decoded by a program that links the library. Copy the currently installed
    debs out of `/var/jb/var/cache/apt/archives` or keep them in `build_dist`, so you can roll back.
 3. **Bump and build.** Bump `<PKG>_VERSION`, reset the deb revision to `+ios1`, add the changelog
-   entry (guide section 10), refresh any checksum the recipe pins, sync with
-   `python3 bin/sync-procursus.py /home/pi/repos/Procursus-roothide --only <recipe>` and build with
+   entry at the top of the file, keeping every older entry (guide section 10), refresh any checksum the recipe pins, sync with
+   `python3 bin/sync-procursus.py /home/pi/repos/Procursus-roothide --only <recipe>` (it matches
+   files by name: add debs with another name, e.g. `--only openssl,libssl3`) and build with
    `make rebuild-<recipe>-package` from the Procursus root. Rebase port patches that no longer
    apply (drop the ones upstream has made unnecessary, and say so). Check the result with
    `bin/agent-inspect package <recipe>`.
 4. **If it cannot be built** within the night: restore every file you changed to how it was before
    you started (only your own changes), save your diff as
    `x11/docs/update-reports/<recipe>-<version>.diff`, and write the report with `Status: failed`.
-   Never leave a half-done bump in the recipes: other sessions build from them.
+   Never leave a half-done bump in the recipes: other sessions build from them. Dependents you
+   changed are restored too. If the new version already reached `build_base`, sync the restored
+   recipe and run `make rebuild-<recipe>` (no `-package`: the old debs stay as they are), then
+   remove files only the new version had, so nobody links against it.
 5. **Install and test.** Make sure the LAN repo server is running (guide section 10: port 8080;
-   start it as written there if not), wait for the index, `apt-get update && apt-get install -y` the
-   new debs, then rerun exactly the baseline tests. Compare. A difference that upstream documents
+   start it as written there if not), wait for the index, refresh only our source (others on
+   the iPad are unsigned and fail, which the owner accepts):
+   `apt-get update -o Dir::Etc::sourcelist=sources.list.d/lan-repo.sources -o Dir::Etc::sourceparts=-`,
+   then `apt-get install -y` the new debs and rerun exactly the baseline tests. Compare. A difference that upstream documents
    is not a regression; anything else is.
    - **openssh:** sshd is how you and the owner reach the iPad. Before replacing it, run the new
      `sshd -t` and a second new sshd on port 2222, connect to it with a new session, and only then
      install. After installing, open a new connection on port 22 while your old one is still open.
+   - Remove packages you installed only for the test. The owner doesn't want WebKitGTK or
+     Epiphany kept on the iPad (2026-12-15).
    - Restarting desktop sessions and apps on the iPad is allowed (guide section 9); delete test
      files and screenshots afterwards (screenshots can show the owner's private data).
-6. **On a regression:** reinstall the previous debs on the iPad, leave the bump uncommitted, and
+6. **On a regression,** in the package or in one that depends on it: reinstall the previous debs
+   of everything you updated on the iPad, leave the bump uncommitted, and
    write `Status: regression` with the evidence.
 7. **Commit only when the device tests ran and passed.** Then commit exactly the files you changed
    (recipe, control/changelog, patches, the report) with `git commit -- <paths>` on the current
-   branch, never `git add -A`, never anything from the list of files that were already dirty. If
-   you had to edit one of those, do not commit: say so in the report. Never push, never publish.
+   branch, one commit per package (the updated one first, then each dependent), only after all of
+   them passed, never `git add -A`, never anything from the list of files that were already dirty. If
+   you had to edit one of those, commit none of them (a new library without its rebuilt
+   dependents is a broken state in git): write `Status: tested-uncommitted` and list the
+   files the owner has to commit. Never push, never publish.
 8. **iPad unreachable:** build and package anyway, leave the bump uncommitted, and write
    `Status: awaiting-device-test`. The next night's runner gives the report back to an agent to
    finish steps 2, 5-7. A retest task starts from such a report: read it, test, update it.
@@ -65,7 +118,9 @@ in `x11/docs/handoff/FIX_STRATEGIES.md`, iOS facts in `x11/docs/ios-wiki/`.
 
 Write it to the path given in tonight's task (`x11/docs/update-reports/<recipe>-<version>.md`),
 in plain language, short. The second line block must be the status line, one of:
-`Status: committed`, `Status: awaiting-device-test`, `Status: regression`, `Status: failed`.
+`Status: committed`, `Status: tested-uncommitted` (tests passed, but the files hold the owner's
+uncommitted work), `Status: awaiting-device-test` (only when the device tests did not run),
+`Status: waiting` (not taken yet: a dependent isn't ready), `Status: regression`, `Status: failed`.
 
 ```
 # <recipe> <old> -> <new>
@@ -77,7 +132,8 @@ Date: <night>  Commit: <sha or "none">
 Security fixes in this release (CVE ids, links); documented behaviour changes.
 
 ## What changed here
-Recipe, patches dropped or rebased, debs and versions produced.
+Recipe, patches dropped or rebased, debs and versions produced. Dependents: which were rebuilt or
+updated and why, which needed nothing, which wait. Features lost (with upstream's note) or gained.
 
 ## Tests on the iPad
 What ran, before and after, and the result. Say plainly what you could not test.
