@@ -1,0 +1,13 @@
+Package: poppler-utils
+Version: @DEB_POPPLER_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Section: Graphics
+Priority: optional
+Homepage: https://poppler.freedesktop.org/
+Depends: libpoppler154 (= @DEB_POPPLER_V@), libcairo2, libfreetype6, libiosexec1
+Description: PDF utilities (based on Poppler)
+ Command-line tools for PDF files from Poppler: pdftoppm and pdftocairo
+ (render pages to images), pdfinfo, pdffonts, pdfimages, pdftotext,
+ pdftohtml, pdftops, pdfattach, pdfdetach, pdfseparate and pdfunite.
+ Luciole uses pdftoppm and pdfinfo for PDF thumbnails and details.

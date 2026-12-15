@@ -5,7 +5,8 @@ endif
 # 25.11.0 is the last C++20 poppler (26.01+ is C++23); soname libpoppler.154 (was 140), so the core package is
 # libpoppler154 and the old libpoppler140 stays installable for rollback. libpoppler-glib8 keeps its soname,
 # which is why papers/zathura-pdf-poppler/gimp (glib consumers) need no rebuild.
-# glib bindings only (libpoppler-glib) for Papers; qt5/qt6/cpp frontends, utils, tests,
+# glib bindings (libpoppler-glib) for Papers, and the command-line utils (poppler-utils:
+# pdftoppm/pdfinfo for Luciole's PDF thumbnails and details); qt5/qt6/cpp frontends, tests,
 # and every optional codec that would pull a new lib (nss/gpgme/libcurl/lcms/openjpeg/
 # libtiff/boost) are off. GObject-Introspection is OFF — Papers links poppler-glib
 # directly, not via typelib.
@@ -13,7 +14,7 @@ endif
 SUBPROJECTS      += poppler
 POPPLER_VERSION  := 25.11.0
 POPPLER_SOV      := 154
-DEB_POPPLER_V    ?= $(POPPLER_VERSION)+ios1
+DEB_POPPLER_V    ?= $(POPPLER_VERSION)+ios2
 
 poppler-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://poppler.freedesktop.org/poppler-$(POPPLER_VERSION).tar.xz)
@@ -36,7 +37,7 @@ poppler: poppler-setup cairo libgtkintl libjpeg-turbo
 		-DENABLE_QT5=OFF \
 		-DENABLE_QT6=OFF \
 		-DENABLE_CPP=OFF \
-		-DENABLE_UTILS=OFF \
+		-DENABLE_UTILS=ON \
 		-DBUILD_GTK_TESTS=OFF \
 		-DBUILD_QT5_TESTS=OFF \
 		-DBUILD_QT6_TESTS=OFF \
@@ -57,7 +58,9 @@ poppler: poppler-setup cairo libgtkintl libjpeg-turbo
 endif
 
 poppler-package: poppler-stage
-	rm -rf $(BUILD_DIST)/libpoppler$(POPPLER_SOV) $(BUILD_DIST)/libpoppler-glib8 $(BUILD_DIST)/libpoppler-dev
+	rm -rf $(BUILD_DIST)/libpoppler$(POPPLER_SOV) $(BUILD_DIST)/libpoppler-glib8 $(BUILD_DIST)/libpoppler-dev \
+		$(BUILD_DIST)/poppler-utils
+	mkdir -p $(BUILD_DIST)/poppler-utils/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share
 	mkdir -p $(BUILD_DIST)/libpoppler$(POPPLER_SOV)/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib \
 		$(BUILD_DIST)/libpoppler-glib8/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib \
 		$(BUILD_DIST)/libpoppler-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib
@@ -82,11 +85,20 @@ poppler-package: poppler-stage
 			$(BUILD_DIST)/libpoppler-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib; \
 	fi
 
+	# poppler-utils: pdftoppm, pdfinfo, pdftotext, pdftocairo and the rest, with their man pages.
+	cp -a $(BUILD_STAGE)/poppler/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/bin \
+		$(BUILD_DIST)/poppler-utils/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)
+	cp -a $(BUILD_STAGE)/poppler/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share/man \
+		$(BUILD_DIST)/poppler-utils/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share
+
 	$(call SIGN,libpoppler$(POPPLER_SOV),general.xml)
 	$(call SIGN,libpoppler-glib8,general.xml)
+	$(call SIGN,poppler-utils,general.xml)
 	$(call PACK,libpoppler$(POPPLER_SOV),DEB_POPPLER_V)
 	$(call PACK,libpoppler-glib8,DEB_POPPLER_V)
 	$(call PACK,libpoppler-dev,DEB_POPPLER_V)
-	rm -rf $(BUILD_DIST)/libpoppler$(POPPLER_SOV) $(BUILD_DIST)/libpoppler-glib8 $(BUILD_DIST)/libpoppler-dev
+	$(call PACK,poppler-utils,DEB_POPPLER_V)
+	rm -rf $(BUILD_DIST)/libpoppler$(POPPLER_SOV) $(BUILD_DIST)/libpoppler-glib8 $(BUILD_DIST)/libpoppler-dev \
+		$(BUILD_DIST)/poppler-utils
 
 .PHONY: poppler poppler-package

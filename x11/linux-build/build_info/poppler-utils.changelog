@@ -1,0 +1,6 @@
+poppler-utils (25.11.0+ios2) iphoneos-arm64-rootless; urgency=medium
+
+  * New package: poppler's command-line utilities (ENABLE_UTILS), for
+    Luciole's PDF thumbnails (pdftoppm) and details (pdfinfo).
+
+ -- Xios <root@localhost>  Thu, 10 Dec 2026 08:10:36 +0100
