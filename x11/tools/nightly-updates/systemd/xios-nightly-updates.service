@@ -4,7 +4,7 @@ Description=Xios nightly security updates (x11/tools/nightly-updates)
 [Service]
 Type=oneshot
 ExecStart=/home/pi/repos/jailbreak/x11/tools/nightly-updates/run-nightly.sh
-# Firefox or WebKit can take most of a night; the runner stops starting new
-# packages at 07:00 and each agent has its own timeout.
-TimeoutStartSec=14h
+# The runner starts no new package after 07:00, lets a running one finish, and has its own
+# limit (18h) for an agent that hangs.
+TimeoutStartSec=infinity
 Nice=10

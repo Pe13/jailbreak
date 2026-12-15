@@ -39,22 +39,23 @@ Decide as much of this as you can from release notes and source before building.
    keep them on when their dependencies are already here.
 4. **A dependent doesn't work with the new version:**
    a. A newer version of the dependent works with it: update the dependent too. Stay on its track
-      in `upstream-version-policy.json`; one with a `hold` there moves only with its group, so
-      treat it as having no newer version.
+      in `upstream-version-policy.json`. One with a `hold` there (KDE, Qt, ...) may be rebuilt
+      against the new library, but its version only moves with its group: treat it as having no
+      newer version.
    b. Otherwise, a patch on our side could solve it: first look at the dependent's upstream
       (issues, merge requests, main branch). If upstream is already working on it, do not write
       the workaround: go to c. If nobody is, write the patch (guide section 15) and say so in the
       report. A fix upstream has already merged can be backported: it is finished.
    c. Otherwise the severity of what the main update fixes decides:
       - **High or critical** (the project's own rating; CVSS 7.0 or more if it gives none): take
-        the main update. The dependent waits for its upstream. If the old library has another
-        deb name, keep it installed beside the new one so the dependent still runs, and say that
-        it still uses the vulnerable version. Never let apt remove a dependent to get the update
-        in. Name every package left broken or on the old library first in the report.
-      - **Low, or no security fix:** don't take the main update yet. Undo everything (step 4
-        below) and report `Status: waiting`.
-      - **Moderate:** the owner hasn't decided; do as for low, and list the CVEs under "For the
-        owner" so they can overrule it.
+        the main update. The dependent is incompatible until its upstream adapts; don't build
+        anything to keep it working. Leave it installed, and keep all older debs in `build_dist`:
+        the owner goes back to an older version by hand if they want to. Name every package that
+        no longer works first in the report, with the deb versions to go back to. Simulate the
+        install first (`apt-get install -s`): if apt would remove anything besides the
+        incompatible packages themselves, don't install; report `Status: waiting` with the list.
+      - **Moderate, low, or no security fix:** don't take the main update yet. Undo everything
+        (step 4 below) and report `Status: waiting`, with the CVEs it would have fixed.
    Whenever something waits, add a line `Recheck: <date two weeks from tonight, YYYY-MM-DD>`
    right below the status line, and say what it waits for, with the upstream link. The runner
    gives the report back to an agent on that date.

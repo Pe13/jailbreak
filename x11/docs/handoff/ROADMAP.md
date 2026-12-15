@@ -77,9 +77,11 @@ numbers continue the shared counter used in `niri-noctalia.md`: the next free nu
    newer version works. Otherwise take the main update only for a high-severity fix and let the
    dependent wait; for low severity or no fix, the main update waits. No workaround patch while
    the dependent's upstream is already on it. Written into `agent-prompt.md`.
-71. **Moderate-severity fixes when a dependent isn't ready:** 70 covers high and low only. Take the
-   update, or wait? Until answered the agents wait and list the CVEs in the report. Recommended:
-   wait.
+71. **Nightly updates, details:** answered (owner, 2026-12-15): moderate severity counts as low
+   (the update waits for the dependent). After a high-severity update an incompatible dependent
+   stays incompatible; the owner reinstalls older debs by hand if wanted, so the old debs are
+   kept. 07:00 is the deadline for starting an agent, a running one finishes. Held groups (KDE,
+   Qt) may be rebuilt against a new library, not moved to a new version.
 
 ## P1: Open after the owner's tests
 

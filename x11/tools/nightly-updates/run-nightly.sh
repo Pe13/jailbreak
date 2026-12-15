@@ -10,7 +10,8 @@
 #      interrupted") and device tests missed while the iPad was unreachable ("Status:
 #      awaiting-device-test"), and looks again at what waits for another package's upstream
 #      once the report's "Recheck: YYYY-MM-DD" date has come.
-# It does not start a new package after $XIOS_NIGHTLY_CUTOFF (default 07:00), and it stops
+# It does not start a new package after $XIOS_NIGHTLY_CUTOFF (default 07:00); an agent still
+# running then finishes its work (owner, 2026-12-15). It stops
 # for the night when Claude's usage limit is reached (owner, 2026-12-15): packages not
 # started get no report and stay in the next night's queue.
 #
@@ -26,7 +27,8 @@ HERE="$JB/x11/tools/nightly-updates"
 REPORTS="$JB/x11/docs/update-reports"
 STATE="$HOME/.cache/xios-nightly"
 CUTOFF="${XIOS_NIGHTLY_CUTOFF:-07:00}"
-PER_PACKAGE_TIMEOUT="${XIOS_NIGHTLY_TIMEOUT:-6h}"
+# Only against an agent that hangs: one started just before 07:00 ends before the next 02:00.
+PER_PACKAGE_TIMEOUT="${XIOS_NIGHTLY_TIMEOUT:-18h}"
 # The build needs the cross toolchain (cctools), cargo, po4a (vendor_perl) and pod2man
 # (core_perl); the owner's login shell adds these directories, systemd does not.
 export PATH="$HOME/.local/bin:$HOME/cctools/bin:$HOME/.cargo/bin:/usr/local/bin:/usr/bin:/bin:/usr/bin/vendor_perl:/usr/bin/core_perl"
@@ -82,7 +84,11 @@ model_for() {
 	esac
 }
 
-past_cutoff() { [ "$(date +%H:%M)" \> "$CUTOFF" ] && [ "$(date +%H:%M)" \< "12:00" ]; }
+# The first cutoff after the start, as a moment: an agent may finish in the afternoon, and
+# nothing new may start then either.
+DEADLINE="$(date -d "today $CUTOFF" +%s)"
+[ "$DEADLINE" -gt "$(date +%s)" ] || DEADLINE="$(date -d "tomorrow $CUTOFF" +%s)"
+past_cutoff() { [ "$(date +%s)" -ge "$DEADLINE" ]; }
 
 # Another build in Procursus shares build_base: building beside it corrupts both
 # (AGENT_GUIDE, Subagents). Skip the night instead.
