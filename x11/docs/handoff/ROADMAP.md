@@ -79,9 +79,11 @@ numbers continue the shared counter used in `niri-noctalia.md`: the next free nu
    the dependent's upstream is already on it. Written into `agent-prompt.md`.
 71. **Nightly updates, details:** answered (owner, 2026-12-15): moderate severity counts as low
    (the update waits for the dependent). After a high-severity update an incompatible dependent
-   stays incompatible; the owner reinstalls older debs by hand if wanted, so the old debs are
-   kept. 07:00 is the deadline for starting an agent, a running one finishes. Held groups (KDE,
+   stays incompatible, declared as a versioned `Breaks:` in the updated deb's control so apt
+   enforces it; the owner reinstalls older debs by hand if wanted, so the old debs are kept. 07:00 is the deadline for starting an agent, a running one finishes. Held groups (KDE,
    Qt) may be rebuilt against a new library, not moved to a new version.
+   Settled reports are removed after two weeks; `update-reports/QUEUE.md` lists what a night did
+   not get to, with the reason; IMPORTANT in a report's title means a severe fix is held back.
 
 ## P1: Open after the owner's tests
 

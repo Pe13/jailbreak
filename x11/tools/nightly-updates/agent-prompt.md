@@ -32,7 +32,8 @@ Decide as much of this as you can from release notes and source before building.
    `libtiff.6`; compare with `aarch64-apple-darwin-otool -D`), symbols or struct layouts they use
    changed, they link it statically, or their control pins its version or names a deb that was
    renamed. If none of this holds, leave them alone. A rebuilt package gets a `+iosN` bump, a
-   changelog entry and its own tests on the iPad. Build in dependency order, one at a time.
+   changelog entry, its own tests on the iPad, and a `Depends:` in its control that requires the
+   version it was built against (`libfoo1 (>= <new version>)`) when it can't run on the older one. Build in dependency order, one at a time.
 3. **No feature is lost,** in the updated package or in a rebuilt one, unless upstream documents
    the removal as intended. Compare old and new: configure summary, programs and libraries in the
    debs, options. Never switch a feature off to get a build through. New features are welcome:
@@ -48,12 +49,25 @@ Decide as much of this as you can from release notes and source before building.
       report. A fix upstream has already merged can be backported: it is finished.
    c. Otherwise the severity of what the main update fixes decides:
       - **High or critical** (the project's own rating; CVSS 7.0 or more if it gives none): take
-        the main update. The dependent is incompatible until its upstream adapts; don't build
-        anything to keep it working. Leave it installed, and keep all older debs in `build_dist`:
-        the owner goes back to an older version by hand if they want to. Name every package that
-        no longer works first in the report, with the deb versions to go back to. Simulate the
-        install first (`apt-get install -s`): if apt would remove anything besides the
-        incompatible packages themselves, don't install; report `Status: waiting` with the list.
+        the main update, and declare the incompatibility in the packages, so that apt enforces it
+        (a line in the report does nothing on the iPad). In the updated package's
+        `build_info/<deb>.control`, in the deb that holds the library the dependent uses:
+        `Breaks: <dependent deb> (<= <its newest version>)`, one entry per incompatible deb. Use
+        the version bound, never a bare name, so the adapted dependent installs later without
+        another change here. This also applies when the library's deb was renamed (`libtiff5` ->
+        `libtiff6`): the dependent doesn't stay on the old, vulnerable library. Name each `Breaks`
+        in the changelog. Check the built deb with `dpkg-deb -f <deb> Breaks`.
+        Don't build anything to keep the dependent working, and keep all older debs in
+        `build_dist`: the owner reinstalls the older pair by hand if they want it.
+        Simulate first (`apt-get install -s`): apt will remove the dependents named in `Breaks`,
+        which is intended. If it would remove anything else (a package that needs one of them, a
+        desktop metapackage), don't install; report `Status: waiting` with that list, and start
+        the report's title with IMPORTANT (`# IMPORTANT: <recipe> <old> -> <new>`): a severe fix
+        is held back until the owner decides. Take the word out when that is resolved.
+        The report starts with the packages removed and the exact `apt-get install
+        <deb>=<version> ...` line that brings the older pair back.
+        When a dependent has adapted (a recheck), its new version is above the bound; give it
+        `Depends: <library deb> (>= <the new version>)`, and leave the `Breaks` line in place.
       - **Moderate, low, or no security fix:** don't take the main update yet. Undo everything
         (step 4 below) and report `Status: waiting`, with the CVEs it would have fixed.
    Whenever something waits, add a line `Recheck: <date two weeks from tonight, YYYY-MM-DD>`
@@ -143,5 +157,6 @@ What ran, before and after, and the result. Say plainly what you could not test.
 Anything that needs a decision, or "nothing".
 ```
 
-Do not write about the update anywhere else (not in the handoff files or the roadmap): the
+Write no report to say that nothing was needed. `QUEUE.md` in the report folder belongs to the
+runner: don't edit it. Do not write about the update anywhere else (not in the handoff files or the roadmap): the
 report folder is the place. Leave memory files alone.

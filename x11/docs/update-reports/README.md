@@ -1,7 +1,9 @@
 # Update reports
 
 One report per update attempt, `<recipe>-<version>.md`, written by the nightly security updater
-(`x11/tools/nightly-updates/`, started at 02:00 by a systemd user timer). Its status line says
+(`x11/tools/nightly-updates/`, started at 02:00 by a systemd user timer). A title that starts
+with **IMPORTANT** means a high-severity fix is held back, because installing it would remove more
+than the incompatible packages: read it first. Its status line says
 where it stands:
 
 - `committed`: built, tested on the iPad with no regression, committed (never pushed).
@@ -23,6 +25,15 @@ started get no report and stay in the queue.
 
 Packages that depend on the updated one are rebuilt or updated with it when they need it; the
 rules (owner, 2026-12-15) are in `x11/tools/nightly-updates/agent-prompt.md`.
+
+`QUEUE.md` (not in git, rewritten every night) lists what the updater did not get to or finish,
+and why: usage limit, the 07:00 deadline, another build running, a version lookup that failed. A
+package that needs no update appears nowhere.
+
+Settled reports are removed after two weeks: `committed` ones with no `Recheck:`, and others once
+a newer version of the same recipe is committed. Open ones stay until they are settled. Removed
+reports are in the git history, or in `~/.cache/xios-nightly/rotated-reports/` if they were never
+committed.
 
 What is in scope: recipes marked `"security": true` in
 `x11/linux-build/upstream-version-policy.json`, and only fix releases of the series we ship

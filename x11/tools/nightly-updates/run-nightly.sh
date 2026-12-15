@@ -15,7 +15,9 @@
 # for the night when Claude's usage limit is reached (owner, 2026-12-15): packages not
 # started get no report and stay in the next night's queue.
 #
-# Every run writes x11/docs/update-reports/<pkg>-<version>.md (the agent does).
+# Every attempted update has a report, x11/docs/update-reports/<pkg>-<version>.md (the agent
+# writes it); a package that needs no update gets none. What the night did not get to is in
+# QUEUE.md there, with the reason. Settled reports go after two weeks (rotate-reports.py).
 # Logs: ~/.cache/xios-nightly/<date>/.
 #
 # Usage: run-nightly.sh [--dry-run] [--only <recipe>]
@@ -59,7 +61,19 @@ for t in claude git python3 make po4a pod2man aarch64-apple-darwin-clang aarch64
 		cargo ldid dpkg-deb; do
 	command -v "$t" >/dev/null || missing="$missing $t"
 done
-if [ -n "$missing" ]; then log "missing from PATH:$missing; not starting any build"; exit 1; fi
+# QUEUE.md: what is left over, with the reason. Not for --only runs, which know one package.
+left_file="$LOGDIR/left.tsv"
+: > "$left_file"
+write_queue() {
+	[ -n "$ONLY" ] || [ "$DRY" = 1 ] || \
+		python3 "$HERE/write-queue.py" "$REPORTS/QUEUE.md" "$NIGHT" "$left_file" "$@" >> "$LOG" 2>&1 || \
+		log "could not write QUEUE.md"
+}
+if [ -n "$missing" ]; then
+	log "missing from PATH:$missing; not starting any build"
+	write_queue - "tools missing from its PATH:$missing"
+	exit 1
+fi
 
 # A git tree of the whole worktree (tracked and untracked, not ignored), made in a scratch
 # index so the real one is untouched. Two of them show what an agent changed, even in files
@@ -122,6 +136,7 @@ audit_json="$LOGDIR/audit.json"
 if ! python3 "$JB/x11/linux-build/tools/audit-upstream-versions.py" --security-only --refresh \
 		--format json --output "$audit_json" >> "$LOG" 2>&1; then
 	log "auditor failed; see above"
+	write_queue - "looking up the newest versions failed, see $LOG"
 	exit 1
 fi
 python3 - "$audit_json" "$REPORTS" "$ONLY" >> "$queue_file" <<'PY'
@@ -159,12 +174,25 @@ cat "$recheck_file" >> "$queue_file"
 
 log "queue:"; sed 's/^/    /' "$queue_file" | tee -a "$LOG"
 [ "$DRY" = 1 ] && { log "dry run: stopping before any agent starts"; exit 0; }
-[ -s "$queue_file" ] || { log "nothing to do"; exit 0; }
+python3 "$HERE/rotate-reports.py" "$REPORTS" "$STATE/rotated-reports" 2>&1 | tee -a "$LOG"
+[ -s "$queue_file" ] || { log "nothing to do"; write_queue "$audit_json"; exit 0; }
 
 # 2. Work through it, one agent at a time.
-while IFS=$'\t' read -r kind a b c d; do
-	if past_cutoff; then log "past $CUTOFF: leaving the rest for tomorrow"; break; fi
-	if procursus_busy; then log "a make is running in Procursus: stopping for tonight"; break; fi
+# left <kind> <a> <b> <c> <reason>: one line of QUEUE.md for a queue item
+left() {
+	if [ "$1" = update ]; then printf '%s\t%s\t%s\t%s\n' "$2" "$3" "$4" "$5"
+	else printf '%s\t\t%s (%s)\t%s\n' "${2%-*}" "${2##*-}" "$1" "$5"; fi >> "$left_file"
+}
+mapfile -t items < "$queue_file"
+stop=""   # why the night ended early; set, it sends every remaining item to QUEUE.md
+for item in "${items[@]}"; do
+	IFS=$'\t' read -r kind a b c d <<< "$item"
+	if [ -z "$stop" ] && past_cutoff; then
+		log "past $CUTOFF: leaving the rest for tomorrow"; stop="not started before the $CUTOFF deadline"
+	elif [ -z "$stop" ] && procursus_busy; then
+		log "a make is running in Procursus: stopping for tonight"; stop="not started: another build was running in Procursus"
+	fi
+	if [ -n "$stop" ]; then left "$kind" "$a" "$b" "$c" "$stop"; continue; fi
 	if [ "$kind" = retest ]; then
 		recipe="${a%-*}"; task="Re-run the device tests for the update in report $b (recipe $recipe). It was built on an earlier night while the iPad was unreachable."
 		report="$b"
@@ -196,7 +224,7 @@ $dirty_before"
 	tree_before="$(snapshot)"
 	( cd "$JB" && timeout --kill-after=5m "$PER_PACKAGE_TIMEOUT" \
 		claude -p "$prompt" --model "$model" --permission-mode auto \
-		--output-format text ) > "$alog" 2>&1
+		--output-format text ) > "$alog" 2>&1 < /dev/null
 	rc=$?
 	log "end $recipe rc=$rc; report: $(grep -m1 '^Status:' "$report" 2>/dev/null || echo 'MISSING')"
 	# A retry or resume starts with a report already there: its old status means no new one.
@@ -229,9 +257,12 @@ $dirty_before"
 				} > "$report"
 				log "$recipe left changes; marked interrupted"
 			fi
+			grep -q '^Status: failed' "$report" 2>/dev/null || \
+				left "$kind" "$a" "$b" "$c" "started, then cut off by $why"
 		fi
 		log "stopping for tonight; the rest stays queued"
-		break
+		stop="not started: the night ended at $why"
+		continue
 	fi
 	if [ ! -f "$report" ]; then
 		{
@@ -241,6 +272,9 @@ $dirty_before"
 			echo
 			echo "The agent exited with code $rc without writing this report. Its output is in $alog."
 		} > "$report"
+	elif grep -q '^Status: interrupted' "$report"; then
+		left "$kind" "$a" "$b" "$c" "the agent ended without finishing it, see its report"
 	fi
-done < "$queue_file"
+done
+write_queue "$audit_json"
 log "night done"
