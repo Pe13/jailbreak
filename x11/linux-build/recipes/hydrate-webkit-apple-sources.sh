@@ -1,54 +1,65 @@
 #!/usr/bin/env bash
-# The WebKitGTK release tarball intentionally omits Apple-port files. Cross-configuring the
-# GTK port for a real Darwin/iOS target still selects a small set of shared WTF Apple sources
-# and public headers, so hydrate those exact files from the matching immutable WebKit commit.
+# WebKitGTK 2.54 release tarball hydration (webkitgtk.mk; named hydrate-webkit-apple-sources-modern.sh
+# until 2026-12-08, beside a 2.44-era copy that was deleted). A real Darwin target of the GTK port
+# still selects a few Apple-port files the tarball prunes; restore exactly those from the matching
+# immutable WebKit commit. The list is exactly what WTF/bmalloc/ANGLE CMake asked for in the first
+# 2.54 configure on 2026-10-01 (extend it when a later configure names more). AbortWithReasonSPI.h
+# became spi/darwin/ReasonSPI.h and is kept in the tarball.
 set -euo pipefail
 
-source_root="${1:?usage: hydrate-webkit-apple-sources.sh WEBKIT_SOURCE_ROOT WEBKIT_COMMIT}"
-webkit_commit="${2:?usage: hydrate-webkit-apple-sources.sh WEBKIT_SOURCE_ROOT WEBKIT_COMMIT}"
-raw_base="https://raw.githubusercontent.com/WebKit/WebKit/$webkit_commit/Source/WTF/wtf"
+source_root="${1:?usage: $0 WEBKIT_SOURCE_ROOT WEBKIT_COMMIT}"
+webkit_commit="${2:?usage: $0 WEBKIT_SOURCE_ROOT WEBKIT_COMMIT}"
+raw="https://raw.githubusercontent.com/WebKit/WebKit/$webkit_commit/Source"
 
 files=(
-  darwin/OSLogPrintStream.mm
-  cf/CFURLExtras.h
-  cf/TypeCastsCF.h
-  cf/VectorCF.h
-  cocoa/CrashReporter.h
-  cocoa/Entitlements.h
-  cocoa/NSURLExtras.h
-  cocoa/RuntimeApplicationChecksCocoa.h
-  cocoa/SoftLinking.h
-  cocoa/TollFreeBridging.h
-  cocoa/TypeCastsCocoa.h
-  cocoa/VectorCocoa.h
-  spi/cf/CFBundleSPI.h
-  spi/cf/CFStringSPI.h
-  spi/cocoa/CFXPCBridgeSPI.h
-  spi/cocoa/CrashReporterClientSPI.h
-  spi/cocoa/IOSurfaceSPI.h
-  spi/cocoa/MachVMSPI.h
-  spi/cocoa/NSLocaleSPI.h
-  spi/cocoa/NSObjCRuntimeSPI.h
-  spi/cocoa/SecuritySPI.h
-  spi/cocoa/objcSPI.h
-  spi/darwin/AbortWithReasonSPI.h
-  spi/mac/MetadataSPI.h
-  text/cf/StringConcatenateCF.h
-  text/cf/TextBreakIteratorCF.h
+  WTF/wtf/darwin/OSLogPrintStream.mm
+  WTF/wtf/cf/CFURLExtras.h
+  WTF/wtf/cf/NotificationCenterCF.h
+  WTF/wtf/cf/TypeCastsCF.h
+  WTF/wtf/cf/VectorCF.h
+  WTF/wtf/cocoa/AuditToken.h
+  WTF/wtf/cocoa/CrashReporter.h
+  WTF/wtf/cocoa/Entitlements.h
+  WTF/wtf/cocoa/NSStringExtras.h
+  WTF/wtf/cocoa/NSURLExtras.h
+  WTF/wtf/cocoa/RuntimeApplicationChecksCocoa.h
+  WTF/wtf/cocoa/SoftLinking.h
+  WTF/wtf/cocoa/SpanCocoa.h
+  WTF/wtf/cocoa/TollFreeBridging.h
+  WTF/wtf/cocoa/TypeCastsCocoa.h
+  WTF/wtf/cocoa/VectorCocoa.h
+  WTF/wtf/spi/cf/CFBundleSPI.h
+  WTF/wtf/spi/cf/CFPrivSPI.h
+  WTF/wtf/spi/cf/CFRunLoopSPI.h
+  WTF/wtf/spi/cf/CFStringSPI.h
+  WTF/wtf/spi/cocoa/BOMSPI.h
+  WTF/wtf/spi/cocoa/CFXPCBridgeSPI.h
+  WTF/wtf/spi/cocoa/CrashReporterClientSPI.h
+  WTF/wtf/spi/cocoa/IOReturnSPI.h
+  WTF/wtf/spi/cocoa/IOSurfaceSPI.h
+  WTF/wtf/spi/cocoa/IOTypesSPI.h
+  WTF/wtf/spi/cocoa/MachVMSPI.h
+  WTF/wtf/spi/cocoa/NSLocaleSPI.h
+  WTF/wtf/spi/cocoa/NSObjCRuntimeSPI.h
+  WTF/wtf/spi/cocoa/OSLogSPI.h
+  WTF/wtf/spi/cocoa/SecuritySPI.h
+  WTF/wtf/spi/cocoa/XTSPI.h
+  WTF/wtf/spi/cocoa/objcSPI.h
+  WTF/wtf/spi/mac/MetadataSPI.h
+  WTF/wtf/text/cf/StringConcatenateCF.h
+  WTF/wtf/text/cf/TextBreakIteratorCF.h
+  WTF/wtf/text/cf/TextBreakIteratorCFCharacterCluster.h
+  WTF/wtf/text/cf/TextBreakIteratorCFStringTokenizer.h
+  WTF/wtf/text/cocoa/ContextualizedCFString.h
+  WTF/wtf/text/cocoa/ContextualizedNSString.h
+  bmalloc/bmalloc/ProcessCheck.mm
+  ThirdParty/ANGLE/src/common/apple_platform_utils.mm
 )
 
-echo "==> hydrating WebKit WTF Apple sources from $webkit_commit"
+echo "==> hydrating WebKit Apple-port sources from $webkit_commit"
 for relative in "${files[@]}"; do
-  destination="$source_root/Source/WTF/wtf/$relative"
+  destination="$source_root/Source/$relative"
   [ -f "$destination" ] && continue
   mkdir -p "$(dirname "$destination")"
-  curl -LfsS "$raw_base/$relative" -o "$destination"
+  curl -LfsS "$raw/$relative" -o "$destination"
 done
-
-bmalloc_process_check="$source_root/Source/bmalloc/bmalloc/ProcessCheck.mm"
-if [ ! -f "$bmalloc_process_check" ]; then
-  mkdir -p "$(dirname "$bmalloc_process_check")"
-  curl -LfsS \
-    "https://raw.githubusercontent.com/WebKit/WebKit/$webkit_commit/Source/bmalloc/bmalloc/ProcessCheck.mm" \
-    -o "$bmalloc_process_check"
-fi

@@ -2,6 +2,15 @@
 
 Last checked against `repo/Packages`: 2026-10-25.
 
+> **2026-12-08: renamed.** The 2.44.4 recipe (`recipes/webkitgtk.mk`, `ports/webkitgtk/`,
+> `hydrate-webkit-apple-sources.sh`) was deleted, and the 2.54 one took its names:
+> `recipes/webkitgtk-modern.mk` is now `recipes/webkitgtk.mk`, `ports/webkitgtk-modern/` is
+> `ports/webkitgtk/`, `hydrate-webkit-apple-sources-modern.sh` is
+> `hydrate-webkit-apple-sources.sh`, and the make targets are `webkitgtk`, `webkitgtk-package`
+> and so on (`DEB_WEBKITGTK_V`). The four deb names and their versions continue (2.54.0+ios6).
+> The Docker scripts `build-webkit-modern*.sh` are no longer used. Everything below this note is
+> history and uses the names of its time. Details: `port-review/WEBKIT-RENAME.md`.
+
 ## Current state
 
 - `libwebkit2gtk-4.1-0` and `libjavascriptcoregtk-4.1-0` **2.44.4+ios1** (plus

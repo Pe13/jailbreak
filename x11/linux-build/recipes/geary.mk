@@ -37,7 +37,7 @@ ifneq ($(wildcard $(BUILD_WORK)/geary/.build_complete),)
 geary:
 	@echo "Using previously built Geary."
 else
-geary: geary-setup glib2.0 gmime gtk+3.0 sqlite3 webkitgtk-modern cairo enchant folks gcr3 libgee gnome-online-accounts gspell icu4c iso-codes json-glib libhandy libpeas libsecret libsoup3 libxml2 libstemmer at-spi2-core gdk-pixbuf pango libgtkintl xios-desktop-stublibs
+geary: geary-setup glib2.0 gmime gtk+3.0 sqlite3 webkitgtk cairo enchant folks gcr3 libgee gnome-online-accounts gspell icu4c iso-codes json-glib libhandy libpeas libsecret libsoup3 libxml2 libstemmer at-spi2-core gdk-pixbuf pango libgtkintl xios-desktop-stublibs
 	cd $(BUILD_WORK)/geary/build && XDG_DATA_DIRS="$(BUILD_BASE)/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share:/usr/share:$${XDG_DATA_DIRS:-/usr/local/share:/usr/share}" meson \
 		--cross-file cross.txt \
 		--buildtype=release \

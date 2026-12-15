@@ -1,3 +1,25 @@
+libwebkit2gtk-4.1-0 (2.54.5+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * New upstream fix release 2.54.5 (from 2.54.4): font optical sizing,
+    collapsed table borders under CSS zoom, media over custom URI schemes,
+    the AT-SPI PropertyChanged signal, crash and rendering fixes. No
+    security advisory names this release.
+
+ -- Xios <root@localhost>  Tue, 15 Dec 2026 02:00:00 +0100
+
+libwebkit2gtk-4.1-0 (2.54.4+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * New upstream fix release 2.54.4 (from 2.54.0), for the security fixes
+    of WSA-2026-0007 (fixed in 2.54.3) and the 2.54.1-2.54.4 bug fixes.
+  * Dropped 0031: upstream now guards JSHTMLMediaElementCustom.cpp with
+    ENABLE(VIDEO) itself. Rebased 0032: upstream added the CStringView
+    include in WebKitDownload.cpp.
+  * Tested on the iPad: the jsc shell gives the same output as 2.54.0;
+    Epiphany renders Wikipedia over HTTPS as before, and its helpers exit
+    with the browser.
+
+ -- Xios <root@localhost>  Mon, 14 Dec 2026 02:00:00 +0100
+
 libwebkit2gtk-4.1-0 (2.54.0+ios6) iphoneos-arm64-rootless; urgency=medium
 
   * IPC messages over 2048 bytes were refused by Darwin's datagram sockets

@@ -1,5 +1,10 @@
 # WebKitGTK 2.44.4 -> 2.54: toolchain plan
 
+> 2026-12-08: the 2.44 recipe was deleted and `webkitgtk-modern` was renamed `webkitgtk`
+> (`recipes/webkitgtk.mk`, `ports/webkitgtk`, `hydrate-webkit-apple-sources.sh`). The Docker
+> scripts `build-webkit-modern*.sh` named below are no longer used. Names in this plan are as they
+> were then.
+
 Author: claude-sonnet-5-5 worker, 2026-10-01. Scope: get "Web" (Epiphany 43.1) and Geary 46.0 off
 WebKitGTK 2.44.4, which is a dead series (no 2.44.5+; every WSA advisory since 2025 is unfixed
 there). Max's decision: scope a compiler upgrade, then execute it.

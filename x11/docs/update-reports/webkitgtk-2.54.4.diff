@@ -1,0 +1,110 @@
+diff --git awebkitgtk.mk.orig b/x11/linux-build/recipes/webkitgtk.mk
+index 159b055..dc0c783 100644
+--- awebkitgtk.mk.orig
++++ b/x11/linux-build/recipes/webkitgtk.mk
+@@ -14,11 +14,11 @@ endif
+ # (x11/docs/ios-wiki/jit-memory.md; port-review/O2.md question 1).
+ 
+ SUBPROJECTS       += webkitgtk
+-WEBKITGTK_VERSION := 2.54.0
+-# Immutable commit of tag webkitgtk-2.54.0 (peeled), used to hydrate the files the release
++WEBKITGTK_VERSION := 2.54.4
++# Immutable commit of tag webkitgtk-2.54.4 (peeled), used to hydrate the files the release
+ # tarball prunes for Apple ports.
+-WEBKITGTK_COMMIT  := 5220e80b97a253c60ed899361654142ab5021998
+-DEB_WEBKITGTK_V   ?= $(WEBKITGTK_VERSION)+ios6
++WEBKITGTK_COMMIT  := 9b6e0c31940db29942cba5889f6ec84a1b3360cc
++DEB_WEBKITGTK_V   ?= $(WEBKITGTK_VERSION)+ios1
+ WEBKIT_NINJA_JOBS ?= 6
+ 
+ # libc++ headers, kept private to this recipe. Pinned to the host clang's release line, because
+diff --git alibwebkit2gtk-4.1-0.changelog.orig b/x11/linux-build/build_info/libwebkit2gtk-4.1-0.changelog
+index 9314f30..869d7ff 100644
+--- alibwebkit2gtk-4.1-0.changelog.orig
++++ b/x11/linux-build/build_info/libwebkit2gtk-4.1-0.changelog
+@@ -1,3 +1,16 @@
++libwebkit2gtk-4.1-0 (2.54.4+ios1) iphoneos-arm64-rootless; urgency=medium
++
++  * New upstream fix release 2.54.4 (from 2.54.0), for the security fixes
++    of WSA-2026-0007 (fixed in 2.54.3) and the 2.54.1-2.54.4 bug fixes.
++  * Dropped 0031: upstream now guards JSHTMLMediaElementCustom.cpp with
++    ENABLE(VIDEO) itself. Rebased 0032: upstream added the CStringView
++    include in WebKitDownload.cpp.
++  * Tested on the iPad: the jsc shell gives the same output as 2.54.0;
++    Epiphany renders Wikipedia over HTTPS as before, and its helpers exit
++    with the browser.
++
++ -- Xios <root@localhost>  Mon, 14 Dec 2026 02:00:00 +0100
++
+ libwebkit2gtk-4.1-0 (2.54.0+ios6) iphoneos-arm64-rootless; urgency=medium
+ 
+   * IPC messages over 2048 bytes were refused by Darwin's datagram sockets
+diff --git aseries b/x11/ports/webkitgtk/patches/series
+index 17efe96..4c4e93b 100644
+--- aseries
++++ b/x11/ports/webkitgtk/patches/series
+@@ -20,7 +20,6 @@
+ 0028-angle-cmake-gtk-darwin-ios-platform.patch
+ 0029-angle-display-egl-backend-on-ios.patch
+ 0030-ipc-unix-sockets-on-darwin-gtk.patch
+-0031-webcore-videoless-htmlmediaelement-custom.patch
+ 0032-webkit-gtk-config-fixes-no-libdrm-2022api-off.patch
+ 0033-link-gaps-skia-angle-dmabuf-gtk-darwin.patch
+ 0034-skia-no-cf-bundle-lookup-gtk-ios.patch
+diff --git a0031-webcore-videoless-htmlmediaelement-custom.patch b0031-webcore-videoless-htmlmediaelement-custom.patch
+deleted file mode 100644
+index 1cd7d48..0000000
+--- a0031-webcore-videoless-htmlmediaelement-custom.patch
++++ /dev/null
+@@ -1,21 +0,0 @@
+-From: Xios Project <xios@localhost>
+-Subject: [PATCH] WebCore: guard JSHTMLMediaElementCustom.cpp with ENABLE(VIDEO)
+-
+---- a/Source/WebCore/bindings/js/JSHTMLMediaElementCustom.cpp	2026-10-01 22:26:08
+-+++ b/Source/WebCore/bindings/js/JSHTMLMediaElementCustom.cpp	2026-10-01 22:26:08
+-@@ -24,6 +24,9 @@
+-  */
+- 
+- #include "config.h"
+-+
+-+#if ENABLE(VIDEO)
+-+
+- #include "JSHTMLMediaElement.h"
+- 
+- #include "TrackOpaqueRoot.h"
+-@@ -40,3 +43,5 @@
+- DEFINE_VISIT_ADDITIONAL_CHILDREN_IN_GC_THREAD(JSHTMLMediaElement);
+- 
+- } // namespace WebCore
+-+
+-+#endif // ENABLE(VIDEO)
+diff --git a0032.orig.patch b/x11/ports/webkitgtk/patches/0032-webkit-gtk-config-fixes-no-libdrm-2022api-off.patch
+index 35ed667..8c9573f 100644
+--- a0032.orig.patch
++++ b/x11/ports/webkitgtk/patches/0032-webkit-gtk-config-fixes-no-libdrm-2022api-off.patch
+@@ -1,5 +1,7 @@
+ From: Xios Project <xios@localhost>
+-Subject: [PATCH] WebKitGTK 2.54 config fixes: WKPage key-event typedef off Cocoa, CStringView include, buffer description needs LIBDRM
++Subject: [PATCH] WebKitGTK 2.54 config fixes: WKPage key-event typedef off Cocoa, buffer description needs LIBDRM
++
++The CStringView include in WebKitDownload.cpp was dropped at 2.54.4: upstream has it.
+ 
+ --- a/Source/WebKit/UIProcess/API/C/WKPagePrivate.h	2026-10-01 22:56:56
+ +++ b/Source/WebKit/UIProcess/API/C/WKPagePrivate.h	2026-10-01 22:56:56
+@@ -12,16 +14,6 @@ Subject: [PATCH] WebKitGTK 2.54 config fixes: WKPage key-event typedef off Cocoa
+  typedef void (*WKPageDoAfterProcessingAllPendingKeyEventsFunction)(void* functionContext);
+  WK_EXPORT void WKPageDoAfterProcessingAllPendingKeyEvents(WKPageRef page, void* context, WKPageDoAfterProcessingAllPendingKeyEventsFunction function);
+  
+---- a/Source/WebKit/UIProcess/API/glib/WebKitDownload.cpp	2026-10-01 22:56:56
+-+++ b/Source/WebKit/UIProcess/API/glib/WebKitDownload.cpp	2026-10-01 22:56:56
+-@@ -35,6 +35,7 @@
+- #include <wtf/glib/GWeakPtr.h>
+- #include <wtf/glib/WTFGType.h>
+- #include <wtf/text/CString.h>
+-+#include <wtf/text/CStringView.h>
+- 
+- using namespace WebKit;
+- using namespace WebCore;
+ --- a/Source/WebKit/UIProcess/API/glib/WebKitProtocolHandler.cpp	2026-10-01 22:56:56
+ +++ b/Source/WebKit/UIProcess/API/glib/WebKitProtocolHandler.cpp	2026-10-01 22:56:56
+ @@ -757,7 +757,7 @@

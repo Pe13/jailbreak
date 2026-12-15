@@ -2,49 +2,65 @@ ifneq ($(PROCURSUS),1)
 $(error Use the main Makefile)
 endif
 
-# WebKitGTK 4.1 configure/engine-first port for the Geary 46 lane.
+# WebKitGTK 2.54 (GTK3 API 4.1) for the Epiphany 43 / Geary 46 lane, built with libc++ 23 headers
+# over the system libc++ dylib ("mode B", setup-webkit-libcxx.sh). Until 2026-12-08 this recipe was
+# webkitgtk-modern.mk (ports/webkitgtk-modern, build_work/webkitgtk-modern), beside a 2.44.4
+# webkitgtk.mk that built the same four debs; the 2.44 recipe was deleted and this one took its
+# name. The deb names and their version line are unchanged. Plan and evidence:
+# docs/webkitgtk-toolchain-plan.md.
 #
-# This deliberately exposes configure and component targets before the package
-# target. WebKit is too large to hide host-tool, process-model, and iOS
-# portability failures behind one opaque build. The first milestone uses GTK3 +
-# Cairo, keeps both X11 and Wayland backends, and selects JavaScriptCore's C-loop
-# interpreter because executable-memory JIT tiers are not a credible default for
-# a rootless iOS package.
+# 2.54 renders with Skia only (no Cairo path); JIT stays off with the C-loop interpreter. No JIT
+# lane exists yet; JSC's JIT on Dopamine needs the separated W^X heap Bun's JSC uses
+# (x11/docs/ios-wiki/jit-memory.md; port-review/O2.md question 1).
 
 SUBPROJECTS       += webkitgtk
-# 2.46+ switched to C++23 constructs that the current iOS cctools Clang 14
-# misparses. Geary 46 only requires WebKitGTK 4.1 >= 2.30, so use the newest
-# C++20 release line and keep the compiler upgrade as a separate toolchain job.
-WEBKITGTK_VERSION := 2.44.4
-WEBKITGTK_COMMIT  := e4715b88387c15a3ff8b7cc7a2efbde89c484710
-DEB_WEBKITGTK_V   ?= $(WEBKITGTK_VERSION)+ios2
+WEBKITGTK_VERSION := 2.54.5
+# Immutable commit of tag webkitgtk-2.54.5 (peeled), used to hydrate the files the release
+# tarball prunes for Apple ports.
+WEBKITGTK_COMMIT  := 0916716e063b4a878ca5fc898e97929308156899
+DEB_WEBKITGTK_V   ?= $(WEBKITGTK_VERSION)+ios1
+WEBKIT_NINJA_JOBS ?= 6
 
+# libc++ headers, kept private to this recipe. Pinned to the host clang's release line, because
+# libc++ only supports recent compilers. The tarball is the LLVM source release, unpacked for
+# libcxx/ only.
+# WEBKIT_LIBCXX_DIR and its .complete rule live in cxx-modern-libcxx.mk (shared with kwin).
+
+# Hydration must happen BEFORE the patch stack: patch 0022 builds OSLogPrintStream.mm and patch
+# 0020 includes cocoa/Entitlements.h, both pruned from the tarball.
 webkitgtk-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://webkitgtk.org/releases/webkitgtk-$(WEBKITGTK_VERSION).tar.xz)
 	$(call EXTRACT_TAR,webkitgtk-$(WEBKITGTK_VERSION).tar.xz,webkitgtk-$(WEBKITGTK_VERSION),webkitgtk)
-	# Before DO_PATCH: 0006 patches bmalloc/ProcessCheck.mm, which only exists once hydrated.
 	bash $(BUILD_FIXES)/hydrate-webkit-apple-sources.sh $(BUILD_WORK)/webkitgtk $(WEBKITGTK_COMMIT)
 	$(call DO_PATCH,webkitgtk,webkitgtk,-p1)
+	@# Fail loudly if any patch did not apply (.rej files).
+	@if find $(BUILD_WORK)/webkitgtk -name '*.rej' | grep -q .; then \
+		echo "ERROR: webkitgtk patch stack left rejects"; \
+		find $(BUILD_WORK)/webkitgtk -name '*.rej'; exit 1; fi
 
-webkitgtk-configure: webkitgtk-setup
-	bash $(BUILD_FIXES)/hydrate-webkit-apple-sources.sh $(BUILD_WORK)/webkitgtk $(WEBKITGTK_COMMIT)
+webkitgtk-configure: webkitgtk-setup $(WEBKIT_LIBCXX_DIR)/.complete
 	# Keep CMake/Ninja's build tree so a failed 1,600-step engine build can resume
 	# after a narrow source patch. Version changes are handled by EXTRACT_TAR.
 	# WebKit's FindWayland selects the target scanner from BUILD_BASE when
 	# cross-compiling, then tries to execute that arm64 Mach-O on Linux. Use
 	# Wayland's version-matched build-machine scanner for protocol codegen.
-	# The first WebGL revision stays in WebKitWebProcess. GTK's 2.44 port maps
-	# ENABLE_WEBGL to its bundled ANGLE implementation; a separate GPU process
-	# is not required for initial context/rendering proof.
+	# WebGL stays in WebKitWebProcess (no GPU process). The bundled ANGLE
+	# runs its GL-over-EGL backend on the system ANGLE (Metal), patches 0012,
+	# 0028 and 0029. Never tested on the iPad (port-review/O2.md).
 	cd $(BUILD_WORK)/webkitgtk && cmake -S . -B build -GNinja \
 		$(DEFAULT_CMAKE_FLAGS) \
+		-DCMAKE_CXX_COMPILER=$(WEBKIT_LIBCXX_DIR)/bin/cxx \
 		-DPORT=GTK \
 		-DCMAKE_BUILD_TYPE=Release \
 		-DPKG_CONFIG_EXECUTABLE=$(BUILD_TOOLS)/cross-pkg-config \
 		-DWAYLAND_SCANNER=$(BUILD_WORK)/wayland/native-root/bin/wayland-scanner \
 		-DGETTEXT_MSGFMT_EXECUTABLE=/usr/bin/msgfmt \
 		-DGETTEXT_MSGMERGE_EXECUTABLE=/usr/bin/msgmerge \
-		-DUSE_APPLE_ICU=OFF \
+		-DUSE_GSTREAMER=OFF \
+		-DGLIB_COMPILE_RESOURCES_EXECUTABLE=/usr/bin/glib-compile-resources \
+		-DUSE_SYSTEM_SYSPROF_CAPTURE=OFF \
+		-DUSE_SYSPROF_CAPTURE=OFF \
+		-DUSE_SYSTEM_UNIFDEF=ON \
 		-DUSE_GTK4=OFF \
 		-DENABLE_QUARTZ_TARGET=OFF \
 		-DENABLE_WAYLAND_TARGET=ON \
@@ -93,23 +109,23 @@ ifneq ($(wildcard $(BUILD_WORK)/webkitgtk/.build_complete),)
 webkitgtk:
 	@echo "Using previously built WebKitGTK."
 else
-webkitgtk: webkitgtk-configure
-	cd $(BUILD_WORK)/webkitgtk && ninja -C build -j4 WebKit
+webkitgtk: webkitgtk-configure at-spi2-core cairo gdk-pixbuf gtk+3.0 libgcrypt libsecret libsoup3 libtasn1 libwebp libxslt
+	cd $(BUILD_WORK)/webkitgtk && ninja -C build -j$(WEBKIT_NINJA_JOBS) WebKit
 	+DESTDIR="$(BUILD_STAGE)/webkitgtk" ninja -C $(BUILD_WORK)/webkitgtk/build install
 	$(call AFTER_BUILD,copy)
 endif
 
 webkitgtk-wtf: webkitgtk-configure
-	cd $(BUILD_WORK)/webkitgtk && ninja -C build -j4 WTF
+	cd $(BUILD_WORK)/webkitgtk && ninja -C build -j$(WEBKIT_NINJA_JOBS) WTF
 
 webkitgtk-jsc: webkitgtk-configure
-	cd $(BUILD_WORK)/webkitgtk && ninja -C build -j4 JavaScriptCore
+	cd $(BUILD_WORK)/webkitgtk && ninja -C build -j$(WEBKIT_NINJA_JOBS) JavaScriptCore
 
 webkitgtk-webcore: webkitgtk-configure
-	cd $(BUILD_WORK)/webkitgtk && ninja -C build -j4 WebCore
+	cd $(BUILD_WORK)/webkitgtk && ninja -C build -j$(WEBKIT_NINJA_JOBS) WebCore
 
 webkitgtk-webkit: webkitgtk-configure
-	cd $(BUILD_WORK)/webkitgtk && ninja -C build -j4 WebKit
+	cd $(BUILD_WORK)/webkitgtk && ninja -C build -j$(WEBKIT_NINJA_JOBS) WebKit
 
 webkitgtk-package: webkitgtk-stage
 	rm -rf $(BUILD_DIST)/libjavascriptcoregtk-4.1-0 \
