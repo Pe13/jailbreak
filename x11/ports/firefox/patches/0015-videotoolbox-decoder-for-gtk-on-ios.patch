@@ -1,0 +1,156 @@
+From: Xios Project <xios@localhost>
+Subject: [PATCH] media: VideoToolbox decoders (applemedia) for GTK on iOS
+
+Decode VP9 and H.264 in hardware, as the YouTube app and Ladybird do, instead of on the CPU
+(ffvpx: 70-80% of a core for 1080p-2160p60 VP9).
+
+- configure: MOZ_APPLEMEDIA for toolkit gtk when the target is iOS.
+- AppleVTDecoder: planar software images (as UIKit): the GTK compositors take YCbCr images,
+  MacIOSurfaceImage is for CoreAnimation. The frames are still decoded in hardware.
+  iOS 16 doesn't answer UsingHardwareAcceleratedVideoDecoder (-12900): the session counts
+  as hardware when VTIsHardwareDecodeSupported says so for its codec (and gfxVars allow
+  hardware decoding).
+- AppleDecoderModule: iOS has no VTRegisterSupplementalVideoDecoderIfAvailable; VP9 is
+  answered by VTIsHardwareDecodeSupported for a process signed with
+  com.apple.coremedia.allow-alternate-video-decoder-selection.
+- gfx: hardware decoding is the shared setting (gfxVars::CanUseHardwareVideoDecoding), as
+  on every platform, so MediaCapabilities, MSE's IsVP9Forced and the decoders agree.
+  gfxPlatformGtk required DMABUF and EGL for it and GfxInfo probed VA-API/V4L2; on iOS
+  neither applies (VideoToolbox decodes, frames go out as IOSurfaces or YCbCr images), so
+  the feature follows media.hardware-video-decoding.enabled and the blocklist. Hardware
+  encoding stays off (VA-API's).
+- Link the IOSurface framework (MacIOSurface; UIKit and Cocoa link it from their widgets).
+
+The hardware-selection keys are used as upstream does: the Xcode 27.2 SDK declares them
+from iOS 17/17.4, but iOS 16 exports and honours them, and our SDK is patched accordingly
+(x11/ports/ios-sdk, patch 0001; checked with x11/linux-build/probes-ios-platform/vtkeys.c).
+
+diff -ruN a/dom/media/platforms/apple/AppleDecoderModule.cpp b/dom/media/platforms/apple/AppleDecoderModule.cpp
+--- a/dom/media/platforms/apple/AppleDecoderModule.cpp	2026-12-06 12:54:11.052103870 +0100
++++ b/dom/media/platforms/apple/AppleDecoderModule.cpp	2026-12-06 12:54:11.062493976 +0100
+@@ -292,6 +292,11 @@
+     return false;
+   }();
+   return sRegisterIfAvailable;
++#elif defined(MOZ_WIDGET_GTK)
++  // iOS has no VTRegisterSupplementalVideoDecoderIfAvailable (absent on iOS
++  // 16.6): VP9 is answered by VTIsHardwareDecodeSupported, for a process signed
++  // with com.apple.coremedia.allow-alternate-video-decoder-selection.
++  return true;
+ #else  // iOS
+   return false;
+ #endif
+diff -ruN a/dom/media/platforms/apple/AppleVTDecoder.cpp b/dom/media/platforms/apple/AppleVTDecoder.cpp
+--- a/dom/media/platforms/apple/AppleVTDecoder.cpp	2026-12-06 12:54:11.053821963 +0100
++++ b/dom/media/platforms/apple/AppleVTDecoder.cpp	2026-12-06 12:54:11.064111405 +0100
+@@ -63,7 +63,7 @@
+           aOptions.contains(CreateDecoderParams::Option::LowLatency))),
+       mImageContainer(aImageContainer),
+       mKnowsCompositor(aKnowsCompositor)
+-#ifdef MOZ_WIDGET_UIKIT
++#if defined(MOZ_WIDGET_UIKIT) || (defined(XP_IOS) && defined(MOZ_WIDGET_GTK))
+       ,
+       mUseSoftwareImages(true)
+ #else
+@@ -778,6 +778,21 @@
+     LOG("AppleVTDecoder: maybe hardware accelerated decoding "
+         "(VTSessionCopyProperty query failed {})",
+         static_cast<int>(rv));
++#if defined(XP_IOS) && defined(MOZ_WIDGET_GTK)
++    // iOS 16 doesn't answer the property (-12900). VTIsHardwareDecodeSupported
++    // does, per codec; VP9 and HEVC have no software decoder in VideoToolbox.
++    // The decoder specification asked for hardware only if gfxVars allow it.
++    CMVideoCodecType codecType = kCMVideoCodecType_H264;
++    if (mStreamType == StreamType::VP9) {
++      codecType = kCMVideoCodecType_VP9;
++    } else if (mStreamType == StreamType::HEVC) {
++      codecType = kCMVideoCodecType_HEVC;
++    } else if (mStreamType == StreamType::AV1) {
++      codecType = kCMVideoCodecType_AV1;
++    }
++    mIsHardwareAccelerated = gfx::gfxVars::CanUseHardwareVideoDecoding() &&
++                             VTIsHardwareDecodeSupported(codecType);
++#endif
+   }
+   if (isUsingHW) {
+     CFRelease(isUsingHW);
+diff -ruN a/dom/media/platforms/moz.build b/dom/media/platforms/moz.build
+--- a/dom/media/platforms/moz.build	2026-12-06 12:54:11.055443300 +0100
++++ b/dom/media/platforms/moz.build	2026-12-06 12:54:11.065663552 +0100
+@@ -105,6 +105,9 @@
+         "-framework AudioToolbox",
+         "-framework CoreMedia",
+         "-framework VideoToolbox",
++        # MacIOSurface (gfx/2d), which AppleVTDecoder uses; the UIKit and Cocoa
++        # widgets link it on their own, GTK doesn't.
++        "-framework IOSurface",
+         # For some unknown reason, the documented method of using weak_import
+         # attribute doesn't work with VideoToolbox's functions.
+         # We want to lazily load _VTRegisterSupplementalVideoDecoderIfAvailable
+diff -ruN a/gfx/thebes/gfxPlatformGtk.cpp b/gfx/thebes/gfxPlatformGtk.cpp
+--- a/gfx/thebes/gfxPlatformGtk.cpp	2026-12-06 12:54:11.057121511 +0100
++++ b/gfx/thebes/gfxPlatformGtk.cpp	2026-12-06 12:54:11.067229600 +0100
+@@ -231,6 +231,15 @@
+ }
+ 
+ void gfxPlatformGtk::InitPlatformHardwareVideoConfig() {
++#ifdef XP_IOS
++  // VideoToolbox decodes (AppleDecoderModule), which needs neither EGL nor
++  // DMABUF: its frames reach the compositor as IOSurfaces, or as YCbCr images
++  // with the software compositor. Hardware encoding and zero-copy playback
++  // below are VA-API's.
++  gfxConfig::ForceDisable(Feature::HARDWARE_VIDEO_ENCODING,
++                          FeatureStatus::Unavailable, "Requires DMABUF",
++                          "FEATURE_FAILURE_REQUIRES_DMABUF"_ns);
++#else
+   FeatureState& featureDec =
+       gfxConfig::GetFeature(Feature::HARDWARE_VIDEO_DECODING);
+   if (!gfxVars::UseEGL()) {
+@@ -286,6 +295,7 @@
+   if (featureZeroCopy.IsEnabled()) {
+     gfxVars::SetHwDecodedVideoZeroCopy(true);
+   }
++#endif
+ }
+ 
+ void gfxPlatformGtk::InitWebRenderConfig() {
+diff -ruN a/toolkit/moz.configure b/toolkit/moz.configure
+--- a/toolkit/moz.configure	2026-12-06 12:54:11.059042976 +0100
++++ b/toolkit/moz.configure	2026-12-06 12:54:11.069067843 +0100
+@@ -918,10 +918,13 @@
+ 
+ # Apple platform decoder support
+ # ==============================================================
+-@depends(toolkit)
+-def applemedia(toolkit):
++@depends(toolkit, target)
++def applemedia(toolkit, target):
+     if toolkit in ("cocoa", "uikit"):
+         return True
++    # GTK on iOS: VideoToolbox decodes VP9 and H.264 in hardware.
++    if toolkit == "gtk" and target.os == "iOS":
++        return True
+ 
+ 
+ set_config("MOZ_APPLEMEDIA", applemedia)
+diff -ruN a/widget/gtk/GfxInfo.cpp b/widget/gtk/GfxInfo.cpp
+--- a/widget/gtk/GfxInfo.cpp	2026-12-06 12:54:11.060890609 +0100
++++ b/widget/gtk/GfxInfo.cpp	2026-12-06 12:54:11.070918320 +0100
+@@ -1626,6 +1626,9 @@
+     if (!StaticPrefs::media_hardware_video_decoding_enabled_AtStartup()) {
+       return ret;
+     }
++#ifndef XP_IOS
++    // (iOS has no VA-API or V4L2: VideoToolbox decodes, and
++    // AppleDecoderModule asks it about each codec.)
+     bool probeHWDecode =
+         mIsAccelerated &&
+         (*aStatus == nsIGfxInfo::FEATURE_STATUS_OK ||
+@@ -1641,6 +1644,7 @@
+       *aStatus = nsIGfxInfo::FEATURE_BLOCKED_PLATFORM_TEST;
+       aFailureId = "FEATURE_FAILURE_VIDEO_DECODING_TEST_FAILED";
+     }
++#endif
+   }
+ 
+   return ret;

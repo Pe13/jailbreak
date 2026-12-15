@@ -1,0 +1,132 @@
+From: Xios Project <xios@localhost>
+Subject: [PATCH] ipc: GTK on iOS starts children with posix_spawn over socket channels
+
+Upstream iOS launches content processes as BrowserEngineKit extensions and passes
+Mach ports. GTK on iOS takes the Linux launcher, so the UIKit-only code is guarded by
+MOZ_WIDGET_UIKIT (BrowserEngineKit is linked for UIKit only) and dom.ipc.backend.mach
+is off for GTK.
+
+diff --git a/ipc/chromium/src/base/message_pump_kqueue.cc b/ipc/chromium/src/base/message_pump_kqueue.cc
+index 7159a22..c71e929 100644
+--- a/ipc/chromium/src/base/message_pump_kqueue.cc
++++ b/ipc/chromium/src/base/message_pump_kqueue.cc
+@@ -6,7 +6,7 @@
+ 
+ #include <sys/errno.h>
+ 
+-#ifdef XP_IOS
++#if defined(XP_IOS) && defined(MOZ_WIDGET_UIKIT)
+ #  include <BrowserEngineCore/BEkevent.h>
+ #endif
+ 
+@@ -24,7 +24,7 @@ namespace {
+ // sandbox, so instead we use `be_kevent64` from the BrowserEngineCore library.
+ static int platform_kevent64(int fd, const kevent64_s* changelist, int nchanges,
+                              kevent64_s* eventlist, int nevents, int flags) {
+-#ifdef XP_IOS
++#if defined(XP_IOS) && defined(MOZ_WIDGET_UIKIT)
+   return be_kevent64(fd, changelist, nchanges, eventlist, nevents, flags);
+ #else
+   return kevent64(fd, changelist, nchanges, eventlist, nevents, flags, nullptr);
+diff --git a/ipc/glue/GeckoChildProcessHost.cpp b/ipc/glue/GeckoChildProcessHost.cpp
+index 00dda54..fdc5c2e 100644
+--- a/ipc/glue/GeckoChildProcessHost.cpp
++++ b/ipc/glue/GeckoChildProcessHost.cpp
+@@ -122,7 +122,7 @@ static bool ShouldHaveDirectoryService() {
+   return GeckoProcessType_Default == XRE_GetProcessType();
+ }
+ 
+-#ifdef XP_IOS
++#if defined(XP_IOS) && defined(MOZ_WIDGET_UIKIT)
+ // Hack to ensure environment variables are copied into child processes on iOS.
+ extern char** environ;
+ #endif
+@@ -137,7 +137,7 @@ struct LaunchResults {
+ #ifdef XP_MACOSX
+   task_t mChildTask = MACH_PORT_NULL;
+ #endif
+-#ifdef XP_IOS
++#if defined(XP_IOS) && defined(MOZ_WIDGET_UIKIT)
+   Maybe<ExtensionKitProcess> mExtensionKitProcess;
+   DarwinObjectPtr<xpc_connection_t> mXPCConnection;
+   UniqueBEProcessCapabilityGrant mForegroundCapabilityGrant;
+@@ -438,7 +438,7 @@ GeckoChildProcessHost::~GeckoChildProcessHost() {
+       mach_port_deallocate(mach_task_self(), mChildTask);
+     }
+ #endif
+-#if defined(XP_IOS)
++#if defined(XP_IOS) && defined(MOZ_WIDGET_UIKIT)
+     if (mForegroundCapabilityGrant) {
+       mForegroundCapabilityGrant.reset();
+     }
+@@ -932,7 +932,7 @@ bool GeckoChildProcessHost::AsyncLaunch(
+ #ifdef XP_MACOSX
+                     this->mChildTask = aResults.mChildTask;
+ #endif
+-#ifdef XP_IOS
++#if defined(XP_IOS) && defined(MOZ_WIDGET_UIKIT)
+                     this->mExtensionKitProcess = aResults.mExtensionKitProcess;
+                     this->mXPCConnection = aResults.mXPCConnection;
+                     this->mForegroundCapabilityGrant =
+@@ -1522,7 +1522,7 @@ RefPtr<ProcessLaunchPromise> PosixProcessLauncher::DoLaunch() {
+ }
+ #endif  // XP_UNIX
+ 
+-#ifdef XP_IOS
++#if defined(XP_IOS) && defined(MOZ_WIDGET_UIKIT)
+ Result<Ok, LaunchError> IosProcessLauncher::DoSetup() {
+   Result<Ok, LaunchError> aError = PosixProcessLauncher::DoSetup();
+   if (aError.isErr()) {
+diff --git a/ipc/glue/GeckoChildProcessHost.h b/ipc/glue/GeckoChildProcessHost.h
+index 5c8a527..5bacbbe 100644
+--- a/ipc/glue/GeckoChildProcessHost.h
++++ b/ipc/glue/GeckoChildProcessHost.h
+@@ -31,7 +31,7 @@
+ #include "nsXULAppAPI.h"  // for GeckoProcessType
+ #include "nsString.h"
+ 
+-#if defined(XP_IOS)
++#if defined(XP_IOS) && defined(MOZ_WIDGET_UIKIT)
+ #  include "mozilla/ipc/ExtensionKitUtils.h"
+ #endif
+ 
+diff --git a/ipc/glue/moz.build b/ipc/glue/moz.build
+index af0c486..2b6789c 100644
+--- a/ipc/glue/moz.build
++++ b/ipc/glue/moz.build
+@@ -150,7 +150,7 @@ if CONFIG["OS_ARCH"] != "WINNT":
+         "FileDescriptorShuffle.cpp",
+     ]
+ 
+-if CONFIG["TARGET_OS"] == "iOS":
++if CONFIG["TARGET_OS"] == "iOS" and CONFIG["MOZ_WIDGET_TOOLKIT"] == "uikit":
+     EXPORTS.mozilla.ipc += [
+         "ExtensionKitUtils.h",
+     ]
+@@ -293,7 +293,8 @@ FINAL_LIBRARY = "xul"
+ 
+ if CONFIG["TARGET_OS"] == "OSX":
+     OS_LIBS += ["bsm"]  # for audit_token_to_pid
+-elif CONFIG["TARGET_OS"] == "iOS":
++# ExtensionKit process launching (UIKit only; GTK on iOS uses posix_spawn).
++elif CONFIG["TARGET_OS"] == "iOS" and CONFIG["MOZ_WIDGET_TOOLKIT"] == "uikit":
+     OS_LIBS += ["-framework BrowserEngineKit"]
+ elif CONFIG["MOZ_WIDGET_TOOLKIT"] == "android":
+     OS_LIBS += ["android"]
+diff --git a/modules/libpref/init/StaticPrefList.yaml b/modules/libpref/init/StaticPrefList.yaml
+index 233832b..968aad8 100644
+--- a/modules/libpref/init/StaticPrefList.yaml
++++ b/modules/libpref/init/StaticPrefList.yaml
+@@ -3697,7 +3697,12 @@
+ # Only read once at startup by IOThreadParent's constructor.
+ - name: dom.ipc.backend.mach
+   type: bool
++#if defined(MOZ_WIDGET_GTK)
++  # GTK on iOS starts children with posix_spawn, which can't pass a Mach port.
++  value: false
++#else
+   value: @IS_IOS@
++#endif
+   mirror: never
+ #endif
+ 

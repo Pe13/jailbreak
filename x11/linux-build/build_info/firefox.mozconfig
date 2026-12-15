@@ -1,0 +1,62 @@
+# firefox.mozconfig: desktop Firefox (browser/, GTK3, Wayland only) for the iPad,
+# cross-built on Linux. Consumed by recipes/firefox.mk, which fills in the @...@ values.
+# ROADMAP R26 has the plan and the state of the port.
+
+ac_add_options --enable-application=browser
+ac_add_options --target=aarch64-apple-ios
+ac_add_options --host=@HOST_RUST_TRIPLE@
+# patch 0001 offers the GTK toolkits on iOS; UIKit stays upstream's default.
+ac_add_options --enable-default-toolkit=cairo-gtk3-wayland-only
+
+# Upstream's iOS minimum is 18.4; the iPad runs 16.6. Upstream code that calls newer
+# APIs is caught at compile time (-Werror=unguarded-availability-new below).
+ac_add_options --enable-ios-target=16.0
+ac_add_options --with-ios-sdk=@IOS_SDK@
+
+ac_add_options --enable-optimize
+ac_add_options --enable-release
+ac_add_options --disable-debug
+ac_add_options --disable-tests
+ac_add_options --disable-crashreporter
+ac_add_options --disable-updater
+# The program name: the Wayland app_id (KWin finds the window's icon through
+# firefox.desktop by it) and the remote-control name. Upstream's default for an
+# unofficial build is firefox-default.
+export MOZ_APP_REMOTINGNAME=firefox
+ac_add_options --disable-bootstrap
+# No content sandbox: macOS's seatbelt profiles don't apply, and the app runs unsandboxed.
+ac_add_options --disable-sandbox
+# For now: the system allocator, no RLBox wasm sandbox (needs a wasm clang and a WASI
+# sysroot), no LTO (memory), no sccache.
+ac_add_options --disable-jemalloc
+ac_add_options --without-wasm-sandboxed-libraries
+ac_add_options --with-libclang-path=@HOST_LIBCLANG_DIR@
+ac_add_options --with-system-zlib
+# Sound through the desktop's PulseAudio server, like the other apps (patch 0018). The
+# Darwin default, AudioUnit, is silent from a plain process and interrupts xios-audiod.
+ac_add_options --enable-audio-backends=pulseaudio
+
+# The cross toolchain: host clang with the iOS target and SDK, cctools ld64.
+CC="@HOST_CLANG@ -target arm64-apple-ios16.0 -isysroot @IOS_SDK@ -B@CCTOOLS_BIN@ -Werror=unguarded-availability-new"
+CXX="@HOST_CLANGXX@ -target arm64-apple-ios16.0 -isysroot @IOS_SDK@ -stdlib=libc++ -B@CCTOOLS_BIN@ -Werror=unguarded-availability-new"
+HOST_CC=clang
+HOST_CXX=clang++
+AR="@CROSS_PREFIX@-ar"
+RANLIB="@CROSS_PREFIX@-ranlib"
+STRIP="@CROSS_PREFIX@-strip"
+OTOOL="@CROSS_PREFIX@-otool"
+NODEJS="@NODEJS@"
+# compiler-rt for iOS (___isPlatformVersionAtLeast, behind @available), which Apple's clang
+# links by itself; the host clang has no Darwin runtime. From the Swift toolchain.
+# The rpaths: ANGLE first, for Gecko's and gfxtest's dlopen("libEGL.dylib") by bare name
+# (dyld searches the caller's LC_RPATH, probe dlopen-leaf), ahead of the Procursus
+# libraries so a future libEGL there can't win; then GTK and the other Procursus
+# libraries (@rpath install names). No DYLD_LIBRARY_PATH, which children would inherit.
+LDFLAGS="@CLANG_RT_IOS@ -Wl,-rpath,@ANGLE_LIBDIR@ -Wl,-rpath,@SYS_LIBDIR@"
+
+# Two -Clink-arg tokens: cargo splits RUSTFLAGS on spaces (see mozjs115-jit.mozconfig).
+# xios_gtk: WebRender's crates take the generic Unix path (FreeType fonts, no Core
+# Animation) instead of the iOS one, as GTK Gecko expects (patch 0006).
+export RUSTFLAGS="-Clink-arg=-isysroot -Clink-arg=@IOS_SDK@ --cfg xios_gtk"
+export IPHONEOS_DEPLOYMENT_TARGET=16.0
+mk_add_options MOZ_OBJDIR=@MOZ_OBJDIR@

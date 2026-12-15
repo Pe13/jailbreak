@@ -1,0 +1,238 @@
+From: Xios Project <xios@localhost>
+Subject: [PATCH] fonts: one face per variable system font, one mapping per file on iOS
+
+Signing in to claude.ai with Google crashed a content process: it ran out of
+address space (mmap failed with ENOMEM, then any allocation), and the crash
+landed in FreeType, fontconfig, Rust code or moz_xmalloc. The iOS crash report
+showed 9.3 GiB of mapped files; the process had mapped
+/System/Library/Fonts/CoreUI/SFUI.ttf (8 MB) over 700 times.
+
+fontconfig lists every named instance of a variable font as its own pattern
+next to the variable font itself, and iOS system fonts have hundreds of them
+(746 of 1,385 patterns on iOS 16.6; SFUI.ttf alone has 368). Firefox makes a
+font entry for each; once a family is used, every entry gets its own FreeType
+face and FT_MM_Var (SetupVariationRanges) and HarfBuzz face, and FT_New_Face
+and hb_face_create_from_file_or_fail each map the whole file. Font fallback
+searches all of them. Linux has the address space for this; iOS doesn't.
+
+On GTK/iOS:
+- Skip named-instance patterns when building the font list, keeping the
+  variable font, which covers the same weights and widths through its axes.
+  This is what Firefox gets from CoreText on macOS. GetFontProperties reads
+  the variable pattern's weight and width ranges, which upstream ignores (it
+  relies on the named instances), so CSS font-weight and font-stretch still
+  select along the axes.
+- Map each font file once per process (Factory::GetSharedFontFile) and create
+  FreeType faces (NewFTFace, and so SharedFTFace::CloneFace) and HarfBuzz
+  faces (GetHBFace) from that mapping. The mappings stay for the life of the
+  process.
+
+Measured on iOS 16.6, test copy on claude.ai/login, largest content process:
+unpatched 727 SFUI.ttf mappings, 5,677 regions, then the crash; with only the
+shared mapping, 1 mapping but 49,473 regions (47,103 MALLOC_LARGE, FreeType
+faces) and a 3.76 GiB footprint; with both, 1,993 regions, 3.57 GiB
+addressable, no crash. "System Font" at weights 100-900, widths 75-125% and
+italic renders as with the named instances.
+
+diff --git a/gfx/2d/2D.h b/gfx/2d/2D.h
+--- a/gfx/2d/2D.h
++++ b/gfx/2d/2D.h
+@@ -2432,6 +2432,13 @@
+ 
+   static FT_Face NewFTFace(FT_Library aFTLibrary, const char* aFileName,
+                            int aFaceIndex);
++#  ifdef XP_IOS
++  // The font file at aFileName, mapped read-only once per process and shared
++  // by every FreeType and HarfBuzz face made from it; it stays mapped for the
++  // life of the process. False if the file can't be opened or mapped.
++  static bool GetSharedFontFile(const char* aFileName, const uint8_t** aData,
++                                uint32_t* aLength);
++#  endif
+   static already_AddRefed<SharedFTFace> NewSharedFTFace(const char* aFilename,
+                                                         int aFaceIndex);
+   static FT_Face NewFTFaceFromData(FT_Library aFTLibrary, const uint8_t* aData,
+diff --git a/gfx/2d/Factory.cpp b/gfx/2d/Factory.cpp
+--- a/gfx/2d/Factory.cpp
++++ b/gfx/2d/Factory.cpp
+@@ -3,6 +3,15 @@
+  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+ 
+ #include <cstring>
++#ifdef XP_IOS
++#  include <fcntl.h>
++#  include <sys/mman.h>
++#  include <sys/stat.h>
++#  include <unistd.h>
++#  include <string>
++#  include <unordered_map>
++#  include "mozilla/StaticMutex.h"
++#endif
+ 
+ #include "2D.h"
+ #include "Swizzle.h"
+@@ -533,8 +542,62 @@
+   mFTLock.Unlock();
+ }
+ 
++#  ifdef XP_IOS
++// One read-only mapping per font file. FT_New_Face and HarfBuzz's
++// hb_face_create_from_file_or_fail map the whole file for every face, and a
++// variable system font lists hundreds of named instances as separate faces
++// (SFUI.ttf: 8 MB, 369 instances), each also cloned per set of variations.
++// Font fallback creates a face for every one it searches, so a content process
++// mapped SFUI.ttf over 700 times (9.3 GiB of mapped files) and ran out of
++// address space, which iOS caps far below Linux. All system fonts together are
++// a few hundred MB, so keeping each mapped once is cheap.
++bool Factory::GetSharedFontFile(const char* aFileName, const uint8_t** aData,
++                                uint32_t* aLength) {
++  struct Mapping {
++    const uint8_t* mData;
++    uint32_t mLength;
++  };
++  static StaticMutex sLock MOZ_UNANNOTATED;
++  static std::unordered_map<std::string, Mapping>* sFiles;
++  StaticMutexAutoLock lock(sLock);
++  if (!sFiles) {
++    sFiles = new std::unordered_map<std::string, Mapping>();
++  }
++  auto it = sFiles->find(aFileName);
++  if (it == sFiles->end()) {
++    int fd = open(aFileName, O_RDONLY | O_CLOEXEC);
++    if (fd < 0) {
++      return false;
++    }
++    struct stat st;
++    void* data = MAP_FAILED;
++    if (fstat(fd, &st) == 0 && st.st_size > 0 && st.st_size <= UINT32_MAX) {
++      data = mmap(nullptr, st.st_size, PROT_READ, MAP_PRIVATE, fd, 0);
++    }
++    close(fd);
++    if (data == MAP_FAILED) {
++      return false;
++    }
++    it = sFiles
++             ->emplace(aFileName, Mapping{static_cast<const uint8_t*>(data),
++                                          uint32_t(st.st_size)})
++             .first;
++  }
++  *aData = it->second.mData;
++  *aLength = it->second.mLength;
++  return true;
++}
++#  endif
++
+ FT_Face Factory::NewFTFace(FT_Library aFTLibrary, const char* aFileName,
+                            int aFaceIndex) {
++#  ifdef XP_IOS
++  const uint8_t* data;
++  uint32_t length;
++  if (GetSharedFontFile(aFileName, &data, &length)) {
++    return NewFTFaceFromData(aFTLibrary, data, length, aFaceIndex);
++  }
++#  endif
+   StaticMutexAutoLock lock(mFTLock);
+   if (!aFTLibrary) {
+     aFTLibrary = mFTLibrary;
+diff --git a/gfx/thebes/gfxFcPlatformFontList.cpp b/gfx/thebes/gfxFcPlatformFontList.cpp
+--- a/gfx/thebes/gfxFcPlatformFontList.cpp
++++ b/gfx/thebes/gfxFcPlatformFontList.cpp
+@@ -283,6 +283,26 @@
+   }
+   *aWidth = WidthRange(MapFcWidth(width));
+ 
++#if defined(XP_IOS) && defined(MOZ_WIDGET_GTK)
++  // A variable font's pattern holds its weight and width as ranges (from its
++  // 'wght' and 'wdth' axes). Upstream reads only single values and relies on
++  // the named-instance patterns for the other weights and widths; we drop
++  // those (see ShouldSkipNamedInstance), so the variable face itself must
++  // cover the ranges. fontconfig's width is already a CSS percentage.
++  FcRange* range;
++  double begin, end;
++  if (FcPatternGetRange(aFontPattern, FC_WEIGHT, 0, &range) == FcResultMatch &&
++      FcRangeGetDouble(range, &begin, &end)) {
++    *aWeight =
++        WeightRange(FontWeight::FromFloat(FcWeightToOpenTypeDouble(begin)),
++                    FontWeight::FromFloat(FcWeightToOpenTypeDouble(end)));
++  }
++  if (FcPatternGetRange(aFontPattern, FC_WIDTH, 0, &range) == FcResultMatch &&
++      FcRangeGetDouble(range, &begin, &end)) {
++    *aWidth = WidthRange(FontWidth::FromFloat(begin), FontWidth::FromFloat(end));
++  }
++#endif
++
+   // italic
+   int slant;
+   if (FcPatternGetInteger(aFontPattern, FC_SLANT, 0, &slant) != FcResultMatch) {
+@@ -492,7 +512,24 @@
+       // HarfBuzz < 15.1.0 didn't strip the high 16 bits when validating the
+       // face count, so in old versions we mask out the high 16 bits when
+       // creating the face, then set the face index manually afterwards.
+-#if HB_VERSION_ATLEAST(15, 1, 0)
++#ifdef XP_IOS
++      // One mapping per file, shared with FreeType (Factory::GetSharedFontFile).
++      // The face index is masked and set afterwards, as upstream does for
++      // HarfBuzz < 15.1.0, which is right for every HarfBuzz version.
++      const uint8_t* data;
++      uint32_t length;
++      if (gfx::Factory::GetSharedFontFile((const char*)filename, &data,
++                                          &length)) {
++        hb_blob_t* blob = hb_blob_create((const char*)data, length,
++                                         HB_MEMORY_MODE_READONLY, nullptr,
++                                         nullptr);
++        face = hb_face_create_or_fail(blob, index & 0xFFFF);
++        hb_blob_destroy(blob);
++        if (face) {
++          hb_face_set_index(face, index);
++        }
++      }
++#elif HB_VERSION_ATLEAST(15, 1, 0)
+       face = hb_face_create_from_file_or_fail((const char*)filename, index);
+ #else
+       face = hb_face_create_from_file_or_fail((const char*)filename,
+@@ -1610,6 +1647,22 @@
+          !FcStrCmp(format, ToFcChar8Ptr("PCF"));
+ }
+ 
++#if defined(XP_IOS) && defined(MOZ_WIDGET_GTK)
++// Whether a pattern is a named instance of a variable font. fontconfig lists
++// every named instance as its own pattern next to the variable font itself,
++// and iOS system fonts have hundreds of them (SFUI.ttf has 368). Each becomes
++// a font entry with its own FreeType face and FT_MM_Var once the family is
++// used, which in font fallback exhausted a content process's address space.
++// Keep only the variable font, which covers the same weights and widths
++// through its axes; this is also what Firefox sees from CoreText on macOS.
++static bool ShouldSkipNamedInstance(FcPattern* aPattern) {
++  FcBool value;
++  return FcPatternGetBool(aPattern, FC_NAMED_INSTANCE, 0, &value) ==
++             FcResultMatch &&
++         value;
++}
++#endif
++
+ void gfxFcPlatformFontList::AddFontSetFamilies(FcFontSet* aFontSet,
+                                                const SandboxPolicy* aPolicy,
+                                                bool aAppFonts) {
+@@ -1651,6 +1704,11 @@
+     if (ShouldSkipLegacyFont(pattern)) {
+       continue;
+     }
++#if defined(XP_IOS) && defined(MOZ_WIDGET_GTK)
++    if (ShouldSkipNamedInstance(pattern)) {
++      continue;
++    }
++#endif
+ 
+     AddPatternToFontList(pattern, lastFamilyName, familyName, fontFamily,
+                          aAppFonts);
+@@ -2125,6 +2183,11 @@
+       if (ShouldSkipLegacyFont(pattern)) {
+         continue;
+       }
++#if defined(XP_IOS) && defined(MOZ_WIDGET_GTK)
++      if (ShouldSkipNamedInstance(pattern)) {
++        continue;
++      }
++#endif
+ 
+       // Clone the pattern, because we can't operate on the one belonging to
+       // the FcFontSet directly.

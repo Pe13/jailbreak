@@ -1,0 +1,320 @@
+From: Xios Project <xios@localhost>
+Subject: [PATCH] ipc: GTK on iOS: descriptor shared memory, posix_spawn, task_for_pid broker
+
+GTK on iOS runs Firefox's socket channels (dom.ipc.backend.mach is off, patch 0003)
+and needs what that implies on Darwin:
+- Shared memory is file descriptors (SharedMemoryPlatform_posix.cpp, shm_open +
+  shm_unlink): Wayland's wl_shm takes a descriptor, and descriptors cross the
+  socket like on Linux, startup arguments included.
+- base::LaunchApp is macOS's posix_spawn one (process_util_mac.mm);
+  process_util_ios.cpp is a stub. responsibility_spawnattrs_setdisclaim doesn't
+  exist on iOS (checked on iOS 16.6, x11/linux-build/probes-ios-platform/sysapis.c).
+  posix_spawn_file_actions_addchdir_np does, though the SDK marks it unavailable:
+  the SDK is patched (x11/ports/ios-sdk, patch 0002).
+- The remaining Mach rights (semaphores) go through macOS's broker, which needs the
+  child's task port. A process can't send its own task port on iOS, but the parent
+  gets it with task_for_pid after posix_spawn: Firefox's processes are signed with
+  get-task-allow (x11/linux-build/probes-ios-platform).
+- The crash reporter's thread id is a plain id, as on Linux: thread ports are
+  immovable on iOS 15 and later, and moving one ended every content process.
+- Children are reaped by the SIGCHLD process watcher, as on macOS
+  (process_watcher_posix_sigchld.cc). iOS builds took the no-op watcher meant for
+  BrowserEngineKit extensions, so every exited child stayed a zombie until Firefox
+  quit, and a child that didn't exit was never killed. A child whose task port
+  can't be taken is killed and reaped instead of left running.
+
+--- a/dom/ipc/NativeThreadId.h	2026-11-18 23:06:17.000000000 +0100
++++ b/dom/ipc/NativeThreadId.h	2026-12-05 18:50:49.654084093 +0100
+@@ -5,18 +5,18 @@
+ #ifndef mozilla_dom_NativeThreadId_h
+ #define mozilla_dom_NativeThreadId_h
+ 
+-#if defined(XP_DARWIN)
++#if defined(XP_DARWIN) && !defined(MOZ_WIDGET_GTK)
+ #  include "mozilla/UniquePtrExtensions.h"
+ #else
+ #  include "nsExceptionHandler.h"
+-#endif  // defined(XP_DARWIN)
++#endif  // defined(XP_DARWIN) && !defined(MOZ_WIDGET_GTK)
+ 
+ namespace mozilla::dom {
+-#if defined(XP_DARWIN)
++#if defined(XP_DARWIN) && !defined(MOZ_WIDGET_GTK)
+ typedef mozilla::UniqueMachSendRight NativeThreadId;
+ #else
+ typedef CrashReporter::ThreadId NativeThreadId;
+-#endif  // defined(XP_DARWIN)
++#endif  // defined(XP_DARWIN) && !defined(MOZ_WIDGET_GTK)
+ }  // namespace mozilla::dom
+ 
+ #endif
+--- a/ipc/chromium/moz.build	2026-11-18 23:06:18.000000000 +0100
++++ b/ipc/chromium/moz.build	2026-12-05 18:50:56.822865136 +0100
+@@ -69,7 +69,11 @@
+         "src/chrome/common/ipc_channel_posix.cc",
+     ]
+ 
+-    if CONFIG["TARGET_OS"] in ("Android", "iOS"):
++    # GTK on iOS starts its children with posix_spawn and must reap them, as
++    # macOS does (UIKit's children are BrowserEngineKit extensions).
++    if CONFIG["TARGET_OS"] == "Android" or (
++        CONFIG["TARGET_OS"] == "iOS" and CONFIG["MOZ_WIDGET_TOOLKIT"] != "gtk"
++    ):
+         UNIFIED_SOURCES += [
+             "src/chrome/common/process_watcher_dummy.cc",
+         ]
+@@ -102,9 +106,16 @@
+     ]
+ 
+ if CONFIG["TARGET_OS"] == "iOS":
+-    UNIFIED_SOURCES += [
+-        "src/base/process_util_ios.cpp",
+-    ]
++    if CONFIG["MOZ_WIDGET_TOOLKIT"] == "gtk":
++        # GTK on iOS starts its children with posix_spawn, as macOS does
++        # (UIKit goes through BrowserEngineKit instead).
++        UNIFIED_SOURCES += [
++            "src/base/process_util_mac.mm",
++        ]
++    else:
++        UNIFIED_SOURCES += [
++            "src/base/process_util_ios.cpp",
++        ]
+ 
+ if CONFIG["TARGET_KERNEL"] in ("DragonFly", "FreeBSD", "NetBSD", "OpenBSD"):
+     SOURCES += [
+--- a/ipc/chromium/src/base/process_util_mac.mm	2026-11-18 23:06:18.000000000 +0100
++++ b/ipc/chromium/src/base/process_util_mac.mm	2026-12-05 18:50:49.654166593 +0100
+@@ -117,6 +117,9 @@
+   }
+ #endif
+ 
++  // responsibility_spawnattrs_setdisclaim doesn't exist on iOS (absent on iOS
++  // 16.6: x11/linux-build/probes-ios-platform/sysapis.c).
++#if defined(XP_MACOSX)
+   if (options.disclaim) {
+     int err = responsibility_spawnattrs_setdisclaim(&spawnattr, 1);
+     if (err != 0) {
+@@ -124,6 +127,7 @@
+       return Err(LaunchError("responsibility_spawnattrs_setdisclaim", err));
+     }
+   }
++#endif
+ 
+   // Prevent the child process from inheriting any file descriptors
+   // that aren't named in `file_actions`.  (This is an Apple-specific
+--- a/ipc/glue/CrashReporterClient.cpp	2026-11-18 23:06:18.000000000 +0100
++++ b/ipc/glue/CrashReporterClient.cpp	2026-12-05 18:50:49.654204306 +0100
+@@ -35,11 +35,11 @@
+ }
+ 
+ static dom::NativeThreadId CurrentNativeThreadId() {
+-#if defined(XP_DARWIN)
++#if defined(XP_DARWIN) && !defined(MOZ_WIDGET_GTK)
+   return mozilla::UniqueMachSendRight{CrashReporter::CurrentThreadId()};
+ #else
+   return CrashReporter::CurrentThreadId();
+-#endif  // defined(XP_DARWIN)
++#endif  // defined(XP_DARWIN) && !defined(MOZ_WIDGET_GTK)
+ }
+ 
+ /*static*/
+--- a/ipc/glue/CrashReporterHost.cpp	2026-11-18 23:06:18.000000000 +0100
++++ b/ipc/glue/CrashReporterHost.cpp	2026-12-05 18:50:49.654240253 +0100
+@@ -24,11 +24,11 @@
+ 
+ ChildThreadId GetChildThreadIdFromArgs(
+     const CrashReporter::CrashReporterInitArgs& aInitArgs) {
+-#if defined(XP_DARWIN)
++#if defined(XP_DARWIN) && !defined(MOZ_WIDGET_GTK)
+   return RetainMachSendRight(aInitArgs.threadId().get());
+ #else
+   return aInitArgs.threadId();
+-#endif  // defined(XP_DARWIN)
++#endif  // defined(XP_DARWIN) && !defined(MOZ_WIDGET_GTK)
+ }
+ 
+ CrashReporterHost::CrashReporterHost(
+--- a/ipc/glue/CrashReporterHost.h	2026-11-18 23:06:18.000000000 +0100
++++ b/ipc/glue/CrashReporterHost.h	2026-12-05 18:50:49.654278789 +0100
+@@ -15,11 +15,11 @@
+ 
+ namespace mozilla::ipc {
+ 
+-#if defined(XP_DARWIN)
++#if defined(XP_DARWIN) && !defined(MOZ_WIDGET_GTK)
+ typedef mozilla::UniqueMachSendRight ChildThreadId;
+ #else
+ typedef CrashReporter::ThreadId ChildThreadId;
+-#endif  // defined(XP_DARWIN)
++#endif  // defined(XP_DARWIN) && !defined(MOZ_WIDGET_GTK)
+ 
+ // This is the newer replacement for CrashReporterParent. It is created in
+ // response to a InitCrashReporter message on a top-level actor. When the
+@@ -84,11 +84,11 @@
+ 
+  private:
+   CrashReporter::ThreadId GetRawThreadId() const {
+-#if defined(XP_DARWIN)
++#if defined(XP_DARWIN) && !defined(MOZ_WIDGET_GTK)
+     return mThreadId.get();
+ #else
+     return mThreadId;
+-#endif  // defined(XP_DARWIN)
++#endif  // defined(XP_DARWIN) && !defined(MOZ_WIDGET_GTK)
+   }
+ 
+   static void RecordCrashWithTelemetry(GeckoProcessType aProcessType,
+--- a/ipc/glue/GeckoChildProcessHost.cpp	2026-12-05 18:50:49.637349548 +0100
++++ b/ipc/glue/GeckoChildProcessHost.cpp	2026-12-05 18:50:56.823074877 +0100
+@@ -134,7 +134,7 @@
+ 
+ struct LaunchResults {
+   base::ProcessHandle mHandle = 0;
+-#ifdef XP_MACOSX
++#ifdef MOZ_IPC_CHILD_TASK_PORT
+   task_t mChildTask = MACH_PORT_NULL;
+ #endif
+ #if defined(XP_IOS) && defined(MOZ_WIDGET_UIKIT)
+@@ -391,9 +391,11 @@
+ #endif
+       mHandleLock("mozilla.ipc.GeckoChildProcessHost.mHandleLock"),
+       mChildProcessHandle(0)
+-#if defined(XP_MACOSX)
++#if defined(MOZ_IPC_CHILD_TASK_PORT)
+       ,
+       mChildTask(MACH_PORT_NULL)
++#endif
++#if defined(XP_MACOSX)
+ #  if defined(MOZ_SANDBOX)
+       ,
+       mDisableOSActivityMode(false)
+@@ -433,7 +435,7 @@
+ 
+   {
+     mozilla::AutoWriteLock hLock(mHandleLock);
+-#if defined(XP_MACOSX)
++#if defined(MOZ_IPC_CHILD_TASK_PORT)
+     if (mChildTask != MACH_PORT_NULL) {
+       mach_port_deallocate(mach_task_self(), mChildTask);
+     }
+@@ -488,7 +490,7 @@
+   return base::GetProcId(mChildProcessHandle);
+ }
+ 
+-#ifdef XP_MACOSX
++#ifdef MOZ_IPC_CHILD_TASK_PORT
+ task_t GeckoChildProcessHost::GetChildTask() {
+   mozilla::AutoReadLock handleLock(mHandleLock);
+   return mChildTask;
+@@ -929,7 +931,7 @@
+                     // "safe" invalid value to use in places like this.
+                     aResults.mHandle = 0;
+ 
+-#ifdef XP_MACOSX
++#ifdef MOZ_IPC_CHILD_TASK_PORT
+                     this->mChildTask = aResults.mChildTask;
+ #endif
+ #if defined(XP_IOS) && defined(MOZ_WIDGET_UIKIT)
+@@ -942,7 +944,7 @@
+                     if (mNodeChannel) {
+                       mNodeChannel->SetOtherPid(
+                           base::GetProcId(this->mChildProcessHandle));
+-#ifdef XP_MACOSX
++#ifdef MOZ_IPC_CHILD_TASK_PORT
+                       mNodeChannel->SetMachTaskPort(this->mChildTask);
+ #endif
+                     }
+@@ -1518,6 +1520,25 @@
+   if (result.isErr()) {
+     return ProcessLaunchPromise::CreateAndReject(result.unwrapErr(), __func__);
+   }
++#  if defined(XP_IOS) && defined(MOZ_WIDGET_GTK)
++  // The parent brokers Mach rights (semaphores) over the socket channel with
++  // the child's task port. A process can't send its own task port on iOS, but
++  // task_for_pid works: Firefox's processes are signed with get-task-allow.
++  // posix_spawn has returned, so this is the port of the exec'd child.
++  kern_return_t kr =
++      task_for_pid(mach_task_self(), base::GetProcId(mResults.mHandle),
++                   &mResults.mChildTask);
++  if (kr != KERN_SUCCESS) {
++    CHROMIUM_LOG(ERROR) << "task_for_pid of the child failed: "
++                        << mach_error_string(kr);
++    // The child is already running: end it and reap it.
++    base::KillProcess(mResults.mHandle, 0);
++    ProcessWatcher::EnsureProcessTerminated(mResults.mHandle, /* force */ true);
++    mResults.mHandle = 0;
++    return ProcessLaunchPromise::CreateAndReject(
++        LaunchError("task_for_pid", kr), __func__);
++  }
++#  endif
+   return ProcessLaunchPromise::CreateAndResolve(std::move(mResults), __func__);
+ }
+ #endif  // XP_UNIX
+--- a/ipc/glue/GeckoChildProcessHost.h	2026-12-05 18:50:49.637462720 +0100
++++ b/ipc/glue/GeckoChildProcessHost.h	2026-12-05 18:50:49.654521332 +0100
+@@ -5,6 +5,12 @@
+ #ifndef IPC_GLUE_GECKOCHILDPROCESSHOST_H_
+ #define IPC_GLUE_GECKOCHILDPROCESSHOST_H_
+ 
++// The parent holds each child's task port to broker Mach rights over the
++// socket channel: macOS, and GTK on iOS (which gets it with task_for_pid).
++#if defined(XP_MACOSX) || (defined(XP_IOS) && defined(MOZ_WIDGET_GTK))
++#  define MOZ_IPC_CHILD_TASK_PORT 1
++#endif
++
+ #include "base/file_path.h"
+ #include "base/process_util.h"
+ #include "base/waitable_event.h"
+@@ -188,7 +194,7 @@
+ 
+   GeckoProcessType GetProcessType() { return mProcessType; }
+ 
+-#ifdef XP_MACOSX
++#ifdef MOZ_IPC_CHILD_TASK_PORT
+   task_t GetChildTask();
+ #endif
+ 
+@@ -290,7 +296,7 @@
+ 
+   mozilla::RWLock mHandleLock;
+   ProcessHandle mChildProcessHandle MOZ_GUARDED_BY(mHandleLock);
+-#if defined(XP_MACOSX)
++#if defined(MOZ_IPC_CHILD_TASK_PORT)
+   task_t mChildTask MOZ_GUARDED_BY(mHandleLock);
+ #endif
+ #if defined(MOZ_WIDGET_UIKIT)
+--- a/ipc/glue/SharedMemoryHandle.h	2026-11-18 23:06:18.000000000 +0100
++++ b/ipc/glue/SharedMemoryHandle.h	2026-12-05 18:50:49.654571175 +0100
+@@ -34,7 +34,8 @@
+   Freezable,
+ };
+ 
+-#if defined(XP_DARWIN)
++// GTK on iOS uses descriptors: Wayland's wl_shm takes a file descriptor.
++#if defined(XP_DARWIN) && !defined(MOZ_WIDGET_GTK)
+ using PlatformHandle = mozilla::UniqueMachSendRight;
+ #else
+ using PlatformHandle = mozilla::UniqueFileHandle;
+@@ -257,7 +258,8 @@
+                                 void* aFixedAddress = nullptr) &&;
+ 
+   friend class Platform;
+-#if !defined(XP_DARWIN) && !defined(XP_WIN) && !defined(ANDROID)
++#if (!defined(XP_DARWIN) || defined(MOZ_WIDGET_GTK)) && !defined(XP_WIN) && \
++    !defined(ANDROID)
+  private:
+   PlatformHandle mFrozenFile;
+ #endif
+--- a/ipc/glue/moz.build	2026-12-05 18:50:49.637510877 +0100
++++ b/ipc/glue/moz.build	2026-12-05 18:50:49.654677894 +0100
+@@ -109,7 +109,8 @@
+         "CrossProcessSemaphore_posix.cpp",
+     ]
+ 
+-if CONFIG["OS_ARCH"] == "Darwin":
++# GTK on iOS uses descriptors: Wayland's wl_shm takes a file descriptor.
++if CONFIG["OS_ARCH"] == "Darwin" and CONFIG["MOZ_WIDGET_TOOLKIT"] != "gtk":
+     UNIFIED_SOURCES += ["SharedMemoryPlatform_mach.cpp"]
+ elif CONFIG["OS_ARCH"] == "WINNT":
+     UNIFIED_SOURCES += ["SharedMemoryPlatform_windows.cpp"]

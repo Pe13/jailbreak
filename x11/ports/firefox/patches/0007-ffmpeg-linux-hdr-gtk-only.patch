@@ -1,0 +1,18 @@
+From: Xios Project <xios@localhost>
+Subject: [PATCH] ffmpeg: Linux HDR check only for GTK hardware decode
+
+IsLinuxHDR is GTK code; the hardware-decode guard alone also matched Apple builds.
+
+diff --git a/dom/media/platforms/ffmpeg/FFmpegVideoDecoder.cpp b/dom/media/platforms/ffmpeg/FFmpegVideoDecoder.cpp
+index 5c80566..29286c0 100644
+--- a/dom/media/platforms/ffmpeg/FFmpegVideoDecoder.cpp
++++ b/dom/media/platforms/ffmpeg/FFmpegVideoDecoder.cpp
+@@ -1235,7 +1235,7 @@ static bool IsYUV420Sampling(const AVPixelFormat& aFormat) {
+          aFormat == AV_PIX_FMT_YUV420P10LE || aFormat == AV_PIX_FMT_YUV420P12LE;
+ }
+ 
+-#  if defined(MOZ_WIDGET_GTK)
++#  if defined(MOZ_USE_HWDECODE) && defined(MOZ_WIDGET_GTK)
+ bool FFmpegVideoDecoder<LIBAV_VER>::IsLinuxHDR() const {
+   if (!mInfo.mColorPrimaries || !mInfo.mTransferFunction) {
+     return false;

@@ -1,0 +1,30 @@
+From: Xios Project <xios@localhost>
+Subject: [PATCH] webrender: GTK on iOS composites through Wayland
+
+RenderCompositor::Create took the macOS (CoreAnimation) compositors for any Darwin
+target; GTK's NativeLayerRootWayland doesn't implement AppendLayer and crashed the
+renderer. GTK on iOS takes the Wayland/GTK branches, as on Linux.
+
+diff --git a/gfx/webrender_bindings/RenderCompositor.cpp b/gfx/webrender_bindings/RenderCompositor.cpp
+index f961f48..480992c 100644
+--- a/gfx/webrender_bindings/RenderCompositor.cpp
++++ b/gfx/webrender_bindings/RenderCompositor.cpp
+@@ -215,7 +215,8 @@ UniquePtr<RenderCompositor> RenderCompositor::Create(
+   }
+ 
+   if (aWidget->GetCompositorOptions().UseSoftwareWebRender()) {
+-#ifdef XP_DARWIN
++// GTK on iOS composites through Wayland, like GTK on Linux.
++#if defined(XP_DARWIN) && !defined(MOZ_WIDGET_GTK)
+     // Mac uses NativeLayerCA
+     if (!gfxPlatform::IsHeadless()) {
+       return RenderCompositorNativeSWGL::Create(aWidget, aError);
+@@ -271,7 +272,7 @@ UniquePtr<RenderCompositor> RenderCompositor::Create(
+ #if defined(MOZ_WIDGET_ANDROID)
+   // RenderCompositorOGL is not used on android
+   return nullptr;
+-#elif defined(XP_DARWIN)
++#elif defined(XP_DARWIN) && !defined(MOZ_WIDGET_GTK)
+   if (gfx::gfxVars::UseWebRenderCompositor() &&
+       aWidget->GetCompositorOptions().AllowNativeCompositor()) {
+     if (StaticPrefs::gfx_webrender_layer_compositor()) {

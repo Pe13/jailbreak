@@ -1,0 +1,553 @@
+From: Xios Project <xios@localhost>
+Subject: [PATCH] media/gfx: VideoToolbox frames reach the compositor as IOSurfaces on GTK/iOS
+
+Patch 0015 copied every decoded frame into a YCbCr image, as UIKit does. Use the
+macOS path instead: the decoder outputs IOSurfaces (MacIOSurfaceImage) and the
+compositor binds them through ANGLE's EGL_ANGLE_iosurface_client_buffer, which
+MacIOSurface::BindTexImage already implements for EGL contexts.
+
+macOS sends only the IOSurface ID across processes and looks it up with
+IOSurfaceLookup. iOS finds a surface by ID only in a process that already holds
+it, even one created with kIOSurfaceIsGlobal (checked on iOS 16.6:
+x11/linux-build/probes-ios-platform/iosurface-lookup.c,
+x11/docs/ios-wiki/gpu-and-egl.md). So on GTK/iOS the descriptor's surfaceId
+(MacIOSurfaceId.h) carries a Mach send right to the surface, which the socket
+channel's broker moves (patch 0010). The receiver imports the surface with
+IOSurfaceLookupFromMachPort and holds it until MacIOSurface::LookupSurface
+finds it by ID.
+
+- ImageBridgeParent accepts IOSurface textures and MacIOSurfaceTextureHostOGL is
+  created on GTK/iOS too.
+- The render thread keeps the GL textures of each IOSurface: VideoToolbox
+  recycles a few surfaces, and a texture bound to one shows what the surface
+  holds now, so each surface is bound once instead of every frame. Every lock
+  looks its textures up again, which keeps them marked as used: the cache
+  drops entries idle for a second, and a frame still on screen (a paused
+  video next to a playing one) must not lose its textures.
+- media.videotoolbox.iosurface-images (default true) turns the copy back on.
+
+diff -ruN a/dom/media/platforms/apple/AppleVTDecoder.cpp b/dom/media/platforms/apple/AppleVTDecoder.cpp
+--- a/dom/media/platforms/apple/AppleVTDecoder.cpp	2026-12-06 12:54:11.119157712 +0100
++++ b/dom/media/platforms/apple/AppleVTDecoder.cpp	2026-12-06 12:54:11.139549287 +0100
+@@ -24,6 +24,7 @@
+ #include "gfxMacUtils.h"
+ #include "mozilla/Logging.h"
+ #include "mozilla/TaskQueue.h"
++#include "mozilla/StaticPrefs_media.h"
+ #include "mozilla/gfx/gfxVars.h"
+ 
+ #define LOG(...) DDMOZ_LOG_FMT(sPDMLog, mozilla::LogLevel::Debug, __VA_ARGS__)
+@@ -63,9 +64,15 @@
+           aOptions.contains(CreateDecoderParams::Option::LowLatency))),
+       mImageContainer(aImageContainer),
+       mKnowsCompositor(aKnowsCompositor)
+-#if defined(MOZ_WIDGET_UIKIT) || (defined(XP_IOS) && defined(MOZ_WIDGET_GTK))
++#if defined(MOZ_WIDGET_UIKIT)
+       ,
+       mUseSoftwareImages(true)
++#elif defined(XP_IOS) && defined(MOZ_WIDGET_GTK)
++      ,
++      mUseSoftwareImages(
++          !StaticPrefs::media_videotoolbox_iosurface_images() ||
++          (aKnowsCompositor && aKnowsCompositor->GetWebRenderCompositorType() ==
++                                   layers::WebRenderCompositor::SOFTWARE))
+ #else
+       ,
+       mUseSoftwareImages(aKnowsCompositor &&
+diff -ruN a/gfx/2d/MacIOSurface.cpp b/gfx/2d/MacIOSurface.cpp
+--- a/gfx/2d/MacIOSurface.cpp	2026-12-06 12:54:11.120866235 +0100
++++ b/gfx/2d/MacIOSurface.cpp	2026-12-06 12:54:11.141189254 +0100
+@@ -15,9 +15,16 @@
+ #  include "GLContextEGL.h"
+ #elif defined(MOZ_WIDGET_UIKIT)
+ #  include "GLContextEAGL.h"
++#elif defined(MOZ_WIDGET_GTK)
++#  include "GLContextEGL.h"
+ #endif
+ #include "gfxMacUtils.h"
+ #include "mozilla/Assertions.h"
++#if defined(XP_IOS) && defined(MOZ_WIDGET_GTK)
++#  include "mozilla/StaticMutex.h"
++#  include "mozilla/layers/MacIOSurfaceId.h"
++#  include "nsTArray.h"
++#endif
+ #include "mozilla/RefPtr.h"
+ #include "mozilla/StaticPrefs_gfx.h"
+ #include "mozilla/gfx/Logging.h"
+@@ -298,6 +305,9 @@
+       CFTypeRefPtr<IOSurfaceRef>::WrapUnderCreateRule(
+           ::IOSurfaceLookup(aIOSurfaceID));
+   if (!surfaceRef) return nullptr;
++#if defined(XP_IOS) && defined(MOZ_WIDGET_GTK)
++  ReleaseImportedSurface(aIOSurfaceID);
++#endif
+ 
+   RefPtr<MacIOSurface> ioSurface = new MacIOSurface(
+       std::move(surfaceRef), aColorSpace, aTransferFunction, aAllowAlpha);
+@@ -592,7 +602,7 @@
+ 
+ bool MacIOSurface::BindTexImage(mozilla::gl::GLContext* aGL, size_t aPlane,
+                                 mozilla::gfx::SurfaceFormat* aOutReadFormat) {
+-#ifdef XP_MACOSX
++#if defined(XP_MACOSX) || defined(MOZ_WIDGET_GTK)
+   MOZ_ASSERT(aPlane >= 0);
+   bool isCompatibilityProfile = aGL->IsCompatibilityProfile();
+   OSType pixelFormat = GetPixelFormat();
+@@ -682,6 +692,7 @@
+   const size_t height = GetDevicePixelHeight(aPlane);
+ 
+   switch (aGL->GetContextType()) {
++#  ifdef XP_MACOSX
+     case mozilla::gl::GLContextType::CGL: {
+       auto err = ::CGLTexImageIOSurface2D(
+           gl::GLContextCGL::Cast(aGL)->GetCGLContext(),
+@@ -698,6 +709,7 @@
+       }
+       return !err;
+     }
++#  endif
+ 
+     case mozilla::gl::GLContextType::EGL: {
+       auto* gle = gl::GLContextEGL::Cast(aGL);
+@@ -789,3 +801,58 @@
+     IOSurfaceSetValue(mIOSurfaceRef.get(), CFSTR("IOSurfaceColorSpace"), *str);
+   }
+ }
++
++#if defined(XP_IOS) && defined(MOZ_WIDGET_GTK)
++// IOSurfaces imported from Mach ports (MacIOSurfaceId.h), held until
++// LookupSurface finds them by ID. A VideoToolbox pool reuses its surfaces, so
++// an ID can be held more than once. Entries that are never looked up are
++// dropped oldest first.
++static mozilla::StaticMutex sImportedLock;
++static nsTArray<IOSurfaceRef>* sImported MOZ_GUARDED_BY(sImportedLock);
++static constexpr size_t kMaxImported = 64;
++
++/* static */
++void MacIOSurface::ReleaseImportedSurface(IOSurfaceID aIOSurfaceID) {
++  mozilla::StaticMutexAutoLock lock(sImportedLock);
++  if (!sImported) {
++    return;
++  }
++  for (size_t i = 0; i < sImported->Length(); i++) {
++    if (::IOSurfaceGetID((*sImported)[i]) == aIOSurfaceID) {
++      CFRelease((*sImported)[i]);
++      sImported->RemoveElementAt(i);
++      return;
++    }
++  }
++}
++
++namespace mozilla::layers {
++
++mach_port_t CreateMachPortForIOSurfaceID(uint32_t aId) {
++  IOSurfaceRef surface = ::IOSurfaceLookup(aId);
++  if (!surface) {
++    return MACH_PORT_NULL;
++  }
++  mach_port_t port = ::IOSurfaceCreateMachPort(surface);
++  CFRelease(surface);
++  return port;
++}
++
++void HoldIOSurfaceFromMachPort(mach_port_t aPort) {
++  IOSurfaceRef surface = ::IOSurfaceLookupFromMachPort(aPort);
++  if (!surface) {
++    return;
++  }
++  StaticMutexAutoLock lock(sImportedLock);
++  if (!sImported) {
++    sImported = new nsTArray<IOSurfaceRef>();
++  }
++  if (sImported->Length() >= kMaxImported) {
++    CFRelease((*sImported)[0]);
++    sImported->RemoveElementAt(0);
++  }
++  sImported->AppendElement(surface);
++}
++
++}  // namespace mozilla::layers
++#endif
+diff -ruN a/gfx/2d/MacIOSurface.h b/gfx/2d/MacIOSurface.h
+--- a/gfx/2d/MacIOSurface.h	2026-12-06 12:54:11.122429686 +0100
++++ b/gfx/2d/MacIOSurface.h	2026-12-06 12:54:11.142738290 +0100
+@@ -70,6 +70,10 @@
+   static already_AddRefed<MacIOSurface> LookupSurface(
+       IOSurfaceID aSurfaceID, YUVColorSpace aColorSpace,
+       TransferFunction aTransferFunction, AllowAlpha aAllowAlpha);
++#  if defined(XP_IOS) && defined(MOZ_WIDGET_GTK)
++  // Drops one hold taken by HoldIOSurfaceFromMachPort (MacIOSurfaceId.h).
++  static void ReleaseImportedSurface(IOSurfaceID aIOSurfaceID);
++#  endif
+   static mozilla::gfx::SurfaceFormat SurfaceFormatForPixelFormat(
+       OSType aPixelFormat, AllowAlpha aAllowAlpha);
+   static bool HasAlphaForPixelFormat(OSType aPixelFormat);
+diff -ruN a/gfx/layers/ipc/ImageBridgeParent.cpp b/gfx/layers/ipc/ImageBridgeParent.cpp
+--- a/gfx/layers/ipc/ImageBridgeParent.cpp	2026-12-06 12:54:11.124111249 +0100
++++ b/gfx/layers/ipc/ImageBridgeParent.cpp	2026-12-06 12:54:11.144263631 +0100
+@@ -328,7 +328,7 @@
+ #ifdef MOZ_WIDGET_ANDROID
+     case SurfaceDescriptor::TSurfaceTextureDescriptor:
+       break;
+-#elif defined(XP_MACOSX)
++#elif defined(XP_MACOSX) || (defined(XP_IOS) && defined(MOZ_WIDGET_GTK))
+     case SurfaceDescriptor::TSurfaceDescriptorMacIOSurface:
+       break;
+ #endif
+diff -ruN a/gfx/layers/ipc/LayersSurfaces.ipdlh b/gfx/layers/ipc/LayersSurfaces.ipdlh
+--- a/gfx/layers/ipc/LayersSurfaces.ipdlh	2026-12-06 12:54:11.124916689 +0100
++++ b/gfx/layers/ipc/LayersSurfaces.ipdlh	2026-12-06 12:54:11.145821433 +0100
+@@ -33,6 +33,7 @@
+ using mozilla::wr::ExternalImageSource from "mozilla/webrender/WebRenderTypes.h";
+ using mozilla::wr::ExternalImageId from "mozilla/webrender/WebRenderTypes.h";
+ using mozilla::layers::SurfaceDescriptorRemoteDecoderId from "mozilla/layers/LayersTypes.h";
++using mozilla::layers::MacIOSurfaceId from "mozilla/layers/MacIOSurfaceId.h";
+ using mozilla::ipc::ActorId from "mozilla/ipc/ProtocolUtils.h";
+ [MoveOnly] using mozilla::ipc::ReadOnlySharedMemoryHandle from "mozilla/ipc/SharedMemoryHandle.h";
+ using mozilla::layers::GpuProcessAndroidImageReaderId from "mozilla/layers/LayersTypes.h";
+@@ -71,7 +72,7 @@
+ };
+ 
+ [Comparable] struct SurfaceDescriptorMacIOSurface {
+-  uint32_t surfaceId;
++  MacIOSurfaceId surfaceId;
+   bool isOpaque;
+   YUVColorSpace yUVColorSpace;
+   TransferFunction transferFunction;
+diff -ruN a/gfx/layers/ipc/MacIOSurfaceId.h b/gfx/layers/ipc/MacIOSurfaceId.h
+--- a/gfx/layers/ipc/MacIOSurfaceId.h	1970-01-01 01:00:00.000000000 +0100
++++ b/gfx/layers/ipc/MacIOSurfaceId.h	2026-12-06 12:54:11.147302199 +0100
+@@ -0,0 +1,95 @@
++/* This Source Code Form is subject to the terms of the Mozilla Public
++ * License, v. 2.0. If a copy of the MPL was not distributed with this
++ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
++
++#ifndef mozilla_layers_MacIOSurfaceId_h_
++#define mozilla_layers_MacIOSurfaceId_h_
++
++#include <stdint.h>
++
++#include "chrome/common/ipc_message_utils.h"
++
++#if defined(XP_IOS) && defined(MOZ_WIDGET_GTK)
++#  include <mach/port.h>
++#  include "mozilla/UniquePtrExtensions.h"
++#endif
++
++// The IOSurface of a SurfaceDescriptorMacIOSurface.
++//
++// macOS sends only the IOSurface's ID and the receiver calls IOSurfaceLookup.
++// iOS only finds an IOSurface by ID in a process that already holds it, global
++// or not (checked on iOS 16.6:
++// x11/linux-build/probes-ios-platform/iosurface-lookup.c in the Xios tree). So
++// GTK on iOS sends a Mach send right to the surface with the ID, as iosc's
++// Wayland clients do; the receiver imports the surface with
++// IOSurfaceLookupFromMachPort and holds it until MacIOSurface::LookupSurface
++// finds it by ID. The socket channel's broker moves the right (patch 0010).
++
++namespace mozilla::layers {
++
++#if defined(XP_IOS) && defined(MOZ_WIDGET_GTK)
++
++struct MacIOSurfaceId {
++  uint32_t mId = 0;
++
++  MacIOSurfaceId() = default;
++  MOZ_IMPLICIT MacIOSurfaceId(uint32_t aId) : mId(aId) {}
++  operator uint32_t() const { return mId; }
++  bool operator==(const MacIOSurfaceId& aOther) const {
++    return mId == aOther.mId;
++  }
++};
++
++// Defined in gfx/2d/MacIOSurface.cpp.
++// A new send right to the IOSurface with this ID, which this process holds;
++// MACH_PORT_NULL if it doesn't.
++mach_port_t CreateMachPortForIOSurfaceID(uint32_t aId);
++// Imports the IOSurface and keeps it alive in this process until
++// MacIOSurface::LookupSurface takes it.
++void HoldIOSurfaceFromMachPort(mach_port_t aPort);
++
++#else
++
++typedef uint32_t MacIOSurfaceId;
++
++#endif
++
++}  // namespace mozilla::layers
++
++#if defined(XP_IOS) && defined(MOZ_WIDGET_GTK)
++namespace IPC {
++
++template <>
++struct ParamTraits<mozilla::layers::MacIOSurfaceId> {
++  using paramType = mozilla::layers::MacIOSurfaceId;
++
++  static void Write(MessageWriter* aWriter, const paramType& aParam) {
++    WriteParam(aWriter, aParam.mId);
++    mach_port_t port =
++        mozilla::layers::CreateMachPortForIOSurfaceID(aParam.mId);
++    WriteParam(aWriter, port != MACH_PORT_NULL);
++    if (port != MACH_PORT_NULL) {
++      aWriter->WriteMachSendRight(mozilla::UniqueMachSendRight(port));
++    }
++  }
++
++  static bool Read(MessageReader* aReader, paramType* aResult) {
++    bool hasPort = false;
++    if (!ReadParam(aReader, &aResult->mId) || !ReadParam(aReader, &hasPort)) {
++      return false;
++    }
++    if (hasPort) {
++      mozilla::UniqueMachSendRight port;
++      if (!aReader->ConsumeMachSendRight(&port)) {
++        return false;
++      }
++      mozilla::layers::HoldIOSurfaceFromMachPort(port.get());
++    }
++    return true;
++  }
++};
++
++}  // namespace IPC
++#endif
++
++#endif  // mozilla_layers_MacIOSurfaceId_h_
+diff -ruN a/gfx/layers/moz.build b/gfx/layers/moz.build
+--- a/gfx/layers/moz.build	2026-12-06 12:54:11.129527105 +0100
++++ b/gfx/layers/moz.build	2026-12-06 12:54:11.148896609 +0100
+@@ -174,6 +174,7 @@
+     "ipc/LayersMessageUtils.h",
+     "ipc/LayerTreeLog.h",
+     "ipc/LayerTreeOwnerTracker.h",
++    "ipc/MacIOSurfaceId.h",
+     "ipc/RefCountedShmem.h",
+     "ipc/RemoteContentController.h",
+     "ipc/SharedPlanarYCbCrImage.h",
+diff -ruN a/gfx/layers/opengl/TextureHostOGL.cpp b/gfx/layers/opengl/TextureHostOGL.cpp
+--- a/gfx/layers/opengl/TextureHostOGL.cpp
++++ b/gfx/layers/opengl/TextureHostOGL.cpp
+@@ -23,7 +23,7 @@
+ #include "mozilla/webrender/WebRenderAPI.h"
+ #include "nsRegion.h"  // for nsIntRegion
+ 
+-#ifdef XP_MACOSX
++#if defined(XP_MACOSX) || (defined(XP_IOS) && defined(MOZ_WIDGET_GTK))
+ #  include "mozilla/layers/MacIOSurfaceTextureHostOGL.h"
+ #  include "mozilla/webrender/RenderMacIOSurfaceTextureHost.h"
+ #endif
+@@ -125,7 +125,7 @@
+     }
+ #endif
+ 
+-#ifdef XP_MACOSX
++#if defined(XP_MACOSX) || (defined(XP_IOS) && defined(MOZ_WIDGET_GTK))
+     case SurfaceDescriptor::TSurfaceDescriptorMacIOSurface: {
+       const SurfaceDescriptorMacIOSurface& desc =
+           aDesc.get_SurfaceDescriptorMacIOSurface();
+diff -ruN a/gfx/webrender_bindings/RenderMacIOSurfaceTextureHost.cpp b/gfx/webrender_bindings/RenderMacIOSurfaceTextureHost.cpp
+--- a/gfx/webrender_bindings/RenderMacIOSurfaceTextureHost.cpp
++++ b/gfx/webrender_bindings/RenderMacIOSurfaceTextureHost.cpp
+@@ -16,6 +16,11 @@
+ #include "mozilla/TimeStamp.h"
+ #include "mozilla/gfx/Logging.h"
+ #include "mozilla/layers/CompositeProcessFencesHolderMap.h"
++#if defined(XP_IOS) && defined(MOZ_WIDGET_GTK)
++#  include "mozilla/WeakPtr.h"
++#  include <iterator>
++#  include "nsTArray.h"
++#endif
+ 
+ namespace mozilla {
+ namespace wr {
+@@ -41,6 +46,40 @@
+   return result;
+ }
+ 
++#if defined(XP_IOS) && defined(MOZ_WIDGET_GTK)
++// Each video frame arrives as a new texture host, but VideoToolbox recycles a
++// small pool of IOSurfaces. Binding an IOSurface (an ANGLE pbuffer plus
++// eglBindTexImage per plane) makes a Metal texture that shares the surface's
++// memory, so a texture made for a surface shows whatever that surface holds
++// now. Keep the textures per surface on the render thread and bind each
++// surface once instead of once per frame. An entry holds its IOSurface, so its
++// ID can't be reused for another surface while it is cached; entries unused for
++// a second, or beyond kMaxCached, are dropped.
++namespace {
++struct CachedIOSurfaceTextures {
++  CFTypeRefPtr<IOSurfaceRef> mSurface;
++  WeakPtr<gl::GLContext> mGL;
++  GLuint mTextures[3] = {0, 0, 0};
++  TimeStamp mLastUsed;
++};
++constexpr size_t kMaxCached = 32;
++nsTArray<CachedIOSurfaceTextures>* sCachedTextures;  // render thread only
++
++void DropCachedTextures(size_t aIndex, gl::GLContext* aCurrentGL) {
++  auto& entry = (*sCachedTextures)[aIndex];
++  // Textures of another (or destroyed) context are left to that context.
++  if (entry.mGL.get() == aCurrentGL) {
++    aCurrentGL->fDeleteTextures(3, entry.mTextures);
++  }
++  sCachedTextures->RemoveElementAt(aIndex);
++}
++
++// Returns the cache entry for aSurface in aGL, binding its planes on a miss.
++CachedIOSurfaceTextures* CachedTexturesFor(MacIOSurface* aSurface,
++                                           gl::GLContext* aGL);
++}  // namespace
++#endif
++
+ RenderMacIOSurfaceTextureHost::RenderMacIOSurfaceTextureHost(
+     MacIOSurface* aSurface,
+     const Maybe<layers::CompositeProcessFencesHolderId>& aFencesHolderId)
+@@ -112,6 +151,24 @@
+     return InvalidToWrExternalImage();
+   }
+ 
++#if defined(XP_IOS) && defined(MOZ_WIDGET_GTK)
++  // Look the textures up on every lock, not only the first: that marks the
++  // cache entry as used, so the cache doesn't delete the textures of a frame
++  // that is still shown (a paused video next to a playing one), and a frame
++  // whose entry was dropped gets new ones.
++  if (CachedIOSurfaceTextures* cached = CachedTexturesFor(mSurface, mGL)) {
++    for (size_t i = 0; i < 3; ++i) {
++      mTextureHandles[i] = cached->mTextures[i];
++    }
++    mTexturesCached = true;
++  } else {
++    for (size_t i = 0; i < 3; ++i) {
++      mTextureHandles[i] = 0;
++    }
++    mTexturesCached = false;
++  }
++#endif
++
+   if (!mTextureHandles[0]) {
+ #ifdef XP_MACOSX
+     if (mGL->GetContextType() == gl::GLContextType::CGL) {
+@@ -121,6 +178,9 @@
+     MOZ_ASSERT(gl::GLContextEAGL::Cast(mGL.get())->GetEAGLContext());
+ #endif
+ 
++#if defined(XP_IOS) && defined(MOZ_WIDGET_GTK)
++    // Binding failed in CachedTexturesFor; as upstream, go on without a texture.
++#else
+     // The result of GetPlaneCount() is 0 for single plane format, but it will
+     // be 2 if the format has 2 planar data.
+     MOZ_RELEASE_ASSERT(mSurface->GetPlaneCount() <= kMaxPlanes);
+@@ -128,6 +188,7 @@
+     for (size_t i = 1; i < mSurface->GetPlaneCount(); ++i) {
+       CreateTextureForPlane(i, mGL, mSurface, &(mTextureHandles[i]));
+     }
++#endif
+   }
+ 
+   RefPtr<layers::GpuFence> writeFence = GetGpuFence();
+@@ -149,6 +210,15 @@
+ void RenderMacIOSurfaceTextureHost::Unlock() {}
+ 
+ void RenderMacIOSurfaceTextureHost::DeleteTextureHandle() {
++#if defined(XP_IOS) && defined(MOZ_WIDGET_GTK)
++  if (mTexturesCached) {
++    for (size_t i = 0; i < 3; ++i) {
++      mTextureHandles[i] = 0;
++    }
++    mTexturesCached = false;
++    return;
++  }
++#endif
+   if (mTextureHandles[0] != 0 && mGL && mGL->MakeCurrent()) {
+     // Calling glDeleteTextures on 0 isn't an error. So, just make them a single
+     // call.
+@@ -202,5 +272,57 @@
+ 
+ void RenderMacIOSurfaceTextureHost::UnmapPlanes() { mSurface->Unlock(); }
+ 
++#if defined(XP_IOS) && defined(MOZ_WIDGET_GTK)
++namespace {
++CachedIOSurfaceTextures* CachedTexturesFor(MacIOSurface* aSurface,
++                                           gl::GLContext* aGL) {
++  if (!sCachedTextures) {
++    sCachedTextures = new nsTArray<CachedIOSurfaceTextures>();
++  }
++  const TimeStamp now = TimeStamp::Now();
++  const IOSurfaceID id = aSurface->GetIOSurfaceID();
++  for (size_t i = 0; i < sCachedTextures->Length();) {
++    auto& entry = (*sCachedTextures)[i];
++    if (entry.mGL.get() == aGL &&
++        ::IOSurfaceGetID(entry.mSurface.get()) == id) {
++      entry.mLastUsed = now;
++      return &entry;
++    }
++    if (!entry.mGL || (now - entry.mLastUsed).ToSeconds() > 1.0) {
++      DropCachedTextures(i, aGL);
++      continue;
++    }
++    ++i;
++  }
++  if (sCachedTextures->Length() >= kMaxCached) {
++    size_t oldest = 0;
++    for (size_t i = 1; i < sCachedTextures->Length(); ++i) {
++      if ((*sCachedTextures)[i].mLastUsed <
++          (*sCachedTextures)[oldest].mLastUsed) {
++        oldest = i;
++      }
++    }
++    DropCachedTextures(oldest, aGL);
++  }
++  CachedIOSurfaceTextures entry;
++  entry.mSurface = aSurface->GetIOSurfaceRef();
++  entry.mGL = aGL;
++  entry.mLastUsed = now;
++  // The result of GetPlaneCount() is 0 for single plane format, but it will
++  // be 2 if the format has 2 planar data.
++  MOZ_RELEASE_ASSERT(aSurface->GetPlaneCount() <= std::size(entry.mTextures));
++  bool ok = CreateTextureForPlane(0, aGL, aSurface, &entry.mTextures[0]);
++  for (size_t i = 1; ok && i < aSurface->GetPlaneCount(); ++i) {
++    ok = CreateTextureForPlane(i, aGL, aSurface, &entry.mTextures[i]);
++  }
++  if (!ok) {
++    aGL->fDeleteTextures(3, entry.mTextures);
++    return nullptr;
++  }
++  return sCachedTextures->AppendElement(std::move(entry));
++}
++}  // namespace
++#endif
++
+ }  // namespace wr
+ }  // namespace mozilla
+diff -ruN a/gfx/webrender_bindings/RenderMacIOSurfaceTextureHost.h b/gfx/webrender_bindings/RenderMacIOSurfaceTextureHost.h
+--- a/gfx/webrender_bindings/RenderMacIOSurfaceTextureHost.h
++++ b/gfx/webrender_bindings/RenderMacIOSurfaceTextureHost.h
+@@ -61,6 +61,10 @@
+ 
+   RefPtr<gl::GLContext> mGL;
+   GLuint mTextureHandles[kMaxPlanes];
++#if defined(XP_IOS) && defined(MOZ_WIDGET_GTK)
++  // mTextureHandles belong to the per-IOSurface cache in the .cpp.
++  bool mTexturesCached = false;
++#endif
+ };
+ 
+ }  // namespace wr
+diff -ruN a/modules/libpref/init/StaticPrefList.yaml b/modules/libpref/init/StaticPrefList.yaml
+--- a/modules/libpref/init/StaticPrefList.yaml	2026-12-06 12:54:11.137643123 +0100
++++ b/modules/libpref/init/StaticPrefList.yaml	2026-12-06 12:54:11.156666016 +0100
+@@ -13528,6 +13528,15 @@
+   value: true
+   mirror: once
+ 
++#if defined(XP_IOS) && defined(MOZ_WIDGET_GTK)
++# VideoToolbox frames go to the compositor as IOSurfaces. false copies each
++# frame into a YCbCr image instead, as UIKit does.
++- name: media.videotoolbox.iosurface-images
++  type: bool
++  value: true
++  mirror: always
++#endif
++
+ - name: media.hardware-video-decoding.force-enabled
+   type: bool
+   value: false

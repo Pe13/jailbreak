@@ -1,0 +1,21 @@
+From: Xios Project <xios@localhost>
+Subject: [PATCH] widget/gtk: BufferSurface.cpp includes WidgetUtilsGtk.h
+
+Firefox 162 added BufferSurface::SupportsDirectComposition, which calls
+GdkIsWaylandDisplay() (declared in WidgetUtilsGtk.h) without including its
+header. Linux builds get the declaration from an earlier file in the same
+unified source; ours groups widget/gtk differently (Wayland only, no X11
+files) and fails with "use of undeclared identifier 'GdkIsWaylandDisplay'".
+Include the header the code uses. Drop when upstream adds the include.
+
+diff --git a/widget/gtk/BufferSurface.cpp b/widget/gtk/BufferSurface.cpp
+--- a/widget/gtk/BufferSurface.cpp
++++ b/widget/gtk/BufferSurface.cpp
+@@ -18,6 +18,7 @@
+ #include "GLContextProvider.h"
+ #include "ScopedGLHelpers.h"
+ #include "mozilla/widget/DMABufDevice.h"
++#include "WidgetUtilsGtk.h"
+ 
+ using namespace mozilla;
+ using namespace mozilla::widget;

@@ -1,0 +1,50 @@
+From: Xios Project <xios@localhost>
+Subject: [PATCH] js: Apple fast W^X only on iOS 17.4 and later
+
+be_memory_inline_jit_restrict_* are iOS 17.4 APIs; older iOS targets use the generic
+mprotect write protection, and don't link BrowserEngineCore.
+
+diff --git a/js/moz.configure b/js/moz.configure
+index c7778ee..f1dd82c 100644
+--- a/js/moz.configure
++++ b/js/moz.configure
+@@ -592,15 +592,22 @@ set_define("JS_MASM_VERBOSE", depends_if("--enable-masm-verbose")(lambda _: True
+ # =======================================================
+ 
+ 
+-@depends(target)
+-def has_apple_fast_wx(target):
+-    return target.kernel == "Darwin" and target.cpu == "aarch64"
++@depends(target, ios_target)
++def has_apple_fast_wx(target, ios_target):
++    if target.kernel != "Darwin" or target.cpu != "aarch64":
++        return False
++    # be_memory_inline_jit_restrict_* are iOS 17.4 and later. Older iOS targets
++    # use the generic write protection (mprotect).
++    if target.os == "iOS" and Version(ios_target) < Version("17.4"):
++        return False
++    return True
+ 
+ 
+ # On Apple Silicon macOS we use MAP_JIT with pthread_jit_write_protect_np to
+ # implement JIT code write protection, while on iOS we use MAP_JIT with
+ # be_memory_inline_jit_restrict_*.
+ set_define("JS_USE_APPLE_FAST_WX", True, when=has_apple_fast_wx)
++set_config("JS_USE_APPLE_FAST_WX", True, when=has_apple_fast_wx)
+ 
+ 
+ # CTypes
+diff --git a/js/src/build/moz.build b/js/src/build/moz.build
+index 0cb0a2a..7f98183 100644
+--- a/js/src/build/moz.build
++++ b/js/src/build/moz.build
+@@ -90,7 +90,8 @@ if CONFIG["OS_ARCH"] == "WINNT":
+ 
+ OS_LIBS += CONFIG["LIBATOMIC_LIBS"]
+ 
+-if CONFIG["TARGET_OS"] == "iOS":
++# be_memory_inline_jit_restrict_* (iOS 17.4); not linked for older iOS targets.
++if CONFIG["JS_USE_APPLE_FAST_WX"]:
+     OS_LIBS += ["-framework BrowserEngineCore"]
+ 
+ OS_LIBS += CONFIG["REALTIME_LIBS"]

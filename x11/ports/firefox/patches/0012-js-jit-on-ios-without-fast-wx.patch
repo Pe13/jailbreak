@@ -1,0 +1,83 @@
+From: Xios Project <xios@localhost>
+Subject: [PATCH] js: JIT memory and W^X on iOS without Apple fast W^X
+
+Before iOS 17.4 (no be_memory_inline_jit_restrict) MAP_JIT fails (EINVAL). Measured
+on the iPad (iOS 16.6; x11/docs/ios-wiki/jit-memory.md, probes jitmodes.c and
+jitmem.c): mprotect flips make pages executable whatever protection they started
+with, MAP_FIXED over once-executable pages fails (ENOMEM), and MADV_FREE_REUSABLE
+needs writable pages. The reservation is mapped read/execute (harmless, not
+required) and decommitted at once; decommitting makes pages writable for madvise
+first. RWX pages fault on the first instruction fetch, so content processes keep
+W^X (javascript.options.content_process_write_protect_code, true on iOS).
+WebAssembly keeps Darwin's Mach exception-port traps: they work on iOS 16.6 under
+Dopamine (probe machtrap.c). An earlier version of this patch turned wasm off on
+the belief that iOS kills such processes (EXC_GUARD), measured only on iPadOS 17.6.1.
+
+diff -ruN a/js/src/jit/ProcessExecutableMemory.cpp b/js/src/jit/ProcessExecutableMemory.cpp
+--- a/js/src/jit/ProcessExecutableMemory.cpp	2026-12-06 12:54:10.997995356 +0100
++++ b/js/src/jit/ProcessExecutableMemory.cpp	2026-12-06 12:54:11.003275108 +0100
+@@ -45,6 +45,18 @@
+ #endif
+ 
+ using namespace js;
++
++// Darwin reserves JIT memory with MAP_JIT, except on iOS without Apple's fast
++// W^X (before iOS 17.4), where MAP_JIT fails (EINVAL). Measured on iOS 16.6
++// (x11/docs/ios-wiki/jit-memory.md): mprotect flips work whatever protection the
++// pages started with, mmap MAP_FIXED over once-executable pages fails (ENOMEM),
++// and MADV_FREE_REUSABLE needs writable pages. The reservation is mapped
++// read/execute (harmless, not required) and decommitted at once, committing is
++// Darwin's (madvise + mprotect), and decommitting makes the pages writable for
++// madvise before PROT_NONE.
++#if defined(XP_DARWIN) && (!defined(XP_IOS) || defined(JS_USE_APPLE_FAST_WX))
++#  define JS_EXECUTABLE_MEMORY_MAP_JIT 1
++#endif
+ using namespace js::jit;
+ 
+ #ifdef XP_WIN
+@@ -507,11 +519,13 @@
+   void* randomAddr = ComputeRandomAllocationAddress();
+   unsigned protection = PROT_NONE;
+   unsigned flags = MAP_NORESERVE | MAP_PRIVATE | MAP_ANON;
+-#  if defined(XP_DARWIN)
++#  if defined(JS_EXECUTABLE_MEMORY_MAP_JIT)
+   flags |= MAP_JIT;
+ #    if defined(JS_USE_APPLE_FAST_WX)
+   protection = PROT_READ | PROT_WRITE | PROT_EXEC;
+ #    endif
++#  elif defined(XP_DARWIN)
++  protection = PROT_READ | PROT_EXEC;
+ #  endif
+   void* p = MozTaggedAnonymousMmap(randomAddr, bytes, protection, flags, -1, 0,
+                                    "js-executable-memory");
+@@ -592,7 +606,16 @@
+ 
+ static void DecommitPages(void* addr, size_t bytes) {
+   // See the comment in ReserveProcessExecutableMemory.
+-#  if defined(XP_DARWIN)
++#  if defined(XP_DARWIN) && !defined(JS_EXECUTABLE_MEMORY_MAP_JIT)
++  int ret = mprotect(addr, bytes, PROT_READ | PROT_WRITE);
++  MOZ_RELEASE_ASSERT(ret == 0);
++  do {
++    ret = madvise(addr, bytes, MADV_FREE_REUSABLE);
++  } while (ret != 0 && errno == EAGAIN);
++  MOZ_RELEASE_ASSERT(ret == 0);
++  ret = mprotect(addr, bytes, PROT_NONE);
++  MOZ_RELEASE_ASSERT(ret == 0);
++#  elif defined(XP_DARWIN)
+   int ret;
+ #    if !defined(JS_USE_APPLE_FAST_WX)
+   ret = mprotect(addr, bytes, PROT_NONE);
+diff -ruN a/modules/libpref/init/StaticPrefList.yaml b/modules/libpref/init/StaticPrefList.yaml
+--- a/modules/libpref/init/StaticPrefList.yaml	2026-12-06 12:54:11.001285645 +0100
++++ b/modules/libpref/init/StaticPrefList.yaml	2026-12-06 12:54:11.006342503 +0100
+@@ -10609,7 +10609,8 @@
+ # or executable but never both at the same time. OpenBSD defaults to W^X.
+ - name: javascript.options.content_process_write_protect_code
+   type: bool
+-#if defined(XP_OPENBSD)
++# iOS before 17.4 (no Apple fast W^X) faults on executing RWX pages: keep W^X.
++#if defined(XP_OPENBSD) || defined(XP_IOS)
+   value: true
+ #else
+   value: false

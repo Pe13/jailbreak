@@ -1,0 +1,156 @@
+firefox (162.0+ios2) iphoneos-arm64-rootless; urgency=medium
+
+  * Search works again (patch 0020). 162 stopped building the desktop
+    app-services components (search, suggest, logins, autofill, ...) on
+    iOS, but the JS side keys on the toolkit and still loaded them on GTK:
+    +ios1 logged "UniFFIScaffolding.callSync: Unknown function id" and its
+    SearchService failed to initialise. GTK on iOS now builds them on every
+    side, as 161 did.
+
+ -- Xios <root@localhost>  Mon, 14 Dec 2026 05:40:00 +0100
+
+firefox (162.0+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * Firefox 162.0, released 2026-12-08: 114 security fixes (MFSA 2026-136).
+    It follows 161.0.1 (MFSA 2026-139), which we never shipped.
+  * Patches rebased onto 162, unchanged in what they do: 0016 (upstream now
+    sizes the IOSurface texture handles by kMaxPlanes and asserts the plane
+    count; the per-IOSurface texture cache checks it the same way), 0017
+    (upstream passes fontconfig's named-instance index to HarfBuzz; the
+    shared-mapping path masks it and sets it on the face as upstream does
+    for older HarfBuzz) and 0002 (context only).
+  * Patch 0019: widget/gtk/BufferSurface.cpp includes WidgetUtilsGtk.h for
+    GdkIsWaylandDisplay, new in 162; our build failed without it.
+
+ -- Xios <root@localhost>  Mon, 14 Dec 2026 03:00:00 +0100
+
+firefox (161.0+ios11) iphoneos-arm64-rootless; urgency=medium
+
+  * Desktop defaults instead of the iPhone's (patch 0008): MSE VP9, APZ
+    keyboard scrolling, WebMIDI (through CoreMIDI, midir's backend as on
+    macOS), getDisplayMedia, SQLite's exclusive lock and click-to-resize
+    images are on, and the browser UI's process runs JavaScript with the
+    JIT. WebSerial stays off: iOS has no serial backend.
+  * Hardware video decoding is the shared gfx setting (patch 0015), so
+    about:support, MediaCapabilities and MSE agree with the VideoToolbox
+    decoder; it no longer requires DMABUF or a VA-API probe on iOS.
+  * ANGLE is found through an rpath to /var/jb/lib/angle: the firefox
+    wrapper no longer sets DYLD_LIBRARY_PATH, which every program Firefox
+    started inherited.
+  * libmozwayland.dylib (unused since patch 0009) is no longer built or
+    packaged.
+
+ -- Xios <root@localhost>  Sun, 06 Dec 2026 12:00:00 +0100
+
+firefox (161.0+ios10) iphoneos-arm64-rootless; urgency=medium
+
+  * Child processes that exit are reaped (patch 0010). The iOS build used
+    the no-op process watcher meant for BrowserEngineKit extensions, so every
+    content process that ended stayed a zombie until Firefox quit, and one
+    that hung after its channel closed was never killed. A child whose task
+    port can't be taken is now killed instead of left running.
+  * A paused video next to a playing one keeps its picture (patch 0016). The
+    IOSurface texture cache dropped textures that were unused for a second,
+    counting only the frame's first draw, so it could delete the textures of
+    a frame still on screen.
+
+ -- Xios <root@localhost>  Sat, 05 Dec 2026 19:00:00 +0100
+
+firefox (161.0+ios9) iphoneos-arm64-rootless; urgency=medium
+
+  * Sound plays through the desktop's PulseAudio server (patch 0018). Firefox
+    used iOS's AudioUnit directly: that made no sound, and it interrupted
+    xios-audiod, so other apps (Mixxx) went silent until the desktop
+    restarted (reproduced 2026-12-04: xios-audiod's render calls stopped as
+    Firefox started playing).
+
+ -- Xios <root@localhost>  Fri, 04 Dec 2026 18:00:00 +0100
+
+firefox (161.0+ios8) iphoneos-arm64-rootless; urgency=medium
+
+  * Signing in with Google (claude.ai) no longer crashes the tab (patch
+    0017). Font fallback created a face for each of the hundreds of named
+    instances of the iOS system fonts, each mapping the whole font file, until
+    the content process ran out of address space. Firefox now uses one face
+    per variable system font, with weights and widths along its axes as on
+    macOS, and maps each font file once.
+  * The window's Wayland app_id is firefox (it was firefox-default), so the
+    KDE task switcher and overview show the Firefox icon.
+
+ -- Xios <root@localhost>  Thu, 03 Dec 2026 15:00:00 +0100
+
+firefox (161.0+ios7) iphoneos-arm64-rootless; urgency=medium
+
+  * Hardware-decoded video goes to the compositor as IOSurfaces (patch 0016)
+    instead of being copied into YCbCr images. The IOSurface travels between
+    processes as a Mach port (iOS doesn't find another process's IOSurface by
+    ID), and the compositor binds each recycled surface once.
+    media.videotoolbox.iosurface-images=false turns the copy back on.
+  * Launcher entry and icons: Firefox shows up in the KDE launcher.
+
+ -- Xios <root@localhost>  Thu, 03 Dec 2026 10:10:00 +0100
+
+firefox (161.0+ios6) iphoneos-arm64-rootless; urgency=medium
+
+  * WebAssembly enabled (patch 0012): Firefox's Mach exception-port trap
+    handler works on iOS 16.6 under Dopamine, so wasm bounds checks trap into
+    catchable errors instead of wasm being switched off.
+
+ -- Xios <root@localhost>  Wed, 02 Dec 2026 01:30:00 +0100
+
+firefox (161.0+ios5) iphoneos-arm64-rootless; urgency=medium
+
+  * VP9 and H.264 decoded in hardware through VideoToolbox (patch 0015), as the
+    YouTube app and Ladybird do, instead of on the CPU.
+  * Signed with build_info/firefox-ent.xml: the GPU client entitlements plus
+    com.apple.coremedia.allow-alternate-video-decoder-selection, without which
+    iOS 16 reports VP9 as unsupported.
+
+ -- Xios <root@localhost>  Tue, 01 Dec 2026 22:00:00 +0100
+
+firefox (161.0+ios4) iphoneos-arm64-rootless; urgency=medium
+
+  * AV1 off by default (defaults/pref/xios-prefs.js): AV1 is decoded on the CPU
+    and dropped 4-26% of frames on YouTube at 1080p60; YouTube then serves VP9,
+    which played with 0-4% dropped at about two thirds of the CPU.
+
+ -- Xios <root@localhost>  Tue, 01 Dec 2026 21:00:00 +0100
+
+firefox (161.0+ios3) iphoneos-arm64-rootless; urgency=medium
+
+  * GPU WebRender and WebGL on ANGLE (patch 0014): the Wayland EGL display is
+    made with eglGetPlatformDisplay on Darwin, and gfxtest no longer prints an
+    empty DRM render node, which made Firefox read the probe as failed and
+    blocklist every GPU feature.
+  * /usr/bin/firefox puts /var/jb/lib/angle on DYLD_LIBRARY_PATH, so libEGL is
+    found whichever desktop starts it.
+
+ -- Xios <root@localhost>  Tue, 01 Dec 2026 19:00:00 +0100
+
+firefox (161.0+ios2) iphoneos-arm64-rootless; urgency=medium
+
+  * Link libwayland-client, libwayland-egl and xkbcommon directly (patch 0009): with
+    Darwin's two-level namespace libxul kept mozwayland's stubs and crashed at startup.
+  * Keep gfxtest in the package: Firefox runs it at startup to probe GL.
+  * Content processes work (patch 0010): shared memory as file descriptors
+    (Wayland's wl_shm needs them), posix_spawn launches, the parent brokers
+    Mach rights with the child's task port from task_for_pid, and the crash
+    reporter's thread id is no longer an (immovable) thread port.
+  * WebRender composites through Wayland, not CoreAnimation (patch 0011).
+  * The JIT works on iOS 16 (patch 0012): no MAP_JIT, pages mapped read/execute
+    and flipped with mprotect, W^X kept in content processes. WebAssembly is
+    unavailable (its traps need Mach exception ports, which iOS forbids).
+  * NSS loads libfreebl3.dylib (patch 0013).
+  * Checked on the iPad in KDE: example.com and Google load in content
+    processes; desktop user agent; software WebRender.
+
+ -- Xios <root@localhost>  Tue, 01 Dec 2026 15:00:00 +0100
+
+firefox (161.0+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * First build: desktop Firefox 161.0 (GTK3, Wayland only) on upstream's
+    aarch64-apple-ios target, iOS 16.0 and later. Multi-process with the
+    POSIX launcher, FreeType/fontconfig fonts, generic W^X JIT protection,
+    desktop Linux user agent. Not yet run on the device.
+
+ -- Xios <root@localhost>  Mon, 30 Nov 2026 22:30:00 +0100

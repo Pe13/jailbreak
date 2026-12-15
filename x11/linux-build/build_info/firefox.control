@@ -1,0 +1,13 @@
+Package: firefox
+Version: @DEB_FIREFOX_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Section: X11/Wayland Apps
+Priority: optional
+Homepage: https://www.mozilla.org/firefox/
+Depends: libgtkintl, libglib2.0-0, libgtk-3-0, libgdk-pixbuf-2.0-0, libpango-1.0-0, libcairo2, libcairo-gobject2, libatk1.0-0, libharfbuzz0b, libfreetype6, libfontconfig1, dbus, libz1, libwayland0, libxkbcommon0
+Recommends: angle, libpulse0, libavcodec61
+Description: Mozilla Firefox web browser for the Xios Wayland desktops
+ Desktop Firefox (GTK3, Wayland) for the KDE, GNOME and iosc sessions, with
+ the full Firefox interface, extensions and profiles. Tracks the latest
+ Firefox release.

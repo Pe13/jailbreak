@@ -1,0 +1,52 @@
+From: Xios Project <xios@localhost>
+Subject: [PATCH] configure: GTK (Wayland only) on iOS; Linux-only video decode stays on Linux
+
+Offer cairo-gtk3-wayland-only on iOS (UIKit stays the default), for desktop Firefox
+in a Wayland session on a jailbroken device. VA-API, Vulkan video and V4L2 decode
+were enabled for any GTK build; they need Linux (DRM, VA-API, V4L2).
+
+diff --git a/toolkit/moz.configure b/toolkit/moz.configure
+index ad629b0..44282da 100644
+--- a/toolkit/moz.configure
++++ b/toolkit/moz.configure
+@@ -645,7 +645,9 @@ def toolkit_choices(target):
+     elif target.os == "OSX":
+         return ("cairo-cocoa",)
+     elif target.os == "iOS":
+-        return ("cairo-uikit",)
++        # Xios: GTK on Wayland too, for the desktop Firefox in a Wayland session on a
++        # jailbroken device. UIKit stays the default.
++        return ("cairo-uikit", "cairo-gtk3-wayland-only")
+     elif target.os == "Android":
+         return ("cairo-android",)
+     else:
+@@ -752,18 +754,24 @@ set_define("MOZ_WAYLAND", depends_if(wayland_headers)(lambda _: True))
+ 
+ # Hardware-accelerated video decode (VAAPI, Vulkan, V4L2) on Linux
+ # ================================================================
+-set_config("MOZ_ENABLE_VAAPI", True, when=toolkit_gtk)
+-set_define("MOZ_ENABLE_VAAPI", True, when=toolkit_gtk)
++# Xios: Linux only (DRM, VA-API, V4L2), not GTK on another kernel.
++@depends(target, toolkit_gtk)
++def toolkit_gtk_linux(target, toolkit_gtk):
++    return toolkit_gtk and target.kernel == "Linux"
++
++
++set_config("MOZ_ENABLE_VAAPI", True, when=toolkit_gtk_linux)
++set_define("MOZ_ENABLE_VAAPI", True, when=toolkit_gtk_linux)
+ 
+-set_config("MOZ_ENABLE_VULKAN_VIDEO", True, when=toolkit_gtk)
+-set_define("MOZ_ENABLE_VULKAN_VIDEO", True, when=toolkit_gtk)
++set_config("MOZ_ENABLE_VULKAN_VIDEO", True, when=toolkit_gtk_linux)
++set_define("MOZ_ENABLE_VULKAN_VIDEO", True, when=toolkit_gtk_linux)
+ 
+ 
+ @depends(target, toolkit_gtk)
+ def v4l2(target, toolkit_gtk):
+     # V4L2 decode is only used in GTK/Linux and generally only appears on
+     # embedded SOCs.
+-    if target.cpu in ("arm", "aarch64", "riscv64") and toolkit_gtk:
++    if target.cpu in ("arm", "aarch64", "riscv64") and toolkit_gtk and target.kernel == "Linux":
+         return True
+ 
+ 

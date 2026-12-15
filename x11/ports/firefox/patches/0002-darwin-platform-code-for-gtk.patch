@@ -1,0 +1,349 @@
+From: Xios Project <xios@localhost>
+Subject: [PATCH] build: Darwin platform code for every toolkit; Apple fonts, GL and Metal only for UIKit
+
+GTK on iOS is both XP_DARWIN and MOZ_WIDGET_GTK. IOSurface, gfxMacUtils and ProcInfo.mm
+are Darwin platform code and build for it too. Toolkit code follows GTK: the Mac font
+classes, gfxPlatformMac, geolocation's AppKit UI, EAGL and the Metal/ANGLE/CGL
+WebRender contexts stay with the Apple toolkits (GTK renders through its EGL path).
+
+diff --git a/dom/geolocation/moz.build b/dom/geolocation/moz.build
+index ddb70f9..68d05b9 100644
+--- a/dom/geolocation/moz.build
++++ b/dom/geolocation/moz.build
+@@ -43,7 +43,7 @@ if (
+     UNIFIED_SOURCES += [
+         "GeolocationSystemWin.cpp",
+     ]
+-elif CONFIG["OS_TARGET"] == "Darwin" and CONFIG["MOZ_BUILD_APP"] == "browser":
++elif CONFIG["MOZ_WIDGET_TOOLKIT"] == "cocoa" and CONFIG["MOZ_BUILD_APP"] == "browser":
+     UNIFIED_SOURCES += [
+         "GeolocationSystemMac.mm",
+     ]
+diff --git a/gfx/2d/2D.h b/gfx/2d/2D.h
+index 8bf0728..5add213 100644
+--- a/gfx/2d/2D.h
++++ b/gfx/2d/2D.h
+@@ -2291,7 +2291,7 @@ class GFX2D_API Factory {
+       int32_t aStride, SurfaceFormat aFormat, bool aUninitialized = false,
+       bool aIsClear = false);
+ 
+-#ifdef XP_DARWIN
++#if defined(XP_DARWIN) && !defined(MOZ_WIDGET_GTK)
+   static already_AddRefed<ScaledFont> CreateScaledFontForMacFont(
+       CGFontRef aCGFont, const RefPtr<UnscaledFont>& aUnscaledFont, Float aSize,
+       bool aUseFontSmoothing = true, bool aApplySyntheticBold = false,
+diff --git a/gfx/2d/DrawTargetSkia.cpp b/gfx/2d/DrawTargetSkia.cpp
+index d7966a0..71e7dcf 100644
+--- a/gfx/2d/DrawTargetSkia.cpp
++++ b/gfx/2d/DrawTargetSkia.cpp
+@@ -1949,7 +1949,7 @@ void DrawTargetSkia::UpdateSurfaceProps() {
+   // Default to no enhanced contrast.
+   SkScalar contrast = 0;
+ 
+-#ifdef XP_DARWIN
++#if defined(XP_DARWIN) && !defined(MOZ_WIDGET_GTK)
+   // Default to sRGB gamma.
+   SkScalar gamma = 0;
+ #else
+diff --git a/gfx/2d/Factory.cpp b/gfx/2d/Factory.cpp
+index 3e2e95a..c23bb9f 100644
+--- a/gfx/2d/Factory.cpp
++++ b/gfx/2d/Factory.cpp
+@@ -17,7 +17,7 @@
+ #include "PathSkia.h"
+ #include "ScaledFontBase.h"
+ 
+-#ifdef XP_DARWIN
++#if defined(XP_DARWIN) && !defined(MOZ_WIDGET_GTK)
+ #  include "NativeFontResourceMac.h"
+ #  include "ScaledFontMac.h"
+ #  include "UnscaledFontMac.h"
+@@ -138,7 +138,7 @@ void Factory::Init(const Config& aConfig) {
+   MOZ_ASSERT(!sConfig);
+   sConfig = new Config(aConfig);
+ 
+-#ifdef XP_DARWIN
++#if defined(XP_DARWIN) && !defined(MOZ_WIDGET_GTK)
+   NativeFontResourceMac::RegisterMemoryReporter();
+ #else
+   NativeFontResource::RegisterMemoryReporter();
+@@ -389,7 +389,7 @@ already_AddRefed<NativeFontResource> Factory::CreateNativeFontResource(
+ #ifdef WIN32
+     case FontType::DWRITE:
+       return NativeFontResourceDWrite::Create(aData, aSize);
+-#elif defined(XP_DARWIN)
++#elif defined(XP_DARWIN) && !defined(MOZ_WIDGET_GTK)
+     case FontType::MAC:
+       return NativeFontResourceMac::Create(aData, aSize);
+ #elif defined(MOZ_WIDGET_GTK)
+@@ -415,7 +415,7 @@ bool Factory::ValidateUnscaledFontDescriptor(FontType aType,
+ #ifdef WIN32
+     case FontType::DWRITE:
+       return true;
+-#elif defined(XP_DARWIN)
++#elif defined(XP_DARWIN) && !defined(MOZ_WIDGET_GTK)
+     case FontType::MAC:
+       return true;
+ #elif defined(MOZ_WIDGET_GTK)
+@@ -441,7 +441,7 @@ already_AddRefed<UnscaledFont> Factory::CreateUnscaledFontFromFontDescriptor(
+     case FontType::DWRITE:
+       return UnscaledFontDWrite::CreateFromFontDescriptor(aData, aDataLength,
+                                                           aIndex);
+-#elif defined(XP_DARWIN)
++#elif defined(XP_DARWIN) && !defined(MOZ_WIDGET_GTK)
+     case FontType::MAC:
+       return UnscaledFontMac::CreateFromFontDescriptor(aData, aDataLength,
+                                                        aIndex);
+@@ -460,7 +460,7 @@ already_AddRefed<UnscaledFont> Factory::CreateUnscaledFontFromFontDescriptor(
+   }
+ }
+ 
+-#ifdef XP_DARWIN
++#if defined(XP_DARWIN) && !defined(MOZ_WIDGET_GTK)
+ already_AddRefed<ScaledFont> Factory::CreateScaledFontForMacFont(
+     CGFontRef aCGFont, const RefPtr<UnscaledFont>& aUnscaledFont, Float aSize,
+     bool aUseFontSmoothing, bool aApplySyntheticBold, bool aHasColorGlyphs) {
+diff --git a/gfx/2d/MacIOSurface.cpp b/gfx/2d/MacIOSurface.cpp
+index 54b6e4c..169bd36 100644
+--- a/gfx/2d/MacIOSurface.cpp
++++ b/gfx/2d/MacIOSurface.cpp
+@@ -13,7 +13,7 @@
+ #ifdef XP_MACOSX
+ #  include "GLContextCGL.h"
+ #  include "GLContextEGL.h"
+-#else
++#elif defined(MOZ_WIDGET_UIKIT)
+ #  include "GLContextEAGL.h"
+ #endif
+ #include "gfxMacUtils.h"
+diff --git a/gfx/2d/moz.build b/gfx/2d/moz.build
+index 058076f..87eec36 100644
+--- a/gfx/2d/moz.build
++++ b/gfx/2d/moz.build
+@@ -61,15 +61,18 @@ EXPORTS.mozilla.gfx += [
+     "UserData.h",
+ ]
+ 
++# Darwin platform code, for every toolkit (GTK on iOS too).
++if CONFIG["TARGET_KERNEL"] == "Darwin":
++    EXPORTS.mozilla.gfx += ["MacIOSurface.h"]
++    UNIFIED_SOURCES += ["MacIOSurface.cpp"]
++
+ if CONFIG["MOZ_WIDGET_TOOLKIT"] in ("cocoa", "uikit"):
+     EXPORTS.mozilla.gfx += [
+-        "MacIOSurface.h",
+         "ScaledFontBase.h",
+         "ScaledFontMac.h",
+         "UnscaledFontMac.h",
+     ]
+     UNIFIED_SOURCES += [
+-        "MacIOSurface.cpp",
+         "NativeFontResourceMac.cpp",
+         "ScaledFontMac.cpp",
+     ]
+diff --git a/gfx/layers/ImageContainer.h b/gfx/layers/ImageContainer.h
+index 3f557a6..beb2d41 100644
+--- a/gfx/layers/ImageContainer.h
++++ b/gfx/layers/ImageContainer.h
+@@ -87,7 +87,9 @@ class SurfaceTextureImage;
+ class AndroidImageReaderImage;
+ #elif defined(XP_DARWIN)
+ class MacIOSurfaceImage;
+-#elif MOZ_WIDGET_GTK
++#endif
++// Not #elif: GTK on iOS is both XP_DARWIN and MOZ_WIDGET_GTK.
++#ifdef MOZ_WIDGET_GTK
+ class DMABUFSurfaceImage;
+ #endif
+ 
+diff --git a/gfx/layers/moz.build b/gfx/layers/moz.build
+index faa5b2f..f341dd0 100644
+--- a/gfx/layers/moz.build
++++ b/gfx/layers/moz.build
+@@ -276,10 +276,6 @@ if CONFIG["MOZ_WIDGET_TOOLKIT"] in ("cocoa", "uikit"):
+         "NativeLayerRootRemoteMacParent.h",
+         "SurfacePoolCA.h",
+     ]
+-    EXPORTS += [
+-        "MacIOSurfaceHelpers.h",
+-        "MacIOSurfaceImage.h",
+-    ]
+     UNIFIED_SOURCES += [
+         "NativeLayerCA.mm",
+         "NativeLayerMacSurfaceHandler.mm",
+@@ -290,8 +286,6 @@ if CONFIG["MOZ_WIDGET_TOOLKIT"] in ("cocoa", "uikit"):
+     ]
+     SOURCES += [
+         "GpuFenceMTLSharedEvent.mm",
+-        "MacIOSurfaceHelpers.cpp",
+-        "MacIOSurfaceImage.cpp",
+     ]
+     OS_LIBS += [
+         "-framework IOSurface",
+@@ -477,8 +471,15 @@ DEFINES["GOOGLE_PROTOBUF_NO_RTTI"] = True
+ DEFINES["GOOGLE_PROTOBUF_NO_STATIC_INITIALIZER"] = True
+ DEFINES["MOZ_APP_VERSION"] = CONFIG["MOZ_APP_VERSION"]
+ 
+-if CONFIG["MOZ_WIDGET_TOOLKIT"] in ("cocoa", "uikit"):
++# Darwin platform code, for every toolkit (GTK on iOS too).
++if CONFIG["TARGET_KERNEL"] == "Darwin":
++    EXPORTS += [
++        "MacIOSurfaceHelpers.h",
++        "MacIOSurfaceImage.h",
++    ]
+     SOURCES += [
++        "MacIOSurfaceHelpers.cpp",
++        "MacIOSurfaceImage.cpp",
+         "opengl/MacIOSurfaceTextureClientOGL.cpp",
+         "opengl/MacIOSurfaceTextureHostOGL.cpp",
+     ]
+diff --git a/gfx/thebes/gfxPlatform.cpp b/gfx/thebes/gfxPlatform.cpp
+index 38a9bd3..1ac8cdd 100644
+--- a/gfx/thebes/gfxPlatform.cpp
++++ b/gfx/thebes/gfxPlatform.cpp
+@@ -74,7 +74,7 @@
+ #if defined(XP_WIN)
+ #  include "gfxWindowsPlatform.h"
+ #  include "mozilla/widget/WinWindowOcclusionTracker.h"
+-#elif defined(XP_DARWIN)
++#elif defined(XP_DARWIN) && !defined(MOZ_WIDGET_GTK)
+ #  include "gfxPlatformMac.h"
+ #  include "gfxQuartzSurface.h"
+ #elif defined(MOZ_WIDGET_GTK)
+@@ -784,7 +784,7 @@ bool gfxPlatform::HasVariationFontSupport() {
+     // as any thread will set it to the same value.
+ #if defined(XP_WIN)
+     sHasVariationFontSupport = gfxWindowsPlatform::CheckVariationFontSupport();
+-#elif defined(XP_DARWIN)
++#elif defined(XP_DARWIN) && !defined(MOZ_WIDGET_GTK)
+     sHasVariationFontSupport = gfxPlatformMac::CheckVariationFontSupport();
+ #elif defined(MOZ_WIDGET_GTK)
+     sHasVariationFontSupport = gfxPlatformGtk::CheckVariationFontSupport();
+@@ -919,7 +919,7 @@ void gfxPlatform::Init() {
+ 
+ #if defined(XP_WIN)
+   gPlatform = new gfxWindowsPlatform;
+-#elif defined(XP_DARWIN)
++#elif defined(XP_DARWIN) && !defined(MOZ_WIDGET_GTK)
+   gPlatform = new gfxPlatformMac;
+ #elif defined(MOZ_WIDGET_GTK)
+   gPlatform = new gfxPlatformGtk;
+diff --git a/gfx/thebes/moz.build b/gfx/thebes/moz.build
+--- a/gfx/thebes/moz.build
++++ b/gfx/thebes/moz.build
+@@ -102,7 +102,6 @@
+     ]
+ elif CONFIG["MOZ_WIDGET_TOOLKIT"] in ("cocoa", "uikit"):
+     EXPORTS += [
+-        "gfxMacUtils.h",
+         "gfxPlatformMac.h",
+         "gfxQuartzNativeDrawing.h",
+         "gfxQuartzSurface.h",
+@@ -110,7 +109,6 @@
+     SOURCES += [
+         "CoreTextFontList.cpp",
+         "gfxMacFont.cpp",
+-        "gfxMacUtils.cpp",
+         "gfxPlatformMac.cpp",
+         "gfxQuartzNativeDrawing.cpp",
+         "gfxQuartzSurface.cpp",
+@@ -319,3 +317,8 @@
+     "gfxHarfBuzzShaper.h",
+     "SharedFontList-impl.h",
+ ]
++
++# Darwin platform code (CoreVideo names for MacIOSurface), for every toolkit.
++if CONFIG["TARGET_KERNEL"] == "Darwin":
++    EXPORTS += ["gfxMacUtils.h"]
++    SOURCES += ["gfxMacUtils.cpp"]
+diff --git a/gfx/webrender_bindings/RenderMacIOSurfaceTextureHost.cpp b/gfx/webrender_bindings/RenderMacIOSurfaceTextureHost.cpp
+index 54388b6..3aba27f 100644
+--- a/gfx/webrender_bindings/RenderMacIOSurfaceTextureHost.cpp
++++ b/gfx/webrender_bindings/RenderMacIOSurfaceTextureHost.cpp
+@@ -6,7 +6,7 @@
+ 
+ #ifdef XP_MACOSX
+ #  include "GLContextCGL.h"
+-#else
++#elif defined(MOZ_WIDGET_UIKIT)
+ #  include "GLContextEAGL.h"
+ #endif
+ 
+@@ -116,7 +116,7 @@ wr::WrExternalImage RenderMacIOSurfaceTextureHost::Lock(uint8_t aChannelIndex,
+     if (mGL->GetContextType() == gl::GLContextType::CGL) {
+       MOZ_ASSERT(gl::GLContextCGL::Cast(mGL.get())->GetCGLContext());
+     }
+-#else
++#elif defined(MOZ_WIDGET_UIKIT)
+     MOZ_ASSERT(gl::GLContextEAGL::Cast(mGL.get())->GetEAGLContext());
+ #endif
+ 
+diff --git a/gfx/webrender_bindings/RenderThread.cpp b/gfx/webrender_bindings/RenderThread.cpp
+index dcceb64..0db8266 100644
+--- a/gfx/webrender_bindings/RenderThread.cpp
++++ b/gfx/webrender_bindings/RenderThread.cpp
+@@ -56,7 +56,8 @@
+ #  include "mozilla/WidgetUtilsGtk.h"
+ #endif
+ 
+-#ifdef XP_DARWIN
++// GTK on iOS is XP_DARWIN too, but renders through the GTK EGL path.
++#if defined(XP_DARWIN) && !defined(MOZ_WIDGET_GTK)
+ #  include "GLContextEGL.h"
+ #  include "GLLibraryEGL.h"
+ #  include "mozilla/webrender/MetalDeviceManager.h"
+@@ -1681,7 +1682,7 @@ WebRenderProgramCache::~WebRenderProgramCache() {
+ 
+ }  // namespace mozilla::wr
+ 
+-#if defined(XP_WIN) || defined(XP_DARWIN)
++#if defined(XP_WIN) || (defined(XP_DARWIN) && !defined(MOZ_WIDGET_GTK))
+ static already_AddRefed<gl::GLContext> CreateGLContextANGLE(
+     nsACString& aError, RefPtr<layers::SyncObjectHost>* aOutSyncObject) {
+   nsCString failureId;
+@@ -1793,7 +1794,7 @@ static already_AddRefed<gl::GLContext> CreateGLContextEGL() {
+ }
+ #endif
+ 
+-#ifdef XP_DARWIN
++#if defined(XP_DARWIN) && !defined(MOZ_WIDGET_GTK)
+ static already_AddRefed<gl::GLContext> CreateGLContextCGL() {
+   nsCString failureUnused;
+   return gl::GLContextProvider::CreateHeadless(
+diff --git a/gfx/webrender_bindings/moz.build b/gfx/webrender_bindings/moz.build
+index eab4080..bf6d52c 100644
+--- a/gfx/webrender_bindings/moz.build
++++ b/gfx/webrender_bindings/moz.build
+@@ -53,14 +53,17 @@ if CONFIG["MOZ_WIDGET_TOOLKIT"] in ("cocoa", "uikit"):
+     EXPORTS.mozilla.webrender += [
+         "MetalDeviceManager.h",
+         "RenderCompositorNative.h",
+-        "RenderMacIOSurfaceTextureHost.h",
+     ]
+     UNIFIED_SOURCES += [
+         "MetalDeviceManager.mm",
+         "RenderCompositorNative.cpp",
+-        "RenderMacIOSurfaceTextureHost.cpp",
+     ]
+ 
++# Darwin platform code, for every toolkit (GTK on iOS too).
++if CONFIG["TARGET_KERNEL"] == "Darwin":
++    EXPORTS.mozilla.webrender += ["RenderMacIOSurfaceTextureHost.h"]
++    UNIFIED_SOURCES += ["RenderMacIOSurfaceTextureHost.cpp"]
++
+ if CONFIG["MOZ_WIDGET_TOOLKIT"] == "android":
+     EXPORTS.mozilla.webrender += [
+         "RenderAndroidHardwareBufferTextureHost.h",
+diff --git a/toolkit/components/processtools/moz.build b/toolkit/components/processtools/moz.build
+index 7b5eef9..12fd75f 100644
+--- a/toolkit/components/processtools/moz.build
++++ b/toolkit/components/processtools/moz.build
+@@ -42,6 +42,8 @@ if toolkit == "gtk":
+         UNIFIED_SOURCES += ["ProcInfo_bsd.cpp"]
+     elif CONFIG["OS_TARGET"] == "SunOS":
+         UNIFIED_SOURCES += ["ProcInfo_solaris.cpp"]
++    elif CONFIG["TARGET_KERNEL"] == "Darwin":
++        UNIFIED_SOURCES += ["ProcInfo.mm"]
+     else:
+         UNIFIED_SOURCES += ["ProcInfo_linux.cpp"]
+ elif toolkit == "windows":

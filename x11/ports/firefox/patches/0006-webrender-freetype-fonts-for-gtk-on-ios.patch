@@ -1,0 +1,399 @@
+From: Xios Project <xios@localhost>
+Subject: [PATCH] webrender: FreeType fonts for GTK on iOS (cfg xios_gtk)
+
+GTK Gecko hands WebRender FreeType/fontconfig fonts. With --cfg xios_gtk the Rust
+crates take the generic Unix path instead of CoreText; the C++ side and IPDL follow
+MOZ_WIDGET_GTK.
+
+diff --git a/dom/ipc/PContent.ipdl b/dom/ipc/PContent.ipdl
+index 7121530..13464d2 100644
+--- a/dom/ipc/PContent.ipdl
++++ b/dom/ipc/PContent.ipdl
+@@ -221,7 +221,7 @@ struct SystemFontListEntry {
+     uint8_t   index;
+     FontVisibility visibility;
+ };
+-#elif defined(XP_MACOSX) || defined(XP_IOS)
++#elif defined(XP_DARWIN) && !defined(MOZ_WIDGET_GTK)
+ // Used on Mac OS X to pass the list of font families (not faces)
+ // from chrome to content processes.
+ // The entryType field distinguishes several types of font family
+diff --git a/gfx/layers/wr/WebRenderBridgeParent.cpp b/gfx/layers/wr/WebRenderBridgeParent.cpp
+index a000b17..aedd147 100644
+--- a/gfx/layers/wr/WebRenderBridgeParent.cpp
++++ b/gfx/layers/wr/WebRenderBridgeParent.cpp
+@@ -658,7 +658,7 @@ static bool ValidateFontDescriptor(wr::Vec<uint8_t>& aBytes,
+   gfx::FontType fontType =
+ #ifdef WIN32
+       gfx::FontType::DWRITE
+-#elif defined(XP_DARWIN)
++#elif defined(XP_DARWIN) && !defined(MOZ_WIDGET_GTK)
+       gfx::FontType::MAC
+ #elif defined(MOZ_WIDGET_GTK)
+       gfx::FontType::FONTCONFIG
+diff --git a/gfx/webrender_bindings/Cargo.toml b/gfx/webrender_bindings/Cargo.toml
+index 8049b9f..6a4be9c 100644
+--- a/gfx/webrender_bindings/Cargo.toml
++++ b/gfx/webrender_bindings/Cargo.toml
+@@ -37,7 +37,7 @@ debugger = ["webrender/debugger"]
+ dwrote = "0.11.5"
+ winapi = "0.3"
+ 
+-[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies]
++[target.'cfg(any(target_os = "macos", all(target_os = "ios", not(xios_gtk))))'.dependencies]
+ core-foundation = "0.9"
+ core-graphics = "0.23"
+ foreign-types = "0.5.0"
+diff --git a/gfx/webrender_bindings/Moz2DImageRenderer.cpp b/gfx/webrender_bindings/Moz2DImageRenderer.cpp
+index 0a54c02..784eeca 100644
+--- a/gfx/webrender_bindings/Moz2DImageRenderer.cpp
++++ b/gfx/webrender_bindings/Moz2DImageRenderer.cpp
+@@ -22,7 +22,7 @@
+ #  include "prenv.h"
+ #endif
+ 
+-#ifdef XP_DARWIN
++#if defined(XP_DARWIN) && !defined(MOZ_WIDGET_GTK)
+ #  include "mozilla/gfx/UnscaledFontMac.h"
+ #elif defined(XP_WIN)
+ #  include "mozilla/gfx/UnscaledFontDWrite.h"
+@@ -178,7 +178,7 @@ void AddNativeFontHandle(WrFontKey aKey, void* aHandle, size_t aSize,
+   auto i = sFontDataTable.find(aKey);
+   if (i == sFontDataTable.end()) {
+     FontTemplate& font = sFontDataTable[aKey];
+-#ifdef XP_DARWIN
++#if defined(XP_DARWIN) && !defined(MOZ_WIDGET_GTK)
+     font.mUnscaledFont =
+         new UnscaledFontMac(reinterpret_cast<CGFontRef>(aHandle), false);
+ #elif defined(XP_WIN)
+@@ -260,7 +260,7 @@ static RefPtr<UnscaledFont> GetUnscaledFont(Translator* aTranslator,
+   }
+   MOZ_ASSERT(data.mData);
+   FontType type =
+-#ifdef XP_DARWIN
++#if defined(XP_DARWIN) && !defined(MOZ_WIDGET_GTK)
+       FontType::MAC;
+ #elif defined(XP_WIN)
+       FontType::DWRITE;
+diff --git a/gfx/webrender_bindings/src/bindings.rs b/gfx/webrender_bindings/src/bindings.rs
+index cebf7f9..f5c5bab 100644
+--- a/gfx/webrender_bindings/src/bindings.rs
++++ b/gfx/webrender_bindings/src/bindings.rs
+@@ -7,7 +7,7 @@
+ 
+ use gleam::gl;
+ use std::cell::RefCell;
+-#[cfg(not(any(target_os = "macos", target_os = "ios")))]
++#[cfg(not(any(target_os = "macos", all(target_os = "ios", not(xios_gtk)))))]
+ use std::ffi::OsString;
+ use std::ffi::{CStr, CString};
+ use std::io::Cursor;
+@@ -16,7 +16,7 @@ use std::ops::Range;
+ #[cfg(target_os = "android")]
+ use std::os::raw::c_int;
+ use std::os::raw::{c_char, c_float, c_void};
+-#[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "windows")))]
++#[cfg(not(any(target_os = "macos", all(target_os = "ios", not(xios_gtk)), target_os = "windows")))]
+ use std::os::unix::ffi::OsStringExt;
+ #[cfg(target_os = "windows")]
+ use std::os::windows::ffi::OsStringExt;
+@@ -2753,7 +2753,7 @@ fn read_font_descriptor(bytes: &mut WrVecU8, index: u32) -> NativeFontHandle {
+     }
+ }
+ 
+-#[cfg(any(target_os = "macos", target_os = "ios"))]
++#[cfg(any(target_os = "macos", all(target_os = "ios", not(xios_gtk))))]
+ fn read_font_descriptor(bytes: &mut WrVecU8, index: u32) -> NativeFontHandle {
+     // On macOS, the descriptor string is a concatenation of the PostScript name
+     // and the font file path (to disambiguate cases where there are multiple
+@@ -2767,7 +2767,7 @@ fn read_font_descriptor(bytes: &mut WrVecU8, index: u32) -> NativeFontHandle {
+     }
+ }
+ 
+-#[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "windows")))]
++#[cfg(not(any(target_os = "macos", all(target_os = "ios", not(xios_gtk)), target_os = "windows")))]
+ fn read_font_descriptor(bytes: &mut WrVecU8, index: u32) -> NativeFontHandle {
+     let chars = bytes.flush_into_vec();
+     NativeFontHandle {
+diff --git a/gfx/webrender_bindings/src/lib.rs b/gfx/webrender_bindings/src/lib.rs
+index 1a8e376..64d7c45 100644
+--- a/gfx/webrender_bindings/src/lib.rs
++++ b/gfx/webrender_bindings/src/lib.rs
+@@ -29,11 +29,11 @@ extern crate dwrote;
+ #[cfg(target_os = "windows")]
+ extern crate winapi;
+ 
+-#[cfg(any(target_os = "macos", target_os = "ios"))]
++#[cfg(any(target_os = "macos", all(target_os = "ios", not(xios_gtk))))]
+ extern crate core_foundation;
+-#[cfg(any(target_os = "macos", target_os = "ios"))]
++#[cfg(any(target_os = "macos", all(target_os = "ios", not(xios_gtk))))]
+ extern crate core_graphics;
+-#[cfg(any(target_os = "macos", target_os = "ios"))]
++#[cfg(any(target_os = "macos", all(target_os = "ios", not(xios_gtk))))]
+ extern crate foreign_types;
+ 
+ mod program_cache;
+diff --git a/gfx/webrender_bindings/src/moz2d_renderer.rs b/gfx/webrender_bindings/src/moz2d_renderer.rs
+index 2d6d921..555eb14 100644
+--- a/gfx/webrender_bindings/src/moz2d_renderer.rs
++++ b/gfx/webrender_bindings/src/moz2d_renderer.rs
+@@ -27,11 +27,11 @@ use std::os::raw::c_void;
+ use std::ptr;
+ use std::sync::Arc;
+ 
+-#[cfg(any(target_os = "macos", target_os = "ios"))]
++#[cfg(any(target_os = "macos", all(target_os = "ios", not(xios_gtk))))]
+ use core_foundation::string::CFString;
+-#[cfg(any(target_os = "macos", target_os = "ios"))]
++#[cfg(any(target_os = "macos", all(target_os = "ios", not(xios_gtk))))]
+ use core_graphics::font::CGFont;
+-#[cfg(any(target_os = "macos", target_os = "ios"))]
++#[cfg(any(target_os = "macos", all(target_os = "ios", not(xios_gtk))))]
+ use foreign_types::ForeignType;
+ 
+ #[cfg(target_os = "windows")]
+@@ -47,9 +47,9 @@ use std::path::PathBuf;
+ #[cfg(target_os = "windows")]
+ use winapi::um::errhandlingapi::GetLastError;
+ 
+-#[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "windows")))]
++#[cfg(not(any(target_os = "macos", all(target_os = "ios", not(xios_gtk)), target_os = "windows")))]
+ use std::ffi::CString;
+-#[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "windows")))]
++#[cfg(not(any(target_os = "macos", all(target_os = "ios", not(xios_gtk)), target_os = "windows")))]
+ use std::os::unix::ffi::OsStrExt;
+ 
+ /// Local print-debugging utility
+@@ -839,7 +839,7 @@ impl Moz2dBlobImageHandler {
+             unsafe { AddNativeFontHandle(key, face.as_ptr() as *mut c_void, 0, 0) };
+         }
+ 
+-        #[cfg(any(target_os = "macos", target_os = "ios"))]
++        #[cfg(any(target_os = "macos", all(target_os = "ios", not(xios_gtk))))]
+         fn process_native_font_handle(key: FontKey, handle: &NativeFontHandle) {
+             let font = match CGFont::from_name(&CFString::new(&handle.name)) {
+                 Ok(font) => font,
+@@ -856,7 +856,7 @@ impl Moz2dBlobImageHandler {
+             unsafe { AddNativeFontHandle(key, font.as_ptr() as *mut c_void, 0, 0) };
+         }
+ 
+-        #[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "windows")))]
++        #[cfg(not(any(target_os = "macos", all(target_os = "ios", not(xios_gtk)), target_os = "windows")))]
+         fn process_native_font_handle(key: FontKey, handle: &NativeFontHandle) {
+             let cstr = CString::new(handle.path.as_os_str().as_bytes()).unwrap();
+             let size = cstr.to_bytes().len();
+diff --git a/gfx/wr/webrender/src/resource_cache.rs b/gfx/wr/webrender/src/resource_cache.rs
+index 757c5cf..fcf1451 100644
+--- a/gfx/wr/webrender/src/resource_cache.rs
++++ b/gfx/wr/webrender/src/resource_cache.rs
+@@ -2390,14 +2390,14 @@ impl ResourceCache {
+                         index,
+                     }
+                 }
+-                #[cfg(not(any(target_os = "macos", target_os = "ios")))]
++                #[cfg(not(any(target_os = "macos", all(target_os = "ios", not(xios_gtk)))))]
+                 FontTemplate::Native(native) => {
+                     PlainFontTemplate {
+                         data: native.path.to_string_lossy().to_string(),
+                         index: native.index,
+                     }
+                 }
+-                #[cfg(any(target_os = "macos", target_os = "ios"))]
++                #[cfg(any(target_os = "macos", all(target_os = "ios", not(xios_gtk))))]
+                 FontTemplate::Native(native) => {
+                     PlainFontTemplate {
+                         data: native.name,
+diff --git a/gfx/wr/webrender_api/src/font.rs b/gfx/wr/webrender_api/src/font.rs
+index 6827669..5e3b237 100644
+--- a/gfx/wr/webrender_api/src/font.rs
++++ b/gfx/wr/webrender_api/src/font.rs
+@@ -5,7 +5,7 @@
+ use peek_poke::PeekPoke;
+ use std::cmp::Ordering;
+ use std::hash::{Hash, Hasher};
+-#[cfg(not(any(target_os = "macos", target_os = "ios")))]
++#[cfg(not(any(target_os = "macos", all(target_os = "ios", not(xios_gtk)))))]
+ use std::path::PathBuf;
+ use std::sync::Arc;
+ // local imports
+@@ -52,14 +52,14 @@ impl FontSize {
+     pub fn to_f64_px(&self) -> f64 { self.0 as f64 }
+ }
+ 
+-#[cfg(not(any(target_os = "macos", target_os = "ios")))]
++#[cfg(not(any(target_os = "macos", all(target_os = "ios", not(xios_gtk)))))]
+ #[derive(Clone, Debug, Hash, Eq, PartialEq, PartialOrd, Ord, Serialize, Deserialize)]
+ pub struct NativeFontHandle {
+     pub path: PathBuf,
+     pub index: u32,
+ }
+ 
+-#[cfg(any(target_os = "macos", target_os = "ios"))]
++#[cfg(any(target_os = "macos", all(target_os = "ios", not(xios_gtk))))]
+ #[derive(Clone, Debug, Hash, Eq, PartialEq, PartialOrd, Ord, Serialize, Deserialize)]
+ pub struct NativeFontHandle {
+     pub name: String,
+@@ -236,13 +236,13 @@ impl Default for FontInstanceFlags {
+         FontInstanceFlags::SUBPIXEL_POSITION
+     }
+ 
+-    #[cfg(any(target_os = "macos", target_os = "ios"))]
++    #[cfg(any(target_os = "macos", all(target_os = "ios", not(xios_gtk))))]
+     fn default() -> FontInstanceFlags {
+         FontInstanceFlags::SUBPIXEL_POSITION |
+         FontInstanceFlags::FONT_SMOOTHING
+     }
+ 
+-    #[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "windows")))]
++    #[cfg(not(any(target_os = "macos", all(target_os = "ios", not(xios_gtk)), target_os = "windows")))]
+     fn default() -> FontInstanceFlags {
+         FontInstanceFlags::SUBPIXEL_POSITION
+     }
+@@ -338,14 +338,14 @@ impl Default for FontInstancePlatformOptions {
+     }
+ }
+ 
+-#[cfg(any(target_os = "macos", target_os = "ios"))]
++#[cfg(any(target_os = "macos", all(target_os = "ios", not(xios_gtk))))]
+ #[repr(C)]
+ #[derive(Clone, Copy, Debug, Deserialize, Hash, Eq, MallocSizeOf, PartialEq, PartialOrd, Ord, Serialize)]
+ pub struct FontInstancePlatformOptions {
+     pub unused: u32,
+ }
+ 
+-#[cfg(any(target_os = "macos", target_os = "ios"))]
++#[cfg(any(target_os = "macos", all(target_os = "ios", not(xios_gtk))))]
+ impl Default for FontInstancePlatformOptions {
+     fn default() -> FontInstancePlatformOptions {
+         FontInstancePlatformOptions {
+@@ -354,7 +354,7 @@ impl Default for FontInstancePlatformOptions {
+     }
+ }
+ 
+-#[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "windows")))]
++#[cfg(not(any(target_os = "macos", all(target_os = "ios", not(xios_gtk)), target_os = "windows")))]
+ #[repr(u8)]
+ #[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, MallocSizeOf, PartialEq, PartialOrd, Ord, Serialize)]
+ pub enum FontLCDFilter {
+@@ -364,7 +364,7 @@ pub enum FontLCDFilter {
+     Legacy,
+ }
+ 
+-#[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "windows")))]
++#[cfg(not(any(target_os = "macos", all(target_os = "ios", not(xios_gtk)), target_os = "windows")))]
+ #[repr(u8)]
+ #[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, MallocSizeOf, PartialEq, PartialOrd, Ord, Serialize)]
+ pub enum FontHinting {
+@@ -375,7 +375,7 @@ pub enum FontHinting {
+     LCD,
+ }
+ 
+-#[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "windows")))]
++#[cfg(not(any(target_os = "macos", all(target_os = "ios", not(xios_gtk)), target_os = "windows")))]
+ #[repr(C)]
+ #[derive(Clone, Copy, Debug, Deserialize, Hash, Eq, MallocSizeOf, PartialEq, PartialOrd, Ord, Serialize)]
+ pub struct FontInstancePlatformOptions {
+@@ -385,7 +385,7 @@ pub struct FontInstancePlatformOptions {
+     pub enhanced_contrast: i16,
+ }
+ 
+-#[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "windows")))]
++#[cfg(not(any(target_os = "macos", all(target_os = "ios", not(xios_gtk)), target_os = "windows")))]
+ impl Default for FontInstancePlatformOptions {
+     fn default() -> FontInstancePlatformOptions {
+         FontInstancePlatformOptions {
+diff --git a/gfx/wr/wr_glyph_rasterizer/Cargo.toml b/gfx/wr/wr_glyph_rasterizer/Cargo.toml
+index de3ffa1..6d07857 100644
+--- a/gfx/wr/wr_glyph_rasterizer/Cargo.toml
++++ b/gfx/wr/wr_glyph_rasterizer/Cargo.toml
+@@ -38,14 +38,14 @@ glutin-winit = "0.5"
+ rayon = "1"
+ winit = "0.30"
+ 
+-[target.'cfg(any(target_os = "android", all(unix, not(any(target_os = "macos", target_os = "ios")))))'.dependencies]
++[target.'cfg(any(target_os = "android", all(unix, not(any(target_os = "macos", all(target_os = "ios", not(xios_gtk)))))))'.dependencies]
+ freetype = { version = "0.7", default-features = false }
+ libc = "0.2"
+ 
+ [target.'cfg(target_os = "windows")'.dependencies]
+ dwrote = "0.11.5"
+ 
+-[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies]
++[target.'cfg(any(target_os = "macos", all(target_os = "ios", not(xios_gtk))))'.dependencies]
+ core-foundation = "0.9.2"
+ core-graphics = "0.23"
+ core-text = { version = "20.1", default-features = false }
+diff --git a/gfx/wr/wr_glyph_rasterizer/src/gamma_lut.rs b/gfx/wr/wr_glyph_rasterizer/src/gamma_lut.rs
+index 82555c8..b600352 100644
+--- a/gfx/wr/wr_glyph_rasterizer/src/gamma_lut.rs
++++ b/gfx/wr/wr_glyph_rasterizer/src/gamma_lut.rs
+@@ -168,7 +168,7 @@ impl ColorLut for ColorU {
+ // so we can get linear values.
+ // CoreGraphics obscurely defaults to 2.0 as the smoothing gamma value.
+ // The color space used does not appear to affect this choice.
+-#[cfg(any(target_os="macos", target_os = "ios"))]
++#[cfg(any(target_os="macos", all(target_os = "ios", not(xios_gtk))))]
+ fn get_inverse_gamma_table_coregraphics_smoothing() -> [u8; 256] {
+     let mut table = [0u8; 256];
+ 
+@@ -250,7 +250,7 @@ pub fn build_gamma_correcting_lut(table: &mut [u8; 256], src: u8, contrast: f32,
+ 
+ pub struct GammaLut {
+     tables: [[u8; 256]; 1 << LUM_BITS],
+-    #[cfg(any(target_os="macos", target_os="ios"))]
++    #[cfg(any(target_os="macos", all(target_os = "ios", not(xios_gtk))))]
+     cg_inverse_gamma: [u8; 256],
+ }
+ 
+@@ -280,12 +280,12 @@ impl GammaLut {
+     }
+ 
+     pub fn new(contrast: f32, paint_gamma: f32, device_gamma: f32) -> GammaLut {
+-        #[cfg(any(target_os="macos", target_os="ios"))]
++        #[cfg(any(target_os="macos", all(target_os = "ios", not(xios_gtk))))]
+         let mut table = GammaLut {
+             tables: [[0; 256]; 1 << LUM_BITS],
+             cg_inverse_gamma: get_inverse_gamma_table_coregraphics_smoothing(),
+         };
+-        #[cfg(not(any(target_os="macos", target_os="ios")))]
++        #[cfg(not(any(target_os="macos", all(target_os = "ios", not(xios_gtk)))))]
+         let mut table = GammaLut {
+             tables: [[0; 256]; 1 << LUM_BITS],
+         };
+@@ -337,7 +337,7 @@ impl GammaLut {
+         }
+     }
+ 
+-    #[cfg(any(target_os="macos", target_os="ios"))]
++    #[cfg(any(target_os="macos", all(target_os = "ios", not(xios_gtk))))]
+     pub fn coregraphics_convert_to_linear(&self, pixels: &mut [u8]) {
+         for pixel in pixels.chunks_mut(4) {
+             pixel[0] = self.cg_inverse_gamma[pixel[0] as usize];
+diff --git a/gfx/wr/wr_glyph_rasterizer/src/lib.rs b/gfx/wr/wr_glyph_rasterizer/src/lib.rs
+index e83a95b..71f2b28 100644
+--- a/gfx/wr/wr_glyph_rasterizer/src/lib.rs
++++ b/gfx/wr/wr_glyph_rasterizer/src/lib.rs
+@@ -39,18 +39,18 @@ extern crate serde;
+ extern crate malloc_size_of;
+ 
+ pub mod platform {
+-    #[cfg(any(target_os = "macos", target_os = "ios"))]
++    #[cfg(any(target_os = "macos", all(target_os = "ios", not(xios_gtk))))]
+     pub use crate::platform::macos::font;
+-    #[cfg(any(target_os = "android", all(unix, not(any(target_os = "ios", target_os = "macos")))))]
++    #[cfg(any(target_os = "android", all(unix, not(any(all(target_os = "ios", not(xios_gtk)), target_os = "macos")))))]
+     pub use crate::platform::unix::font;
+     #[cfg(target_os = "windows")]
+     pub use crate::platform::windows::font;
+ 
+-    #[cfg(any(target_os = "ios", target_os = "macos"))]
++    #[cfg(any(all(target_os = "ios", not(xios_gtk)), target_os = "macos"))]
+     pub mod macos {
+         pub mod font;
+     }
+-    #[cfg(any(target_os = "android", all(unix, not(any(target_os = "macos", target_os = "ios")))))]
++    #[cfg(any(target_os = "android", all(unix, not(any(target_os = "macos", all(target_os = "ios", not(xios_gtk)))))))]
+     pub mod unix {
+         pub mod font;
+     }

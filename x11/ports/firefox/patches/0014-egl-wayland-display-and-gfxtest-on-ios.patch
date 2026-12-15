@@ -1,0 +1,52 @@
+From: Xios Project <xios@localhost>
+Subject: [PATCH] gl: Wayland EGL display through the platform call on Darwin; gfxtest skips an empty DRM node
+
+GPU WebRender and WebGL on iOS, where EGL is ANGLE behind iosc's Wayland shim:
+
+- GLLibraryEGL: on Darwin, eglGetDisplay(wl_display) can't be told apart from other
+  native displays, and the shim takes a Wayland display only from
+  eglGetPlatformDisplay(EGL_PLATFORM_WAYLAND_KHR, ...). Use that first.
+- gfxtest: ANGLE reports an empty EGL_DRM_RENDER_NODE_FILE_EXT. The empty value became an
+  empty line, which GfxInfo's parser skips, so TEST_TYPE was read as the device path, the
+  test type stayed empty and every GPU feature was blocklisted (GLXTEST_FAILED).
+
+diff --git a/gfx/gl/GLLibraryEGL.cpp b/gfx/gl/GLLibraryEGL.cpp
+index 16fa9e7..73cea97 100644
+--- a/gfx/gl/GLLibraryEGL.cpp
++++ b/gfx/gl/GLLibraryEGL.cpp
+@@ -1165,6 +1165,18 @@ std::shared_ptr<EglDisplay> GLLibraryEGL::CreateDisplayLocked(
+         NS_WARNING("Failed to get wl_display.");
+         return nullptr;
+       }
++#    ifdef XP_DARWIN
++      // On Darwin, eglGetDisplay can't tell a wl_display from other native
++      // displays, and iOS's Wayland EGL (a shim over ANGLE) accepts it only
++      // through the platform call.
++      if (mSymbols.fGetPlatformDisplay) {
++        const EGLDisplay display = fGetPlatformDisplay(
++            LOCAL_EGL_PLATFORM_WAYLAND_KHR, nativeDisplay, nullptr);
++        if (display) {
++          ret = EglDisplay::Create(*this, display, false, aProofOfLock);
++        }
++      }
++#    endif
+     }
+ #  endif
+ #elif defined(XP_MACOSX)
+diff --git a/toolkit/xre/gfxtest/glxtest.cpp b/toolkit/xre/gfxtest/glxtest.cpp
+index 17709c0..b2d6723 100644
+--- a/toolkit/xre/gfxtest/glxtest.cpp
++++ b/toolkit/xre/gfxtest/glxtest.cpp
+@@ -272,6 +272,12 @@ static void get_pci_status() {
+ }
+ 
+ static void set_render_device_path(const char* render_device_path) {
++  // An empty value is an empty line, which GfxInfo's parser skips: the next
++  // key (TEST_TYPE) would become the device path and the test would fail.
++  // EGL without DRM (ANGLE on iOS) reports an empty render node.
++  if (!render_device_path || !*render_device_path) {
++    return;
++  }
+   record_value("DRM_RENDERDEVICE\n%s\n", render_device_path);
+ }
+ 

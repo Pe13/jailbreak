@@ -1,0 +1,72 @@
+From: Xios Project <xios@localhost>
+Subject: [PATCH] toolkit/library: link the real Wayland libraries on Darwin
+
+On Linux libxul links mozwayland, a library of stubs, and gets libwayland-client's
+symbols at run time because the GTK libraries load it first (flat namespace). Darwin's
+two-level namespace binds each symbol to the library it was linked against, so libxul
+kept the stubs: gdk_wayland_display_get_wl_display returned NULL and Firefox crashed in
+nsWaylandDisplay::GetMonitorConfig at startup. Link libwayland-client, libwayland-egl and
+the GTK Wayland libraries (MOZ_WAYLAND_LIBS, with xkbcommon) instead. libmozwayland is
+then unused on Darwin: only its header is exported, and it isn't packaged.
+
+diff -ruN a/browser/installer/package-manifest.in b/browser/installer/package-manifest.in
+--- a/browser/installer/package-manifest.in	2026-12-06 12:54:10.945258639 +0100
++++ b/browser/installer/package-manifest.in	2026-12-06 12:54:10.950006950 +0100
+@@ -123,7 +123,7 @@
+ ; itself would be more challenging.
+ @BINPATH@/gfxtest
+ @BINPATH@/@DLL_PREFIX@mozgtk@DLL_SUFFIX@
+-#ifdef MOZ_WAYLAND
++#if defined(MOZ_WAYLAND) && !defined(XP_DARWIN)
+ @BINPATH@/@DLL_PREFIX@mozwayland@DLL_SUFFIX@
+ #endif
+ #endif
+diff -ruN a/toolkit/library/moz.build b/toolkit/library/moz.build
+--- a/toolkit/library/moz.build	2026-12-06 12:54:10.946850507 +0100
++++ b/toolkit/library/moz.build	2026-12-06 12:54:10.951520303 +0100
+@@ -183,9 +183,16 @@
+     OS_LIBS += CONFIG["MOZ_GTK3_LIBS"]
+ 
+ if CONFIG["MOZ_WAYLAND"]:
+-    USE_LIBS += [
+-        "mozwayland",
+-    ]
++    if CONFIG["TARGET_KERNEL"] == "Darwin":
++        # Darwin's two-level namespace binds each symbol to the library it was
++        # linked against, so libxul would keep mozwayland's stubs even with
++        # libwayland-client loaded: link the real libraries instead.
++        OS_LIBS += CONFIG["MOZ_WAYLAND_LIBS"]
++        OS_LIBS += ["-lwayland-client", "-lwayland-egl"]
++    else:
++        USE_LIBS += [
++            "mozwayland",
++        ]
+ 
+ if CONFIG["MOZ_WIDGET_TOOLKIT"] == "gtk" or CONFIG["MOZ_TREE_FREETYPE"]:
+     USE_LIBS += [
+diff -ruN a/widget/gtk/mozwayland/moz.build b/widget/gtk/mozwayland/moz.build
+--- a/widget/gtk/mozwayland/moz.build	2026-12-06 12:54:10.948453779 +0100
++++ b/widget/gtk/mozwayland/moz.build	2026-12-06 12:54:10.953083988 +0100
+@@ -2,13 +2,17 @@
+ # License, v. 2.0. If a copy of the MPL was not distributed with this
+ # file, You can obtain one at http://mozilla.org/MPL/2.0/.
+ 
+-SOURCES += [
+-    "mozwayland.c",
+-]
+ EXPORTS.mozilla.widget += [
+     "mozwayland.h",
+ ]
+ 
+-SharedLibrary("mozwayland")
++# Darwin links the real Wayland libraries instead (toolkit/library/moz.build):
++# only the header is used there.
++if CONFIG["TARGET_KERNEL"] != "Darwin":
++    SOURCES += [
++        "mozwayland.c",
++    ]
++
++    SharedLibrary("mozwayland")
+ 
+-CFLAGS += CONFIG["MOZ_GTK3_CFLAGS"]
++    CFLAGS += CONFIG["MOZ_GTK3_CFLAGS"]

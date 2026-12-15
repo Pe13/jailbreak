@@ -1,0 +1,481 @@
+From: Xios Project <xios@localhost>
+Subject: [PATCH] uniffi: desktop app-services components for GTK on iOS
+
+Firefox 162 stopped building the desktop app-services components (search,
+suggest, logins, autofill, tabs, relevancy, ...) on Android and iOS, but
+keys the three sides differently: the JS bindings by toolkit
+(components/moz.build: not android or uikit, so GTK gets them), the C++
+scaffolding by XP_IOS and the Rust crates by target_os = "ios". GTK on iOS
+got the JS modules without their Rust functions: every call failed with
+"UniFFIScaffolding.callSync: Unknown function id" and the SearchService
+failed to initialise (seen on the iPad with 162.0 before this patch; 161
+built them everywhere and had no such errors).
+
+Key the C++ side on MOZ_WIDGET_UIKIT (the generated file and its generator)
+and the Rust side on target_os = "ios" without --cfg xios_gtk (our
+mozconfig's RUSTFLAGS, as in patch 0006), so GTK on iOS builds them all, as
+a desktop does. UIKit is unchanged. Upstream fix: key all three on one
+condition.
+
+diff --git a/toolkit/components/uniffi-bindgen-gecko-js/components/lib.rs b/toolkit/components/uniffi-bindgen-gecko-js/components/lib.rs
+--- a/toolkit/components/uniffi-bindgen-gecko-js/components/lib.rs
++++ b/toolkit/components/uniffi-bindgen-gecko-js/components/lib.rs
+@@ -6,7 +6,7 @@
+     fxcontainers::uniffi_reexport_scaffolding!();
+ }
+ 
+-#[cfg(not(any(target_os = "android", target_os = "ios")))]
++#[cfg(not(any(target_os = "android", all(target_os = "ios", not(xios_gtk)))))]
+ mod reexport_desktop_appservices_uniffi_scaffolding {
+     ads_client::uniffi_reexport_scaffolding!();
+     autofill::uniffi_reexport_scaffolding!();
+diff --git a/toolkit/components/uniffi-bindgen-gecko-js/components/Cargo.toml b/toolkit/components/uniffi-bindgen-gecko-js/components/Cargo.toml
+--- a/toolkit/components/uniffi-bindgen-gecko-js/components/Cargo.toml
++++ b/toolkit/components/uniffi-bindgen-gecko-js/components/Cargo.toml
+@@ -22,7 +22,7 @@
+ 
+ mozilla-central-workspace-hack = { version = "0.1", features = ["gkrust-uniffi-components"], optional = true }
+ 
+-[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
++[target.'cfg(not(any(target_os = "android", all(target_os = "ios", not(xios_gtk)))))'.dependencies]
+ ads-client = "0.1"
+ autofill = { version = "0.1", features = ["keydb"] }
+ context_id = "0.1"
+diff --git a/toolkit/components/uniffi-js/GeneratedScaffolding.cpp b/toolkit/components/uniffi-js/GeneratedScaffolding.cpp
+--- a/toolkit/components/uniffi-js/GeneratedScaffolding.cpp
++++ b/toolkit/components/uniffi-js/GeneratedScaffolding.cpp
+@@ -34,7 +34,7 @@
+  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+ 
+ extern "C" {
+-#if !(defined(MOZ_WIDGET_ANDROID) || defined(XP_IOS))
++#if !(defined(MOZ_WIDGET_ANDROID) || defined(MOZ_WIDGET_UIKIT))
+   RustBuffer ffi_ads_client_rustbuffer_alloc(uint64_t, RustCallStatus*);
+   RustBuffer ffi_ads_client_rustbuffer_from_bytes(ForeignBytes, RustCallStatus*);
+   void ffi_ads_client_rustbuffer_free(RustBuffer, RustCallStatus*);
+@@ -346,8 +346,8 @@
+     CallbackInterfaceDbCryptoKeyManagerMethod0 get_key;
+   };
+   void uniffi_db_crypto_fn_init_callback_vtable_keymanager(VTableCallbackInterfaceDbCryptoKeyManager*);
+-#endif /* !(defined(MOZ_WIDGET_ANDROID) || defined(XP_IOS)) */
+-#if (!(defined(MOZ_WIDGET_ANDROID) || defined(XP_IOS))) || (defined(MOZ_UNIFFI_FIXTURES))
++#endif /* !(defined(MOZ_WIDGET_ANDROID) || defined(MOZ_WIDGET_UIKIT)) */
++#if (!(defined(MOZ_WIDGET_ANDROID) || defined(MOZ_WIDGET_UIKIT))) || (defined(MOZ_UNIFFI_FIXTURES))
+   struct ForeignFutureResultRustBuffer {
+     RustBuffer return_value;
+     RustCallStatus call_status;
+@@ -358,17 +358,17 @@
+     uint64_t handle;
+     ForeignFutureDroppedCallback free;
+   };
+-#endif /* (!(defined(MOZ_WIDGET_ANDROID) || defined(XP_IOS))) || (defined(MOZ_UNIFFI_FIXTURES)) */
+-#if !(defined(MOZ_WIDGET_ANDROID) || defined(XP_IOS))
++#endif /* (!(defined(MOZ_WIDGET_ANDROID) || defined(MOZ_WIDGET_UIKIT))) || (defined(MOZ_UNIFFI_FIXTURES)) */
++#if !(defined(MOZ_WIDGET_ANDROID) || defined(MOZ_WIDGET_UIKIT))
+   typedef void (*CallbackInterfaceDbCryptoPrimaryPasswordAuthenticatorMethod0)(uint64_t, ForeignFutureCompleterust_buffer, uint64_t, ForeignFutureDroppedCallbackStruct*);
+-#endif /* !(defined(MOZ_WIDGET_ANDROID) || defined(XP_IOS)) */
+-#if (!(defined(MOZ_WIDGET_ANDROID) || defined(XP_IOS))) || (defined(MOZ_UNIFFI_FIXTURES))
++#endif /* !(defined(MOZ_WIDGET_ANDROID) || defined(MOZ_WIDGET_UIKIT)) */
++#if (!(defined(MOZ_WIDGET_ANDROID) || defined(MOZ_WIDGET_UIKIT))) || (defined(MOZ_UNIFFI_FIXTURES))
+   struct ForeignFutureResultVoid {
+     RustCallStatus call_status;
+   };
+   typedef void (*ForeignFutureCompletevoid)(uint64_t, ForeignFutureResultVoid);
+-#endif /* (!(defined(MOZ_WIDGET_ANDROID) || defined(XP_IOS))) || (defined(MOZ_UNIFFI_FIXTURES)) */
+-#if !(defined(MOZ_WIDGET_ANDROID) || defined(XP_IOS))
++#endif /* (!(defined(MOZ_WIDGET_ANDROID) || defined(MOZ_WIDGET_UIKIT))) || (defined(MOZ_UNIFFI_FIXTURES)) */
++#if !(defined(MOZ_WIDGET_ANDROID) || defined(MOZ_WIDGET_UIKIT))
+   typedef void (*CallbackInterfaceDbCryptoPrimaryPasswordAuthenticatorMethod1)(uint64_t, ForeignFutureCompletevoid, uint64_t, ForeignFutureDroppedCallbackStruct*);
+   typedef void (*CallbackInterfaceDbCryptoPrimaryPasswordAuthenticatorMethod2)(uint64_t, ForeignFutureCompletevoid, uint64_t, ForeignFutureDroppedCallbackStruct*);
+   typedef uint64_t (*CallbackInterfaceCloneDbCrypto_PrimaryPasswordAuthenticator)(uint64_t);
+@@ -381,11 +381,11 @@
+     CallbackInterfaceDbCryptoPrimaryPasswordAuthenticatorMethod2 on_authentication_failure;
+   };
+   void uniffi_db_crypto_fn_init_callback_vtable_primarypasswordauthenticator(VTableCallbackInterfaceDbCryptoPrimaryPasswordAuthenticator*);
+-#endif /* !(defined(MOZ_WIDGET_ANDROID) || defined(XP_IOS)) */
+-#if (!(defined(MOZ_WIDGET_ANDROID) || defined(XP_IOS))) || (defined(MOZ_UNIFFI_FIXTURES))
++#endif /* !(defined(MOZ_WIDGET_ANDROID) || defined(MOZ_WIDGET_UIKIT)) */
++#if (!(defined(MOZ_WIDGET_ANDROID) || defined(MOZ_WIDGET_UIKIT))) || (defined(MOZ_UNIFFI_FIXTURES))
+   typedef void (*RustFutureContinuationCallback)(uint64_t, int8_t);
+-#endif /* (!(defined(MOZ_WIDGET_ANDROID) || defined(XP_IOS))) || (defined(MOZ_UNIFFI_FIXTURES)) */
+-#if !(defined(MOZ_WIDGET_ANDROID) || defined(XP_IOS))
++#endif /* (!(defined(MOZ_WIDGET_ANDROID) || defined(MOZ_WIDGET_UIKIT))) || (defined(MOZ_UNIFFI_FIXTURES)) */
++#if !(defined(MOZ_WIDGET_ANDROID) || defined(MOZ_WIDGET_UIKIT))
+   void ffi_db_crypto_rust_future_poll_u8(uint64_t, RustFutureContinuationCallback, uint64_t);
+   void ffi_db_crypto_rust_future_cancel_u8(uint64_t);
+   uint8_t ffi_db_crypto_rust_future_complete_u8(uint64_t, RustCallStatus*);
+@@ -450,7 +450,7 @@
+   uint64_t uniffi_filter_adult_fn_constructor_filteradultcomponent_new(RustCallStatus*);
+   uint64_t uniffi_filter_adult_fn_clone_filteradultcomponent(uint64_t, RustCallStatus*);
+   void uniffi_filter_adult_fn_free_filteradultcomponent(uint64_t, RustCallStatus*);
+-#endif /* !(defined(MOZ_WIDGET_ANDROID) || defined(XP_IOS)) */
++#endif /* !(defined(MOZ_WIDGET_ANDROID) || defined(MOZ_WIDGET_UIKIT)) */
+ 
+   RustBuffer ffi_fxcontainers_rustbuffer_alloc(uint64_t, RustCallStatus*);
+   RustBuffer ffi_fxcontainers_rustbuffer_from_bytes(ForeignBytes, RustCallStatus*);
+@@ -541,7 +541,7 @@
+   };
+   void uniffi_fxcontainers_fn_init_callback_vtable_containerscallback(VTableCallbackInterfaceFxcontainersContainersCallback*);
+ 
+-#if !(defined(MOZ_WIDGET_ANDROID) || defined(XP_IOS))
++#if !(defined(MOZ_WIDGET_ANDROID) || defined(MOZ_WIDGET_UIKIT))
+   RustBuffer ffi_init_rust_components_rustbuffer_alloc(uint64_t, RustCallStatus*);
+   RustBuffer ffi_init_rust_components_rustbuffer_from_bytes(ForeignBytes, RustCallStatus*);
+   void ffi_init_rust_components_rustbuffer_free(RustBuffer, RustCallStatus*);
+@@ -1040,7 +1040,7 @@
+   void uniffi_webext_storage_fn_free_webextstoragebridgedengine(uint64_t, RustCallStatus*);
+   uint64_t uniffi_webext_storage_fn_clone_webextstoragestore(uint64_t, RustCallStatus*);
+   void uniffi_webext_storage_fn_free_webextstoragestore(uint64_t, RustCallStatus*);
+-#endif /* !(defined(MOZ_WIDGET_ANDROID) || defined(XP_IOS)) */
++#endif /* !(defined(MOZ_WIDGET_ANDROID) || defined(MOZ_WIDGET_UIKIT)) */
+ #if defined(MOZ_UNIFFI_FIXTURES)
+   RustBuffer ffi_uniffi_bindings_tests_rustbuffer_alloc(uint64_t, RustCallStatus*);
+   RustBuffer ffi_uniffi_bindings_tests_rustbuffer_from_bytes(ForeignBytes, RustCallStatus*);
+@@ -1382,7 +1382,7 @@
+  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+ 
+ // Define pointer types
+-#if !(defined(MOZ_WIDGET_ANDROID) || defined(XP_IOS))
++#if !(defined(MOZ_WIDGET_ANDROID) || defined(MOZ_WIDGET_UIKIT))
+ 
+ const static mozilla::uniffi::UniFFIPointerType kPointerType0 {
+   "ads_client::MozAdsClient"_ns,
+@@ -3759,7 +3759,7 @@
+     FreeHandle();
+   }
+ };
+-#endif /* !(defined(MOZ_WIDGET_ANDROID) || defined(XP_IOS)) */
++#endif /* !(defined(MOZ_WIDGET_ANDROID) || defined(MOZ_WIDGET_UIKIT)) */
+ 
+ 
+ const static mozilla::uniffi::UniFFIPointerType kPointerType14 {
+@@ -4312,15 +4312,15 @@
+   }
+ };
+ #endif /* defined(MOZ_UNIFFI_FIXTURES) */
+-#if (!(defined(MOZ_WIDGET_ANDROID) || defined(XP_IOS))) || (defined(MOZ_UNIFFI_FIXTURES))
+-#endif /* (!(defined(MOZ_WIDGET_ANDROID) || defined(XP_IOS))) || (defined(MOZ_UNIFFI_FIXTURES)) */
++#if (!(defined(MOZ_WIDGET_ANDROID) || defined(MOZ_WIDGET_UIKIT))) || (defined(MOZ_UNIFFI_FIXTURES))
++#endif /* (!(defined(MOZ_WIDGET_ANDROID) || defined(MOZ_WIDGET_UIKIT))) || (defined(MOZ_UNIFFI_FIXTURES)) */
+ 
+ 
+ 
+ Maybe<already_AddRefed<UniFFIPointer>> ReadPointer(const GlobalObject& aGlobal, uint64_t aId, const ArrayBuffer& aArrayBuff, long aPosition, ErrorResult& aError) {
+   const UniFFIPointerType* type;
+   switch (aId) {
+-#if !(defined(MOZ_WIDGET_ANDROID) || defined(XP_IOS))
++#if !(defined(MOZ_WIDGET_ANDROID) || defined(MOZ_WIDGET_UIKIT))
+     case 0: {
+       type = &kPointerType0;
+       break;
+@@ -4433,7 +4433,7 @@
+       type = &kPointerType28;
+       break;
+     }
+-#endif /* !(defined(MOZ_WIDGET_ANDROID) || defined(XP_IOS)) */
++#endif /* !(defined(MOZ_WIDGET_ANDROID) || defined(MOZ_WIDGET_UIKIT)) */
+ 
+     case 14: {
+       type = &kPointerType14;
+@@ -4462,8 +4462,8 @@
+       break;
+     }
+ #endif /* defined(MOZ_UNIFFI_FIXTURES) */
+-#if (!(defined(MOZ_WIDGET_ANDROID) || defined(XP_IOS))) || (defined(MOZ_UNIFFI_FIXTURES))
+-#endif /* (!(defined(MOZ_WIDGET_ANDROID) || defined(XP_IOS))) || (defined(MOZ_UNIFFI_FIXTURES)) */
++#if (!(defined(MOZ_WIDGET_ANDROID) || defined(MOZ_WIDGET_UIKIT))) || (defined(MOZ_UNIFFI_FIXTURES))
++#endif /* (!(defined(MOZ_WIDGET_ANDROID) || defined(MOZ_WIDGET_UIKIT))) || (defined(MOZ_UNIFFI_FIXTURES)) */
+ 
+ 
+     default:
+@@ -4475,7 +4475,7 @@
+ bool WritePointer(const GlobalObject& aGlobal, uint64_t aId, const UniFFIPointer& aPtr, const ArrayBuffer& aArrayBuff, long aPosition, ErrorResult& aError) {
+   const UniFFIPointerType* type;
+   switch (aId) {
+-#if !(defined(MOZ_WIDGET_ANDROID) || defined(XP_IOS))
++#if !(defined(MOZ_WIDGET_ANDROID) || defined(MOZ_WIDGET_UIKIT))
+     case 0: {
+       type = &kPointerType0;
+       break;
+@@ -4588,7 +4588,7 @@
+       type = &kPointerType28;
+       break;
+     }
+-#endif /* !(defined(MOZ_WIDGET_ANDROID) || defined(XP_IOS)) */
++#endif /* !(defined(MOZ_WIDGET_ANDROID) || defined(MOZ_WIDGET_UIKIT)) */
+ 
+     case 14: {
+       type = &kPointerType14;
+@@ -4617,8 +4617,8 @@
+       break;
+     }
+ #endif /* defined(MOZ_UNIFFI_FIXTURES) */
+-#if (!(defined(MOZ_WIDGET_ANDROID) || defined(XP_IOS))) || (defined(MOZ_UNIFFI_FIXTURES))
+-#endif /* (!(defined(MOZ_WIDGET_ANDROID) || defined(XP_IOS))) || (defined(MOZ_UNIFFI_FIXTURES)) */
++#if (!(defined(MOZ_WIDGET_ANDROID) || defined(MOZ_WIDGET_UIKIT))) || (defined(MOZ_UNIFFI_FIXTURES))
++#endif /* (!(defined(MOZ_WIDGET_ANDROID) || defined(MOZ_WIDGET_UIKIT))) || (defined(MOZ_UNIFFI_FIXTURES)) */
+ 
+ 
+     default:
+@@ -4635,7 +4635,7 @@
+ // Callback interface FfiValueClasses
+ //
+ // These need to come first so they're defined for the scaffolding call code
+-#if !(defined(MOZ_WIDGET_ANDROID) || defined(XP_IOS))
++#if !(defined(MOZ_WIDGET_ANDROID) || defined(MOZ_WIDGET_UIKIT))
+ 
+ // Forward declare the free function, which is defined later on in `CallbackInterfaces.cpp`
+ extern "C" void callback_free_0(uint64_t uniffiHandle);
+@@ -4816,7 +4816,7 @@
+     ReleaseHandleIfSet();
+   }
+ };
+-#endif /* !(defined(MOZ_WIDGET_ANDROID) || defined(XP_IOS)) */
++#endif /* !(defined(MOZ_WIDGET_ANDROID) || defined(MOZ_WIDGET_UIKIT)) */
+ 
+ 
+ // Forward declare the free function, which is defined later on in `CallbackInterfaces.cpp`
+@@ -5061,8 +5061,8 @@
+   }
+ };
+ #endif /* defined(MOZ_UNIFFI_FIXTURES) */
+-#if (!(defined(MOZ_WIDGET_ANDROID) || defined(XP_IOS))) || (defined(MOZ_UNIFFI_FIXTURES))
+-#endif /* (!(defined(MOZ_WIDGET_ANDROID) || defined(XP_IOS))) || (defined(MOZ_UNIFFI_FIXTURES)) */
++#if (!(defined(MOZ_WIDGET_ANDROID) || defined(MOZ_WIDGET_UIKIT))) || (defined(MOZ_UNIFFI_FIXTURES))
++#endif /* (!(defined(MOZ_WIDGET_ANDROID) || defined(MOZ_WIDGET_UIKIT))) || (defined(MOZ_UNIFFI_FIXTURES)) */
+ 
+ 
+ /* This Source Code Form is subject to the terms of the Mozilla Public
+@@ -5070,7 +5070,7 @@
+  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+ 
+ // Define scaffolding call classes for each combination of return/argument types
+-#if !(defined(MOZ_WIDGET_ANDROID) || defined(XP_IOS))
++#if !(defined(MOZ_WIDGET_ANDROID) || defined(MOZ_WIDGET_UIKIT))
+ class ScaffoldingCallHandler0 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -15629,7 +15629,7 @@
+     );
+   }
+ };
+-#endif /* !(defined(MOZ_WIDGET_ANDROID) || defined(XP_IOS)) */
++#endif /* !(defined(MOZ_WIDGET_ANDROID) || defined(MOZ_WIDGET_UIKIT)) */
+ 
+ class ScaffoldingCallHandler8 : public UniffiSyncCallHandler {
+ private:
+@@ -20582,14 +20582,14 @@
+   }
+ };
+ #endif /* defined(MOZ_UNIFFI_FIXTURES) */
+-#if (!(defined(MOZ_WIDGET_ANDROID) || defined(XP_IOS))) || (defined(MOZ_UNIFFI_FIXTURES))
+-#endif /* (!(defined(MOZ_WIDGET_ANDROID) || defined(XP_IOS))) || (defined(MOZ_UNIFFI_FIXTURES)) */
++#if (!(defined(MOZ_WIDGET_ANDROID) || defined(MOZ_WIDGET_UIKIT))) || (defined(MOZ_UNIFFI_FIXTURES))
++#endif /* (!(defined(MOZ_WIDGET_ANDROID) || defined(MOZ_WIDGET_UIKIT))) || (defined(MOZ_UNIFFI_FIXTURES)) */
+ 
+ 
+ 
+ UniquePtr<UniffiSyncCallHandler> GetSyncCallHandler(uint64_t aId) {
+   switch (aId) {
+-#if !(defined(MOZ_WIDGET_ANDROID) || defined(XP_IOS))
++#if !(defined(MOZ_WIDGET_ANDROID) || defined(MOZ_WIDGET_UIKIT))
+     case 0: {
+       return std::make_unique<ScaffoldingCallHandler0>();
+     }
+@@ -21415,7 +21415,7 @@
+     case 478: {
+       return std::make_unique<ScaffoldingCallHandler478>();
+     }
+-#endif /* !(defined(MOZ_WIDGET_ANDROID) || defined(XP_IOS)) */
++#endif /* !(defined(MOZ_WIDGET_ANDROID) || defined(MOZ_WIDGET_UIKIT)) */
+ 
+     case 8: {
+       return std::make_unique<ScaffoldingCallHandler8>();
+@@ -21723,8 +21723,8 @@
+       return std::make_unique<ScaffoldingCallHandler586>();
+     }
+ #endif /* defined(MOZ_UNIFFI_FIXTURES) */
+-#if (!(defined(MOZ_WIDGET_ANDROID) || defined(XP_IOS))) || (defined(MOZ_UNIFFI_FIXTURES))
+-#endif /* (!(defined(MOZ_WIDGET_ANDROID) || defined(XP_IOS))) || (defined(MOZ_UNIFFI_FIXTURES)) */
++#if (!(defined(MOZ_WIDGET_ANDROID) || defined(MOZ_WIDGET_UIKIT))) || (defined(MOZ_UNIFFI_FIXTURES))
++#endif /* (!(defined(MOZ_WIDGET_ANDROID) || defined(MOZ_WIDGET_UIKIT))) || (defined(MOZ_UNIFFI_FIXTURES)) */
+ 
+ 
+ 
+@@ -21735,7 +21735,7 @@
+ 
+ UniquePtr<UniffiAsyncCallHandler> GetAsyncCallHandler(uint64_t aId) {
+   switch (aId) {
+-#if !(defined(MOZ_WIDGET_ANDROID) || defined(XP_IOS))
++#if !(defined(MOZ_WIDGET_ANDROID) || defined(MOZ_WIDGET_UIKIT))
+     case 80: {
+       return std::make_unique<ScaffoldingCallHandler80>();
+     }
+@@ -21751,7 +21751,7 @@
+     case 456: {
+       return std::make_unique<ScaffoldingCallHandler456>();
+     }
+-#endif /* !(defined(MOZ_WIDGET_ANDROID) || defined(XP_IOS)) */
++#endif /* !(defined(MOZ_WIDGET_ANDROID) || defined(MOZ_WIDGET_UIKIT)) */
+ 
+ 
+ #if defined(MOZ_UNIFFI_FIXTURES)
+@@ -21840,8 +21840,8 @@
+       return std::make_unique<ScaffoldingCallHandler576>();
+     }
+ #endif /* defined(MOZ_UNIFFI_FIXTURES) */
+-#if (!(defined(MOZ_WIDGET_ANDROID) || defined(XP_IOS))) || (defined(MOZ_UNIFFI_FIXTURES))
+-#endif /* (!(defined(MOZ_WIDGET_ANDROID) || defined(XP_IOS))) || (defined(MOZ_UNIFFI_FIXTURES)) */
++#if (!(defined(MOZ_WIDGET_ANDROID) || defined(MOZ_WIDGET_UIKIT))) || (defined(MOZ_UNIFFI_FIXTURES))
++#endif /* (!(defined(MOZ_WIDGET_ANDROID) || defined(MOZ_WIDGET_UIKIT))) || (defined(MOZ_UNIFFI_FIXTURES)) */
+ 
+ 
+ 
+@@ -21852,8 +21852,8 @@
+ /* This Source Code Form is subject to the terms of the Mozilla Public
+  * License, v. 2.0. If a copy of the MPL was not distributed with this
+  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+-#if !(defined(MOZ_WIDGET_ANDROID) || defined(XP_IOS))
+-#endif /* !(defined(MOZ_WIDGET_ANDROID) || defined(XP_IOS)) */
++#if !(defined(MOZ_WIDGET_ANDROID) || defined(MOZ_WIDGET_UIKIT))
++#endif /* !(defined(MOZ_WIDGET_ANDROID) || defined(MOZ_WIDGET_UIKIT)) */
+ 
+ 
+ #if defined(MOZ_UNIFFI_FIXTURES)
+@@ -21919,7 +21919,7 @@
+     }
+ };
+ #endif /* defined(MOZ_UNIFFI_FIXTURES) */
+-#if (!(defined(MOZ_WIDGET_ANDROID) || defined(XP_IOS))) || (defined(MOZ_UNIFFI_FIXTURES))
++#if (!(defined(MOZ_WIDGET_ANDROID) || defined(MOZ_WIDGET_UIKIT))) || (defined(MOZ_UNIFFI_FIXTURES))
+ 
+ /**
+   * Handle callback interface return values for a single return type
+@@ -21981,7 +21981,7 @@
+     return returnValue.IntoRust();
+     }
+ };
+-#endif /* (!(defined(MOZ_WIDGET_ANDROID) || defined(XP_IOS))) || (defined(MOZ_UNIFFI_FIXTURES)) */
++#endif /* (!(defined(MOZ_WIDGET_ANDROID) || defined(MOZ_WIDGET_UIKIT))) || (defined(MOZ_UNIFFI_FIXTURES)) */
+ 
+ 
+ /**
+@@ -22036,7 +22036,7 @@
+ 
+ 
+ // Callback interface method handlers, vtables, etc.
+-#if !(defined(MOZ_WIDGET_ANDROID) || defined(XP_IOS))
++#if !(defined(MOZ_WIDGET_ANDROID) || defined(MOZ_WIDGET_UIKIT))
+ static StaticRefPtr<dom::UniFFICallbackHandler> gUniffiCallbackHandler0;
+ /**
+  * Callback method handler subclass for callback_interface_method_0_0
+@@ -23166,7 +23166,7 @@
+   callback_clone_7,
+   callback_interface_method_7_0,
+ };
+-#endif /* !(defined(MOZ_WIDGET_ANDROID) || defined(XP_IOS)) */
++#endif /* !(defined(MOZ_WIDGET_ANDROID) || defined(MOZ_WIDGET_UIKIT)) */
+ 
+ static StaticRefPtr<dom::UniFFICallbackHandler> gUniffiCallbackHandler5;
+ /**
+@@ -24451,14 +24451,14 @@
+   callback_interface_method_11_3,
+ };
+ #endif /* defined(MOZ_UNIFFI_FIXTURES) */
+-#if (!(defined(MOZ_WIDGET_ANDROID) || defined(XP_IOS))) || (defined(MOZ_UNIFFI_FIXTURES))
+-#endif /* (!(defined(MOZ_WIDGET_ANDROID) || defined(XP_IOS))) || (defined(MOZ_UNIFFI_FIXTURES)) */
++#if (!(defined(MOZ_WIDGET_ANDROID) || defined(MOZ_WIDGET_UIKIT))) || (defined(MOZ_UNIFFI_FIXTURES))
++#endif /* (!(defined(MOZ_WIDGET_ANDROID) || defined(MOZ_WIDGET_UIKIT))) || (defined(MOZ_UNIFFI_FIXTURES)) */
+ 
+ 
+ 
+ void RegisterCallbackHandler(uint64_t aInterfaceId, UniFFICallbackHandler& aCallbackHandler, ErrorResult& aError) {
+   switch (aInterfaceId) {
+-#if !(defined(MOZ_WIDGET_ANDROID) || defined(XP_IOS))
++#if !(defined(MOZ_WIDGET_ANDROID) || defined(MOZ_WIDGET_UIKIT))
+     case 0: {
+       if (gUniffiCallbackHandler0) {
+         aError.ThrowUnknownError("[UniFFI] Callback handler already registered for MozAdsTelemetry"_ns);
+@@ -24529,7 +24529,7 @@
+       uniffi_viaduct_fn_init_callback_vtable_backend(&kUniffiVtable7);
+       break;
+     }
+-#endif /* !(defined(MOZ_WIDGET_ANDROID) || defined(XP_IOS)) */
++#endif /* !(defined(MOZ_WIDGET_ANDROID) || defined(MOZ_WIDGET_UIKIT)) */
+ 
+     case 5: {
+       if (gUniffiCallbackHandler5) {
+@@ -24594,8 +24594,8 @@
+       break;
+     }
+ #endif /* defined(MOZ_UNIFFI_FIXTURES) */
+-#if (!(defined(MOZ_WIDGET_ANDROID) || defined(XP_IOS))) || (defined(MOZ_UNIFFI_FIXTURES))
+-#endif /* (!(defined(MOZ_WIDGET_ANDROID) || defined(XP_IOS))) || (defined(MOZ_UNIFFI_FIXTURES)) */
++#if (!(defined(MOZ_WIDGET_ANDROID) || defined(MOZ_WIDGET_UIKIT))) || (defined(MOZ_UNIFFI_FIXTURES))
++#endif /* (!(defined(MOZ_WIDGET_ANDROID) || defined(MOZ_WIDGET_UIKIT))) || (defined(MOZ_UNIFFI_FIXTURES)) */
+ 
+ 
+ 
+@@ -24607,7 +24607,7 @@
+ 
+ void DeregisterCallbackHandler(uint64_t aInterfaceId, ErrorResult& aError) {
+   switch (aInterfaceId) {
+-#if !(defined(MOZ_WIDGET_ANDROID) || defined(XP_IOS))
++#if !(defined(MOZ_WIDGET_ANDROID) || defined(MOZ_WIDGET_UIKIT))
+     case 0: {
+       if (!gUniffiCallbackHandler0) {
+         aError.ThrowUnknownError("[UniFFI] Callback handler not registered for MozAdsTelemetry"_ns);
+@@ -24671,7 +24671,7 @@
+       gUniffiCallbackHandler7 = nullptr;
+       break;
+     }
+-#endif /* !(defined(MOZ_WIDGET_ANDROID) || defined(XP_IOS)) */
++#endif /* !(defined(MOZ_WIDGET_ANDROID) || defined(MOZ_WIDGET_UIKIT)) */
+ 
+     case 5: {
+       if (!gUniffiCallbackHandler5) {
+@@ -24730,8 +24730,8 @@
+       break;
+     }
+ #endif /* defined(MOZ_UNIFFI_FIXTURES) */
+-#if (!(defined(MOZ_WIDGET_ANDROID) || defined(XP_IOS))) || (defined(MOZ_UNIFFI_FIXTURES))
+-#endif /* (!(defined(MOZ_WIDGET_ANDROID) || defined(XP_IOS))) || (defined(MOZ_UNIFFI_FIXTURES)) */
++#if (!(defined(MOZ_WIDGET_ANDROID) || defined(MOZ_WIDGET_UIKIT))) || (defined(MOZ_UNIFFI_FIXTURES))
++#endif /* (!(defined(MOZ_WIDGET_ANDROID) || defined(MOZ_WIDGET_UIKIT))) || (defined(MOZ_UNIFFI_FIXTURES)) */
+ 
+ 
+ 
+diff --git a/toolkit/components/uniffi-bindgen-gecko-js/src/pipeline/root.rs b/toolkit/components/uniffi-bindgen-gecko-js/src/pipeline/root.rs
+--- a/toolkit/components/uniffi-bindgen-gecko-js/src/pipeline/root.rs
++++ b/toolkit/components/uniffi-bindgen-gecko-js/src/pipeline/root.rs
+@@ -279,7 +279,7 @@
+ impl LibraryGroup {
+     /// Preprocessor condition for this group, or `None` if it's compiled into every build
+     fn condition(self) -> Option<String> {
+-        const GECKOVIEW: &str = "defined(MOZ_WIDGET_ANDROID) || defined(XP_IOS)";
++        const GECKOVIEW: &str = "defined(MOZ_WIDGET_ANDROID) || defined(MOZ_WIDGET_UIKIT)";
+         if self.contains(Self::ALL_PLATFORMS) {
+             return None;
+         }
+@@ -341,17 +341,17 @@
+     fn condition() {
+         let cases = [
+             (D | G, None),
+-            (D, Some("!(defined(MOZ_WIDGET_ANDROID) || defined(XP_IOS))")),
+-            (G, Some("defined(MOZ_WIDGET_ANDROID) || defined(XP_IOS)")),
++            (D, Some("!(defined(MOZ_WIDGET_ANDROID) || defined(MOZ_WIDGET_UIKIT))")),
++            (G, Some("defined(MOZ_WIDGET_ANDROID) || defined(MOZ_WIDGET_UIKIT)")),
+             (D | G | F, None),
+             (F, Some("defined(MOZ_UNIFFI_FIXTURES)")),
+             (
+                 D | F,
+-                Some("(!(defined(MOZ_WIDGET_ANDROID) || defined(XP_IOS))) || (defined(MOZ_UNIFFI_FIXTURES))"),
++                Some("(!(defined(MOZ_WIDGET_ANDROID) || defined(MOZ_WIDGET_UIKIT))) || (defined(MOZ_UNIFFI_FIXTURES))"),
+             ),
+             (
+                 G | F,
+-                Some("(defined(MOZ_WIDGET_ANDROID) || defined(XP_IOS)) || (defined(MOZ_UNIFFI_FIXTURES))"),
++                Some("(defined(MOZ_WIDGET_ANDROID) || defined(MOZ_WIDGET_UIKIT)) || (defined(MOZ_UNIFFI_FIXTURES))"),
+             ),
+         ];
+         for (group, expected) in cases {

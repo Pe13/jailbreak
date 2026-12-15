@@ -1,0 +1,52 @@
+From: Xios Project <xios@localhost>
+Subject: [PATCH] cubeb: PulseAudio backend for the GTK build on iOS
+
+Symptom: no sound from Firefox (YouTube), and once Firefox had opened an audio
+stream every other desktop app went silent (Mixxx) until the desktop restarted.
+Cause: on Darwin configure picks cubeb's AudioUnit backend, so Firefox's parent
+process opened RemoteIO itself. On the iPad that is silent from a plain process,
+and activating its audio session interrupts xios-audiod's, which plays the whole
+desktop's PulseAudio mix. Fix: the GTK build plays through PulseAudio, as every
+other app in the Xios desktops does (the mozconfig passes
+--enable-audio-backends=pulseaudio). configure now accepts PulseAudio on iOS, and
+pulse-ffi dlopens libpulse by its Apple install name (@rpath/libpulse.0.dylib;
+libxul's rpath has the system lib directory). The vendored crate's checksum entry
+is updated. Lost: nothing; AudioUnit is not built.
+
+diff -ruN a/third_party/rust/pulse-ffi/.cargo-checksum.json b/third_party/rust/pulse-ffi/.cargo-checksum.json
+--- a/third_party/rust/pulse-ffi/.cargo-checksum.json	2026-12-06 12:54:11.203175925 +0100
++++ b/third_party/rust/pulse-ffi/.cargo-checksum.json	2026-12-06 12:54:11.208286224 +0100
+@@ -1 +1 @@
+-{"files":{"Cargo.toml":"2ee1c8a3e6bfab7306ad4ac960c20266ede813ec951273e076b5c1c1e9a72b1e","src/ffi_funcs.rs":"6a3caa4a271c87b608d2c75df73251b7f480c6be1895ba5d8a09aaff5347c17e","src/ffi_types.rs":"2ca56bc3638a40d331e53117a5dd175d0a6e102b1e0eccb9c2adc565c6861a33","src/lib.rs":"6aff308de11954a067d0f6ef95bf3126aabb6d928a5191e91d9a38ebadba91c2"},"package":null}
+\ No newline at end of file
++{"files":{"Cargo.toml":"2ee1c8a3e6bfab7306ad4ac960c20266ede813ec951273e076b5c1c1e9a72b1e","src/ffi_funcs.rs":"550fcc78d1bfec7520cf818854a1938621a957bf97f7f0adb86bf3ec595f6caa","src/ffi_types.rs":"2ca56bc3638a40d331e53117a5dd175d0a6e102b1e0eccb9c2adc565c6861a33","src/lib.rs":"6aff308de11954a067d0f6ef95bf3126aabb6d928a5191e91d9a38ebadba91c2"},"package":null}
+\ No newline at end of file
+diff -ruN a/third_party/rust/pulse-ffi/src/ffi_funcs.rs b/third_party/rust/pulse-ffi/src/ffi_funcs.rs
+--- a/third_party/rust/pulse-ffi/src/ffi_funcs.rs	2026-12-06 12:54:11.204851210 +0100
++++ b/third_party/rust/pulse-ffi/src/ffi_funcs.rs	2026-12-06 12:54:11.209917695 +0100
+@@ -272,6 +272,10 @@
+         }
+ 
+         pub unsafe fn open() -> Option<LibLoader> {
++            // Apple: libpulse's install name, found through the binary's rpath.
++            #[cfg(target_vendor = "apple")]
++            let h = dlopen(cstr!("@rpath/libpulse.0.dylib"), RTLD_LAZY);
++            #[cfg(not(target_vendor = "apple"))]
+             let h = dlopen(cstr!("libpulse.so.0"), RTLD_LAZY);
+             if h.is_null() {
+                 return None;
+diff -ruN a/toolkit/moz.configure b/toolkit/moz.configure
+--- a/toolkit/moz.configure	2026-12-06 12:54:11.206655941 +0100
++++ b/toolkit/moz.configure	2026-12-06 12:54:11.211729773 +0100
+@@ -467,8 +467,10 @@
+ 
+ @depends("--enable-audio-backends", target)
+ def imply_pulseaudio(values, target):
++    # iOS is allowed: the GTK build for jailbroken iPads plays through the desktop's
++    # PulseAudio server (it is never a default there; the mozconfig asks for it).
+     if any("pulseaudio" in value for value in values) and (
+-        target.os in ("Android", "OSX", "iOS", "WINNT")
++        target.os in ("Android", "OSX", "WINNT")
+     ):
+         die("Cannot enable PulseAudio on %s", target.os)
+     return any("pulseaudio" in value for value in values) or None
