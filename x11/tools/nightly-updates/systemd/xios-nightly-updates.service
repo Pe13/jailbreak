@@ -3,6 +3,8 @@ Description=Xios nightly security updates (x11/tools/nightly-updates)
 
 [Service]
 Type=oneshot
+# Tells the runner that the timer started it, not a person.
+Environment=XIOS_NIGHTLY_TIMER=1
 ExecStart=/home/pi/repos/jailbreak/x11/tools/nightly-updates/run-nightly.sh
 # The runner starts no new package after 07:00, lets a running one finish, and has its own
 # limit (18h) for an agent that hangs.

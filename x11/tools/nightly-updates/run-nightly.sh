@@ -61,17 +61,25 @@ for t in claude git python3 make po4a pod2man aarch64-apple-darwin-clang aarch64
 		cargo ldid dpkg-deb; do
 	command -v "$t" >/dev/null || missing="$missing $t"
 done
-# QUEUE.md: what is left over, with the reason. Not for --only runs, which know one package.
-left_file="$LOGDIR/left.tsv"
-: > "$left_file"
-write_queue() {
+# QUEUE.md: when the updater last ran, and what is left over with the reason.
+# Not for --only runs, which know one package.
+left_file="$LOGDIR/left.tsv"; done_file="$LOGDIR/done.tsv"
+: > "$left_file"; : > "$done_file"
+write_queue() {   # start | skip <why> | end <audit.json>
 	[ -n "$ONLY" ] || [ "$DRY" = 1 ] || \
-		python3 "$HERE/write-queue.py" "$REPORTS/QUEUE.md" "$NIGHT" "$left_file" "$@" >> "$LOG" 2>&1 || \
+		python3 "$HERE/write-queue.py" "$REPORTS/QUEUE.md" "$NIGHT" "$@" >> "$LOG" 2>&1 || \
 		log "could not write QUEUE.md"
 }
+# If the computer sleeps through 02:00, systemd starts the timer's run when it wakes up. In the
+# daytime that would compete with the owner's work, so it is skipped (by hand it may run any time).
+if [ -n "${XIOS_NIGHTLY_TIMER:-}" ] && [ "$(date +%H%M)" -ge "${CUTOFF/:/}" ] && [ "$(date +%H)" -lt 22 ]; then
+	log "started by the timer at $(date +%H:%M), after the $CUTOFF cutoff: skipping this night"
+	write_queue skip "the computer was asleep at 02:00 and woke up at $(date +%H:%M)"
+	exit 0
+fi
 if [ -n "$missing" ]; then
 	log "missing from PATH:$missing; not starting any build"
-	write_queue - "tools missing from its PATH:$missing"
+	write_queue skip "tools missing from its PATH:$missing"
 	exit 1
 fi
 
@@ -136,7 +144,7 @@ audit_json="$LOGDIR/audit.json"
 if ! python3 "$JB/x11/linux-build/tools/audit-upstream-versions.py" --security-only --refresh \
 		--format json --output "$audit_json" >> "$LOG" 2>&1; then
 	log "auditor failed; see above"
-	write_queue - "looking up the newest versions failed, see $LOG"
+	write_queue skip "looking up the newest versions failed, see $LOG"
 	exit 1
 fi
 python3 - "$audit_json" "$REPORTS" "$ONLY" >> "$queue_file" <<'PY'
@@ -174,8 +182,9 @@ cat "$recheck_file" >> "$queue_file"
 
 log "queue:"; sed 's/^/    /' "$queue_file" | tee -a "$LOG"
 [ "$DRY" = 1 ] && { log "dry run: stopping before any agent starts"; exit 0; }
-python3 "$HERE/rotate-reports.py" "$REPORTS" "$STATE/rotated-reports" 2>&1 | tee -a "$LOG"
-[ -s "$queue_file" ] || { log "nothing to do"; write_queue "$audit_json"; exit 0; }
+python3 "$HERE/rotate-reports.py" "$REPORTS" 2>&1 | tee -a "$LOG"
+[ -s "$queue_file" ] || { log "nothing to do"; write_queue start; write_queue end "$audit_json"; exit 0; }
+write_queue start
 
 # 2. Work through it, one agent at a time.
 # left <kind> <a> <b> <c> <reason>: one line of QUEUE.md for a queue item
@@ -272,9 +281,11 @@ $dirty_before"
 			echo
 			echo "The agent exited with code $rc without writing this report. Its output is in $alog."
 		} > "$report"
+	elif grep -q '^Status: committed' "$report"; then
+		[ "$kind" = recheck ] || basename "$report" .md | sed 's/-\([^-]*\)$/ \1/' >> "$done_file"
 	elif grep -q '^Status: interrupted' "$report"; then
 		left "$kind" "$a" "$b" "$c" "the agent ended without finishing it, see its report"
 	fi
 done
-write_queue "$audit_json"
+write_queue end "$audit_json"
 log "night done"
