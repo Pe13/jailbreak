@@ -1,0 +1,15 @@
+Package: ffmpeg
+Version: @DEB_FFMPEG_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Section: Multimedia
+Priority: optional
+Homepage: https://ffmpeg.org/
+Depends: libavcodec61 (= @DEB_FFMPEG_V@), libavdevice61 (= @DEB_FFMPEG_V@), libavfilter10 (= @DEB_FFMPEG_V@), libavformat61 (= @DEB_FFMPEG_V@), libavutil59 (= @DEB_FFMPEG_V@), libswresample5 (= @DEB_FFMPEG_V@), libswscale8 (= @DEB_FFMPEG_V@), libiosexec1, libdav1d7, liblzma5, libz1
+Description: Tools for transcoding, streaming and playing of multimedia files
+ FFmpeg's command-line programs, from the Xios decode-first build (FFmpeg's
+ own codecs, de/muxers and filters, dav1d for AV1, VideoToolbox and
+ AudioToolbox; no external encoder libraries):
+  * ffmpeg: convert multimedia files between formats
+  * ffprobe: a simple multimedia stream analyzer
+ ffplay is not included.

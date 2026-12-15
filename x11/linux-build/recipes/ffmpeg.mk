@@ -26,11 +26,12 @@ endif
 #
 # SONAMEs (7.1.x): libavutil.59 libavcodec.61 libavformat.61 libavdevice.61 libavfilter.10
 # libswresample.5 libswscale.8
-# No `ffmpeg`/`ffplay`/`ffprobe` CLI deb (--disable-programs) — mpv only links the libs.
+# The `ffmpeg` deb carries the ffmpeg and ffprobe programs (Luciole's video thumbnails and media
+# details run them; ffmpegthumbnailer needs them too). No ffplay: it needs SDL2, disabled here.
 
 SUBPROJECTS    += ffmpeg
 FFMPEG_VERSION := 7.1.5
-DEB_FFMPEG_V   ?= $(FFMPEG_VERSION)+ios2
+DEB_FFMPEG_V   ?= $(FFMPEG_VERSION)+ios3
 
 ffmpeg-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://ffmpeg.org/releases/ffmpeg-$(FFMPEG_VERSION).tar.xz)
@@ -65,7 +66,7 @@ ffmpeg: ffmpeg-setup dav1d xz zlib
 		--enable-audiotoolbox \
 		--disable-indev=audiotoolbox \
 		--disable-outdev=audiotoolbox \
-		--disable-programs \
+		--disable-ffplay \
 		--disable-doc \
 		--disable-debug \
 		--disable-sdl2 \
@@ -91,6 +92,7 @@ endif
 ffmpeg-package: ffmpeg-stage
 	# ffmpeg.mk Package Structure
 	rm -rf \
+		$(BUILD_DIST)/ffmpeg \
 		$(BUILD_DIST)/libavcodec{61,-dev} \
 		$(BUILD_DIST)/libavdevice{61,-dev} \
 		$(BUILD_DIST)/libavfilter{10,-dev} \
@@ -99,6 +101,7 @@ ffmpeg-package: ffmpeg-stage
 		$(BUILD_DIST)/libswresample{5,-dev} \
 		$(BUILD_DIST)/libswscale{8,-dev}
 	mkdir -p \
+		$(BUILD_DIST)/ffmpeg/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/bin \
 		$(BUILD_DIST)/libavcodec61/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib \
 		$(BUILD_DIST)/libavcodec-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/{lib/pkgconfig,include} \
 		$(BUILD_DIST)/libavdevice61/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib \
@@ -113,6 +116,9 @@ ffmpeg-package: ffmpeg-stage
 		$(BUILD_DIST)/libswresample-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/{lib/pkgconfig,include} \
 		$(BUILD_DIST)/libswscale8/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib \
 		$(BUILD_DIST)/libswscale-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/{lib/pkgconfig,include}
+
+	# programs -> ffmpeg
+	cp -a $(BUILD_STAGE)/ffmpeg/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/bin/{ffmpeg,ffprobe} $(BUILD_DIST)/ffmpeg/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/bin
 
 	# runtime dylibs (versioned soname) -> libXXX<N>
 	cp -a $(BUILD_STAGE)/ffmpeg/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/libavcodec.61*.dylib     $(BUILD_DIST)/libavcodec61/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib
@@ -147,6 +153,7 @@ ffmpeg-package: ffmpeg-stage
 	cp -a $(BUILD_STAGE)/ffmpeg/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/pkgconfig/libswscale.pc  $(BUILD_DIST)/libswscale-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/pkgconfig
 
 	# ffmpeg.mk Sign
+	$(call SIGN,ffmpeg,general.xml)
 	$(call SIGN,libavcodec61,general.xml)
 	$(call SIGN,libavdevice61,general.xml)
 	$(call SIGN,libavfilter10,general.xml)
@@ -156,6 +163,7 @@ ffmpeg-package: ffmpeg-stage
 	$(call SIGN,libswscale8,general.xml)
 
 	# ffmpeg.mk Make .debs
+	$(call PACK,ffmpeg,DEB_FFMPEG_V)
 	$(call PACK,libavcodec61,DEB_FFMPEG_V)
 	$(call PACK,libavcodec-dev,DEB_FFMPEG_V)
 	$(call PACK,libavdevice61,DEB_FFMPEG_V)
@@ -173,6 +181,7 @@ ffmpeg-package: ffmpeg-stage
 
 	# ffmpeg.mk Build cleanup
 	rm -rf \
+		$(BUILD_DIST)/ffmpeg \
 		$(BUILD_DIST)/libavcodec{61,-dev} \
 		$(BUILD_DIST)/libavdevice{61,-dev} \
 		$(BUILD_DIST)/libavfilter{10,-dev} \
