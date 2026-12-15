@@ -1,0 +1,27 @@
+diff --git a/x11/linux-build/recipes/nghttp2.mk b/x11/linux-build/recipes/nghttp2.mk
+index bbfd0f3..e75b371 100644
+--- a/x11/linux-build/recipes/nghttp2.mk
++++ b/x11/linux-build/recipes/nghttp2.mk
+@@ -7,11 +7,18 @@ endif
+ # needs C++17). libsoup only links libnghttp2, so this builds `--enable-lib-only` instead.
+ 
+ SUBPROJECTS     += nghttp2
+-NGHTTP2_VERSION := 1.70.0
++NGHTTP2_VERSION := 1.71.0
+ DEB_NGHTTP2_V   ?= $(NGHTTP2_VERSION)+ios1
+ 
+ nghttp2-setup: setup
+ 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://github.com/nghttp2/nghttp2/releases/download/v$(NGHTTP2_VERSION)/nghttp2-$(NGHTTP2_VERSION).tar.xz)
++	# Stale-tree guard (same as libxml2): EXTRACT_TAR no-ops when build_work/nghttp2 exists,
++	# so the 1.61.0 tree left from before the bump was shipped as 1.70.0+ios1. (Only runs when
++	# setup runs, i.e. not while .build_complete exists: use rebuild-nghttp2-package.)
++	if [ -d $(BUILD_WORK)/nghttp2 ] && ! grep -q "^PACKAGE_VERSION='$(NGHTTP2_VERSION)'" $(BUILD_WORK)/nghttp2/configure 2>/dev/null; then \
++		echo "nghttp2: stale source tree in build_work (not $(NGHTTP2_VERSION)), wiping"; \
++		rm -rf $(BUILD_WORK)/nghttp2 $(BUILD_STAGE)/nghttp2; \
++	fi
+ 	$(call EXTRACT_TAR,nghttp2-$(NGHTTP2_VERSION).tar.xz,nghttp2-$(NGHTTP2_VERSION),nghttp2)
+ 	$(call DO_PATCH,nghttp2,nghttp2,-p1)
+ 
+
+# libnghttp2-14.changelog (untracked, was already present with the +ios2 entry): new first entry added:
+#   libnghttp2-14 (1.71.0+ios1) ... Update 1.70.0 -> 1.71.0 (nightly security update) ...

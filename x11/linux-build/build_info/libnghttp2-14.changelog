@@ -1,0 +1,20 @@
+libnghttp2-14 (1.71.0+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * Update 1.70.0 -> 1.71.0 (nightly security update). Upstream hardening: CONTINUATION
+    length check, HEADERS/PUSH_PROMISE refused on CONNECT streams, signed overflow in
+    nghttp2_session_get_stream_local_window_size, size_t overflow in nghttp2_nv_array_copy,
+    too-large window size when consuming data. SONAME unchanged (libnghttp2.14).
+  * Tested on the iPad: curl HTTP/2 over HTTPS (see x11/docs/update-reports/nghttp2-1.71.0.md).
+
+ -- Xios <root@localhost>  Mon, 14 Dec 2026 03:00:00 +0100
+
+libnghttp2-14 (1.70.0+ios2) iphoneos-arm64-rootless; urgency=medium
+
+  * +ios1 was built from a stale build_work tree: the library inside is nghttp2 1.61.0
+    (strings on the iPad: 1.61.0; curl --version reports nghttp2/1.61.0), not 1.70.0.
+    This build must be made with rebuild-nghttp2-package (a plain -package reuses the
+    stale tree). The recipe now also wipes a tree whose configure is not the recipe's
+    version when setup runs.
+  * Not yet tested on the iPad.
+
+ -- Xios <root@localhost>  Sat, 05 Dec 2026 19:10:00 +0100
