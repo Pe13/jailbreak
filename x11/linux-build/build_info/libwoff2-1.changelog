@@ -1,0 +1,9 @@
+libwoff2-1 (1.0.2+ios2) iphoneos-arm64-rootless; urgency=medium
+
+  * The dylibs no longer carry the relative LC_RPATH "lib" (woff2's CMakeLists
+    sets the install rpath to CMAKE_INSTALL_LIBDIR, which was relative); the
+    recipe passes an absolute CMAKE_INSTALL_LIBDIR, so the rpath is
+    /var/jb/usr/lib (port-review/RPATH.md).
+  * Earlier versions have no entry.
+
+ -- Xios <root@localhost>  Mon, 07 Dec 2026 18:00:00 +0100

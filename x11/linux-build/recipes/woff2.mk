@@ -4,7 +4,7 @@ endif
 
 SUBPROJECTS    += woff2
 WOFF2_VERSION  := 1.0.2
-DEB_WOFF2_V    ?= $(WOFF2_VERSION)+ios1
+DEB_WOFF2_V    ?= $(WOFF2_VERSION)+ios2
 
 woff2-setup: setup
 	$(call GITHUB_ARCHIVE,google,woff2,$(WOFF2_VERSION),v$(WOFF2_VERSION))
@@ -14,11 +14,15 @@ ifneq ($(wildcard $(BUILD_WORK)/woff2/.build_complete),)
 woff2:
 	@echo "Using previously built woff2."
 else
+# woff2's CMakeLists sets CMAKE_INSTALL_RPATH to CMAKE_INSTALL_LIBDIR, which GNUInstallDirs
+# leaves relative ("lib"): the dylibs shipped LC_RPATH "lib", resolved against the current
+# directory on the device. An absolute libdir gives /var/jb/usr/lib (port-review/RPATH.md).
 woff2: woff2-setup brotli
 	cd $(BUILD_WORK)/woff2 && cmake . \
 		$(DEFAULT_CMAKE_FLAGS) \
 		-DBUILD_SHARED_LIBS=ON \
-		-DCANONICAL_PREFIXES=ON
+		-DCANONICAL_PREFIXES=ON \
+		-DCMAKE_INSTALL_LIBDIR=$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib
 	+$(MAKE) -C $(BUILD_WORK)/woff2
 	+$(MAKE) -C $(BUILD_WORK)/woff2 install \
 		DESTDIR="$(BUILD_STAGE)/woff2"
