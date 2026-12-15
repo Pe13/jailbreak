@@ -2,10 +2,9 @@ ifneq ($(PROCURSUS),1)
 $(error Use the main Makefile)
 endif
 
-# Packaging this as ladybird-tls (lib/ladybird-tls/): retarget libssl.3.dylib's
-# @rpath/libcrypto.3.dylib load to @loader_path/libcrypto.3.dylib before signing. Its only
-# LC_RPATH is lib/, so through @rpath it binds the base Procursus libcrypto 3.2.1 unless the
-# loading executable already put ladybird-tls first (ladybird-tls 3.5.3+wl2 does this).
+# The iPad's system openssl: libssl3, libssl-dev and openssl replace Procursus's 3.2.1 (since
+# 2026-11-05), and sshd, apt, curl, git and Ladybird link it. An early 3.5.x broke sshd and apt,
+# so test both before and after installing a new version.
 
 SUBPROJECTS     += openssl
 OPENSSL_VERSION := 3.6.5
@@ -13,14 +12,6 @@ DEB_OPENSSL_V   ?= $(OPENSSL_VERSION)+ios1
 
 openssl-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://github.com/openssl/openssl/releases/download/openssl-$(OPENSSL_VERSION)/openssl-$(OPENSSL_VERSION).tar.gz)
-	# Stale-tree guard (ICU/gtk-clone lesson): this volume carries an OLD openssl 3.2.1 tree in
-	# build_work. EXTRACT_TAR no-ops when build_work/openssl exists, so without a wipe the 3.2.1
-	# source would rebuild mislabeled $(OPENSSL_VERSION)+ios1. The Wave-3 driver wipes the keyed
-	# build_work path before calling; this is belt-and-suspenders in case the recipe is run raw.
-	if [ -d $(BUILD_WORK)/openssl ] && ! grep -qs "3\.5\.3" $(BUILD_WORK)/openssl/VERSION.dat 2>/dev/null; then \
-		echo "openssl: stale source tree in build_work (not $(OPENSSL_VERSION)), wiping"; \
-		rm -rf $(BUILD_WORK)/openssl $(BUILD_STAGE)/openssl; \
-	fi
 	$(call EXTRACT_TAR,openssl-$(OPENSSL_VERSION).tar.gz,openssl-$(OPENSSL_VERSION),openssl)
 
 ifneq ($(wildcard $(BUILD_WORK)/openssl/.build_complete),)
