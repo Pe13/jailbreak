@@ -3,6 +3,9 @@ $(error Use the main Makefile)
 endif
 
 STRAPPROJECTS  += gnutls
+# 3.8.13 -> 3.8.14 (fix release, soname libgnutls.30 unchanged, library age +1: only
+# new functions): three low-severity CVEs and name-constraint hardening. The bundled
+# libtasn1 and --with-nettle-mini are gone upstream; we already link the system ones.
 # 3.8.5 -> 3.8.13: 20 advisories fixed in 3.8.9..3.8.13 (CVE-2026-42010 RSA-PSK
 # auth bypass, CVE-2026-33845/33846 DTLS heap overruns, the name-constraint
 # bypasses, CVE-2025-32989, CVE-2024-12243, ...). Soname libgnutls.30 unchanged.
@@ -13,8 +16,8 @@ STRAPPROJECTS  += gnutls
 # -framework CoreServices (newer m4 does since macOS 14); nothing in gnutls imports
 # from it and Procursus's 3.8.5 did not load it, so apt's TLS library stays on the
 # same system images it used before.
-GNUTLS_VERSION := 3.8.13
-DEB_GNUTLS_V   ?= $(GNUTLS_VERSION)+ios2
+GNUTLS_VERSION := 3.8.14
+DEB_GNUTLS_V   ?= $(GNUTLS_VERSION)+ios1
 
 gnutls-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://www.gnupg.org/ftp/gcrypt/gnutls/v$(shell echo $(GNUTLS_VERSION) | cut -d. -f-2)/gnutls-$(GNUTLS_VERSION).tar.xz)

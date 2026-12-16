@@ -1,0 +1,14 @@
+libgnutls30 (3.8.14+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * Update to GnuTLS 3.8.14 (fix release of the 3.8 series). Security: CVE-2026-127039
+    and CVE-2026-127040 (crashes on allocation failure), CVE-2026-127231 (double free
+    in name-constraint cleanup), a buffer overrun in deterministic DSA signing, and a
+    batch of name-constraint fixes (cross-family IP constraints, URI/UPN/directoryName
+    constraints now enforced). Upstream documents that chains using such constraints,
+    which were accepted before, may now be rejected.
+  * Soname libgnutls.30 unchanged; new functions only (HPKE, ML-DSA raw keys), so
+    dependents (apt, glib-networking, vte, tigervnc) need no rebuild.
+  * Tested on the iPad: TLS 1.3 and 1.2 handshakes with gnutls-cli, bad-certificate
+    detection, certtool, a local gnutls-serv/gnutls-cli echo, and an apt https download.
+
+ -- Xios <root@localhost>  Wed, 16 Dec 2026 03:40:00 +0100
