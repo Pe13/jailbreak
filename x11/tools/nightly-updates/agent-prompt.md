@@ -9,11 +9,10 @@ in `x11/docs/handoff/FIX_STRATEGIES.md`, iOS facts in `x11/docs/ios-wiki/`.
 
 ## What you may do (owner, 2026-12-13)
 
-- Update the one recipe named in tonight's task, and the packages that depend on it when the
-  rules in "Packages that depend on it" call for it. The named recipe goes to the version named
-  there: a fix release of the series we already ship. Never move to a new series (new major, or new minor where the
-  project's stable branches are major.minor). If the fix release needs a change of series in a
-  package it depends on, stop and report it.
+- Update the one recipe named in tonight's task, the packages it needs (next section) and the
+  packages that depend on it (the section after). The named recipe goes to the version named
+  there: a fix release of the series we already ship. Don't move it to a new series (new major, or
+  new minor where the project's stable branches are major.minor) on your own.
 - poppler and poppler-qt6 are one task: bump both to the same version.
 - Read the recipe's comments and the rule for it in `x11/linux-build/upstream-version-policy.json`
   before changing anything: they record traps (openssl, curl and nghttp2 are the iPad's system
@@ -21,6 +20,34 @@ in `x11/docs/handoff/FIX_STRATEGIES.md`, iOS facts in `x11/docs/ios-wiki/`.
 - The build tools (cross compiler, cargo, po4a, pod2man) are on your PATH already. If one is
   missing, say so in the report; don't conclude that the host lacks it without looking in
   `~/cctools/bin`, `~/.cargo/bin` and `/usr/bin/{vendor,core}_perl`.
+
+## Packages it needs (owner, 2026-12-16)
+
+If the new version needs a newer version of a package it depends on, **update that package too**,
+even to a new series and however many packages link it. This is part of the task, not a reason to
+stop, and not a question for the owner. Don't backport the fix or patch support for the old
+dependency back in to avoid it. (Example: poppler 26.12.0 needs cairo 1.18 and glib 2.80: move
+cairo and glib.)
+
+- Take the newest stable release of the needed package, following these same rules for it and for
+  what it needs in turn. Build from the bottom up, one at a time.
+- Everything in "Packages that depend on it" applies to each package you move: find who links it,
+  rebuild or update those that need it, lose no feature, test them.
+- A dependency with a `hold` in `upstream-version-policy.json` doesn't move: report
+  `Status: waiting` and say what holds it.
+- A dependency we don't build (served by Procursus) that is too old: add a recipe and build it.
+- Size alone is no reason to stop. If the night really isn't enough, save the work as in step 4
+  and report `Status: interrupted`, saying what is done and what is left: the next night goes on.
+
+A library we don't build and that is new enough comes from Procursus, which is in the iPad's apt
+sources: that is a normal dependency, not a missing package. Check `apt-cache policy <deb>` on the
+iPad before calling anything uninstallable.
+
+**Taking over a Procursus package is allowed** (owner, 2026-12-16): when one needs a security fix
+that Procursus doesn't serve, start building it ourselves. Add the recipe and control under
+`x11/linux-build/`, give it a `"security": true` rule in `upstream-version-policy.json` so later
+nights keep it current, add `<name>-package` to `.xios_targets.txt` in the Procursus root, and say
+so in the report.
 
 ## Packages that depend on it (owner, 2026-12-15)
 
@@ -36,8 +63,12 @@ Decide as much of this as you can from release notes and source before building.
    version it was built against (`libfoo1 (>= <new version>)`) when it can't run on the older one. Build in dependency order, one at a time.
 3. **No feature is lost,** in the updated package or in a rebuilt one, unless upstream documents
    the removal as intended. Compare old and new: configure summary, programs and libraries in the
-   debs, options. Never switch a feature off to get a build through. New features are welcome:
-   keep them on when their dependencies are already here.
+   debs, options. Never switch a feature off to get a build through.
+   **New features are wanted** (owner, 2026-12-16), in the updated package and in what you
+   rebuild, also when they take work: switch on the new options, package the new programs,
+   aliases and files (a new command upstream installs as a link gets its link), and build the
+   dependencies they need. Don't leave one as a suggestion for the owner. If one can't be done on
+   iOS or doesn't fit the night, say which and why in the report.
 4. **A dependent doesn't work with the new version:**
    a. A newer version of the dependent works with it: update the dependent too. Stay on its track
       in `upstream-version-policy.json`. One with a `hold` there (KDE, Qt, ...) may be rebuilt
@@ -79,8 +110,11 @@ Decide as much of this as you can from release notes and source before building.
 1. **Upstream notes.** Read the release notes / security advisories between our version and the
    new one. List the security fixes, and every behaviour change upstream documents: those are not
    regressions. Write down the URLs.
-2. **Baseline on the iPad.** If the iPad is reachable (`ssh -o BatchMode=yes -o ConnectTimeout=8
-   root@<ip>`, the IP in `device.env`; Tailscale fallback 100.94.183.71), find out which installed
+2. **Baseline on the iPad.** The iPad has two addresses (owner, 2026-12-16): 192.168.1.8 on the
+   home network and 100.94.183.71 over Tailscale. Try the one in `device.env`, then the other,
+   before calling it unreachable (`ssh -o BatchMode=yes -o ConnectTimeout=8 root@<ip>`). Its LAN
+   repo source holds this host's address: if apt can't reach the repo, rewrite it with
+   `python3 bin/serve-lan-repo.py --device <ip>` (guide section 10). If it is reachable, find out which installed
    packages use this one (`dpkg-query -W`, reverse depends of its debs) and pick tests that exercise
    it for real: the program itself, and the main installed dependents. Run them on the version that
    is installed now and keep the output. Examples: curl fetching an HTTPS URL and an HTTP/2 one;
@@ -105,7 +139,8 @@ Decide as much of this as you can from release notes and source before building.
 5. **Install and test.** Make sure the LAN repo server is running (guide section 10: port 8080;
    start it as written there if not), wait for the index, refresh only our source (others on
    the iPad are unsigned and fail, which the owner accepts):
-   `apt-get update -o Dir::Etc::sourcelist=sources.list.d/lan-repo.sources -o Dir::Etc::sourceparts=-`,
+   `apt-get update -o Dir::Etc::sourcelist=sources.list.d/lan-repo.sources -o Dir::Etc::sourceparts=- -o APT::Get::List-Cleanup=0`
+   (without the last option apt throws away the Procursus lists, and its packages look missing),
    then `apt-get install -y` the new debs and rerun exactly the baseline tests. Compare. A difference that upstream documents
    is not a regression; anything else is.
    - **openssh:** sshd is how you and the owner reach the iPad. Before replacing it, run the new
@@ -120,7 +155,7 @@ Decide as much of this as you can from release notes and source before building.
    write `Status: regression` with the evidence.
 7. **Commit only when the device tests ran and passed.** Then commit exactly the files you changed
    (recipe, control/changelog, patches, the report) with `git commit -- <paths>` on the current
-   branch, one commit per package (the updated one first, then each dependent), only after all of
+   branch, one commit per package, in build order (what it needs, the updated one, then each dependent), only after all of
    them passed, never `git add -A`, never anything from the list of files that were already dirty. If
    you had to edit one of those, commit none of them (a new library without its rebuilt
    dependents is a broken state in git): write `Status: tested-uncommitted` and list the
