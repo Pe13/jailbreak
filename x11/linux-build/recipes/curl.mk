@@ -8,7 +8,7 @@ endif
 # without pulling in the full dependency tree.
 
 SUBPROJECTS  += curl
-CURL_VERSION := 8.22.0
+CURL_VERSION := 8.24.0
 DEB_CURL_V   ?= $(CURL_VERSION)+ios1
 
 curl-setup: setup

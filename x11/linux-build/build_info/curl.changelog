@@ -1,0 +1,12 @@
+curl (8.24.0+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * Update 8.22.0 -> 8.24.0, same 8.x series (nightly security update). 8.23.0 fixes
+    CVE-2026-111480 to -111484, -111878, -111950 to -111954, -115528, -115529,
+    -124332 to -124335, -125700 and -125701 (https://curl.se/docs/security.html).
+  * Documented behaviour changes in 8.24.0 (https://curl.se/changes.html): NTLM support
+    dropped, OpenSSL common-name certificate fallback removed, truncated gzip, deflate,
+    brotli and zstd bodies are now errors, idle connections are health-checked on every
+    reuse. SONAME unchanged (libcurl.4).
+  * Tested on the iPad (see x11/docs/update-reports/curl-8.24.0.md).
+
+ -- Xios <root@localhost>  Wed, 16 Dec 2026 03:00:00 +0100
