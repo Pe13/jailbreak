@@ -1,0 +1,11 @@
+libbrotli1 (1.2.1+ios1) iphoneos-arm64-rootless; urgency=high
+
+  * Update brotli from 1.1.0 to 1.2.1. Fixes CVE-2026-111497 (out-of-bounds
+    write, remote code execution; upstream SECURITY entry of 1.2.1).
+    1.2.0 added static initialisation of the tables, faster encoding, the
+    brcat alias and decoding of concatenated streams in the CLI, and man
+    pages in the install step.
+  * Same sonames (libbrotli{common,dec,enc}.1.dylib), same programs and
+    libraries as 1.1.0+ios1. The files are now libbrotli*.1.2.1.dylib.
+
+ -- Xios <root@localhost>  Wed, 16 Dec 2026 03:30:00 +0100
