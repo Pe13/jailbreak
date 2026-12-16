@@ -1,3 +1,12 @@
+firefox (162.0.1+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * Firefox 162.0.1, released 2026-12-15: one security fix of high impact
+    (MFSA 2026-142, CVE-2026-151049, an invalid pointer in the layout of
+    generated content, lists and counters), and a shorter list of tabs in
+    the screen sharing prompt.
+
+ -- Xios <root@localhost>  Wed, 16 Dec 2026 02:10:00 +0100
+
 firefox (162.0+ios2) iphoneos-arm64-rootless; urgency=medium
 
   * Search works again (patch 0020). 162 stopped building the desktop
