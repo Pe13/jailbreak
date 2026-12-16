@@ -1,0 +1,10 @@
+#!/bin/sh
+# Install the shipped root certificates as the system bundle (see recipes/cacerts.mk).
+set -e
+if [ "$1" = configure ]; then
+	src=@MEMO_PREFIX@@MEMO_SUB_PREFIX@/share/ca-certificates/cacert.pem
+	dst=@MEMO_PREFIX@/etc/ssl/certs/cacert.pem
+	cp "$src" "$dst.new"
+	chmod 644 "$dst.new"
+	mv "$dst.new" "$dst"
+fi
