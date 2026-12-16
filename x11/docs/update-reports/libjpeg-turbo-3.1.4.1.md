@@ -1,7 +1,7 @@
 # libjpeg-turbo 3.1.1 -> 3.1.4.1
 
 Status: committed
-Date: 2026-12-16  Commit: ec3b34e
+Date: 2026-12-16  Commit: 6e7772a
 
 ## Why
 Fix releases 3.1.2, 3.1.3, 3.1.4 and 3.1.4.1 of the 3.1 series
