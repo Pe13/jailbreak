@@ -1,0 +1,10 @@
+libharfbuzz0b (14.6.0+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * Update HarfBuzz from 14.5.1 to 14.6.0 (fix release, same soname
+    libharfbuzz.0). Upstream: out-of-range glyph ID shaping fix, FeatureVariations
+    1.1, VARC format update, subsetting and malformed-font fixes.
+  * Recipe unchanged otherwise: every backend (freetype, ICU, glib, gobject,
+    graphite2, CoreText) stays on.
+  * Earlier versions (14.5.1+ios2 and before) have no changelog entry.
+
+ -- Xios <root@localhost>  Wed, 16 Dec 2026 01:00:00 +0100

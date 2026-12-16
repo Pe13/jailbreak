@@ -16,8 +16,8 @@ endif
 # is exactly what bin/lib/check-procursus-shadow.py does at publish time.
 
 SUBPROJECTS      += harfbuzz
-HARFBUZZ_VERSION := 14.5.1
-DEB_HARFBUZZ_V   ?= $(HARFBUZZ_VERSION)+ios2
+HARFBUZZ_VERSION := 14.6.0
+DEB_HARFBUZZ_V   ?= $(HARFBUZZ_VERSION)+ios1
 
 harfbuzz-setup: setup
 	$(call GITHUB_ARCHIVE,harfbuzz,harfbuzz,$(HARFBUZZ_VERSION),$(HARFBUZZ_VERSION))
