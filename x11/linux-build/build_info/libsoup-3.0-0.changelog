@@ -1,0 +1,16 @@
+libsoup-3.0-0 (3.8.2+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * Update from 3.8.0 to 3.8.2, the fix releases of the 3.8 series. Soname
+    (libsoup-3.0.0, compatibility 9.0.0) unchanged, so dependents are not rebuilt.
+  * 3.8.1: limit the size of intermediate (redirect and auth) response bodies;
+    HTTP/2 stall fixes; zstd concatenated frames; cookie-jar connection leak with
+    an HTTP proxy; logger UB fix.
+  * 3.8.2: HSTS hardening (headers judged by the response URI, ignored on TLS
+    errors, digits-only max-age, no policies for IP addresses); Digest auth with
+    SHA-256 and no crash without MD5; gzip decoded whatever the Content-Type;
+    GNetworkAddress no longer shared across connections.
+  * Features unchanged: brotli on, zstd/ntlm/gssapi off as before.
+  * Tested on the iPad: local server and client (plain HTTP, redirect, gzip body).
+  * Earlier versions have no changelog entry.
+
+ -- Xios <root@localhost>  Wed, 16 Dec 2026 03:45:00 +0100
