@@ -1,0 +1,99 @@
+Subject: gtimezone: the local zone on iOS is /var/db/timezone/localtime
+
+Symptom (iOS): without TZ in the environment, every GLib program shows times in UTC
+(g_date_time_new_now_local, g_time_zone_new_local: identifier "UTC", offset 0): Luciole's
+"Modified" column, GTK and GNOME clocks of apps started outside a desktop session (ioscd's
+launches from the iosc desktop, ssh). The C library, Qt (CFTimeZone) and Python get local time.
+Cause: GLib reads the local zone only from /etc/localtime (zone_identifier_unix and
+zone_info_unix). iOS has no /etc/localtime: Apple's libc uses TZDEFAULT
+"/var/db/timezone/localtime" on devices (Libc stdtime/FreeBSD/tzfile.h, apple-oss-distributions),
+a symlink to /var/db/timezone/zoneinfo/<Area>/<City> that Settings rewrites. Its target is
+not under TZDIR's spelling (/usr/share/zoneinfo is a symlink to it), so the name also needs the
+"zoneinfo/" prefix stripped; Apple guarantees the last component before the name is "zoneinfo".
+Fix: on iOS devices (TARGET_OS_IPHONE, not the simulator) read that link instead of
+/etc/localtime, and strip up to the last "/zoneinfo/" when the TZDIR prefix does not match.
+TZ, when set (the desktop sessions set it), still wins as before. Would be right upstream too.
+
+--- a/glib/gtimezone.c
++++ b/glib/gtimezone.c
+@@ -29,6 +29,10 @@
+ #include <stdlib.h>
+ #include <signal.h>
+ 
++#ifdef __APPLE__
++#include <TargetConditionals.h>
++#endif
++
+ #include "gmappedfile.h"
+ #include "gtestutils.h"
+ #include "gfileutils.h"
+@@ -527,6 +531,17 @@
+   return "/usr/share/zoneinfo";
+ }
+ 
++/* Where the C library keeps the local zone. iOS has no /etc/localtime: its libc reads
++ * /var/db/timezone/localtime (TZDEFAULT in Apple's Libc stdtime/FreeBSD/tzfile.h, a symlink
++ * to .../zoneinfo/<Area>/<City> that Settings rewrites when the zone changes). */
++#if defined(__APPLE__) && TARGET_OS_IPHONE && !TARGET_OS_SIMULATOR
++#define LOCALTIME_PATH "/var/db/timezone/localtime"
++#define LOCALTIME_DIR "/var/db/timezone"
++#else
++#define LOCALTIME_PATH "/etc/localtime"
++#define LOCALTIME_DIR "/etc"
++#endif
++
+ static gchar *
+ zone_identifier_unix (void)
+ {
+@@ -539,13 +554,13 @@
+   struct stat file_status;
+ 
+   /* Resolve the actual timezone pointed to by /etc/localtime. */
+-  resolved_identifier = g_file_read_link ("/etc/localtime", &read_link_err);
++  resolved_identifier = g_file_read_link (LOCALTIME_PATH, &read_link_err);
+ 
+   if (resolved_identifier != NULL)
+     {
+       if (!g_path_is_absolute (resolved_identifier))
+         {
+-          gchar *absolute_resolved_identifier = g_build_filename ("/etc", resolved_identifier, NULL);
++          gchar *absolute_resolved_identifier = g_build_filename (LOCALTIME_DIR, resolved_identifier, NULL);
+           g_free (resolved_identifier);
+           resolved_identifier = g_steal_pointer (&absolute_resolved_identifier);
+         }
+@@ -610,7 +625,7 @@
+   else
+     {
+       /* Resolve relative path */
+-      canonical_path = g_canonicalize_filename (resolved_identifier, "/etc");
++      canonical_path = g_canonicalize_filename (resolved_identifier, LOCALTIME_DIR);
+       g_free (resolved_identifier);
+       resolved_identifier = g_steal_pointer (&canonical_path);
+     }
+@@ -627,6 +642,17 @@
+         prefix_len++;
+     }
+ 
++#if defined(__APPLE__) && TARGET_OS_IPHONE && !TARGET_OS_SIMULATOR
++  /* The link points into /var/db/timezone/zoneinfo (or a versioned tz directory), not
++   * TZDIR; Apple guarantees only that the last component before the name is "zoneinfo". */
++  if (prefix_len == 0)
++    {
++      const gchar *zoneinfo = g_strrstr (resolved_identifier, "/zoneinfo/");
++      if (zoneinfo != NULL)
++        prefix_len = (gsize) (zoneinfo - resolved_identifier) + strlen ("/zoneinfo/");
++    }
++#endif
++
+   if (prefix_len > 0)
+     memmove (resolved_identifier, resolved_identifier + prefix_len,
+              strlen (resolved_identifier) - prefix_len + 1  /* nul terminator */);
+@@ -671,7 +697,7 @@
+       if (resolved_identifier == NULL)
+         goto out;
+ 
+-      filename = g_strdup ("/etc/localtime");
++      filename = g_strdup (LOCALTIME_PATH);
+     }
+ 
+   file = g_mapped_file_new (filename, FALSE, NULL);

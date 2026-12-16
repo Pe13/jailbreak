@@ -5,7 +5,7 @@ endif
 SUBPROJECTS     += glib2.0
 GLIB2.0_MAJOR_V := 2.78
 GLIB2.0_VERSION := $(GLIB2.0_MAJOR_V).0
-DEB_GLIB2.0_V   ?= $(GLIB2.0_VERSION)+ios2
+DEB_GLIB2.0_V   ?= $(GLIB2.0_VERSION)+ios4
 
 glib2.0-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://ftp.gnome.org/pub/gnome/sources/glib/$(GLIB2.0_MAJOR_V)/glib-$(GLIB2.0_VERSION).tar.xz)
@@ -56,8 +56,8 @@ glib2.0: glib2.0-setup $(BUILD_TOOLS)/gdbus-codegen gettext pcre2 libffi zlib
 		--cross-file cross.txt \
 		-Ddtrace=false \
 		-Dbsymbolic_functions=false \
+		-Dlibelf=disabled \
 		..
-	sed -i '/HAVE_LIBELF/d' $(BUILD_WORK)/glib2.0/build/config.h
 	cd $(BUILD_WORK)/glib2.0/build; \
 		DESTDIR="$(BUILD_STAGE)/glib2.0" meson install
 	sed -i 's/, zlib//;s/\(Libs\.private:.*\)/\1 -lz/' \

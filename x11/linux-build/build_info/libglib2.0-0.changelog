@@ -1,0 +1,21 @@
+libglib2.0-0 (2.78.0+ios4) iphoneos-arm64-rootless; urgency=medium
+
+  * Port patch 0002: without TZ, the local time zone comes from iOS's
+    /var/db/timezone/localtime (Apple libc's TZDEFAULT on devices) instead of
+    the missing /etc/localtime, so GLib programs started outside a desktop
+    session (ioscd launches, ssh) show local time instead of UTC. TZ, when set,
+    still wins. Tested on the iPad as mobile without TZ.
+
+ -- Xios <root@localhost>  Thu, 10 Dec 2026 09:03:29 +0100
+
+libglib2.0-0 (2.78.0+ios3) iphoneos-arm64-rootless; urgency=medium
+
+  * Backport GLib 9222f717 (first in 2.87.0), port patch 0001: GFileInfo
+    times keep their nanoseconds on Darwin (st_*timespec). Until now every
+    time::*-nsec value and the etag's sub-second part were 0 on iOS, so
+    Luciole saw each folder as changed and its folder totals never finished.
+  * Built with -Dlibelf=disabled instead of deleting HAVE_LIBELF from
+    config.h afterwards (recipe change of 2026-12-07, first built here).
+  * Earlier versions (+ios1, +ios2) have no changelog entry.
+
+ -- Xios <root@localhost>  Wed, 09 Dec 2026 23:35:00 +0100
