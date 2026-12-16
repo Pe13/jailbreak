@@ -1,3 +1,10 @@
+ffmpeg (7.1.6+ios2) iphoneos-arm64-rootless; urgency=medium
+
+  * ffmpeg and ffprobe are signed with the GPU entitlements, so VideoToolbox
+    hardware decoding and encoding work.
+
+ -- Xios <root@localhost>  Wed, 16 Dec 2026 12:00:00 +0100
+
 ffmpeg (7.1.6+ios1) iphoneos-arm64-rootless; urgency=medium
 
   * FFmpeg 7.1.6, a fix release: many out-of-bounds, overflow and

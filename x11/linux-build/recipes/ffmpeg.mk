@@ -31,7 +31,7 @@ endif
 
 SUBPROJECTS    += ffmpeg
 FFMPEG_VERSION := 7.1.6
-DEB_FFMPEG_V   ?= $(FFMPEG_VERSION)+ios1
+DEB_FFMPEG_V   ?= $(FFMPEG_VERSION)+ios2
 
 ffmpeg-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://ffmpeg.org/releases/ffmpeg-$(FFMPEG_VERSION).tar.xz)
@@ -153,7 +153,9 @@ ffmpeg-package: ffmpeg-stage
 	cp -a $(BUILD_STAGE)/ffmpeg/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/pkgconfig/libswscale.pc  $(BUILD_DIST)/libswscale-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/pkgconfig
 
 	# ffmpeg.mk Sign
-	$(call SIGN,ffmpeg,general.xml)
+	# The programs need the GPU entitlements for VideoToolbox (owner, 2026-12-16). nogeneral:
+	# general.xml has no-container, which cuts a process off from the GPU.
+	$(call SIGN,ffmpeg,iosc-gpu-client-ent.xml,,,nogeneral)
 	$(call SIGN,libavcodec61,general.xml)
 	$(call SIGN,libavdevice61,general.xml)
 	$(call SIGN,libavfilter10,general.xml)
