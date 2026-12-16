@@ -5,7 +5,7 @@ endif
 # Ladybird requires classic zlib, not Procursus's zlib-ng — do not substitute.
 
 SUBPROJECTS   += zlib
-ZLIB_VERSION  := 1.3.1
+ZLIB_VERSION  := 1.3.2
 DEB_ZLIB_V    ?= $(ZLIB_VERSION)+ios1
 
 zlib-setup: setup
@@ -20,13 +20,10 @@ zlib: zlib-setup
 	cd $(BUILD_WORK)/zlib && cmake . \
 		$(DEFAULT_CMAKE_FLAGS) \
 		-DBUILD_SHARED_LIBS=ON \
-		-DZLIB_BUILD_EXAMPLES=OFF
+		-DZLIB_BUILD_TESTING=OFF
 	+$(MAKE) -C $(BUILD_WORK)/zlib
 	+$(MAKE) -C $(BUILD_WORK)/zlib install \
 		DESTDIR=$(BUILD_STAGE)/zlib
-	mkdir -p $(BUILD_STAGE)/zlib/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/pkgconfig
-	cp -a $(BUILD_STAGE)/zlib/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share/pkgconfig/zlib.pc \
-		$(BUILD_STAGE)/zlib/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/pkgconfig/zlib.pc
 	$(call AFTER_BUILD,copy)
 endif
 
@@ -41,12 +38,12 @@ zlib-package: zlib-stage
 	cp -a $(BUILD_STAGE)/zlib/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/libz.[0-9]*.dylib $(BUILD_DIST)/libz1/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib
 
 	# zlib.mk Prep zlib-dev (headers, static, unversioned symlink, pkgconfig)
-	# zlib's CMake installs zlib.pc under share/pkgconfig; normalize it into lib/pkgconfig.
+	# zlib 1.3.2's CMake installs zlib.pc into lib/pkgconfig (1.3.1 used share/pkgconfig).
 	mkdir -p $(BUILD_DIST)/zlib-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/pkgconfig
 	cp -a $(BUILD_STAGE)/zlib/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/include $(BUILD_DIST)/zlib-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)
 	cp -a $(BUILD_STAGE)/zlib/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/libz.dylib $(BUILD_DIST)/zlib-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib
 	-cp -a $(BUILD_STAGE)/zlib/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/libz.a $(BUILD_DIST)/zlib-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib
-	cp -a $(BUILD_STAGE)/zlib/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share/pkgconfig/zlib.pc $(BUILD_DIST)/zlib-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/pkgconfig
+	cp -a $(BUILD_STAGE)/zlib/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/pkgconfig/zlib.pc $(BUILD_DIST)/zlib-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/pkgconfig
 
 	# zlib.mk Sign
 	$(call SIGN,libz1,general.xml)

@@ -1,0 +1,11 @@
+libz1 (1.3.2+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * Update zlib from 1.3.1 to 1.3.2 (upstream ChangeLog of 17 Feb 2026).
+    Fixes CVE-2026-27171 (crc32_combine with negative lengths looped
+    forever) and adds checks for NULL inputs, a smaller inflateCopy and
+    deflateCopy, and zeroed inflate state. The untgz tool of
+    CVE-2026-22184 is removed from contrib upstream; we never built it.
+  * Same soname (libz.1.dylib), same programs and libraries as 1.3.1+ios1.
+    New API: compressBound_z, deflateBound_z, compress_z, uncompress_z.
+
+ -- Xios <root@localhost>  Wed, 16 Dec 2026 02:00:00 +0100
