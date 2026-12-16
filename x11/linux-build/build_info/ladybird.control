@@ -5,7 +5,7 @@ Maintainer: @DEB_MAINTAINER@
 Section: Networking
 Priority: optional
 Homepage: https://ladybird.org
-Depends: angle, ca-certificates, libavcodec61, libavutil59, libbrotli1, libcurl4 (>= 8.22.0), libfreetype6, libharfbuzz0b, libicu78, libiosexec1, libjpeg62-turbo, libmimalloc, libpng16-16, libpsl5, libpulse0, libsdl3-0, libsimdutf (>= 9.1.0), libsqlite3-1, libssl3, libswresample5, libwebp7, libwebpdemux2, libwebpmux3, libwoff2-1, libxkbcommon0, libz1, qt6-base, qt6-positioning, qt6-wayland
+Depends: angle, ca-certificates, libavcodec61, libavutil59, libbrotli1, libcurl4 (>= 8.22.0), libfreetype6, libharfbuzz0b, libicu78, libiosexec1, libjpeg62-turbo, libmimalloc, libpng16-16, libpsl5, libpulse0, libsdl3-0, libsimdutf (>= 9.1.0), libsqlite3-1, libssl3, libswresample5, libwebp7, libwebpdemux2, libwebpmux3, libwoff2-1 (>= 1.0.3), libxkbcommon0, libz1, qt6-base, qt6-positioning, qt6-wayland
 Description: Ladybird web browser
  Ladybird is an independent web browser with its own engine. This is its Qt
  version, running as a window in an Xios desktop. It is pre-release software.

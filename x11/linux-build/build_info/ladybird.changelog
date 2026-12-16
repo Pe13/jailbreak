@@ -1,3 +1,12 @@
+ladybird (0.1.0~git20261125.492ad9f1+ios9) iphoneos-arm64-rootless; urgency=medium
+
+  * Rebuilt against libwoff2 1.0.3: its shared libraries are now versioned
+    1.0.3 (SOVERSION is the full version), so the helpers no longer load
+    libwoff2dec.1.0.2.dylib. Depends on libwoff2-1 (>= 1.0.3). No change to
+    ladybird itself.
+
+ -- Xios <root@localhost>  Wed, 16 Dec 2026 05:30:00 +0100
+
 ladybird (0.1.0~git20261125.492ad9f1+ios8) iphoneos-arm64-rootless; urgency=medium
 
   * Page cards take clicks (patch 0011): the "Ladybird quit unexpectedly" card
