@@ -30,8 +30,8 @@ endif
 # details run them; ffmpegthumbnailer needs them too). No ffplay: it needs SDL2, disabled here.
 
 SUBPROJECTS    += ffmpeg
-FFMPEG_VERSION := 7.1.5
-DEB_FFMPEG_V   ?= $(FFMPEG_VERSION)+ios3
+FFMPEG_VERSION := 7.1.6
+DEB_FFMPEG_V   ?= $(FFMPEG_VERSION)+ios1
 
 ffmpeg-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://ffmpeg.org/releases/ffmpeg-$(FFMPEG_VERSION).tar.xz)

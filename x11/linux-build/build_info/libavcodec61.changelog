@@ -1,3 +1,12 @@
+libavcodec61 (7.1.6+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * FFmpeg 7.1.6, a fix release: many out-of-bounds, overflow and
+    use-after-free fixes in codecs, (de)muxers and filters, and stricter
+    HTTP cookie, redirect and playlist protocol checks.
+  * Same configure options, sonames and public API as 7.1.5.
+
+ -- Xios <root@localhost>  Wed, 16 Dec 2026 03:47:43 +0100
+
 libavcodec61 (7.1.5+ios3) iphoneos-arm64-rootless; urgency=medium
 
   * Rebuilt with FFmpeg's programs enabled (new ffmpeg package with ffmpeg
