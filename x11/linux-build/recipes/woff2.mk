@@ -3,8 +3,8 @@ $(error Use the main Makefile)
 endif
 
 SUBPROJECTS    += woff2
-WOFF2_VERSION  := 1.0.2
-DEB_WOFF2_V    ?= $(WOFF2_VERSION)+ios2
+WOFF2_VERSION  := 1.0.3
+DEB_WOFF2_V    ?= $(WOFF2_VERSION)+ios1
 
 woff2-setup: setup
 	$(call GITHUB_ARCHIVE,google,woff2,$(WOFF2_VERSION),v$(WOFF2_VERSION))
