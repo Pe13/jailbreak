@@ -1,0 +1,6 @@
+p7zip (26.06+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * Upstream 7-Zip 26.06 instead of the abandoned p7zip 17.04 that Procursus serves. 7z, 7za
+    and 7zr are links to 7zz; there is no 7z.so or Codecs/Rar.so any more (built in).
+
+ -- Xios <root@localhost>  Wed, 16 Dec 2026 15:00:00 +0100

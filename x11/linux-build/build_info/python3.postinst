@@ -1,0 +1,16 @@
+#!/bin/sh
+# The unversioned Python commands as one alternative. The newest installed interpreter is the
+# default; switch with `update-alternatives --config python3`.
+set -e
+B=@MEMO_PREFIX@@MEMO_SUB_PREFIX@/bin
+if [ "$1" = configure ]; then
+  for v in 3.14:314 3.9:309; do
+    n=${v%:*}
+    [ -e "$B/python$n" ] || continue
+    update-alternatives --install "$B/python3" python3 "$B/python$n" "${v#*:}" \
+      --slave "$B/python" python "$B/python$n" \
+      --slave "$B/python3-config" python3-config "$B/python$n-config" \
+      --slave "$B/pydoc3" pydoc3 "$B/pydoc$n"
+  done
+fi
+exit 0

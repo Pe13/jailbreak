@@ -1,0 +1,16 @@
+git (2.56.1+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * Update from 2.39.1 to 2.56.1 for the security fixes made since, CVE-2025-48384 among them.
+
+ -- Xios <root@localhost>  Wed, 16 Dec 2026 15:10:00 +0100
+
+git (2.39.1+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * Built here from Procursus's recipe, with the jailbreak's shell: git runs
+    shell commands through SHELL_PATH, which was /bin/sh, so a clone from a
+    local path failed ("cannot run git-upload-pack ... No such file or
+    directory"), and with it every SwiftPM dependency. Rootless:
+    /var/jb/bin/sh; roothide: jbroot("/bin/sh") at run time (patch 0001, not
+    built here); rootful unchanged.
+
+ -- Xios <root@localhost>  Sun, 13 Dec 2026 03:42:40 +0100

@@ -1,0 +1,6 @@
+python3 (3.14.10+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * python3 is Python 3.14 (3.9 has had no security fixes since October 2025).
+  * The unversioned commands are update-alternatives instead of fixed links.
+
+ -- Xios <root@localhost>  Wed, 16 Dec 2026 17:00:00 +0100

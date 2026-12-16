@@ -111,6 +111,145 @@
       }
     },
     {
+      "match": "linux-build/recipes/cacerts.mk:CACERTS_VERSION",
+      "security": true,
+      "release_train": true,
+      "note": "Mozilla's root certificates as dated by curl.se; every new bundle is an update. Refresh CACERTS_SHA256 with the version.",
+      "source": {
+        "kind": "html",
+        "url": "https://curl.se/docs/caextract.html",
+        "regex": "cacert-(?P<version>[0-9]{4}-[0-9]{2}-[0-9]{2})\\.pem"
+      }
+    },
+    {
+      "match": "linux-build/recipes/pcre2.mk:PCRE2_VERSION",
+      "security": true,
+      "release_train": true,
+      "note": "Taken over from Procursus (owner, 2026-12-16).",
+      "source": {
+        "kind": "git",
+        "url": "https://github.com/PCRE2Project/pcre2.git",
+        "regex": "pcre2-(?P<version>[0-9]+\\.[0-9]+)"
+      }
+    },
+    {
+      "match": "linux-build/recipes/rsync.mk:RSYNC_VERSION",
+      "security": true,
+      "release_train": true,
+      "note": "Taken over from Procursus (owner, 2026-12-16).",
+      "source": {
+        "kind": "html",
+        "url": "https://download.samba.org/pub/rsync/src/",
+        "regex": "rsync-(?P<version>3\\.[0-9]+\\.[0-9]+)\\.tar\\.gz"
+      }
+    },
+    {
+      "match": "linux-build/recipes/nano.mk:NANO_VERSION",
+      "security": true,
+      "release_train": true,
+      "note": "Taken over from Procursus (owner, 2026-12-16).",
+      "source": {
+        "kind": "html",
+        "url": "https://www.nano-editor.org/download.php",
+        "regex": "nano-(?P<version>[0-9]+\\.[0-9]+(\\.[0-9]+)?)\\.tar\\.xz"
+      }
+    },
+    {
+      "match": "linux-build/recipes/micro.mk:MICRO_VERSION",
+      "security": true,
+      "release_train": true,
+      "note": "Taken over from Procursus (owner, 2026-12-16).",
+      "source": {
+        "kind": "git",
+        "url": "https://github.com/zyedidia/micro.git",
+        "regex": "v(?P<version>[0-9]+\\.[0-9]+\\.[0-9]+)"
+      }
+    },
+    {
+      "match": "linux-build/recipes/vim.mk:VIM_VERSION",
+      "security": true,
+      "release_train": true,
+      "note": "Taken over from Procursus (owner, 2026-12-16). Vim tags every patch; take the newest.",
+      "source": {
+        "kind": "git",
+        "url": "https://github.com/vim/vim.git",
+        "regex": "v(?P<version>[0-9]+\\.[0-9]+\\.[0-9]+)"
+      }
+    },
+    {
+      "match": "linux-build/recipes/p7zip.mk:P7ZIP_VERSION",
+      "security": true,
+      "release_train": true,
+      "note": "Taken over from Procursus (owner, 2026-12-16). 7-Zip under p7zip's name; refresh P7ZIP_SHA256.",
+      "source": {
+        "kind": "git",
+        "url": "https://github.com/ip7z/7zip.git",
+        "regex": "(?P<version>[0-9]+\\.[0-9]+)"
+      }
+    },
+    {
+      "match": "linux-build/recipes/git.mk:GIT_VERSION",
+      "security": true,
+      "release_train": true,
+      "note": "Fixes reach only the newer series, so follow the current one (owner, 2026-12-16).",
+      "source": {
+        "kind": "git",
+        "url": "https://github.com/git/git.git",
+        "regex": "v(?P<version>[0-9]+\\.[0-9]+\\.[0-9]+)"
+      }
+    },
+    {
+      "match": "linux-build/recipes/gnupg.mk:GNUPG_VERSION",
+      "security": true,
+      "release_train": true,
+      "note": "Taken over from Procursus (owner, 2026-12-16). 2.4 reached end of life: move to 2.6/2.5 stable with its newer libgcrypt, libgpg-error, libassuan and libksba.",
+      "source": {
+        "kind": "html",
+        "url": "https://gnupg.org/ftp/gcrypt/gnupg/",
+        "regex": "gnupg-(?P<version>2\\.4\\.[0-9]+)\\.tar\\.bz2"
+      }
+    },
+    {
+      "match": "linux-build/recipes/neovim.mk:NEOVIM_VERSION",
+      "security": true,
+      "note": "Watched for coherence with vim, nano and micro (owner, 2026-12-16). Procursus's 0.9.0 recipe: a current release needs tree-sitter 0.25+ (move it too), utf8proc and its tree-sitter parsers.",
+      "source": {
+        "kind": "github",
+        "repo": "neovim/neovim"
+      }
+    },
+    {
+      "match": "linux-build/recipes/apt.mk:APT_VERSION",
+      "security": true,
+      "release_train": true,
+      "note": "Taken over from Procursus (owner, 2026-12-16). Stay on 3.0.x, the series Debian stable maintains. Runs as root: install and test by hand (apt-get update against every source) before anything else depends on it.",
+      "source": {
+        "kind": "html",
+        "url": "https://deb.debian.org/debian/pool/main/a/apt/",
+        "regex": "apt_(?P<version>3\\.0\\.[0-9]+)\\.tar\\.xz"
+      }
+    },
+    {
+      "match": "linux-build/recipes/perl.mk:PERL_VERSION",
+      "security": true,
+      "note": "Taken over from Procursus (owner, 2026-12-16). Point releases: rebuild libapt-pkg-perl with it. A new series also needs a perl-cross release that supports it, Breaks in build_info/perl.control for compiled modules, and the on-device checks (XS load, threads, system()).",
+      "source": {
+        "kind": "html",
+        "url": "https://www.cpan.org/src/README.html",
+        "regex": "perl-(?P<version>5\\.44\\.[0-9]+)\\.tar\\.gz"
+      }
+    },
+    {
+      "match": "linux-build/recipes/python3.14.mk:PYTHON314_VERSION",
+      "security": true,
+      "note": "The iPad's python3 (owner, 2026-12-16).",
+      "source": {
+        "kind": "html",
+        "url": "https://www.python.org/ftp/python/",
+        "regex": "href=\"(?P<version>3\\.14\\.[0-9]+)/\""
+      }
+    },
+    {
       "match": "linux-build/recipes/curl.mk:CURL_VERSION",
       "security": true,
       "source": {

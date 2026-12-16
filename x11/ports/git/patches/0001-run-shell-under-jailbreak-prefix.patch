@@ -1,0 +1,54 @@
+git: run shell commands with the jailbreak's shell.
+
+Symptom (rootless iPad): git clone <local path> fails: "fatal: cannot run git-upload-pack
+'<path>': No such file or directory", "fatal: cannot fork" (and SwiftPM dependencies with it).
+Cause: run-command.c runs commands that need a shell through SHELL_PATH, /bin/sh, which
+rootless and roothide don't have; libiosexec maps script shebangs, not an exec of /bin/sh.
+SHELL_PATH can't simply be changed: git's Makefile also runs its build scripts with it.
+Fix: run-command.c prepends the jailbreak's prefix: XIOS_SHELL_PREFIX (rootless, from
+the recipe) or jbroot() (roothide, XIOS_SHELL_PATH_JBROOT). Rootful builds define
+neither and are unchanged.
+
+--- a/run-command.c	2026-12-16 12:50:35.262286805 +0100
++++ b/run-command.c	2026-12-16 12:50:35.279050932 +0100
+@@ -18,6 +18,22 @@
+ #include "packfile.h"
+ #include "compat/nonblock.h"
+ 
++/*
++ * Xios: the shell lives under the jailbreak's prefix, and rootless and roothide have no
++ * /bin/sh. Rootless builds pass XIOS_SHELL_PREFIX (e.g. /var/jb); roothide builds
++ * XIOS_SHELL_PATH_JBROOT, for jbroot() at run time. Rootful: SHELL_PATH as upstream.
++ */
++#if defined(XIOS_SHELL_PATH_JBROOT)
++#include <roothide.h>
++#define XIOS_SHELL_PATH jbroot(SHELL_PATH)
++#elif defined(XIOS_SHELL_PREFIX)
++#define XIOS_STR_(x) #x
++#define XIOS_STR(x) XIOS_STR_(x)
++#define XIOS_SHELL_PATH XIOS_STR(XIOS_SHELL_PREFIX) SHELL_PATH
++#else
++#define XIOS_SHELL_PATH SHELL_PATH
++#endif
++
+ void child_process_init(struct child_process *child)
+ {
+ 	struct child_process blank = CHILD_PROCESS_INIT;
+@@ -277,7 +293,7 @@
+ char *git_shell_path(void)
+ {
+ #ifndef GIT_WINDOWS_NATIVE
+-	return xstrdup(SHELL_PATH);
++	return xstrdup(XIOS_SHELL_PATH);
+ #else
+ 	char *p = locate_in_PATH("sh");
+ 	convert_slashes(p);
+@@ -416,7 +432,7 @@
+ 	 * Add SHELL_PATH so in the event exec fails with ENOEXEC we can
+ 	 * attempt to interpret the command with 'sh'.
+ 	 */
+-	strvec_push(out, SHELL_PATH);
++	strvec_push(out, XIOS_SHELL_PATH);
+ 
+ 	if (cmd->git_cmd) {
+ 		prepare_git_cmd(out, cmd->args.v);

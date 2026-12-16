@@ -1,0 +1,5 @@
+xxd (9.2.1531+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * Built here with vim 9.2.1531 instead of taken from Procursus.
+
+ -- Xios <root@localhost>  Wed, 16 Dec 2026 15:00:00 +0100

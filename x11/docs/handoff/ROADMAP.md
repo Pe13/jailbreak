@@ -32,7 +32,7 @@ Trimmed 2026-11-26: finished work and superseded notes were removed and live in 
 ## Owner questions outside a track file
 
 Questions that don't belong to a track with its own handoff file go here (owner, 2026-12-10). The
-numbers continue the shared counter used in `niri-noctalia.md`: the next free number is 72.
+numbers continue the shared counter used in `niri-noctalia.md`: the next free number is 82.
 
 53. **Generated data in git:** answered (owner, 2026-12-13): yes. `x11/linux-build/gir-data/`
    (the scanned GIR files, xz, and NM-1.0.typelib, pinned by `SHA256SUMS` and checked by the
@@ -84,6 +84,56 @@ numbers continue the shared counter used in `niri-noctalia.md`: the next free nu
    Qt) may be rebuilt against a new library, not moved to a new version.
    Settled reports are removed after two weeks; `update-reports/QUEUE.md` lists what a night did
    not get to, with the reason; IMPORTANT in a report's title means a severe fix is held back.
+
+72. **poppler's severe fix:** answered (owner, 2026-12-16): move cairo and glib up and take
+   26.12.0. `agent-prompt.md` now says to update the packages a fix release needs; the report is
+   set to `retry`, so the nightly run does it.
+73. **ffmpeg hardware video:** answered (owner, 2026-12-16): yes, sign with
+   `iosc-gpu-client-ent.xml` (`ffmpeg 7.1.6+ios2`).
+74. **mpv can't be installed:** wrong question. `libass9` comes from Procursus, which is in the
+   iPad's apt sources; build it ourselves only once it needs a security update.
+75. **brotli's `brcat` alias:** answered (owner, 2026-12-16): yes; new features are wanted, also
+   when they take work (now in `agent-prompt.md`).
+
+**One-time look at Procursus packages (2026-12-16, questions 76-81).** Versions Procursus serves,
+compared with the versions Debian's security tracker lists as fixed. Counts are CVEs from 2021 on
+fixed in a later version; they were not checked one by one, so they overstate. Nothing was built.
+
+76. **apt 2.9.4 and gpgv 2.4.5** (installed; run as root). apt CVE-2026-109518: an on-path attacker
+    can get an unverified package installed; needs `Acquire::Retries` above 0 (unset on the iPad,
+    built-in default not checked). gpgv CVE-2025-68973: out-of-bounds write on crafted signature
+    text. Build both ourselves? Recommended: yes, keeping the old debs.
+77. **p7zip 17.04** (installed, Filza depends on it; 26 CVEs, upstream dead). Replace with current
+    7-Zip under the same package names? Recommended: yes.
+78. **git 2.39.1** is our recipe but not watched (17 fixed later, CVE-2025-48384 among them).
+    Move to the current series and mark it `security`? Recommended: yes.
+79. **perl 5.32.1 and pcre2 10.43** (installed; 21 and 9). Take over? Recommended: yes.
+80. **Python 3.9.9** (installed; 3.9 has had no security fixes since it ended in October 2025).
+    Moving to a current Python touches every Python module package: its own task? Recommended: yes.
+81. **Served but not installed:** rsync 3.2.4 (49), vim 9.0 (100), nginx 1.21 (54), redis 6.2 (37),
+    inetutils 2.5 telnetd (remote login bypass), dropbear 2020.81 (7), ghostscript 9.53 (46),
+    libssh 0.9.6 (31), libheif 1.12 (55). Recommended: rsync and vim only.
+
+**76-81 answered (owner, 2026-12-16):** take 76-80; 81: rsync and vim; also watch nano, micro and
+neovim. Python: drop the unversioned `python3` of Procursus and provide it with update-alternatives.
+
+State 2026-12-16 (recipes, patches and watch rules committed, not pushed):
+
+- **Installed and tested on the iPad:** apt 3.0.4+ios1 (update, HTTPS install; `libapt-pkg6.0`
+  stays, now unused; `apt-key` is gone upstream; translated man pages not built), gpgv
+  2.4.9+ios1, pcre2 10.50+ios2 (JIT works for the first time), git 2.56.1+ios1 (`NO_RUST=1`),
+  p7zip (7-Zip) 26.06+ios1, rsync 3.5.2+ios1, vim/xxd 9.2.1531+ios1, nano 9.3+ios1, micro
+  2.0.15+ios1, perl 5.44.0+ios1 with libapt-pkg-perl 0.1.42+ios1 (`system()` works now),
+  python3 3.14.10+ios1 (update-alternatives; 3.9 stays at a lower priority). Sileo's use of
+  apt 3.0 was not tried.
+- **Built, not installed:** the rest of gnupg 2.4.9+ios1.
+- **None of these is in `repo/`** (not staged or published).
+- **Left:** neovim 0.9.0 (tree-sitter 0.25+, parsers; watched, so the nightly queue sees it);
+  gnupg's move off the end-of-life 2.4 series; meson 1.12.1 (0.64 runs on 3.14); Python 3.9's
+  removal (`gir-data/regen.sh` still calls `python3.9`). Procursus's liblocale-gettext-perl,
+  libterm-readkey-perl and libxml-parser-perl are built for 5.32: `perl` now `Breaks` them;
+  rebuild one if it is wanted.
+- **Seen, not fixed:** Procursus's `automake` has `#!/opt/procursus/bin/perl` and doesn't start.
 
 ## P1: Open after the owner's tests
 
@@ -207,7 +257,7 @@ Also there and to be checked for age: `cctools` 1010.6, `ldid`, `cmake` 3.30.2, 
 - **Checked 2026-11-27:** upstream is cmake 4.5.1, meson 1.12.1, ninja 1.13.2. **ninja 1.13.2** (`recipes/ninja.mk`, overriding Procursus's; tests off, they fetch googletest) is built and **tested on the iPad as `1.13.2+ios2`** (2026-11-29). `+ios1` died on its first command ("ninja: fatal: posix_spawn: No such file or directory"): it spawns `/bin/sh` by path, which rootless doesn't have, and libiosexec rewrites only `#!` interpreters, not the program `posix_spawn` is given. Patch 0001 takes the shell from `NINJA_SHELL`, which the recipe sets to `$(MEMO_PREFIX)/bin/sh`. Procursus's 1.11.1 has the same bug. meson 1.12 needs Python >= 3.10: check the iPad's `python3` first (Procursus's meson.mk also depends on building `python3`; meson is pure Python, so it can be packaged without that). **CMake 4.5.1** (owner chose 4.x, 2026-11-27; `recipes/cmake.mk` over Procursus's 3.30.2) is built as `4.5.1+ios1` (`cmake`, `cmake-curses-gui`, `cmake-data`) and **tested on the iPad 2026-11-29** with ninja `+ios2`: configure, a C/C++ project with a static library, `ninja install`, `check_include_file`, `ccmake`. The Makefiles generator works with make `+ios1` (below). Earlier note: CMake 4 refuses `cmake_minimum_required` below 3.5, so old projects need `-DCMAKE_POLICY_VERSION_MINIMUM=3.5`. Patch 0001 is the kwsys part of Procursus's `target-conditionals.diff` redone (the iOS SDK has no `MAC_OS_X_VERSION_MAX_ALLOWED`, so `DynamicLoader` took the 10.2 `NSModule` path); its bundled-libuv hunks aren't needed with the system libuv. No man pages (Sphinx isn't on this host). Procursus's recipe extracted the GitHub archive under the wrong name (`cmake-` for `CMake-`), fixed. Needs `libuv1` from Procursus's repo on the iPad (not in the LAN repo).
 - **GNU make `4.4.1+ios1` (2026-11-29; recipe `recipes/make.mk` over Procursus's, synced with `--force-push` on the owner's approval; 4.4.1 is still upstream's latest), tested on the iPad.** Procursus's 4.4.1 had `/bin/sh` as its default shell, so any recipe line that needed a shell (`;`, `&&`, pipes) failed with "make: /bin/sh: No such file or directory" (Error 127), and CMake's Makefiles (`SHELL = /bin/sh`) failed their compiler check. Patch `x11/ports/make/patches/0001`: the default shell is `MAKE_DEFAULT_SHELL` (the recipe passes `$(MEMO_PREFIX)/bin/sh` in `CPPFLAGS`), and `SHELL = /bin/sh` maps to it in `construct_command_argv`, which `$(shell ...)` uses too. Tested: recipe lines with `;` and pipes, a Makefile with `SHELL = /bin/sh` and `$(shell ...)`, and CMake's Makefiles generator building and running a C/C++ project.
 - **Python 3.14.10 (owner, 2026-11-27: bump from Procursus's 3.9.9; 3.14 over 3.15 because this host's python3.14 is the build Python), recipe `python3.14`; **tested on the iPad as `3.14.10+ios3` (2026-11-29).** `+ios1`: `print()` and tracebacks printed nothing (exit 0), because CPython defaults `use_system_logger` to 1 on iOS and sent stdout/stderr to os_log; patch 0003 makes the default 0, as on macOS (`+ios2`). `+ios2`: `import urllib.request` failed (it imports `_scproxy` on Darwin, which iOS can't build), and with it pip, ensurepip and `venv`; patch 0004 falls back to the environment's proxies (`+ios3`). Tested in `+ios3`: HTTPS, `venv` + `pip install six` from PyPI, a C extension built on the iPad with `clang` and `python3.14-config`, ssl (OpenSSL 3.6.3), sqlite 3.52.0, ctypes, subprocess running a `#!` script, multiprocessing.** Packages `python3.14`, `libpython3.14`, `libpython3.14-dev` beside 3.9; Procursus's `python3` (the `python3` command) still means 3.9. 3.14's configure cross-builds for `aarch64-apple-darwin` itself, so Procursus's VxWorks seds and its distutils/sysconfig Debian-layout patches are gone; kept: `lib/python3/dist-packages` on `sys.path` (0001) and the ctypes prefix fallback (0002). 113 of 114 modules (no `_tkinter`). Traps: build_base's FreeBSD-style `libutil.h` hid Apple's `util.h` (`ac_cv_header_libutil_h=no`); `--with-lto=thin` needs the LTO-enabled ld64 in `~/.cache/xios-cctools-lto/target/bin` (ld64-955.13, "LTO support using: LLVM version 23.1.4", as the cross clang; built 2026-11-25): the default `~/cctools/bin` ld64 has no libLTO and skips bitcode objects ("unknown-unsupported file format"), so the recipe links with `--ld-path=` to it (`PYTHON314_LTO_LD`) and leaves out the static `libpython3.14.a` (LLVM 23 bitcode, unreadable by the iPad's clang 21); build_base's `libintl.dylib` is `libgtkintl`, relinked to `libintl.8`; the `_sysconfigdata`, `_sysconfig_vars` json, `config-3.14/Makefile`, `python3.14-config` and `.pc` files are cleaned of the cross compiler, SDK and build_base paths (`CC` is `clang`, `-L/var/jb/usr/lib`), the recipe fails if a host path is left. Note: AFTER_BUILD copies the cleaned files into build_base too; a cross build that uses build_base's python3.14 config (gobject-introspection) has to pass its own flags.
-  - **Next, to make 3.14 the `python3`:** list the packages on the iPad that ship modules built for 3.9 (`*.cpython-39-darwin.so`, `lib/python3.9/`), rebuild them against 3.14 (gobject-introspection's `_giscanner` at least), then a `python3` package pointing at 3.14; then meson 1.12.1 (needs >= 3.10).
+  - **Done 2026-12-16 (python3 3.14.10+ios1; only meson and gobject-introspection depended on it, neither needed a rebuild to install). The earlier plan, to make 3.14 the `python3`:** list the packages on the iPad that ship modules built for 3.9 (`*.cpython-39-darwin.so`, `lib/python3.9/`), rebuild them against 3.14 (gobject-introspection's `_giscanner` at least), then a `python3` package pointing at 3.14; then meson 1.12.1 (needs >= 3.10).
   - What Procursus did: its `python3` 3.9.9 is built the same way (`aarch64-apple-darwin`, a hand-written `_sysconfigdata__darwin_darwin.py` with `MACOSX_DEPLOYMENT_TARGET` `11.0`), so on the iPad it reports `darwin` and `macosx-11.0-iPad13,16`; it ships no pip. Our 3.14's `MACOSX_DEPLOYMENT_TARGET` is `.` instead. pip 26.2 in a 3.14 venv uses the machine name as the architecture (`macosx_16_0_ipad13,16`, 606 tags), so arm64 macOS wheels don't match (`pip download --only-binary=:all: numpy` finds none) and pip falls back to source builds; only `universal2` wheels would match, and their binaries are macOS ones.
   - **Platform identity, decided 2026-11-29 (owner): stay `darwin`, as Procursus, and patch pip; `3.14.10+ios4`, tested on the iPad.** `sys.platform` stays `darwin`. (1) `MACOSX_DEPLOYMENT_TARGET` is now empty (`MACOSX_DEPLOYMENT_TARGET= ./configure`; it was `.` from the host's missing `sw_vers`): `.` broke every source build of a C extension (setuptools' wheel tag code, "invalid literal for int()"), and any real value is wrong because setuptools exports it to the compiler, and with it set the iPad's clang compiles for macOS (platform 1), which iOS won't load (checked with `11.0` and `16.0`). `sysconfig.get_platform()` is now `darwin-22.6.0-iPad13,16`. (2) The pip wheel that ensurepip bundles (pip 26.2.2) is patched at packaging time (`recipes/python3.14/pip-ios-device.patch`, RECORD hashes updated): on an iPhone/iPad/iPod machine packaging's `platform_tags()` returns the generic tag (`darwin_22_6_0_ipad13,16`) instead of macOS tags, whose `universal2` wheels matched before (charset-normalizer resolved to `macosx_10_15_universal2`); and pip's global config is `<prefix>/etc/pip.conf` (was `/Library/Application Support/pip`). `python3.14` ships `/var/jb/etc/pip.conf` with `disable-pip-version-check`, because `pip install --upgrade pip` from PyPI drops the patch (then macOS universal2 wheels can match again). Tested in a fresh venv: 48 tags (`any` and the device tag), charset-normalizer installs its pure-Python wheel, markupsafe builds from source with build isolation and its extension (iOS, minos 16.0) loads, a reinstall reuses the cached wheel. The pip patch has to be redone when Python's bundled pip changes version.
   - There is no `cc` on the iPad (only `clang`); build systems that call `cc` need it (an alternatives link would do).

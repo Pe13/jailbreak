@@ -1,0 +1,7 @@
+gnupg (2.4.9+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * Built here instead of taken from Procursus, which serves 2.4.5: update to 2.4.9
+    for its security fixes.
+  * Earlier versions have no entry here.
+
+ -- Xios <root@localhost>  Wed, 16 Dec 2026 15:00:00 +0100

@@ -1,0 +1,7 @@
+rsync (3.5.2+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * Built here instead of taken from Procursus, which serves 3.2.4: update to 3.5.2
+    for its security fixes.
+  * Earlier versions have no entry here.
+
+ -- Xios <root@localhost>  Wed, 16 Dec 2026 15:00:00 +0100

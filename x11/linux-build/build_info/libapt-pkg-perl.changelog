@@ -1,0 +1,5 @@
+libapt-pkg-perl (0.1.42+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * Built for Perl 5.44 and libapt-pkg 7.0.
+
+ -- Xios <root@localhost>  Wed, 16 Dec 2026 17:00:00 +0100

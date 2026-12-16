@@ -1,0 +1,11 @@
+Package: python3
+Maintainer: @DEB_MAINTAINER@
+Architecture: @DEB_ARCH@
+Version: @DEB_PYTHON3_V@
+Depends: python3.14 (>= 3.14.10)
+Section: Scripting
+Priority: optional
+Description: the python3 and python commands (Python 3.14)
+ Provides python3, python, python3-config and pydoc3 as update-alternatives,
+ pointing at python3.14. An installed python3.9 is offered at a lower priority:
+ update-alternatives --config python3

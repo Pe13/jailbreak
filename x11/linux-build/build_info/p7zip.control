@@ -1,0 +1,11 @@
+Package: p7zip
+Version: @DEB_P7ZIP_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Provides: 7zip
+Section: Archiving
+Priority: optional
+Multi-Arch: foreign
+Description: 7-Zip file archiver (7zz, with the 7z, 7za and 7zr names)
+ Upstream 7-Zip under the p7zip package name: p7zip itself is no longer maintained.
+ Packs 7z, ZIP, GZIP, BZIP2, XZ, TAR and WIM, and unpacks many more formats, RAR included.

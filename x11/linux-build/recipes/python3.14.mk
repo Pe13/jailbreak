@@ -22,6 +22,8 @@ SUBPROJECTS          += python3.14
 PYTHON314_MAJOR_V    := 3.14
 PYTHON314_VERSION    := $(PYTHON314_MAJOR_V).10
 DEB_PYTHON314_V      ?= $(PYTHON314_VERSION)+ios5
+# The python3 package: only the unversioned commands (update-alternatives, in its postinst).
+DEB_PYTHON3_V        ?= $(PYTHON314_VERSION)+ios1
 PYTHON314_WORK       := $(BUILD_WORK)/python3.14
 PYTHON314_PREFIX     := $(MEMO_PREFIX)$(MEMO_SUB_PREFIX)
 
@@ -121,6 +123,10 @@ python3.14-package: python3.14
 	cp -a $(BUILD_STAGE)/python3.14$(PYTHON314_PREFIX)/include $(BUILD_DIST)/libpython$(PYTHON314_MAJOR_V)-dev$(PYTHON314_PREFIX)
 	cp -a $(BUILD_STAGE)/python3.14$(PYTHON314_PREFIX)/lib/pkgconfig $(BUILD_DIST)/libpython$(PYTHON314_MAJOR_V)-dev$(PYTHON314_PREFIX)/lib
 
+	# python3.14.mk Prep python3
+	rm -rf $(BUILD_DIST)/python3
+	mkdir -p $(BUILD_DIST)/python3$(PYTHON314_PREFIX)/share/doc/python3
+
 	# python3.14.mk Sign
 	$(call SIGN,python$(PYTHON314_MAJOR_V),general.xml)
 	$(call SIGN,libpython$(PYTHON314_MAJOR_V),general.xml)
@@ -129,8 +135,9 @@ python3.14-package: python3.14
 	$(call PACK,python$(PYTHON314_MAJOR_V),DEB_PYTHON314_V)
 	$(call PACK,libpython$(PYTHON314_MAJOR_V),DEB_PYTHON314_V)
 	$(call PACK,libpython$(PYTHON314_MAJOR_V)-dev,DEB_PYTHON314_V)
+	$(call PACK,python3,DEB_PYTHON3_V)
 
 	# python3.14.mk Build cleanup
-	rm -rf $(BUILD_DIST)/{python,libpython}$(PYTHON314_MAJOR_V){,-dev}
+	rm -rf $(BUILD_DIST)/{python,libpython}$(PYTHON314_MAJOR_V){,-dev} $(BUILD_DIST)/python3
 
 .PHONY: python3.14 python3.14-package

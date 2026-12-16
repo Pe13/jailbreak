@@ -1,0 +1,5 @@
+perl (5.44.0+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * Perl 5.44.0 (5.32 ended in 2021). Modules with compiled code must be rebuilt.
+
+ -- Xios <root@localhost>  Wed, 16 Dec 2026 17:00:00 +0100

@@ -1,0 +1,21 @@
+os_unix.c: extended attributes on Darwin
+
+Symptom: "too few arguments to function call" on listxattr, getxattr, setxattr. Vim 9.2 copies
+a file's extended attributes (+xattr) with the Linux signatures.
+Fix: map them to Darwin's. Needed as long as vim has no Darwin branch here.
+
+--- a/src/os_unix.c	2026-12-16 12:46:33.313892831 +0100
++++ b/src/os_unix.c	2026-12-16 12:46:33.328156494 +0100
+@@ -37,6 +37,12 @@
+ 
+ #ifdef FEAT_XATTR
+ # include <sys/xattr.h>
++# ifdef __APPLE__
++// Darwin's calls take a position and option flags that Linux's don't have.
++#  define listxattr(path, buf, size) listxattr(path, buf, size, 0)
++#  define getxattr(path, name, val, size) getxattr(path, name, val, size, 0, 0)
++#  define setxattr(path, name, val, size, flags) setxattr(path, name, val, size, 0, flags)
++# endif
+ #endif
+ 
+ #ifdef HAVE_SMACK
