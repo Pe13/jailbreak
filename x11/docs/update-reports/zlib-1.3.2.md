@@ -1,7 +1,7 @@
 # zlib 1.3.1 -> 1.3.2
 
 Status: committed
-Date: 2026-12-16  Commit: see `git log -- x11/linux-build/recipes/zlib.mk`
+Date: 2026-12-16  Commit: 89f3517
 
 ## Why
 Security fixes in 1.3.2 (17 Feb 2026, [ChangeLog](https://github.com/madler/zlib/blob/v1.3.2/ChangeLog)):
