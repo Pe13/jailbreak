@@ -1,0 +1,20 @@
+libjpeg62-turbo (3.1.4.1+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * Update from 3.1.1 to 3.1.4.1 (upstream fix release of the 3.1 series,
+    https://github.com/libjpeg-turbo/libjpeg-turbo/releases/tag/3.1.4.1).
+  * Security and hardening fixes from upstream: tjDecompress2() with scaling on
+    a lossless JPEG left the image unscaled, which could overrun a caller's
+    buffer (3.1.4); division by zero in jpegtran -drop with a crafted drop image
+    (3.1.4); TurboJPEG destination buffer leak and possible caller double free
+    in tj3Compress*()/tj3Transform() (3.1.4); use of freed memory in
+    jpeg_skip_scanlines() when an instance is reused (3.1.2); libjpeg and
+    TurboJPEG API hardening against zero quantization values, a zero-sized
+    reused destination buffer and TJPARAM_LOSSLESS/COLORSPACE misuse (3.1.3,
+    3.1.4).
+  * Documented behaviour changes: tj3Transform() ignores an ICC profile set
+    with tj3SetICCProfile() when TJPARAM_SAVEMARKERS is 2 or 4 and
+    TJXOPT_COPYNONE is not set; tj3EncodeYUV*8() and tj3CompressFromYUV*8()
+    ignore TJPARAM_LOSSLESS and TJPARAM_COLORSPACE.
+  * Same sonames as 3.1.1 (libjpeg.8, libturbojpeg.0): dependents need no rebuild.
+
+ -- Xios <root@localhost>  Wed, 16 Dec 2026 04:30:00 +0100

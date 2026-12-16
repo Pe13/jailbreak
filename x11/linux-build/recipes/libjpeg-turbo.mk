@@ -6,13 +6,13 @@ endif
 # consumers linking against libjpeg62-turbo expect the v8 API.
 
 SUBPROJECTS           += libjpeg-turbo
-LIBJPEG_TURBO_VERSION := 3.1.1
+LIBJPEG_TURBO_VERSION := 3.1.4.1
 DEB_LIBJPEG_TURBO_V   ?= $(LIBJPEG_TURBO_VERSION)+ios1
 
 libjpeg-turbo-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE), \
 		https://github.com/libjpeg-turbo/libjpeg-turbo/releases/download/$(LIBJPEG_TURBO_VERSION)/libjpeg-turbo-$(LIBJPEG_TURBO_VERSION).tar.gz)
-	# Stale-tree guard: wipe a mismatched (gtk-era 2.0.6) tree so 3.1.1 extracts.
+	# Stale-tree guard: wipe a mismatched (gtk-era 2.0.6) tree so the pinned version extracts.
 	if [ -d $(BUILD_WORK)/libjpeg-turbo ] && ! grep -q "VERSION $(LIBJPEG_TURBO_VERSION)" $(BUILD_WORK)/libjpeg-turbo/CMakeLists.txt 2>/dev/null; then \
 		echo "libjpeg-turbo: stale source tree (not $(LIBJPEG_TURBO_VERSION)), wiping"; \
 		rm -rf $(BUILD_WORK)/libjpeg-turbo $(BUILD_STAGE)/libjpeg-turbo; \
