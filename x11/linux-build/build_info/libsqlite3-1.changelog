@@ -1,3 +1,14 @@
+libsqlite3-1 (3.55.0+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * Update from 3.53.4 to 3.55.0 (https://sqlite.org/releaselog/3_55_0.html).
+    Hardening release: new SQLITE_LIMIT_CTES, DDL blocked while a statement
+    on the same connection is mid-write or preparing, defensive mode blocks
+    CREATE INDEX on shadow tables, SQLITE_LIMIT_EXPR_DEPTH counts nested
+    subqueries, sqlite3_rsync escapes the remote command line.
+  * Soname stays libsqlite3.1.dylib; compile options unchanged.
+
+ -- Xios <root@localhost>  Wed, 16 Dec 2026 03:00:00 +0100
+
 libsqlite3-1 (3.53.4+ios4) iphoneos-arm64-rootless; urgency=medium
 
   * Really 3.53.4. The +ios3 deb was built from a stale 3.52.0 tree left in

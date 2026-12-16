@@ -8,10 +8,10 @@ endif
 # every consumer (tracker/nautilus/GNOME, Qt6/KDE).
 
 SUBPROJECTS         += sqlite3
-SQLITE3_VERSION     := 3.53.4
-SQLITE3_AUTOCONF_V  := 3530400
+SQLITE3_VERSION     := 3.55.0
+SQLITE3_AUTOCONF_V  := 3550000
 SQLITE3_DL_YEAR     := 2026
-DEB_SQLITE3_V       ?= $(SQLITE3_VERSION)+ios4
+DEB_SQLITE3_V       ?= $(SQLITE3_VERSION)+ios1
 # This package name shadows Procursus's libsqlite3-1, so the build must export at least
 # what theirs does or consumers linked against theirs lose symbols at dyld. PREUPDATE_HOOK
 # and SESSION are the two that matter: without them we drop the whole sqlite3_preupdate_*
