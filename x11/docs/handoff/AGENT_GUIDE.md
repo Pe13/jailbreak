@@ -292,7 +292,7 @@ parec -d xios.monitor --format=s16le --rate=48000 --channels=2 --raw > mon.raw  
 
 ## 11. Packaging Rules Learned the Hard Way
 
-- **Targets**: `.xios_targets.txt` in the Procursus root lists what the full build covers, and `bin/agent-inspect summary` reads it. It isn't tracked in jailbreak. When a new recipe produces a package, add `<pkg>-package` to the targets, and add the non-package rule to the prerequisites of the rules that depend on it.
+- **Targets**: `.xios_targets.txt` in the Procursus root lists what the full build covers, and `bin/agent-inspect summary` reads it. It is a link to `x11/linux-build/targets/procursus-targets.txt` in jailbreak, which is tracked (since 2026-12-17). When a new recipe produces a package, add `<pkg>-package` to the targets, and add the non-package rule to the prerequisites of the rules that depend on it.
 - **Prerequisites**: a recipe must list every real prerequisite so that it builds in a one-shot run on a clean tree. A package that only works because something else happened to build first has a bug.
 - **One recipe per deb**: two recipes producing the same deb is a bug. `libgtkintl` comes from `libgtkintl.mk`, not `gtk+3.0.mk`. `recipes-ladybird/` and `build_info-ladybird/` were merged into `recipes/` and `build_info/` (2026-12-13), keeping the copy the sync was already using for the six packages defined twice.
 - **Controls**: `build_info/<pkg>.control` and its maintainer scripts use `@DEB_X_V@`, `@MEMO_PREFIX@` and `@DEB_ARCH@`. `PACK` writes to `$(BUILD_DIST)/../<recipe>/`. `XIOS_X11_DIR` gives a recipe the jailbreak `x11/` path. Older control sources also exist under `x11/packages/*/DEBIAN` and in `package-*.sh`, and those can drift; `build_info/` is the one that's used.
