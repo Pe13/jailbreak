@@ -1,3 +1,15 @@
+python3.14 (3.14.11+ios1) iphoneos-arm64-rootless; urgency=high
+
+  * Python 3.14.11, a security release: bundled expat 2.11.0
+    (CVE-2026-113351, -115506, -117610, -118370, -124317, -128241, -134703),
+    http.cookies, http.cookiejar, imaplib STARTTLS, socket.getaddrinfo and
+    the gzip/tarfile/zipfile command lines (CVE-2026-16052, -124249, -115559,
+    -116566, -115791), proxy authentication, asyncio TLS memory growth and a
+    bytearray buffer overflow. The pip in venvs is 26.3.
+    https://docs.python.org/release/3.14.11/whatsnew/changelog.html
+
+ -- Xios <root@localhost>  Thu, 17 Dec 2026 03:20:00 +0100
+
 python3.14 (3.14.10+ios5) iphoneos-arm64-rootless; urgency=medium
 
   * _scproxy is built: SystemConfiguration exists on iOS and its proxy API

@@ -20,8 +20,8 @@ endif
 
 SUBPROJECTS          += python3.14
 PYTHON314_MAJOR_V    := 3.14
-PYTHON314_VERSION    := $(PYTHON314_MAJOR_V).10
-DEB_PYTHON314_V      ?= $(PYTHON314_VERSION)+ios5
+PYTHON314_VERSION    := $(PYTHON314_MAJOR_V).11
+DEB_PYTHON314_V      ?= $(PYTHON314_VERSION)+ios1
 # The python3 package: only the unversioned commands (update-alternatives, in its postinst).
 DEB_PYTHON3_V        ?= $(PYTHON314_VERSION)+ios1
 PYTHON314_WORK       := $(BUILD_WORK)/python3.14
