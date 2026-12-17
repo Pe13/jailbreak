@@ -4,7 +4,7 @@ endif
 
 SUBPROJECTS    += okular
 OKULAR_VERSION := 26.08.1
-DEB_OKULAR_V   ?= $(OKULAR_VERSION)+ios4
+DEB_OKULAR_V   ?= $(OKULAR_VERSION)+ios5
 
 okular-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://download.kde.org/stable/release-service/26.08.1/src/okular-$(OKULAR_VERSION).tar.xz)
