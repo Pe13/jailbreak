@@ -1,0 +1,105 @@
+# Distro packages for bin/setup-linux-host.sh:  group | Arch | Debian/Ubuntu | Fedora
+# Several names in a cell are separated by spaces; "-" means the distro has none (say what
+# happens then). Names come from what the configure logs of our build trees found on the host.
+base | base-devel | build-essential | gcc gcc-c++ make
+base | clang | clang libclang-dev | clang clang-devel
+base | llvm | llvm llvm-dev | llvm llvm-devel
+base | lld | lld | lld
+base | cmake | cmake | cmake
+base | ninja | ninja-build | ninja-build
+base | ccache | ccache | ccache
+base | python | python3 python3-venv | python3
+base | python-mako | python3-mako | python3-mako
+base | python-yaml | python3-yaml | python3-pyyaml
+base | python-packaging | python3-packaging | python3-packaging
+base | python-setuptools | python3-setuptools | python3-setuptools
+base | python-jinja | python3-jinja2 | python3-jinja2
+base | git | git | git
+base | curl | curl ca-certificates | curl
+base | wget | wget | wget
+base | rsync | rsync | rsync
+base | patch | patch | patch
+base | which | debianutils | which
+base | diffutils | diffutils | diffutils
+base | tar | tar | tar
+base | gzip | gzip | gzip
+base | bzip2 | bzip2 | bzip2
+base | xz | xz-utils | xz
+base | zstd | zstd | zstd
+base | zip | zip | zip
+base | unzip | unzip | unzip
+base | cpio | cpio | cpio
+base | file | file | file
+base | jq | jq | jq
+base | autoconf | autoconf | autoconf
+base | autoconf-archive | autoconf-archive | autoconf-archive
+base | automake | automake | automake
+base | libtool | libtool libtool-bin | libtool
+base | gettext | gettext autopoint | gettext gettext-devel
+base | m4 | m4 | m4
+base | bison | bison | bison
+base | flex | flex | flex
+base | gperf | gperf | gperf
+base | gawk | gawk | gawk
+base | perl | perl | perl
+base | pkgconf | pkg-config | pkgconf-pkg-config
+base | groff | groff | groff
+base | texinfo | texinfo | texinfo
+base | po4a | po4a | po4a
+base | docbook-xml | docbook-xml | docbook-dtds
+base | docbook-xsl | docbook-xsl | docbook-style-xsl
+base | libxslt | xsltproc | libxslt
+base | libxml2 | libxml2-utils libxml2-dev | libxml2 libxml2-devel
+base | openssl | openssl libssl-dev | openssl openssl-devel
+base | libplist | libplist-dev | libplist-devel
+base | util-linux-libs | uuid-dev | libuuid-devel
+base | gnupg | gnupg dirmngr | gnupg2
+base | dpkg | dpkg-dev | dpkg dpkg-dev
+base | fakeroot | fakeroot | fakeroot
+base | nasm | nasm | nasm
+base | scdoc | scdoc | scdoc
+
+# Desktop toolkits: Wayland, GTK, GNOME, Xfce
+desktop | wayland | libwayland-bin libwayland-dev | wayland-devel
+desktop | wayland-protocols | wayland-protocols | wayland-protocols-devel
+desktop | glib2-devel | libglib2.0-dev libglib2.0-bin | glib2-devel
+desktop | gobject-introspection | gobject-introspection | gobject-introspection-devel
+desktop | vala | valac | vala
+desktop | sassc | sassc | sassc
+desktop | itstool | itstool | itstool
+desktop | intltool | intltool | intltool
+desktop | appstream | appstream | appstream
+desktop | desktop-file-utils | desktop-file-utils | desktop-file-utils
+desktop | shared-mime-info | shared-mime-info | shared-mime-info
+desktop | gtk-update-icon-cache | gtk-update-icon-cache | gtk-update-icon-cache
+desktop | gdk-pixbuf2 | libgdk-pixbuf2.0-bin libgdk-pixbuf-2.0-dev | gdk-pixbuf2-devel
+desktop | gtk-doc | gtk-doc-tools | gtk-doc
+desktop | shaderc | glslc | glslc
+desktop | glslang | glslang-tools | glslang
+desktop | dbus | dbus | dbus-daemon
+desktop | python-docutils | python3-docutils | python3-docutils
+desktop | imagemagick | imagemagick | ImageMagick
+
+# Manuals and API docs some recipes build
+docs | doxygen | doxygen | doxygen
+docs | graphviz | graphviz | graphviz
+docs | python-sphinx | python3-sphinx | python3-sphinx
+docs | python-docutils | python3-docutils | python3-docutils
+
+# WebKitGTK and Firefox
+web | ruby | ruby | ruby
+web | ruby-erb | ruby | ruby-default-gems
+web | unifdef | unifdef | unifdef
+web | gperf | gperf | gperf
+
+rust | rustup | rustup | rustup
+rust | cbindgen | cbindgen | cbindgen
+go | go | golang-go | golang
+skia | gn | generate-ninja | gn
+swift | libarchive | libarchive-tools | bsdtar
+swift | swig | swig | swig
+swift | ncurses | libncurses6 libtinfo6 | ncurses-libs
+theos | ncurses | libncurses6 libtinfo6 | ncurses-libs
+theos | perl | perl | perl
+# dm.pl, which packs the .deb, runs lzma
+theos | xz | xz-utils | xz xz-lzma-compat

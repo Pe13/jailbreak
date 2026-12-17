@@ -38,6 +38,8 @@ cd /home/pi/repos/Procursus-roothide && make rebuild-<pkg>-package
 
 ### Standing rules
 - Never `sudo` or `pacman` on the host. If a host tool is missing, ask the owner to install it.
+- **Host tools:** `bin/setup-linux-host.sh --check` says what is missing or no longer works; the script also sets up a new Linux machine, all of it or only what some recipes need (`--for <recipe>`). When a recipe needs a new host tool, add it there: a distro package in `x11/tools/linux-host/packages.txt`, anything else as a pinned tool in the script.
+- **Don't let the toolchain get old** (owner, 2026-12-17). When a package needs a newer tool, upgrade the tool; if another package breaks with it, update or patch that package. Don't keep an old version of a tool around for one package.
 - Never commit, push or publish unless asked. The worktree holds a large amount of uncommitted real work, so never reset, clean or revert anything you did not create. The publishing procedure in the root `AGENTS.md` does not apply to day-to-day work: packages reach the iPad through the LAN repo.
 - **Never add or rely on `repo.maxleiter.com` as an apt source.** Its binaries have broken signatures and already damaged the owner's system once. Fetching a pinned deb from it at build time is allowed only under the exceptions in section 1.
 - A package is not done until it works on the iPad. apt accepting it proves little (section 11).

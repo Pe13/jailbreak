@@ -11,8 +11,8 @@
 # libtapi, libdispatch and libBlocksRuntime of its ios_toolchain build. Only ld is switched:
 # the other tools are the same cctools version and don't read bitcode.
 #
-# The ld links /usr/lib/libLTO.so and libLLVM.so of this machine's LLVM: after an LLVM
-# upgrade (pacman), bitcode from the new clang needs a rebuild (run this again); the old ld
+# The ld links libLTO.so and libLLVM.so of this machine's LLVM (llvm-config --libdir): after
+# an LLVM upgrade, bitcode from the new clang needs a rebuild (run this again); the old ld
 # stops starting once libLLVM.so.<old> is gone.
 set -euo pipefail
 
@@ -38,15 +38,16 @@ esac
 
 [ -d "$PORT/cctools/ld64" ] || { echo "Missing $PORT/cctools (cctools-port)" >&2; exit 1; }
 [ -f "$DEPS/lib/libtapi.so" ] || { echo "Missing $DEPS/lib/libtapi.so (build cctools-port's ios_toolchain first)" >&2; exit 1; }
-[ -f /usr/lib/libLTO.so ] && command -v llvm-config >/dev/null || { echo "Missing libLTO / llvm-config" >&2; exit 1; }
+command -v llvm-config >/dev/null && LLVM_LIB=$(llvm-config --libdir) LLVM_INC=$(llvm-config --includedir) \
+	&& [ -f "$LLVM_LIB/libLTO.so" ] || { echo "Missing libLTO / llvm-config" >&2; exit 1; }
 echo "cctools-port $(git -C "$PORT" rev-parse --short HEAD 2>/dev/null || echo '?'), LLVM $(llvm-config --version)"
 
 # Fresh source: cctools-port's cctools, the libLTO header of this LLVM, our patches.
 rm -rf "$WORK/src" "$WORK/build"
 mkdir -p "$WORK/build"
 cp -a "$PORT/cctools" "$WORK/src"
-cp /usr/include/llvm-c/lto.h "$WORK/src/include/llvm-c/lto.h"
-[ -f /usr/include/llvm-c/Visibility.h ] && cp /usr/include/llvm-c/Visibility.h "$WORK/src/include/llvm-c/"
+cp "$LLVM_INC/llvm-c/lto.h" "$WORK/src/include/llvm-c/lto.h"
+[ ! -f "$LLVM_INC/llvm-c/Visibility.h" ] || cp "$LLVM_INC/llvm-c/Visibility.h" "$WORK/src/include/llvm-c/"
 for p in "$PATCHES"/*.patch; do
 	echo "patch: $(basename "$p")"
 	patch -d "$WORK/src" -p1 -s < "$p"
@@ -63,7 +64,7 @@ grep -q '^LTO_DEF = -DLTO_SUPPORT' ld64/src/ld/Makefile || { echo "configure fou
 # Everything, then ld alone with the helper (only ld needs it; LIBS would reach every tool).
 # The first pass stops at ld's link (the helper is missing), which -k lets the rest pass.
 make -j"$(nproc)" -k > make.log 2>&1 || true
-make -C ld64/src/ld LIBS="$WORK/build/lto_parallel.o -L/usr/lib -lLLVM" >> make.log 2>&1 || { tail -30 make.log; exit 1; }
+make -C ld64/src/ld LIBS="$WORK/build/lto_parallel.o -L$LLVM_LIB -Wl,-rpath,$LLVM_LIB -lLLVM" >> make.log 2>&1 || { tail -30 make.log; exit 1; }
 make -j"$(nproc)" >> make.log 2>&1 || { tail -30 make.log; exit 1; }
 make install > inst.log 2>&1 || { tail -20 inst.log; exit 1; }
 "$PREFIX/bin/$TRIPLE-ld" -v 2>&1 | grep -q 'LTO support' || { echo "built ld has no LTO support" >&2; exit 1; }

@@ -76,11 +76,15 @@ mkdir -p "$T" "$TMP/mac"
 
 echo "unpacking the Linux toolchain" >&2
 tar xzf "$CACHE/$LINUX_TGZ" -C "$T" --strip-components=1 --no-same-owner
+# It wants libncurses.so.6, and Arch only has the wide-character one (same ABI for it). Both
+# directories are in the tools' own RUNPATH, so nothing outside the toolchain changes.
+W=$(ldconfig -p | awk '/libncurses\.so\.6 .*x86-64/{n=1} /libncursesw\.so\.6 .*x86-64/{w=$NF} END{if(!n)print w}')
+[ -z "$W" ] || for d in lib lib/swift/linux; do ln -s "$W" "$T/usr/$d/libncurses.so.6"; done
 
 echo "unpacking the macOS package" >&2
-( cd "$TMP/mac" && bsdtar -xf "$CACHE/$MAC_PKG" "swift-$SWIFT_V-RELEASE-osx-package.pkg/Payload" \
-  && mkdir payload && bsdtar -xf "swift-$SWIFT_V-RELEASE-osx-package.pkg/Payload" -C payload \
-       usr/lib/swift usr/lib/clang )
+# By pattern: libarchive 3.7 (Debian 13) lists the names in a .pkg doubled
+( cd "$TMP/mac" && mkdir payload \
+  && bsdtar -xOf "$CACHE/$MAC_PKG" '*.pkg/Payload' | bsdtar -xf - -C payload usr/lib/swift usr/lib/clang )
 M=$TMP/mac/payload/usr/lib
 
 # compiler-rt for Darwin next to the Linux clang's own runtimes, so links find

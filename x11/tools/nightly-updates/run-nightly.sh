@@ -82,6 +82,9 @@ if [ -n "$missing" ]; then
 	write_queue skip "tools missing from its PATH:$missing"
 	exit 1
 fi
+# Tools that are there but stopped working, such as ld64 after an LLVM upgrade. Only logged: most
+# packages don't need every tool.
+"$JB/bin/setup-linux-host.sh" --check 2>&1 | grep '^MISSING' | while read -r line; do log "host tools: $line"; done || true
 
 # A git tree of the whole worktree (tracked and untracked, not ignored), made in a scratch
 # index so the real one is untouched. Two of them show what an agent changed, even in files

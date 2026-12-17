@@ -1,5 +1,9 @@
 # `linux-build/` — cross-compiling the Xios stack for rootless iOS
 
+> To build directly on a Linux machine, without the container described below, run
+> `bin/setup-linux-host.sh` (`--help` explains the groups) and follow
+> [`AGENT_GUIDE.md`](../docs/handoff/AGENT_GUIDE.md).
+
 This directory cross-compiles everything Xios ships — the Wayland compositor's deps,
 Xwayland, GTK, Qt/KF6, GNOME, KDE, the language runtimes, and the Xvnc/Xvfb servers that
 remain for headless bring-up — for the jailbroken iPad (`iphoneos-arm64`, **rootless** `/var/jb`, Procursus CFVER **1900** / iOS 16) inside a
