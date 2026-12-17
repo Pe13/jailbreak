@@ -4,23 +4,14 @@ endif
 
 SUBPROJECTS    += okular
 OKULAR_VERSION := 26.08.1
-DEB_OKULAR_V   ?= $(OKULAR_VERSION)+ios2
+DEB_OKULAR_V   ?= $(OKULAR_VERSION)+ios3
 
 okular-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://download.kde.org/stable/release-service/26.08.1/src/okular-$(OKULAR_VERSION).tar.xz)
 	$(call EXTRACT_TAR,okular-$(OKULAR_VERSION).tar.xz,okular-$(OKULAR_VERSION),okular)
 	$(call DO_PATCH,okular,okular,-p1)
-	# The comicbook backend tries to require KF6Pty on all UNIX platforms. iOS has
-	# no packaged KPty yet, and the backend can still build without shelling out.
-	sed -i 's/if (UNIX AND NOT ANDROID)/if (UNIX AND NOT ANDROID AND NOT APPLE)/' \
-		$(BUILD_WORK)/okular/generators/comicbook/CMakeLists.txt
-	# No docbook/linguist or optional integration packages in the first package.
-	sed -i '/^[[:space:]]*ecm_install_po_files_as_qm(/s/^/# ios-bringup-no-linguist: /' $(BUILD_WORK)/okular/CMakeLists.txt
+	# Only tests use Qt6::Test (BUILD_TESTING=OFF). libQt6Test is staged now, so this could go; kept until a build checks it.
 	sed -i 's/Core Test Widgets/Core Widgets/' $(BUILD_WORK)/okular/CMakeLists.txt
-	perl -0777 -i -pe 's/\n########### autotests ###############\n\necm_add_test\(autotests\/testimagescaling\.cpp.*?\n\)\n/\n########### autotests disabled for iOS ###############\n/s' \
-		$(BUILD_WORK)/okular/generators/poppler/CMakeLists.txt
-	perl -0777 -i -pe 's/\n########### autotests ###############\n\nadd_definitions\( -DKDESRCDIR="\$${CMAKE_CURRENT_SOURCE_DIR}\/" \)\necm_add_test\(autotests\/comicbooktest\.cpp.*?\n\)\n/\n########### autotests disabled for iOS ###############\n/s' \
-		$(BUILD_WORK)/okular/generators/comicbook/CMakeLists.txt
 	sed -i 's/!defined(Q_OS_WIN) && !defined(Q_OS_OSX)/!defined(Q_OS_WIN) \&\& !defined(Q_OS_DARWIN)/g' \
 		$(BUILD_WORK)/okular/shell/shell.cpp
 	sed -i '/#include <QPrintDialog>/d;/#include <QPrintPreviewDialog>/d' \
@@ -35,19 +26,18 @@ ifneq ($(wildcard $(BUILD_WORK)/okular/.build_complete),)
 okular:
 	@echo "Using previously built okular."
 else
-okular: okular-setup poppler-qt6 threadweaver karchive kbookmarks kcolorscheme kcompletion kconfigwidgets kcrash kiconthemes kio kparts ktextwidgets kwallet poppler
+okular: okular-setup libtiff poppler-qt6 threadweaver karchive kbookmarks kcolorscheme kcompletion kconfigwidgets kcrash kiconthemes kio kparts ktextwidgets kwallet poppler
 	mkdir -p $(BUILD_WORK)/okular/build
 	cd $(BUILD_WORK)/okular/build && cmake .. \
 		-G Ninja \
 		$(KF6_CMAKE_FLAGS) \
 		-DOKULAR_UI=desktop \
-		-DUSE_DBUS=OFF \
+		-DUSE_DBUS=ON \
 		-DFORCE_NOT_REQUIRED_DEPENDENCIES="KF6Wallet;KF6DocTools;Qt6Qml;KF6Purpose;Qt6TextToSpeech;Phonon4Qt6;TIFF;LibSpectre;KExiv2Qt6;CHM;LibZip;DjVuLibre;EPub;Discount;QMobipocket6" \
 		-DCMAKE_DISABLE_FIND_PACKAGE_KF6DocTools=TRUE \
 		-DCMAKE_DISABLE_FIND_PACKAGE_KF6Purpose=TRUE \
 		-DCMAKE_DISABLE_FIND_PACKAGE_Qt6TextToSpeech=TRUE \
 		-DCMAKE_DISABLE_FIND_PACKAGE_Phonon4Qt6=TRUE \
-		-DCMAKE_DISABLE_FIND_PACKAGE_TIFF=TRUE \
 		-DCMAKE_DISABLE_FIND_PACKAGE_LibSpectre=TRUE \
 		-DCMAKE_DISABLE_FIND_PACKAGE_KExiv2Qt6=TRUE \
 		-DCMAKE_DISABLE_FIND_PACKAGE_DJVULIBRE=TRUE \

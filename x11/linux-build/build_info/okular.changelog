@@ -1,0 +1,8 @@
+okular (26.08.1+ios3) iphoneos-arm64-rootless; urgency=medium
+
+  * TIFF generator turned on (libtiff is built; Depends gains libtiff5).
+  * Built with USE_DBUS=ON: okular registers org.kde.okular-<pid> on the
+    session bus and `okular --unique <file>` reuses a running window.
+  * Earlier versions have no changelog entry.
+
+ -- Xios <root@localhost>  Sun, 06 Dec 2026 12:00:00 +0100
