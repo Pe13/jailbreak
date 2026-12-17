@@ -1,0 +1,18 @@
+Package: xios-cache-cleaner
+Name: Xios cache cleaner
+Version: @DEB_XIOS_CACHE_CLEANER_V@
+Architecture: @DEB_ARCH@
+Maintainer: Xios <root@localhost>
+Author: Xios <root@localhost>
+Section: X11
+Priority: optional
+Description: empties the jailbreak's caches when the iPad is low on space
+ iOS empties app caches when space runs low, but only those in app containers,
+ not the ones under @MEMO_PREFIX@. This checks once an hour and, below 5 GB free, empties
+ .cache and Library/Caches of mobile and root and apt's downloaded packages.
+ Caches of running programs are kept.
+ .
+ It also removes the cache of an app that was uninstalled a week ago.
+ .
+ What it did is in @MEMO_PREFIX@/var/log/xios-cache-cleaner.log. To see what it would
+ do now: @MEMO_PREFIX@/usr/libexec/xios-cache-cleaner --dry-run --below-mb 999999

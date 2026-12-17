@@ -1,0 +1,9 @@
+#!/bin/sh
+PREFIX=@MEMO_PREFIX@
+PATH=$PREFIX/usr/bin:$PREFIX/usr/sbin:$PREFIX/bin:/usr/bin:/bin:/usr/sbin:/sbin
+launchctl bootout system/com.max.xios.cache-cleaner 2>/dev/null || true
+if [ "$1" = remove ]; then
+  rm -rf $PREFIX/var/lib/xios-cache-cleaner
+  rm -f $PREFIX/var/log/xios-cache-cleaner.log
+fi
+exit 0

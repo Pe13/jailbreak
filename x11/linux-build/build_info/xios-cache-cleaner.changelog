@@ -1,0 +1,6 @@
+xios-cache-cleaner (0.1.0-1) iphoneos-arm64-rootless; urgency=medium
+
+  * First version: empties the caches under the prefix below 5 GB free, and
+    removes those of apps uninstalled for a week. Checked hourly by launchd.
+
+ -- Xios <root@localhost>  Thu, 17 Dec 2026 16:30:00 +0100

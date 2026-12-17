@@ -53,3 +53,4 @@ neovim-package
 apt-package
 perl-package
 libapt-pkg-perl-package
+xios-cache-cleaner-package

@@ -1,0 +1,10 @@
+#!/bin/sh
+set -e
+PREFIX=@MEMO_PREFIX@
+PATH=$PREFIX/usr/bin:$PREFIX/usr/sbin:$PREFIX/bin:/usr/bin:/bin:/usr/sbin:/sbin
+plist=$PREFIX/Library/LaunchDaemons/com.max.xios.cache-cleaner.plist
+if [ "$1" = configure ] && command -v launchctl >/dev/null 2>&1; then
+  launchctl bootout system/com.max.xios.cache-cleaner 2>/dev/null || true
+  launchctl bootstrap system "$plist"
+fi
+exit 0
