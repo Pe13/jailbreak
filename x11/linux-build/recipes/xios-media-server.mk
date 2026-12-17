@@ -23,7 +23,7 @@ xios-media-server:
 	$(CC) $(CFLAGS) -Wall -Wextra -I$(XIOS_MEDIA_SERVER_SRC) $(XIOS_MEDIA_SERVER_SRC)/xios-mic-dump.c -o $(BUILD_STAGE)/xios-media-server/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/bin/xios-mic-dump $(LDFLAGS) -Wl,-rpath,$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib
 	install -m0644 $(XIOS_MEDIA_SERVER_SRC)/xios_media_protocol.h $(BUILD_STAGE)/xios-media-server/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share/xios/xios_media_protocol.h
 	install -m0755 $(XIOS_MEDIA_SERVER_SRC)/xios-media-session.sh $(BUILD_STAGE)/xios-media-server/$(MEMO_PREFIX)/etc/profile.d/xios-media.sh
-	touch $(BUILD_WORK)/xios-media-server/.build_complete
+	$(call BUILD_DONE,$(BUILD_WORK)/xios-media-server)
 endif
 
 xios-media-server-package: xios-media-server-stage

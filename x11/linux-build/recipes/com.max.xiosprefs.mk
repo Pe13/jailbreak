@@ -38,7 +38,7 @@ com.max.xiosprefs:
 	done
 	$(COM_MAX_XIOSPREFS_TC)/bin/lipo -create $(COM_MAX_XIOSPREFS_WORK)/XiosPrefs.arm64 \
 		$(COM_MAX_XIOSPREFS_WORK)/XiosPrefs.arm64e -output $(COM_MAX_XIOSPREFS_WORK)/XiosPrefs
-	touch $(COM_MAX_XIOSPREFS_WORK)/.build_complete
+	$(call BUILD_DONE,$(COM_MAX_XIOSPREFS_WORK))
 endif
 
 com.max.xiosprefs-package: com.max.xiosprefs
@@ -55,6 +55,7 @@ com.max.xiosprefs-package: com.max.xiosprefs
 	sed -e 's/@DEB_COM_MAX_XIOSPREFS_V@/$(DEB_COM_MAX_XIOSPREFS_V)/' -e 's/@DEB_ARCH@/$(DEB_ARCH)/' \
 		-e 's/@XIOSPREFS_EXTRA_DEPENDS@/$(XIOSPREFS_EXTRA_DEPENDS)/' \
 		$(BUILD_INFO)/com.max.xiosprefs.control > $(BUILD_DIST)/com.max.xiosprefs/DEBIAN/control
+	$(call TOOLCHAIN_FIELD,$(COM_MAX_XIOSPREFS_WORK),$(BUILD_DIST)/com.max.xiosprefs/DEBIAN/control)
 	fakeroot dpkg-deb -Zzstd -b $(BUILD_DIST)/com.max.xiosprefs \
 		$(BUILD_DIST)/../com.max.xiosprefs/com.max.xiosprefs_$(DEB_COM_MAX_XIOSPREFS_V)_$(DEB_ARCH).deb
 	rm -rf $(BUILD_DIST)/com.max.xiosprefs

@@ -22,7 +22,7 @@ xios-audio-server:
 	$(CC) $(CFLAGS) -Wall -Wextra -I$(XIOS_AUDIO_SERVER_SRC) $(XIOS_AUDIO_SERVER_SRC)/xios_audio_client.c $(XIOS_AUDIO_SERVER_SRC)/xios-audio-play.c -o $(BUILD_STAGE)/xios-audio-server/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/bin/xios-audio-play $(LDFLAGS) -Wl,-rpath,$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib
 	install -m0644 $(XIOS_AUDIO_SERVER_SRC)/xios_audio_protocol.h $(BUILD_STAGE)/xios-audio-server/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share/xios/xios_audio_protocol.h
 	install -m0755 $(XIOS_AUDIO_SERVER_SRC)/xios-audio-session.sh $(BUILD_STAGE)/xios-audio-server/$(MEMO_PREFIX)/etc/profile.d/xios-audio.sh
-	touch $(BUILD_WORK)/xios-audio-server/.build_complete
+	$(call BUILD_DONE,$(BUILD_WORK)/xios-audio-server)
 endif
 
 xios-audio-server-package: xios-audio-server-stage

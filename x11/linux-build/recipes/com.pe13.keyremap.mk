@@ -25,7 +25,7 @@ com.pe13.keyremap:
 	mkdir -p $(COM_PE13_KEYREMAP_WORK)
 	cd $(COM_PE13_KEYREMAP_SRC) && env -i HOME="$(HOME)" PATH="/usr/bin:/bin" THEOS="$(THEOS)" \
 		make clean stage FINALPACKAGE=1 THEOS_STAGING_DIR=$(COM_PE13_KEYREMAP_WORK)/stage
-	touch $(COM_PE13_KEYREMAP_WORK)/.build_complete
+	$(call BUILD_DONE,$(COM_PE13_KEYREMAP_WORK))
 endif
 
 com.pe13.keyremap-package: com.pe13.keyremap

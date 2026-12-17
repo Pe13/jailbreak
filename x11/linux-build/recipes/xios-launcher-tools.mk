@@ -47,7 +47,7 @@ xios-launcher-tools: gdk-pixbuf glib2.0 libpng16 libgtkintl
 	install -m 0644 $(XIOS_X11_DIR)/apps/iosc-host/entitlements.plist $(BUILD_STAGE)/xios-launcher-tools/$(XIOS_LAUNCHER_TOOLS_PAYLOAD)/host-entitlements.plist
 	install -m 0644 $(XIOS_LAUNCHER_TOOLS_SRC)/ioscd-ent.xml $(BUILD_STAGE)/xios-launcher-tools/$(XIOS_LAUNCHER_TOOLS_PAYLOAD)/ioscd-entitlements.plist
 	install -m 0644 $(XIOS_LAUNCHER_TOOLS_SRC)/com.max.ioscd.plist $(BUILD_STAGE)/xios-launcher-tools/$(MEMO_PREFIX)/Library/LaunchDaemons/com.max.ioscd.plist
-	touch $(BUILD_WORK)/xios-launcher-tools/.build_complete
+	$(call BUILD_DONE,$(BUILD_WORK)/xios-launcher-tools)
 endif
 
 xios-launcher-tools-package: xios-launcher-tools-stage

@@ -48,7 +48,7 @@ iosc-shell: wayland cairo pango gdk-pixbuf glib2.0 libgtkintl
 	done
 	install -m 0755 $(IOSC_SHELL_SRC)/run-shell.sh $(BUILD_STAGE)/iosc-shell/$(IOSC_SHELL_BIN)/run-shell.sh
 	install -m 0644 $(IOSC_SHELL_SRC)/panel-ent.xml $(BUILD_STAGE)/iosc-shell/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/local/share/iosc-shell/panel-ent.xml
-	touch $(BUILD_WORK)/iosc-shell/.build_complete
+	$(call BUILD_DONE,$(BUILD_WORK)/iosc-shell)
 endif
 
 iosc-shell-package: iosc-shell-stage

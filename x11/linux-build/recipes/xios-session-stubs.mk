@@ -26,7 +26,7 @@ xios-session-stubs: glib2.0 libgtkintl
 		install -m 0755 $(XIOS_SESSION_STUBS_OUT)/$$b $(BUILD_STAGE)/xios-session-stubs/$(XIOS_SESSION_STUBS_LIBEXEC)/$$b; \
 	done
 	chmod 0755 $(BUILD_STAGE)/xios-session-stubs/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/bin/* $(BUILD_STAGE)/xios-session-stubs/$(XIOS_SESSION_STUBS_LIBEXEC)/*
-	touch $(BUILD_WORK)/xios-session-stubs/.build_complete
+	$(call BUILD_DONE,$(BUILD_WORK)/xios-session-stubs)
 endif
 
 xios-session-stubs-package: xios-session-stubs-stage

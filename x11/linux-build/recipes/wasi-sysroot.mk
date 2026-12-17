@@ -113,7 +113,7 @@ wasi-sysroot: wasi-sysroot-setup
 		-DLIBCXXABI_LIBDIR_SUFFIX=/$(WASI_SYSROOT_TARGET) \
 		-DLIBCXX_INCLUDE_TESTS=OFF -DLIBCXX_INCLUDE_BENCHMARKS=OFF \
 		$(WASI_SYSROOT_WORK)/llvm-project/runtimes && ninja && ninja install
-	touch $(WASI_SYSROOT_WORK)/.build_complete
+	$(call BUILD_DONE,$(WASI_SYSROOT_WORK))
 endif
 
 wasi-sysroot-package: wasi-sysroot

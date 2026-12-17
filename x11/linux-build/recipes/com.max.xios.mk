@@ -51,7 +51,7 @@ com.max.xios:
 		-Wl,-rpath,/usr/lib/swift -Wl,-rpath,@executable_path/Frameworks -dead_strip \
 		-weak_framework MetalFX -framework IOSurface -framework Foundation -framework Metal \
 		$(COM_MAX_XIOS_WORK)/obj/*.o -o $(COM_MAX_XIOS_WORK)/Xios
-	touch $(COM_MAX_XIOS_WORK)/.build_complete
+	$(call BUILD_DONE,$(COM_MAX_XIOS_WORK))
 endif
 
 # The SpringBoard tweak that gives the desktop Cmd+Q and Cmd+H is built with the app. Only its build rule is a
@@ -66,6 +66,7 @@ com.max.xios-package: com.max.xios com.max.xioscmdq
 		-e 's/^Depends: \(.*\)$$/Depends: \1, xios-launcher-tools, com.max.xioscmdq (>= $(DEB_COM_MAX_XIOSCMDQ_V))/' $(BUILD_DIST)/com.max.xios-repack/DEBIAN/control
 	install -m 0755 $(COM_MAX_XIOS_WORK)/Xios $(BUILD_DIST)/com.max.xios-repack$(MEMO_PREFIX)/Applications/Xios.app/Xios
 	ldid -S$(COM_MAX_XIOS_SRC)/entitlements.plist $(BUILD_DIST)/com.max.xios-repack$(MEMO_PREFIX)/Applications/Xios.app/Xios
+	$(call TOOLCHAIN_FIELD,$(COM_MAX_XIOS_WORK),$(BUILD_DIST)/com.max.xios-repack/DEBIAN/control)
 	dpkg-deb --root-owner-group -Zzstd -b $(BUILD_DIST)/com.max.xios-repack $(BUILD_DIST)/../com.max.xios/com.max.xios_$(DEB_COM_MAX_XIOS_V)_iphoneos-arm64.deb
 	rm -rf $(BUILD_DIST)/com.max.xios-repack
 

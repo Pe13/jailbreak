@@ -32,7 +32,7 @@ iosc: xios-egl-shim wayland wayland-protocols libxkbcommon libxcb epoll-shim
 	install -m 0644 $(XIOS_X11_DIR)/wayland/com.max.xios.metal-event-broker.plist $(BUILD_STAGE)/iosc/$(MEMO_PREFIX)/Library/LaunchDaemons/
 	printf '[Desktop Entry]\nType=Application\nName=Xios iOS keyboard bridge\nExec=$(IOSC_LOCAL)/bin/ios-inputd --proxy -s $(MEMO_PREFIX)/tmp/iosc-input.sock\nNoDisplay=true\nX-KDE-Wayland-VirtualKeyboard=true\n' \
 		> $(BUILD_STAGE)/iosc/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share/applications/ios-inputd.desktop
-	touch $(BUILD_WORK)/iosc/.build_complete
+	$(call BUILD_DONE,$(BUILD_WORK)/iosc)
 endif
 
 iosc-package: iosc-stage

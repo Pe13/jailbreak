@@ -40,6 +40,36 @@ def edit(path, fn):
         print(f"   (already patched) {path}")
 
 
+def patch_toolchain_stamp(s):
+    """Record the host tool versions a package was compiled with (owner, 2026-12-17).
+
+    AFTER_BUILD writes them into .build_complete (it was an empty file; only its presence
+    matters to the recipes), so a repackage keeps the record of the compile. PACK copies them
+    into the deb's control file. Recipes that don't use these macros call BUILD_DONE and
+    TOOLCHAIN_FIELD themselves. No record, no field: neither ever fails a build.
+    """
+    if "BUILD_DONE =" in s:
+        return s
+    macros = (
+        "# BUILD_DONE,<work dir>: mark it built, with the host tool versions (x11/tools/toolchain-stamp.sh)\n"
+        "BUILD_DONE = { bash $(XIOS_X11_DIR)/tools/toolchain-stamp.sh 2>/dev/null || true; } > $(1)/.build_complete\n"
+        "# TOOLCHAIN_FIELD,<work dir>,<control file>: that record as a field of the deb\n"
+        "TOOLCHAIN_FIELD = stamp=$$(head -n1 $(1)/.build_complete 2>/dev/null); "
+        "[ -z \"$$stamp\" ] || echo \"Xios-Toolchain: $$stamp\" >> $(2)\n\n"
+    )
+    done = "\ttouch $(BUILD_WORK)/$$pkg/.build_complete; \\\n"
+    size = "\techo \"Installed-Size: $$SIZE\" >> $(BUILD_DIST)/$(1)/DEBIAN/control; \\\n"
+    if s.count("\nAFTER_BUILD = \\\n") != 1 or s.count(done) != 1 or s.count(size) != 1:
+        raise SystemExit("procursus-common-edits: AFTER_BUILD or PACK changed; toolchain record not added")
+    s = s.replace("\nAFTER_BUILD = \\\n", "\n" + macros + "AFTER_BUILD = \\\n")
+    s = s.replace(done, "\t$(call BUILD_DONE,$(BUILD_WORK)/$$pkg); \\\n")
+    field = (
+        "\t$(call TOOLCHAIN_FIELD,$(BUILD_WORK)/$$(echo $@ | sed 's/-package//'),"
+        "$(BUILD_DIST)/$(1)/DEBIAN/control); \\\n"
+    )
+    return s.replace(size, size + field)
+
+
 def apply_all(
     memo_target: str = "iphoneos-arm64-rootless",
     memo_cfver: str = "1900",
@@ -147,6 +177,8 @@ def apply_all(
         wipe = "\trm -rf $(BUILD_DIST)/$(1)/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share/{info,doc}; \\\n"
         return s.replace(wipe, wipe + changelog_block, 1) if wipe in s else s
     edit("Makefile", patch_changelog)
+
+    edit("Makefile", patch_toolchain_stamp)
 
     # DO_PATCH was a loop whose status is the last patch's, so a patch that failed in the
     # middle was skipped silently. Stop at the first one, in patch's non-interactive mode

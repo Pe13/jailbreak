@@ -48,7 +48,7 @@ com.max.xioscmdq:
 	done
 	$(COM_MAX_XIOSCMDQ_TC)/bin/lipo -create $(COM_MAX_XIOSCMDQ_WORK)/XiosCmdQ.arm64.dylib \
 		$(COM_MAX_XIOSCMDQ_WORK)/XiosCmdQ.arm64e.dylib -output $(COM_MAX_XIOSCMDQ_WORK)/XiosCmdQ.dylib
-	touch $(COM_MAX_XIOSCMDQ_WORK)/.build_complete
+	$(call BUILD_DONE,$(COM_MAX_XIOSCMDQ_WORK))
 endif
 
 com.max.xioscmdq-package: com.max.xioscmdq
@@ -61,6 +61,7 @@ com.max.xioscmdq-package: com.max.xioscmdq
 	sed -e 's/@DEB_COM_MAX_XIOSCMDQ_V@/$(DEB_COM_MAX_XIOSCMDQ_V)/' -e 's/@DEB_ARCH@/$(DEB_ARCH)/' \
 		-e 's/@XIOSCMDQ_EXTRA_DEPENDS@/$(XIOSCMDQ_EXTRA_DEPENDS)/' \
 		$(BUILD_INFO)/com.max.xioscmdq.control > $(BUILD_DIST)/com.max.xioscmdq/DEBIAN/control
+	$(call TOOLCHAIN_FIELD,$(COM_MAX_XIOSCMDQ_WORK),$(BUILD_DIST)/com.max.xioscmdq/DEBIAN/control)
 	fakeroot dpkg-deb -Zzstd -b $(BUILD_DIST)/com.max.xioscmdq \
 		$(BUILD_DIST)/../com.max.xioscmdq/com.max.xioscmdq_$(DEB_COM_MAX_XIOSCMDQ_V)_$(DEB_ARCH).deb
 	rm -rf $(BUILD_DIST)/com.max.xioscmdq

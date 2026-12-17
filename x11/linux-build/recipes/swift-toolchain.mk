@@ -354,7 +354,7 @@ endif
 	done
 	# lldb finds debugserver next to itself; ours is not built yet (needs mig): Procursus's.
 	ln -sf ../../llvm-16/bin/debugserver $(SWIFT_TOOLCHAIN_STAGE)/bin/debugserver
-	touch $(SWIFT_TOOLCHAIN_WORK)/.build_complete
+	$(call BUILD_DONE,$(SWIFT_TOOLCHAIN_WORK))
 endif
 
 swift-toolchain-package: swift-toolchain-stage
