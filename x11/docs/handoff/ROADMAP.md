@@ -9,7 +9,7 @@ Trimmed 2026-11-26: finished work and superseded notes were removed and live in 
 ## State of Things
 
 - The work is committed on branch `xios-work`. No upstream is configured: nothing is pushed as far as the local refs show (2026-11-24).
-- **Installed and verified on the iPad (2026-11-25/26):** `btop +ios5`, `gnome-session +ios2`, `swayimg +ios2`, `waybar +ios2`, `imv +ios14`, `foot +ios4`, `fuzzel +ios2`, `xios-sdl2 +ios4`, `sdl3 +ios3`, `ladybird 0.1.0~git20261125.492ad9f1+ios6`, `webkitgtk-modern +ios6` (epiphany), `kwin +ios13` (nested output reports the host's physical size; the owner ran a KDE session on it; rotation not tested). Installed, not verified: `libportmidi2 +ios2` (needs a MIDI program; the portmidi change in the worktree is uncommitted).
+- **Installed and verified on the iPad (2026-11-25/26):** `btop +ios5`, `gnome-session +ios2`, `swayimg +ios2`, `waybar +ios2`, `imv +ios14`, `foot +ios4`, `fuzzel +ios2`, `xios-sdl2 +ios4`, `sdl3 +ios3`, `ladybird 0.1.0~git20261125.492ad9f1+ios6`, `webkitgtk-modern +ios6` (epiphany; the recipe is `webkitgtk` since 2026-12-08), `kwin +ios13` (nested output reports the host's physical size; the owner ran a KDE session on it; rotation not tested). Installed, not verified: `libportmidi2 +ios2` (needs a MIDI program; the portmidi change in the worktree is uncommitted).
 - **Device tests of 2026-11-29 (the iPad was offline 2026-11-27/28), all installed from the LAN repo and verified:** `ladybird +ios7` (8 MiB WebContent stack from the link: JS recursion ends in `InternalError` at depth 40,012, no crash), `golang-1.27-go +ios3`, `swift-driver-6.4.3 +ios2`, `python3.14 +ios3`, `ninja +ios2`, `cmake 4.5.1+ios1` (with ninja), `xwayland +ios3` plus `xkbcomp 1.4.5` (built here), `libsfml-*3.1 +ios2`, `gl4es +ios2`, `mesa-demos`. Each fix is in the item below. Also `make 4.4.1+ios1` (R24).
 - **GPU X11 programs and Xwayland everywhere (2026-11-29/30, installed and verified, committed 2026-12-01):** `xwayland 24.1.14+ios10` (XIOS-IOSURFACE), `gl4es +ios6`, `iosc 0.9.54-24` (frame callbacks after composite: 60 fps with vsync), `libmutter-14-0 46.0+ios22` and `kwin 6.7.5+ios17` with Xwayland, `kf6-windowsystem 6.30.0+ios3` (X11 on), `qt6-base 6.10.3-2+ios6` (built with xcb), `xios-session 1.0.86-38`. Details and follow-ups in R25 step 3.
 - **Device tests of 2026-12-01 (owner reports, installed from the LAN repo and verified, committed 2026-12-01):** `ladybird +ios8` (crash card takes clicks), LLVM `21.1.6+ios3` (`/var/jb/usr/include` searched, `xcrun`), `libxcb-cursor0 0.1.3+ios1`. The KDE panel report was not reproduced. Details under R25 step 3, "Owner reports".
@@ -34,10 +34,38 @@ Trimmed 2026-11-26: finished work and superseded notes were removed and live in 
 Questions that don't belong to a track with its own handoff file go here (owner, 2026-12-10). The
 numbers continue the shared counter used in `niri-noctalia.md`: the next free number is 85.
 
+50. **The packaged `g-ir-scanner` does not run on the iPad** (gobject-introspection 1.78.0+ios1
+   and +ios2): its C extension is built for the build host's Python 3.14 with the host's file
+   name, and g-i 1.78 needs `distutils`, which Python 3.12+ removed, so it can only run on the
+   iPad's Python 3.9. Session 13 worked around it in `gir-data/regen.sh` (a scratch Python 3.9
+   extension, built on the iPad with `libpython3.9-dev` installed for the run). Options: (a) leave
+   the package as it is and keep regen.sh's workaround (recommended for now: it only matters
+   when someone scans a library); (b) cross-build the extension for Python 3.9 in the recipe, which
+   needs Python 3.9's headers in the sysroot (Procursus' python3 is the stock 3.9 package, not
+   built here); (c) move gobject-introspection to a version that runs on 3.14 (1.80+ needs GLib
+   2.80; large). Which?
+51. **GNOME's Wi-Fi password prompts** need gnome-shell's network agent, which needs a Shell-14
+   typelib that includes `NetworkAgent`. Regenerating Shell-14 on the iPad needs the GIR XML of
+   everything it includes (Meta/Clutter/Cogl/Mtk-14, St-14, GTK 4, Pango, HarfBuzz, Graphene,
+   GdkPixbuf, Gcr, Polkit, ...), about twenty scans like regen.sh's. That would also replace the
+   prebuilt pinned `xios-gnome-typelibs` with typelibs made from our own builds. Until then,
+   connecting to a secured network that is not saved yet cannot ask for a password in GNOME
+   (Noctalia and, later, KDE can). Do it after KDE's NetworkManager packages? Recommended: yes, as
+   its own task.
+52. **libnma (NMA4) is not ported** (gnome-shell patch 0002 makes it optional). It only gives GNOME
+   mobile broadband operator names; the bridge exposes no modems. Recommended: leave it out.
 53. **Generated data in git:** answered (owner, 2026-12-13): yes. `x11/linux-build/gir-data/`
    (the scanned GIR files, xz, and NM-1.0.typelib, pinned by `SHA256SUMS` and checked by the
    gobject-introspection and networkmanager recipes) is committed: it can only be regenerated
    on the iPad (`regen.sh`).
+54. **Guide section 9, screenshots of GNOME:** grim does not work on a GNOME slot (Mutter has no
+   wlr-screencopy; the guide says to confirm on first use). `x11/tools/xios-gnome-shot.js` works
+   (the Shell's own screenshot D-Bus API). Add a line about it to section 9? Recommended: yes.
+56. **fastfetch inside a desktop:** answered (owner, 2026-12-11): the fields iOS can't fill
+   (Theme, Icons, Font, Cursor, WM Theme, Sound, Media, Wi-Fi, ...) stay empty. No port.
+57. **Terminal font for eza's icons:** answered (owner, 2026-12-11): (a), the terminals keep their
+   fonts. eza's icons come from `fonts-fantasque-nerd` as a fontconfig fallback, so they are
+   smaller than the text (checked in alacritty under niri).
 58. **Security updates:** answered (owner, 2026-12-13): yes, in the order webkitgtk, firefox,
    openssh, openssl, curl, then the rest; the nightly updater (59-61) does them.
 59. **Auto-builder, where:** answered (owner, 2026-12-13): on this host, at 02:00. Done:
@@ -57,9 +85,10 @@ numbers continue the shared counter used in `niri-noctalia.md`: the next free nu
    without a report; a half-done one is marked `interrupted` and finished first the next night; new
    status `tested-uncommitted`; the agents stop when an update changes a library name that other
    recipes' packages use. The 11 false reports are gone and curl is queued again.
-64. **libtiff 4.2.0 -> 4.7.2:** answered (owner, 2026-12-15): on hold in the nightly updater
-   (`hold` in `upstream-version-policy.json`) until it is bumped to the latest version as its own
-   task (soname 5 to 6: rebuild what links it), then remove the hold.
+64. **libtiff 4.2.0 -> 4.7.2:** answered (owner, 2026-12-15). Done 2026-12-17: `libtiff6`
+   4.7.2+ios1, everything of ours that uses it rebuilt, hold removed, so the nightly updater takes
+   it from here. `libgd3` is ours too now (2.3.3; owner, 2026-12-17): Procursus's needed `libtiff.5`
+   and a `libjpeg.62` we don't have. `libtiff5` is gone from the iPad. libffi went 3.7.1 -> 3.8.3 the same day and is now watched too.
 65. **openssl's policy note:** answered (owner, 2026-12-15): packaging kept; the policy note and the
    recipe's header corrected, the useless stale-tree check removed (EXTRACT_TAR does it).
 66. **sshd pre-login sandbox:** answered (owner, 2026-12-15): yes, as a low-priority task. To do:
@@ -84,7 +113,6 @@ numbers continue the shared counter used in `niri-noctalia.md`: the next free nu
    Qt) may be rebuilt against a new library, not moved to a new version.
    Settled reports are removed after two weeks; `update-reports/QUEUE.md` lists what a night did
    not get to, with the reason; IMPORTANT in a report's title means a severe fix is held back.
-
 72. **poppler's severe fix:** answered (owner, 2026-12-16): move cairo and glib up and take
    26.12.0. `agent-prompt.md` now says to update the packages a fix release needs; the report is
    set to `retry`, so the nightly run does it.
@@ -163,13 +191,27 @@ State 2026-12-16 (recipes, patches and watch rules committed, not pushed):
 - Not retested: the Krita Home Screen icon tap, a real keyboard on the on-screen keyboard, R10 (Krita file dialog under iosc: `/var/jb` is a symlink into a long preboot path, which can confuse file dialogs).
 - Console on iosc opens partly off screen because of the saved `last-window-size` (see R12). A dialog larger than the work area is still its own size under iosc. Micro has a letter tile in the dock: no `micro` icon exists on the device.
 
+### R30. Kinetic scrolling missing (owner, 2026-12-10; fixed in KDE by kwin 6.7.5+ios20, owner check pending)
+No app flings after a two-finger scroll in KDE (Papers seen first; "not a single app"). The app sends finger-source AXIS records with an axis_stop at lift and never makes momentum itself (Xios INVARIANTS #33). iosc forwards `axis_source` and `axis_stop` to its clients (`wayland/iosc.c` around line 5447). So the suspects are:
+- KWin's nested Wayland backend, which may drop the source or stop before its own clients see them;
+- the toolkits: GTK4 flings on finger plus axis_stop, but Qt Widgets apps don't fling on a touchpad, even on Linux.
+
+First check: Papers in niri and GNOME (no KWin in between), and `WAYLAND_DEBUG=1` on a GTK4 app in KDE to see which events arrive.
+
+**2026-12-10 (owner):** momentum scrolling **works in niri** in both Firefox and Papers, so the app and iosc are fine and the problem is on the KDE side. The prime suspect is KWin's nested Wayland backend. Next after the niri work, before the NetworkManager clients (owner, answer 49).
+
+**2026-12-10 (session 13): cause found and fixed in KWin (`kwin 6.7.5+ios20`, port patch `0005-xios-nested-axis-source-stop.patch`).**
+- Cause: KWin's nested Wayland backend (`src/backends/wayland/wayland_backend.cpp`) emitted every host `wl_pointer.axis` as `PointerAxisSource::Unknown` (upstream's "TODO: Send discreteDelta and source as well") and never connected KWayland's `axisStopped`. KWin's seat (`src/wayland/pointer.cpp`) sends `axis_source` only for a known source and `axis_stop` only for a zero delta, so no client inside KWin ever saw a finger source or a stop. KWin binds the host `wl_seat` at version 5, so iosc's `axis_source`/`axis_stop` did reach KWin.
+- Fix: the backend remembers the frame's `axis_source`, passes it with each axis event, and turns `axis_stop` into a zero-delta event (what the libinput backend does for finger stops); the frame resets the source. Discrete steps are still not forwarded (iosc sends none).
+- Confirmed before the fix, in my KDE slot with `WAYLAND_DEBUG=1` Papers: 12 injected finger records arrived as 12 `wl_pointer.axis` with no `axis_source` and no `axis_stop`; grim right after the stop and 2 s later: identical (no fling).
+- After (+ios20, same slot, same injection): Papers gets `axis_source(1)` (finger) with each scroll and `axis_stop` on both axes; the page moved on by 270 px between the two grim shots. Firefox (long local page): line 25 at the top after the stop, line 50 two seconds later. A wheel-source scroll (source 1, no stop) did not move after the stop, as expected.
+- Qt: Dolphin (Qt Widgets) keeps moving for about a second after the stop, but it does the same with no `axis_stop` at all: that is its own smooth-scroll animation, not a fling. No Qt app seen flinging. KWrite and Kate are not installed on the iPad.
+- Tool: `x11/tools/xios-inject-axis.py` (run on the iPad) sends the app's AXIS records (motion, N finger records at 60 Hz, stop) to a slot's input socket.
+- Not tested: a real trackpad or touch scroll by hand (the owner may check), GTK3 apps, horizontal flings, KDE's own Plasma panels and QML views (Qt Quick Flickable has its own kinetic logic), GNOME (Mutter is not involved in this bug).
+- KWin was rebuilt from scratch (`make rebuild-kwin-package`): an incremental ninja run in the old tree tried to re-run CMake, because Qt in build_base changed its `metal` and `graphicsframecapture` features since the last KWin build.
+
 ### R3. Not tested
 `ioscd`'s raise logic across sessions; `ioscd-bus` (still one shared bus); KDE and GNOME per-session buses were not rechecked.
-
-### R4. Injected pencil in iosc
-An injected pencil stroke (`iosc-input-test -p`) leaves one dab under iosc although Krita receives correct tablet-v2 events (`WAYLAND_DEBUG`): the loss is in Qt or Krita. The next step is a real Pencil under iosc, then Krita's `KisTabletDebugger`. Also *Unknown*: an unexplained freeze seen once (grim returning one frame, clock stuck) around a `kill -9` of Krita.
-- Not tested for the KWin Pencil path: tilt, hover, the barrel button, and whether the app's own pointer press for the Pencil (`TouchRouter.swift`) doubles up with the tablet events.
-- Krita logs `Cannot get the size of your RAM` (7.5 GB device) and can't write `/var/jb/tmp/krita-opengl.txt`.
 
 ### R11. Other cut or failing pieces
 - ~~`xwayland` links Mesa GLES~~ Fixed in `xwayland +ios2` (2026-11-29): it mattered. `+ios1` linked `@rpath/libGLESv2.2.dylib` (Mesa's, from `libgles2-mesa`, not a dependency) and died at launch on this iPad, so the iosc desktop had no X server; the recipe now puts ANGLE's lib directory first (guide 8.45). `+ios3` adds the missing `xkbcomp` and `xkeyboard-config` dependencies ("Failed to activate virtual core keyboard" without them).
@@ -179,15 +221,9 @@ An injected pencil stroke (`iosc-input-test -p`) leaves one dab under iosc altho
 - Discover isn't packaged, so its panel launcher is pruned. Leave it unless asked.
 - Other KDE effects and KWin dialogs weren't tried individually after the Qt Quick OpenGL change; frame rate wasn't measured.
 - A held key is released when the input connection closes: use `sleep:<s>` in `xios-inject-keys.py`, or a switcher test closes itself.
-- Kickoff's Leave buttons were not clicked, and Log Out from the menu is untested (the dialog was opened over D-Bus).
 
 ### R12. Krita's window is larger than the desktop
 Not a priority (owner, 2026-11-14: mostly uses KDE). Under KDE it fits. Under iosc the window is now kept inside the work area, but the New Image dialog was not retested and the dock covers the lower canvas. *Unknown* origin: probably Krita's saved geometry or the dockers' minimum size.
-
-### Deploy hazard and black screen (*Confirmed*, not fixed)
-- Installing `iosc` restarts `xios-metal-event-broker`; a desktop started before that can't be shown again (the app attaches and drops about twice a second, black screen; guide 8.70). Start a new desktop after an `iosc` upgrade.
-- The broker was also SIGKILLed once (2026-11-24 21:07, launchd status -9, no jetsam report, cause unknown) with the same result after the app restarted. Worth making a desktop re-register its fence so it survives a broker restart.
-- After the app restarts, a running desktop shows black until it next repaints.
 
 ---
 
@@ -217,7 +253,7 @@ The owner's iOS Mixxx 2.6 port runs as a desktop window in the Xios session (Way
 
 **Open**
 - Owner to confirm the S3's physical FX buttons (`+ios11` to `+ios13` fixed three script bugs, tested by a script self-test only), including hold FX plus FX Enable for one deck; Filter loads Echoverb HP until a filter preset is moved to the top of the quick effect list.
-- Mixxx: no fonts directory shipped (cramped in plain Qt); the first-run "press Alt" dialog keeps asking; a track given on the command line once failed with a duplicate `track_locations` insert; small initial window; direct-RemoteIO audio as an option (owner wants a choice) not written; `Depends` never checked on a clean iPad. On FFmpeg 7 (`+ios14`) only start and AAC decoding were retested.
+- Mixxx: no fonts directory shipped (cramped in plain Qt); the first-run "press Alt" dialog keeps asking; a track given on the command line once failed with a duplicate `track_locations` insert; small initial window; direct RemoteIO audio is now the "iOS Audio" API (2026-12-05, R26 entry; S3 four-channel use untested); `Depends` never checked on a clean iPad. On FFmpeg 7 (`+ios14`) only start and AAC decoding were retested.
 - Not tested in Mixxx: MIDI, two decks playing, effects by ear, recording, preferences dialogs (Library 'Add' start folder), Browse view, two sound devices' extra latency, low-latency input. One of three 2026-11-24 recordings of `xios.monitor` was silent, unexplained.
 - Audio: main sink on S3 outputs 1-2, plugging the S3 in or out while playing (channel count applies after 5 s idle), `suggestedLatency` below 10 ms. While the mic is active the hardware buffer goes back to 1024 frames (`xios-mediad`). With the S3 attached `xios_mic` records the S3's line input: whether to keep the iPad mic is undecided.
 - PulseAudio: `module-stream-restore`, `module-device-restore`, `module-default-device-restore` and `module-suspend-on-idle` `.so` files are missing, so volume/default memory and idle suspend don't work. `xios-session` doesn't restart PulseAudio: kill it by hand after upgrading.
@@ -253,7 +289,7 @@ The Qt desktop browser as a Wayland window (owner's choice; the UIKit app was no
 - **On the iPad, still:** fuzzel's focus (iosc), gtk4 0002, mpv 0001, Plasma's `kioworkers` (`desktop:/`).
 - **At the desk:** the other unneeded patches (section 2), the shared compat package (section 3), Klipper's barcode page (prison is built now).
 - **Later (owner): audit the rest of `linux-build/patches`.** Only parts of mutter, gnome-settings-daemon and bun were read. `qt610-cve` was not read either.
-- epiphany: not tested: sign-ins, video (off in this build), downloads, long sessions, geary (same WebKit). `webkitgtk-modern +ios6` was built incrementally, not from a clean tree.
+- epiphany: not tested: sign-ins, video (off in this build), downloads, long sessions, geary (same WebKit). `webkitgtk-modern +ios6` was built incrementally, not from a clean tree. The recipe was renamed `webkitgtk` on 2026-12-08 (the 2.44 one was deleted); its build tree was moved, not rebuilt, so the debs are still 2.54.0+ios6 (`port-review/WEBKIT-RENAME.md`).
 
 ### R24. Compilers on the iPad (owner, 2026-11-25; Swift, swift-driver, Rust, Go, Python 3.14, ninja, CMake tested on the iPad 2026-11-29; GNU make fix waiting)
 Goal: build ordinary projects on the iPad with their own build systems (not Procursus packages). **Languages (decided): C, C++, Rust, Go, Swift**; Zig later. Binaries must come out signed with `ldid` and with the needed rpath, without the user doing anything. Deployment target: iOS 16.0.
@@ -345,7 +381,7 @@ Also there and to be checked for age: `cctools` 1010.6, `ldid`, `cmake` 3.30.2, 
   - Tested on the iPad (as mobile): hello world, cgo (`uname` through C), a module from proxy.golang.org (`golang.org/x/text`), `go test`, `go vet`, `gofmt`, `go run`, a `#!` script through `os/exec`, and `ldid -e` on a built binary (193 entitlements kept, patch 0002; rpath `/var/jb/usr/lib`).
 - **Where to sign:** at link time, so every build system gets it: one linker wrapper that runs the real linker, adds `-rpath /var/jb/usr/lib` unless given, and signs the output with a default entitlement set. `rustc` takes it through `-C linker`, Go through `-linkmode=external -extld`; Go's internal linker would bypass it. Anything that edits a binary after linking (`strip`, `install_name_tool`, CMake's install step rewriting rpaths) breaks the signature and needs the same.
 - **Entitlements (decided):** Procursus's `general.xml`, the same our packages get; debug builds add `get-task-allow`. Debug is chosen only by an environment variable (owner; name to be picked, e.g. `XIOS_SIGN_DEBUG=1`), not guessed from the binary.
-
+- **On-iPad build fixes (owner, 2026-12-03; found building ROOT on the iPad, `ipad-toolchain-issues.md`), installed and verified 2026-12-03:** `cmake 4.5.1+ios2` (T5: a device model is taken as `arm64`, patch 0002) and the toolchain `21.1.6+ios4`/`6.4.3+ios5` (T2: 8 MiB stack for every executable; T4: clang knows the iPad's ld64 version, so `-flto` uses LLVM 21's libLTO, patch 0007; T1: the commands default `IPHONEOS_DEPLOYMENT_TARGET` to the running iOS, patch 0006).
 ### R25. SFML for the Wayland desktops (owner, 2026-11-25; steps 1 and 2 built 2026-11-27, tested on the iPad 2026-11-29)
 **Order (owner, 2026-11-27):** SFML on X11 with software GL, then gl4es, then measure. If the frame copy is the bottleneck, an IOSurface DRI3 path for X11 GL programs; KWin/Mutter Xwayland or an SFML Wayland backend stay options.
 
@@ -427,8 +463,51 @@ Plan, in order:
 ### btop leftovers (`btop 1.4.8+ios5`)
 Not done: GPU (`-DBTOP_GPU=OFF`; needs IOReport), killing a process or changing priority from inside btop, the mouse, other themes, a run inside Konsole (tested over SSH with `ssh -tt` only). Patches 0002 (lost keys) and 0003 (kill prompt escape codes) fix upstream bugs and could go upstream.
 
+### R26. Firefox for the Wayland desktops (owner, 2026-11-30; in progress)
+
+Desktop Firefox (`browser/`, GTK3, Wayland only) at the latest release (161.0), running in the KDE/GNOME/iosc desktops. State, decisions, patches and plan: **`x11/docs/handoff/firefox.md`**.
+
+**2026-12-01:** `firefox 161.0+ios2` is installed on the iPad and loads pages in KDE (content processes, JIT). `+ios3` (patch 0014) draws with GPU WebRender and WebGL on ANGLE (WebGL Aquarium at 60 fps). YouTube benchmarked against the YouTube app and Ladybird (`firefox.md`): the app and Ladybird drop no frames at 1080p-2160p60; Firefox `+ios3` drops 0-4% with VP9 but up to 26% with AV1 at 1080p, so `+ios4` turns AV1 off by default. `+ios5` (patch 0015, building) decodes VP9/H.264 through VideoToolbox: no drops at 1440p/2160p, Firefox's content process at about half its CPU. Next for video: show the decoder's IOSurfaces directly instead of copying frames. Open: smooth video, WebAssembly, GNOME/iosc, keyboard and text input, branding. Not committed yet.
+
+**2026-12-02 (night):** `firefox +ios5` (VideoToolbox) and `+ios6` (WebAssembly through Firefox's Mach exception-port traps, which work on iOS 16.6: probe `machtrap.c`) installed and verified. `python3.14 +ios5` builds `_scproxy` (SystemConfiguration works). `kwin +ios18` compiles with the private libc++ 23 headers (`cxx-modern-libcxx.mk`, shared with WebKitGTK) instead of compat patches 0001/0002, its libc++ imports checked against the device (`x11/tools/check-device-libcxx.sh`); installed, the KDE desktop runs on it. `xdg-desktop-portal-kde +ios2` the same way (built, not installed: it never was). mozjs `+ios4` builds the JS shell through libiosexec. Next for video: the decoder's IOSurfaces shown directly instead of copied. Not committed.
+
+**2026-12-03:** `firefox +ios8` installed and verified: patch 0017 (one face per variable system font, one mapping per font file) fixes the content-process crash on claude.ai's Google sign-in. The installed package loads claude.ai/login with Google's sign-in prompt and accounts.google.com with no crash report. `MOZ_APP_REMOTINGNAME=firefox` in the mozconfig gives the window the Wayland app_id `firefox` (KWin: `desktopFileName=firefox`, was `firefox-default`), so the task switcher and overview can find `firefox.desktop`'s icon; not seen on screen. New warning seen: an infobar "You can't use speech synthesis because the Speech Dispatcher library is missing". Not committed.
+
+**2026-12-04:** `firefox +ios9` plays through PulseAudio (patch 0018); `+ios8` used AudioUnit, made no sound and silenced the rest of the desktop (Mixxx) until a restart. `xios-audio-server 0.1.9-1` restarts its RemoteIO unit when iOS stops it (render watchdog). Both installed; details in `firefox.md` (Audio). Owner still to confirm by ear (YouTube, Mixxx while browsing). `com.max.xios 0.2.2+ios25` (installed): Cmd+Tab away no longer looks like a Meta tap to the desktop (an F24 tap before the release); not confirmed by the owner yet. **Open: KDE desktop froze at 18:12** during the injected Meta/Cmd+Tab test: KWin and plasmashell idle in poll and answering D-Bus, iosc showing the last frame, a click didn't wake it; restarted. Logs and stacks were kept only in the session scratchpad. Needs a repro with `IOSC_PRESENT_TRACE=1`.
+
+**2026-12-05:** Keyboard: `com.max.xioscmdq 0.3.0`, `com.max.xiosprefs 0.1.2`, `iosc 0.9.54-25`, `com.max.xios 0.2.2+ios29` installed. A Meta tap now goes out at once (holding it back made Kickoff lose the first typed key), the F24 mask reaches KWin (iosc mapped no F13-F24 before), and Settings > Xios chooses per chord whether Cmd+Tab and Cmd+Space go to the desktop or stay with iPadOS. Owner: "seems to work". One `pointeruid` crash on Cmd+Space (setting off, stock Spotlight path; XiosCmdQ isn't loaded there; Choicy, AntiDarkSwordUI and ShijimaInApp are): not ours as far as checked, not proven.
+
+Audio stutter with Mixxx while Firefox opens YouTube, measured from `xios.monitor` with a 1 kHz tone (method: guide, section 9):
+- The gaps are whole 5 ms sink blocks of silence: a client stream runs dry, not `xios-audiod`. A 23 ms client (Mixxx's setting, or `pacat --latency-msec=23`) drops 8 to 21 blocks a minute during a Firefox cold start plus YouTube; 50 ms drops about 1, 100 ms none. Steady video playback alone is clean.
+- Not the fix: renice -20, QoS user-interactive on PulseAudio or the client, Mach real-time on the client. Without shm, PulseAudio on Darwin has no srbchannel (`creds.h` compiles fd passing out), so every refill goes through its main thread.
+- `pulseaudio 17.0-9+ios6` (installed): patch 0002 makes `pa_thread_make_realtime` work on arm64 Darwin (Mach timebase, not the missing `hw.cpufrequency`), the xios sink and source threads take it, `daemon.conf` sets `realtime-scheduling = yes`. In one A/B with Mixxx it removed the `xios-audiod` underruns (16 to 0) but not the client gaps. The `+ios6` changelog overstates it ("made Mixxx stutter" reads as fixed): correct it in the next build.
+- Trap: Firefox tabs opened by tests pile up. At 2.9 GB of Firefox the compressor held about 5.7 GB and every audio measurement went bad, real-time or not. Close Firefox between runs and check `vm_stat`.
+- Owner chose the route that skips PulseAudio (Mixxx latency matters). Done the same day:
+  - `libportaudio2 19.8.0~git20261113+ios3` (installed): the "iOS Audio" host is built. Patch 0003 makes it activate a Playback (or PlayAndRecord) session with MixWithOthers per stream, with the stream's buffer and channel count. The device reports the route's channels and rate.
+  - `xios-audio-server 0.1.10-1` (installed): `xios-audiod`'s session is mixable, so neither side interrupts the other.
+  - Mixxx needs no rebuild: Preferences > Sound Hardware > Sound API "iOS Audio", device "Default".
+  - Measured over the mic with a copy of the owner's settings (`--settings-path`), Mixxx at its 21 ms buffer: 0 gaps in 60 s while Firefox cold-started and played YouTube, and 0 with three more YouTube tabs opening. Through PulseAudio the same test gave 16 to 21 gaps a minute.
+  - **Owner to test with the S3** (not possible on 2026-12-05): Sound API "iOS Audio", Master on "Default" channels 1-2 and Headphones on 3-4; whether the device offers 4 outputs with the S3 plugged in (the host reads the route when PortAudio initializes, so plug it in before opening the preferences); cue in the headphones; sound by ear while Firefox plays YouTube.
+  - Not tested yet: input through the host (microphone TCC for Mixxx), the latency figure over the air, switching back and forth in Mixxx's preferences.
+- **Open: the app showed no desktop** (owner, 2026-12-05 about 16:00) while the KDE session itself was fine: iosc pacing at 60 fps, KWin and plasmashell up, `grim` showing the desktop. `iosc-kde-e851.log` had the app in a reconnect loop: `app client attached (typed fd=21 slot=0 ...)` then `client fd=21 dropped`, 18 times in 15 s and 68,526 attaches since the session started (2 h 40 min), with `direct present unavailable: multiple-mapped-surfaces` near the start. The app logged nothing in 8 s (`icli log syslog --process Xios`), and the iOS screenshot was black (screen possibly off). The session had been through PulseAudio and `xios-audiod` restarts, Firefox memory pressure and many injected keys. Owner expects a session restart to fix it. Next time: find which side drops the connection (iosc's reason or the app's) before restarting.
+- During the tests the KDE desktop stopped responding once (owner's report) while every PulseAudio thread and a test client were Mach real-time under that memory pressure. It responded again after that PulseAudio was replaced; whether that was the cause is not known. Compare with the 2026-12-04 freeze above.
+- Test leftovers: `tone300` and `tone30m` in Mixxx's library (files deleted).
+
+**2026-12-10, queued (owner):** video calls (Google Meet does not join), with the iPad camera and microphone, and screen sharing in every desktop, niri first, then KDE and GNOME. Not started. Plan and known facts in `firefox.md`, "Video calls and screen sharing". **Postponed to the port-review task** (owner, 2026-12-10, answer 49).
+
+**Later option for video: frames as their own Wayland buffers.** The frame-copy fix (patch 0016) sends VideoToolbox's IOSurfaces to Firefox's compositor, which draws them into the window. A further step would give each frame to the desktop compositor as its own buffer on a subsurface, as Firefox on Linux does with dmabuf video, so the frame skips the draw into Firefox's window. iosc and KWin already import client IOSurfaces by Mach port through `iosc_iosurface` (`x11/wayland/iosc-iosurface.xml`, `linux-build/recipes/kwin-ios-gpu/`; Xwayland uses it too, `linux-build/recipes/build_info/xwayland-glamor-iosurface.c`). Missing: the protocol takes only BGRA (`bgra8888_gl_origin`), so NV12 would need a format, and KWin and iosc would need to import and draw it. Firefox's Wayland video layer would also have to send IOSurfaces instead of dmabufs. Consider it only if the benchmark after 0016 still shows video cost worth removing.
+
 ### R27. KDE recipes and the X11 requirement of KF6WindowSystem (owner, 2026-12-02; right after R26's frame-copy fix)
 Since `kf6-windowsystem +ios2` (Xwayland) every consumer needs `-DAPPLE_FORCE_X11=ON` at configure (FIX_STRATEGIES 8.77); `xdg-desktop-portal-kde` broke on it. Go through every KDE recipe that finds KF6WindowSystem *before* each next rebuilds: add the flags, and check what X11 code they switch on in that package.
+
+### R28. CERN ROOT built on the iPad (owner, 2026-12-03; in progress)
+ROOT (`v6-42-00`) and every dependency it lacks are built **on the iPad**, with the iPad's own toolchain (Xios clang 21.1.6, CMake 4.5.1, ninja, make, Python 3.14), because ROOT doesn't cross-compile and the point is to exercise that toolchain. **Nothing is packaged or installed with apt:** sources, builds and the install all live under `~/root` (`/var/jb/var/mobile/root`, as `mobile`): `src/`, `build/`, and the prefix `~/root` itself (`bin`, `lib`, `include`). Every toolchain failure found on the way is a finding for R24: note it here, fix it in the toolchain package, not by working around it in ROOT.
+- Expected trouble: CMake sees Darwin and turns on Cocoa (AppKit, absent on iOS): `-Dcocoa=OFF`, X11 or no GUI. Cling (ROOT's C++ interpreter, its own patched LLVM, `builtin_llvm`/`builtin_clang`) has to JIT: on iOS 16.6 W^X with `mprotect` works and RWX dies (`x11/docs/ios-wiki/jit-memory.md`), and Cling must find the SDK headers at run time. Building LLVM on the device needs few link jobs (8 GB RAM, jetsam).
+- **Setup:** dependencies that Procursus or we package are installed with apt (owner, 2026-12-03); only the rest is built in `~/root`. Installed 2026-12-03: `pkg-config`, autotools, `meson`, `patch`, and the `-dev` packages for lzma, zstd, lz4, xxhash, pcre2, FreeType, libpng, X11 (Xpm, Xft, Xext), OpenSSL, libxml2, curl, SQLite, FFTW, giflib, GLEW and libjpeg-turbo. Then TIFF and GLU (`libtiff-dev`, `libglu1-mesa-dev`). Built in `~/root`: nlohmann_json 3.12.0, VDT 0.4.6, oneTBB 2023.2.0, GSL 2.9, CFITSIO 4.7.0. ROOT 6.42.00 configured 2026-12-03 (builtin LLVM, Cling, civetweb; X11 on, Cocoa off). **Paused by the owner 2026-12-03 17:20** at step 2,691 of 5,859 (`-j6`); resume with `cd ~/root && ./build.sh root` as `mobile` (finished steps have stamps; ninja continues where it stopped). Before resuming: `21.1.6+ios4` and `cmake +ios2` are installed (2026-12-03), so `env.sh`'s clang copy and `CMAKE_APPLE_SILICON_PROCESSOR` can go, but changing the compiler means ninja rebuilds everything (owner's call). Scripts: `~/root/env.sh` (source it) and `~/root/build.sh [step...]`, logs in `~/root/logs`.
+- **Issues met on the way:** every one, with cause, workaround and where a fix would go, is in `ipad-toolchain-issues.md` (T1-T8 toolchain, P1-P2 packages, upstream). The owner decides which get a package fix.
+
+### R29. niri with Noctalia shell (owner, 2026-12-03; in construction since 2026-12-08, see `niri-noctalia.md`)
+A third desktop next to KDE and GNOME: the niri compositor (Rust, Smithay) with Noctalia v5 (`noctalia`, a native C++23 Wayland shell on EGL/GLES with cairo/pango text, Meson; no Qt and no Quickshell: the QML `noctalia-shell` v4 is legacy). *Unknown*, check first: niri has no backend for iosc's way of presenting. Its winit backend can't be used on iOS (winit compiles UIKit there), so the plan is a small Wayland-client backend nested in iosc, as KWin runs; niri also needs an `iosc_iosurface` server so GL clients work. Smithay's GLES renderer would go through ANGLE and iosc's EGL shim; dmabuf, libseat, udev and libinput are Linux-only and go behind a cargo feature. Noctalia needs PipeWire/WirePlumber (not built here) and a few new libraries; inventory, plan and questions in `niri-noctalia.md`.
 
 ### R31. libxcb and xcb-proto to 1.17 together (owner, 2026-12-17; not started)
 Both are at 1.14 (2020); upstream is at 1.17.0 for both. They have to move in one job: libxcb 1.14's `c_client.py` fails on xcb-proto 1.17 (`KeyError: 'xcb_report_level_t'`; tried 2026-12-17, so `xcb-proto` stayed at 1.14.1).
@@ -438,7 +517,6 @@ Both are at 1.14 (2020); upstream is at 1.17.0 for both. They have to move in on
 - **Test on the iPad:** KDE and GNOME sessions start, an X11 program through Xwayland, clipboard between X11 and Wayland, and keyboard layouts. Keep the 1.14 debs at hand to go back.
 
 ### R17. Small cleanups
-- `libtiff` stays at 4.2.0 to match `libtiff5`; revisit only if something needs newer.
 - The iosc EGL shim's process-wide display cache (4ef068ab) may be unnecessary: its reason (ANGLE refusing a second Metal display) didn't reproduce in probes (`x11/docs/ios-wiki/gpu-and-egl.md`). If it still looks useless, remove it the next time the shim is rebuilt, and check a KDE launch.
 - Duplicate control sources (`packages/*/DEBIAN`, `package-*.sh`) can drift from `build_info/`.
 - `wesnoth`'s control lists `libiosexec1` twice (Procursus adds it too): harmless. The 2026-11-14 dependency repacks (`libstartup-notification0`, `wesnoth`, `tigervnc`) were not run on the device.

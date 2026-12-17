@@ -233,6 +233,18 @@
       "note": "Owner, 2026-12-17. Odd minors (1.17, 1.19) are development snapshots in the same directory."
     },
     {
+      "match": "linux-build/recipes/libgd.mk:LIBGD_VERSION",
+      "security": true,
+      "track": "2",
+      "note": "Taken over from Procursus (owner, 2026-12-17). Patches 0001-0006 are backports from upstream's main branch: drop them with the next release. Check that the C++ API is still exported (patch 0007)."
+    },
+    {
+      "match": "linux-build/recipes/libffi.mk:LIBFFI_VERSION",
+      "security": true,
+      "track": "3",
+      "note": "Watched since 2026-12-17. One release line, libffi.8 across 3.x. Patch 0001 replaces the Mach trampoline tables in closures.c: after it applies, read upstream's changes to that code (the recipe stops on a leftover two-page size). Test on the iPad with more than 1024 live closures, freed out of order (Python ctypes, gjs signals): a wrong table crashes only then."
+    },
+    {
       "match": "linux-build/recipes/zstd.mk:ZSTD_VERSION",
       "security": true,
       "track": "1",
@@ -281,7 +293,7 @@
     {
       "match": "linux-build/recipes/libtiff.mk:LIBTIFF_VERSION",
       "track": "4",
-      "hold": "4.5.0 changed the soname (libtiff.5 to libtiff.6), so the move from 4.2.0 rebuilds every package that links it. Owner, 2026-12-15: do that bump by hand, then remove this hold so the nightly updater takes the later fix releases.",
+      "note": "Moved from 4.2.0 to 4.7.2 by hand (2026-12-17), with its dependents rebuilt.",
       "security": true,
       "source": {
         "kind": "html",
