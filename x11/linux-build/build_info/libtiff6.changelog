@@ -1,0 +1,9 @@
+libtiff6 (4.7.2+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * libtiff 4.7.2, was 4.2.0 in libtiff5. The library is now libtiff.6
+    (upstream changed the name in 4.5.0); libtiff5 can stay installed next to it.
+  * WebP-compressed TIFFs are supported (libwebp).
+  * libtiffxx.6 is in libtiffxx6; libtiff5 shipped both libraries and libtiffxx5
+    was empty.
+
+ -- Xios <root@localhost>  Thu, 17 Dec 2026 14:39:13 +0100

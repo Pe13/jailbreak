@@ -1,9 +1,9 @@
-Package: libtiff5
+Package: libtiff6
 Version: @DEB_LIBTIFF_V@
 Architecture: @DEB_ARCH@
 Maintainer: @DEB_MAINTAINER@
 Section: Libraries
-Depends: libjpeg62-turbo, liblzma5, libzstd1, libz1
+Depends: libjpeg62-turbo (>= 3.0), liblzma5, libwebp7, libz1, libzstd1
 Description: Tag Image File Format (TIFF) library
  libtiff is a library providing support for the Tag Image File Format
  (TIFF), a widely used format for storing image data.  This package

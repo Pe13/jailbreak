@@ -10,7 +10,7 @@ endif
 # glib bindings (libpoppler-glib) for Papers, and the command-line utils (poppler-utils:
 # pdftoppm/pdfinfo for Luciole's PDF thumbnails and details); qt5/qt6/cpp frontends, tests,
 # and the optional parts that would pull a new lib (nss/gpgme/libcurl/lcms/openjpeg/
-# libtiff/boost) are off. lcms needs 2.14 and libtiff 4.5 (we have 2.12 and 4.2). Without
+# libtiff/boost) are off. lcms needs 2.14 (we have 2.12); libtiff 4.5 is met since 2026-12-17. Without
 # openjpeg, JPEG 2000 images in a PDF are not drawn (as before).
 # GObject-Introspection is OFF: Papers links poppler-glib directly, not via typelib.
 
