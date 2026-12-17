@@ -1,0 +1,16 @@
+libgd3 (2.3.3+ios2) iphoneos-arm64-rootless; urgency=medium
+
+  * The C++ API (GD::Image) is in the library again: upstream's CMake build of
+    2.3.3 leaves it out by mistake (patch 0007).
+
+ -- Xios <root@localhost>  Thu, 17 Dec 2026 15:04:57 +0100
+
+libgd3 (2.3.3+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * First build of our own, replacing Procursus's 2.3.2-1. That one links
+    libjpeg.62, which our libjpeg62-turbo doesn't have, so it did not load.
+    This one links libjpeg.8 and libtiff.6.
+  * Six memory-safety fixes from upstream's main branch, among them an integer
+    overflow when reading a crafted TIFF (GHSA-xxr2-j7hw-3698).
+
+ -- Xios <root@localhost>  Thu, 17 Dec 2026 15:02:49 +0100

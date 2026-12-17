@@ -1,0 +1,19 @@
+gdImageColorTransparent wrote before alpha[] when the image had no transparent colour.
+
+Upstream libgd commit ba14dec6; not in a release yet (2.3.3 is the newest). Drop it with the next one.
+
+diff --git a/src/gd.c b/src/gd.c
+index 574368cc..0be8aadf 100644
+--- a/src/gd.c
++++ b/src/gd.c
+@@ -919,7 +919,9 @@ BGD_DECLARE(void) gdImageColorTransparent (gdImagePtr im, int color)
+ 	if (color >= gdMaxColors) {
+ 		return;
+ 	}
+-	im->alpha[im->transparent] = gdAlphaOpaque;
++	if (im->transparent != -1) {
++		im->alpha[im->transparent] = gdAlphaOpaque;
++	}
+ 	im->alpha[color] = gdAlphaTransparent;
+ 	im->transparent = color;
+ }

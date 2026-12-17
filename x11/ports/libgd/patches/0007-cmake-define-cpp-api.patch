@@ -1,0 +1,18 @@
+CMake: put ENABLE_CPP_API in config.h.
+
+2.3.3 compiles gdpp.cxx only when ENABLE_CPP_API is defined. CMakeLists.txt sets it from
+ENABLE_CPP (on by default), but config.h.cmake doesn't have it, so the CMake build left the
+C++ API (GD::Image) out of the library without saying so. 2.3.2 had it.
+
+--- a/src/config.h.cmake	2026-12-17 15:04:57.677403565 +0100
++++ b/src/config.h.cmake	2026-12-17 15:04:57.682754458 +0100
+@@ -24,6 +24,9 @@
+ /* Define if <iconv.h> defines iconv_t. */
+ #cmakedefine HAVE_ICONV_T_DEF
+ 
++/* Define to build the C++ API (gdpp.cxx). */
++#cmakedefine ENABLE_CPP_API
++
+ /* Define to 1 if you have the <inttypes.h> header file. */
+ #cmakedefine HAVE_INTTYPES_H
+ 

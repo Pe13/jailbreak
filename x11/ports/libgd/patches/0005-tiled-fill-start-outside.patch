@@ -1,0 +1,28 @@
+A tiled fill that starts outside the image could crash.
+
+Upstream libgd commit b6ba0d97; not in a release yet (2.3.3 is the newest). Drop it with the next one.
+
+diff --git a/src/gd.c b/src/gd.c
+index 8e959f72..519f821c 100644
+--- a/src/gd.c
++++ b/src/gd.c
+@@ -2585,6 +2585,10 @@ static void _gdImageFillTiled(gdImagePtr im, int x, int y, int nc)
+ 
+ 	wx2=im->sx;
+ 	wy2=im->sy;
++	oc = gdImageGetPixel(im, x, y);
++	if (oc==nc || x<0 || x>wx2 || y<0 || y>wy2) {
++		return;
++	}
+ 
+ 	if(overflow2(im->sy, im->sx)) {
+ 		return;
+@@ -2606,8 +2610,6 @@ static void _gdImageFillTiled(gdImagePtr im, int x, int y, int nc)
+ 	}
+ 	sp = stack;
+ 
+-	oc = gdImageGetPixel(im, x, y);
+-
+ 	/* required! */
+ 	FILL_PUSH(y,x,x,1);
+ 	/* seed segment (popped 1st) */

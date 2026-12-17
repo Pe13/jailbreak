@@ -1,0 +1,7 @@
+0001-transparent-color-oob-write.patch
+0002-interpolation-truecolor-index.patch
+0003-webp-free-decoder-buffer.patch
+0004-clone-polygon-buffer.patch
+0005-tiled-fill-start-outside.patch
+0006-tiff-rgba-size-overflow.patch
+0007-cmake-define-cpp-api.patch
