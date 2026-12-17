@@ -21,7 +21,7 @@ ac_add_options --enable-linker=ld64
 
 # --- JIT ENABLED (the whole point of this variant) ---
 # JIT is default-on; we simply do NOT pass --disable-jit. Baseline interp + Baseline JIT + Ion
-# are compiled in. W^X handling is provided by patches/0005 (mprotect path on no-APRR devices).
+# are compiled in. W^X is SpiderMonkey 115's own mprotect path; no patch (ios-wiki/jit-memory.md).
 ac_add_options --disable-jemalloc                   # system allocator; jemalloc fights iOS
 
 # --- embedding shape gjs wants (identical to the JIT-less build) ---
@@ -30,7 +30,7 @@ ac_add_options --enable-release
 ac_add_options --disable-debug
 ac_add_options --disable-tests
 ac_add_options --with-system-zlib                    # SDK libz
-# (no --enable-readline: it only affects the interactive js shell, which patch 0002 drops)
+# (no --enable-readline: it only affects the interactive js shell, which this variant doesn't stage)
 ac_add_options --enable-intl-api                     # gjs needs Intl (bundled in-tree ICU)
 ac_add_options --enable-shared-js
 

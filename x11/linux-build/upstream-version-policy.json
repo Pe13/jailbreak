@@ -27,7 +27,7 @@
     {
       "match": "linux-build/recipes/mozjs*.mk:*_VERSION",
       "track": "115",
-      "hold": "SpiderMonkey 115 is the GNOME 46 ESR/toolchain cohort.",
+      "hold": "GNOME 46 (gjs 1.78) needs the 115 series. Point releases are taken by hand: not security-critical here (owner's rule, 2026-12-17), because only gjs and GNOME Shell use it, for scripts that come with installed packages; web pages run in WebKitGTK's and Firefox's own engines. If something starts running untrusted JavaScript through it, replace this hold with \"security\": true.",
       "source": {
         "kind": "html",
         "url": "https://product-details.mozilla.org/1.0/firefox_versions.json",

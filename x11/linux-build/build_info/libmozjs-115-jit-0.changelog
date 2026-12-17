@@ -1,0 +1,6 @@
+libmozjs-115-jit-0 (115.47.0+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * Update from 115.12.0, like libmozjs-115-0, with the same port patches.
+  * Earlier versions have no changelog entry.
+
+ -- Xios <root@localhost>  Thu, 17 Dec 2026 10:40:00 +0100

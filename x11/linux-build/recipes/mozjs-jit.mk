@@ -9,7 +9,7 @@ endif
 # ports/mozjs/tools/wxprobe.c. Heavy build — coordinator-gated.
 
 SUBPROJECTS   += mozjs-jit
-MOZJSJIT_VERSION := 115.12.0
+MOZJSJIT_VERSION := 115.47.0
 DEB_MOZJSJIT_V   ?= $(MOZJSJIT_VERSION)+ios1
 MOZJSJIT_WORK  := $(BUILD_WORK)/mozjs-jit
 
@@ -18,9 +18,6 @@ mozjs-jit-setup: setup
 	# ESR tarball unpacks to firefox-<ver>/ (no 'esr' suffix) — that's EXTRACT_TAR's target
 	# dir arg; getting it wrong silently leaves an empty tree.
 	$(call EXTRACT_TAR,firefox-$(MOZJSJIT_VERSION)esr.source.tar.xz,firefox-$(MOZJSJIT_VERSION),mozjs-jit)
-	# config.sub copies in the tree don't know 'ios' — replace with the host's modern one.
-	find $(MOZJSJIT_WORK) -name config.sub  -exec cp -f /usr/share/misc/config.sub  {} \; || true
-	find $(MOZJSJIT_WORK) -name config.guess -exec cp -f /usr/share/misc/config.guess {} \; || true
 	# The shared ports/mozjs series (iOS portability). Wasm keeps Darwin's Mach exception-port
 	# traps: they work on iOS 16.6 (ios-wiki/signals-and-exceptions.md; the old 0005 that turned
 	# wasm off was dropped 2026-12-02). DO_PATCH's .done markers skip applied ones.
@@ -44,16 +41,12 @@ mozjs-jit:
 else
 mozjs-jit: mozjs-jit-setup zlib
 	# No readline/zlib prereqs: zlib is the SDK's system libz (--with-system-zlib), and
-	# readline is only for the interactive js shell, which patch 0002 removes.
+	# readline is only for the interactive js shell, which this variant doesn't stage.
 	# Fake `xcrun` so the Rust cc-crate finds the iOS SDK on Linux; CRATE_CC_NO_DEFAULTS=1
 	# stops cc auto-adding -fembed-bitcode (conflicts with -ffunction-sections).
 	printf '#!/bin/sh\nfor a in "$$@"; do case "$$a" in --show-sdk-path*) echo $(TARGET_SYSROOT); exit 0;; esac; done\nif [ "$$1" = --find ]; then command -v "$(GNU_HOST_TRIPLE)-$$2" || command -v "$$2" || true; exit 0; fi\necho $(TARGET_SYSROOT)\n' > $(BUILD_TOOLS)/xcrun
 	chmod +x $(BUILD_TOOLS)/xcrun
 	mkdir -p $(MOZJSJIT_WORK)/.bin
-	if command -v python3.11 >/dev/null 2>&1; then \
-		ln -sf "$$(command -v python3.11)" $(MOZJSJIT_WORK)/.bin/python3; \
-		ln -sf "$$(command -v python3.11)" $(MOZJSJIT_WORK)/.bin/python; \
-	fi
 	cd $(MOZJSJIT_WORK); \
 		export PATH="$(MOZJSJIT_WORK)/.bin:$(BUILD_TOOLS):$$PATH"; \
 		export MOZCONFIG=$(MOZJSJIT_WORK)/.mozconfig; \

@@ -2,4 +2,3 @@
 0002-js-shell-through-libiosexec-on-ios.patch
 0003-old-configure-ios-darwin-cases.patch
 0004-posix-thread-ios-stacksize-align.patch
-0006-exclusive-data-lock-member-fix.patch

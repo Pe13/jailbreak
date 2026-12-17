@@ -1,9 +1,9 @@
 # mozjs115.mozconfig — JIT-less SpiderMonkey (ESR 115), Linux→iOS arm64 Mach-O cross.
 # Consumed by recipes/mozjs.mk. See docs/gjs-plan.md (Blocker #1) for the full de-risk.
 #
-# mozjs115 pairs with gjs 1.78 / glib 2.78 (our generation). JIT is impossible on iOS
-# (no RWX / dynamic-codesign for fakesigned apps), so the portable C++ interpreter is
-# mandatory and correct — only slower. The hard part is the cross, not the JIT-less part.
+# mozjs115 pairs with gjs 1.78 / glib 2.78 (our generation). This build is the portable C++
+# interpreter. A JIT does work on the jailbroken iPad (mprotect W^X, no entitlement:
+# x11/docs/ios-wiki/jit-memory.md); the JIT-enabled variant is mozjs-jit.mk.
 #
 # Placeholders the recipe substitutes: @TARGET_SYSROOT@, @CROSS_PREFIX@ (=aarch64-apple-darwin),
 # @CCTOOLS_BIN@ (dir holding the cctools ld, with an `ld` -> `<prefix>-ld` symlink).

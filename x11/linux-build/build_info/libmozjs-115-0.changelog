@@ -1,3 +1,12 @@
+libmozjs-115-0 (115.47.0+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * Update from 115.12.0 to the current release of the 115 ESR series: 35
+    point releases of fixes. Same library name; no exported symbol is gone.
+  * Builds with the host's Python 3.14 (115.12 needed Python 3.11).
+  * Port patch 0006 (ExclusiveData move constructor) dropped: fixed upstream.
+
+ -- Xios <root@localhost>  Thu, 17 Dec 2026 10:40:00 +0100
+
 libmozjs-115-0 (115.12.0+ios4) iphoneos-arm64-rootless; urgency=medium
 
   * Library unchanged in behaviour; rebuilt with patch 0002 replaced: the JS

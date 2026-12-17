@@ -7,8 +7,8 @@ endif
 # for the cross-build constraints.
 
 SUBPROJECTS   += mozjs
-MOZJS_VERSION := 115.12.0
-DEB_MOZJS_V   ?= $(MOZJS_VERSION)+ios4
+MOZJS_VERSION := 115.47.0
+DEB_MOZJS_V   ?= $(MOZJS_VERSION)+ios1
 # mozjs ships inside the firefox-esr source tarball; the standalone "mozjs" tarball mirrors it.
 MOZJS_SRC     := mozjs-$(MOZJS_VERSION)
 
@@ -16,12 +16,9 @@ mozjs-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://ftp.mozilla.org/pub/firefox/releases/$(MOZJS_VERSION)esr/source/firefox-$(MOZJS_VERSION)esr.source.tar.xz)
 	# The ESR tarball unpacks to firefox-<ver>/ with no "esr"; a wrong dir leaves mozjs/ empty.
 	$(call EXTRACT_TAR,firefox-$(MOZJS_VERSION)esr.source.tar.xz,firefox-$(MOZJS_VERSION),mozjs)
-	# mozjs-115's bundled config.sub copies don't know 'ios' — replace with the host's modern one.
-	find $(BUILD_WORK)/mozjs -name config.sub  -exec cp -f /usr/share/misc/config.sub  {} \; || true
-	find $(BUILD_WORK)/mozjs -name config.guess -exec cp -f /usr/share/misc/config.guess {} \; || true
-	# iOS portability series: 0001 is the moz.configure iOS-target patch; 0002 drops the js
-	# shell; 0003 fixes old-configure darwin cases; 0004 page-aligns the helper-thread stack
-	# size (Darwin pthread_attr_setstacksize rejects the unaligned default with EINVAL on
+	# iOS portability series: 0001 is the moz.configure iOS-target patch; 0002 builds the js
+	# shell through libiosexec; 0003 fixes old-configure darwin cases; 0004 page-aligns the
+	# helper-thread stack size (Darwin pthread_attr_setstacksize rejects the unaligned default with EINVAL on
 	# iOS's 16 KiB pages, which MOZ_CRASH turned into a JS_NewContext SIGSEGV).
 	$(call DO_PATCH,mozjs,mozjs,-p1)
 	# moz's ld64 probe hardcodes `-fuse-ld=ld`, so clang must resolve `ld` to the cctools ld64.
@@ -47,15 +44,10 @@ mozjs: mozjs-setup readline zlib
 	# Fake `xcrun` so the Rust cc-crate can locate the iOS SDK on a Linux host.
 	# CRATE_CC_NO_DEFAULTS=1: the cc-crate auto-adds -fembed-bitcode for iOS, which conflicts
 	# with mozbuild's -ffunction-sections.
-	# mozconfig currently pins --without-intl-api. gjs needs Intl — flip to bundled in-tree
-	# ICU (--enable-intl-api) once that pass is validated.
+	# Intl: the mozconfig builds the bundled in-tree ICU (--enable-intl-api), which gjs needs.
 	printf '#!/bin/sh\nfor a in "$$@"; do case "$$a" in --show-sdk-path*) echo $(TARGET_SYSROOT); exit 0;; esac; done\nif [ "$$1" = --find ]; then command -v "$(GNU_HOST_TRIPLE)-$$2" || command -v "$$2" || true; exit 0; fi\necho $(TARGET_SYSROOT)\n' > $(BUILD_TOOLS)/xcrun
 	chmod +x $(BUILD_TOOLS)/xcrun
 	mkdir -p $(BUILD_WORK)/mozjs/.bin
-	if command -v python3.11 >/dev/null 2>&1; then \
-		ln -sf "$$(command -v python3.11)" $(BUILD_WORK)/mozjs/.bin/python3; \
-		ln -sf "$$(command -v python3.11)" $(BUILD_WORK)/mozjs/.bin/python; \
-	fi
 	cd $(BUILD_WORK)/mozjs; \
 		export PATH="$(BUILD_WORK)/mozjs/.bin:$(BUILD_TOOLS):$$PATH"; \
 		export MOZCONFIG=$(BUILD_WORK)/mozjs/.mozconfig; \
