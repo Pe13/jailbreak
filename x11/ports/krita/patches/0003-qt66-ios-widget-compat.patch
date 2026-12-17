@@ -1,3 +1,11 @@
+Qt's printdialog feature is off for iOS (QT_FEATURE_printdialog -1 in
+QtPrintSupport/qtprintsupport-config.h, Qt 6.10.3 too), so <QPrintDialog> does
+not exist and the shortcut-list printing code has to be compiled out.
+Still needed with Qt 6.10; this is an iOS reason, not a Qt 6.6 one (the file
+name is historical). The Qt 6.6 hunk in kkeysequencewidget.cpp
+(`< 6.0` -> `< 6.7`) was dropped: it is false on Qt 6.10 either way.
+Expiry: when Qt ships QPrintDialog for iOS.
+
 diff --git a/libs/widgetutils/xmlgui/KisShortcutsEditor_p.cpp b/libs/widgetutils/xmlgui/KisShortcutsEditor_p.cpp
 --- a/libs/widgetutils/xmlgui/KisShortcutsEditor_p.cpp
 +++ b/libs/widgetutils/xmlgui/KisShortcutsEditor_p.cpp
@@ -10,9 +18,3 @@ diff --git a/libs/widgetutils/xmlgui/KisShortcutsEditor_p.cpp b/libs/widgetutils
 +#if QT_CONFIG(printdialog)
 @@ -340,0 +344 @@
 +#endif
-diff --git a/libs/widgetutils/xmlgui/kkeysequencewidget.cpp b/libs/widgetutils/xmlgui/kkeysequencewidget.cpp
---- a/libs/widgetutils/xmlgui/kkeysequencewidget.cpp
-+++ b/libs/widgetutils/xmlgui/kkeysequencewidget.cpp
-@@ -895 +895 @@
--#if (QT_VERSION < QT_VERSION_CHECK(6, 0, 0))
-+#if (QT_VERSION < QT_VERSION_CHECK(6, 7, 0))

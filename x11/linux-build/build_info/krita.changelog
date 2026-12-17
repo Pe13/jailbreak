@@ -1,0 +1,27 @@
+krita (6.1.0~prealpha+git20260730.5ea9d77+ios8) iphoneos-arm64-rootless; urgency=medium
+
+  * Rebuilt against libtiff 4.7.2 (libtiff.6, was libtiff.5 4.2.0).
+
+ -- Xios <root@localhost>  Thu, 17 Dec 2026 14:39:13 +0100
+
+krita (6.1.0~prealpha+git20260730.5ea9d77+ios7) iphoneos-arm64-rootless; urgency=medium
+
+  * Qt 6.6-era compatibility patches dropped: Krita is built against Qt 6.10.3,
+    which has what they worked around (QStringView comparisons with string
+    literals, std::optional streaming in QDebug, QColorSpace::Bt2100Pq,
+    Q_DISABLE_COPY through every QtCore include) and passes the version checks
+    they raised. Patch 0003 keeps only its iOS print-dialog part.
+  * Linked against the ANGLE GLESv2 that qt6-base 6.10.3-2+ios9 now selects,
+    not OpenGLES.framework.
+  * Depends on qt6-base (>= 6.10.3).
+  * FFTW3 is switched off explicitly. Earlier builds had no FFTW because the
+    package was not in the sysroot (no libfftw3 in their load commands); the
+    stock libfftw3-dev now there ships FFTW3Config.cmake without the
+    FFTW3LibraryDepends.cmake it includes, which stops CMake configuring.
+  * Checked on the host: no OpenGLES.framework in any of the 157 Mach-O
+    files, all link the ANGLE GLESv2. Run on the iPad on 2026-12-08: canvas,
+    brush strokes, presets docker and a .kra save and reopen worked, and no
+    crash report was written.
+  * Earlier versions have no changelog entry.
+
+ -- Xios <root@localhost>  Tue, 08 Dec 2026 13:00:00 +0100

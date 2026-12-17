@@ -9,7 +9,7 @@ endif
 SUBPROJECTS += krita
 KRITA_COMMIT := 5ea9d77087eacc61ce4efa48d60ffe96fd3038ce
 KRITA_VERSION := 6.1.0~prealpha+git20260730.5ea9d77
-DEB_KRITA_V ?= $(KRITA_VERSION)+ios6
+DEB_KRITA_V ?= $(KRITA_VERSION)+ios8
 
 krita-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://invent.kde.org/graphics/krita/-/archive/$(KRITA_COMMIT)/krita-$(KRITA_COMMIT).tar.gz)
@@ -45,6 +45,7 @@ krita: krita-setup krita-support libtiff libwebp harfbuzz exiv2 fontconfig fribi
 		-DCMAKE_DISABLE_FIND_PACKAGE_KSeExpr=TRUE \
 		-DCMAKE_DISABLE_FIND_PACKAGE_KDcrawQt6=TRUE \
 		-DCMAKE_DISABLE_FIND_PACKAGE_GSL=TRUE \
+		-DCMAKE_DISABLE_FIND_PACKAGE_FFTW3=TRUE \
 		-DCMAKE_DISABLE_FIND_PACKAGE_OpenEXR=TRUE \
 		-DCMAKE_DISABLE_FIND_PACKAGE_HEIF=TRUE \
 		-DCMAKE_DISABLE_FIND_PACKAGE_JPEGXL=TRUE \
