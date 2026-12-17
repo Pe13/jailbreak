@@ -189,6 +189,38 @@ $(QT6_HOST_PATH)/libexec/qmlcachegen: $(QT6_HOST_PATH)/bin/qsb
 	rm -rf $(BUILD_WORK)/host-qtdeclarative-src $(BUILD_WORK)/host-qtdeclarative-build; \
 	echo "==> HOST Qt6 declarative tools installed"
 
+# Host Qt Linguist tools (lrelease, lconvert, lupdate; since 2026-12-07, PORT_REVIEW question 65).
+# ECM's ecm_install_po_files_as_qm() runs find_package(Qt6 COMPONENTS LinguistTools REQUIRED),
+# which a cross build resolves in QT_HOST_PATH (Qt6Config looks up *Tools packages there), and
+# turns each framework's poqm/*.po into .qm files. Without these, about 60 KDE recipes commented
+# the call out and shipped no Qt-style translations. The rest of qttools is not built on the host;
+# libclang (lupdate's C++ parser) is off, lupdate keeps its built-in parser.
+$(QT6_HOST_PATH)/bin/lrelease: $(QT6_HOST_PATH)/libexec/qmlcachegen
+	@if [ -x "$@" ]; then \
+		echo "Using previously built host-qttools ($@)."; \
+		exit 0; \
+	fi; \
+	echo "==> Building HOST Qt6 Linguist tools into $(QT6_HOST_PATH)..."; \
+	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),$(call QT6_MODULE_URL,qttools)); \
+	rm -rf $(BUILD_WORK)/host-qttools-src $(BUILD_WORK)/host-qttools-build; \
+	mkdir -p $(BUILD_WORK)/host-qttools-src $(BUILD_WORK)/host-qttools-build; \
+	tar -xf $(BUILD_SOURCE)/qttools-everywhere-src-$(QT6_VERSION).tar.xz -C $(BUILD_WORK)/host-qttools-src --strip-components=1; \
+	cd $(BUILD_WORK)/host-qttools-build && \
+		env CC="$(CC_FOR_BUILD)" CXX="$(CXX_FOR_BUILD)" CFLAGS="$(CFLAGS_FOR_BUILD)" CXXFLAGS="$(CXXFLAGS_FOR_BUILD)" LDFLAGS="$(LDFLAGS_FOR_BUILD)" \
+		cmake $(BUILD_WORK)/host-qttools-src -G Ninja \
+			-DCMAKE_BUILD_TYPE=Release \
+			-DCMAKE_INSTALL_PREFIX="$(QT6_HOST_PATH)" \
+			-DCMAKE_PREFIX_PATH="$(QT6_HOST_PATH)" \
+			-DQT_BUILD_EXAMPLES=OFF -DQT_BUILD_TESTS=OFF -DQT_BUILD_BENCHMARKS=OFF \
+			-DFEATURE_linguist=ON -DFEATURE_clang=OFF \
+			-DFEATURE_assistant=OFF -DFEATURE_designer=OFF -DFEATURE_distancefieldgenerator=OFF \
+			-DFEATURE_pixeltool=OFF -DFEATURE_qdoc=OFF -DFEATURE_qdbus=OFF -DFEATURE_qtdiag=OFF \
+			-DFEATURE_qtattributionsscanner=OFF -DFEATURE_qtplugininfo=OFF -DFEATURE_qev=OFF; \
+	ninja -C $(BUILD_WORK)/host-qttools-build install; \
+	rm -rf $(BUILD_WORK)/host-qttools-src $(BUILD_WORK)/host-qttools-build; \
+	test -x $@; \
+	echo "==> HOST Qt6 Linguist tools installed"
+
 $(QT6_HOST_PATH)/libexec/qtwaylandscanner: $(QT6_HOST_PATH)/libexec/moc
 	@if [ -x "$@" ]; then \
 		echo "Using previously built qtwaylandscanner ($@)."; \
@@ -218,6 +250,13 @@ else
 host-qtdeclarative: $(QT6_HOST_PATH)/libexec/qmlcachegen
 endif
 
+ifneq ($(wildcard $(QT6_HOST_PATH)/bin/lrelease),)
+host-qttools:
+	@echo "Using previously built host-qttools."
+else
+host-qttools: $(QT6_HOST_PATH)/bin/lrelease
+endif
+
 ifneq ($(wildcard $(QT6_HOST_PATH)/libexec/qtwaylandscanner),)
 host-qtwayland:
 	@echo "Using previously built host-qtwayland."
@@ -225,9 +264,9 @@ else
 host-qtwayland: host-qtbase
 endif
 
-host-qt6: host-qtbase host-qtshadertools host-qtdeclarative host-qtwayland
+host-qt6: host-qtbase host-qtshadertools host-qtdeclarative host-qtwayland host-qttools
 
 qt6-all: qtbase qtshadertools qtdeclarative qtwayland qtsvg qt5compat qtimageformats qtsensors qttools
 qt6-all-package: qtbase-package qtshadertools-package qtdeclarative-package qtwayland-package qtsvg-package qt5compat-package qtimageformats-package qtsensors-package qttools-package
 
-.PHONY: host-qtbase host-qtshadertools host-qtdeclarative host-qtwayland host-qt6 qt6-all qt6-all-package
+.PHONY: host-qtbase host-qtshadertools host-qtdeclarative host-qtwayland host-qttools host-qt6 qt6-all qt6-all-package
