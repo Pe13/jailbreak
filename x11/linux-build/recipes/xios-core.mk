@@ -5,7 +5,7 @@ endif
 # Meta package with no files: it installs the xios-core flavor through its dependencies.
 
 SUBPROJECTS += xios-core
-XIOS_CORE_VERSION := 0.1.14
+XIOS_CORE_VERSION := 0.1.15
 DEB_XIOS_CORE_V   ?= $(XIOS_CORE_VERSION)
 
 xios-core:

@@ -1,0 +1,7 @@
+xios-core (0.1.15) iphoneos-arm64-rootless; urgency=medium
+
+  * Depends on xios-cache-cleaner, which empties the caches under the prefix
+    when space is low.
+  * Versions before this one have no entry here.
+
+ -- Xios <root@localhost>  Thu, 17 Dec 2026 16:30:00 +0100
