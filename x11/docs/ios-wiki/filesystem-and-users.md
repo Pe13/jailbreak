@@ -72,6 +72,28 @@ sticky. Test binaries go in `/var/jb/var/mobile/tmp`: binaries are killed in `/v
 - **In code:** retest with fresh state before concluding a fix failed; move the old state
   aside, don't delete it.
 
+## iOS's cache cleaner doesn't know `/var/jb`
+
+- **You see:** `.cache` and `Library/Caches` under `/var/jb/var/mobile` only grow, and the cache
+  of an uninstalled program stays (3.9 GB on the owner's iPad, 2.3 GB of it from a removed
+  browser).
+- **Fact:** iOS empties an app's `Library/Caches` when space is low and the app isn't running
+  (Apple's documentation, below). CacheDelete does it: the `deleted` daemon and the services
+  listed in `/System/Library/CacheDelete`. None of those lists, and none of the five cleaner
+  programs read by the probe, names `/var/jb` or its volume; the app-cache service names
+  `/private/var/mobile/Containers/Data`. The prefix is on the Preboot volume, which shares its
+  free space with `/private/var`, so our caches use up the space iOS is trying to free.
+- **Source:** iOS 16.6, 2026-12-17: `cache-delete-paths.sh`,
+  `cache-delete-paths-results-2026-12-17.txt`. This is read from the programs' built-in paths.
+  **Unverified:** that a real purge leaves `/var/jb` alone (none was forced, since it would
+  empty the iOS apps' caches), and the code in the dyld shared cache or in other daemons'
+  plugins. A low-space purge with a marker file in our caches would check both.
+  Apple: [File System Programming Guide](https://developer.apple.com/library/archive/documentation/FileManagement/Conceptual/FileSystemProgrammingGuide/FileSystemOverview/FileSystemOverview.html),
+  [Reducing your app's disk usage](https://developer.apple.com/documentation/xcode/reducing-your-app-s-disk-usage).
+- **In code:** `xios-cache-cleaner` (a dependency of `xios-core`) does this for the prefix: hourly,
+  below 5 GB free. Put anything that can be rebuilt in `$XDG_CACHE_HOME` or `Library/Caches`, and
+  nothing else: those folders get emptied.
+
 ## Binaries run from `/var/jb/tmp` are killed
 
 - **You see:** a test binary dies at launch (SIGKILL, exit status 137, no output) when run

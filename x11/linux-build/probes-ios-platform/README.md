@@ -35,6 +35,7 @@ raw results (`*-results-<date>.txt` next to each source).
 | `jg-egl.c`, `ent-egl-wayland.c` | what the ANGLE display needs; two displays in one process | `gpu-and-egl.md` |
 | `jg-sbprobe4.c`, `jg-sbprobe2.c`, `jg-sblookup.c` | sandbox profiles (copies of `probes-ladybird-sandbox`) | `sandbox-profiles.md` |
 | `jg-macros.c` (build probe) | Apple target macros and SDK contents | `apple-target-in-upstream-code.md` |
+| `cache-delete-paths.sh` | the paths built into iOS's CacheDelete programs: no mention of `/var/jb` or Preboot (read-only, forces no purge; results 2026-12-17) | `filesystem-and-users.md` |
 
 The `*.xml` files are the entitlement sets the probes were signed with (named after the probe).
 Each source's header comment says how to build, sign and run it; `build.sh` builds only

@@ -1,0 +1,73 @@
+1. registered services (/System/Library/CacheDelete): 38
+com.apple.CacheDeleteMobileBackup.plist
+com.apple.DeletedHelper.plist
+com.apple.FileProvider.CacheDelete.plist
+com.apple.MobileAsset.plist
+com.apple.ReportMemoryException.CacheDelete.plist
+com.apple.TextInput.CacheDelete.plist
+com.apple.WebBookmarks.CacheDelete.plist
+com.apple.abm.CacheDelete.plist
+com.apple.aned.CacheDelete.plist
+com.apple.appstored.CacheDelete.plist
+com.apple.assetsd.CacheDelete.plist
+com.apple.bird.CacheDelete.plist
+com.apple.cache_delete_app_freezer.plist
+com.apple.cache_delete_user_managed_assets.plist
+com.apple.cloudd.CacheDelete.plist
+com.apple.coresymbolicationd.CacheDelete.plist
+com.apple.diskimagesiod.CacheDelete.plist
+com.apple.geod.cachedelete.plist
+com.apple.healthd.cachedelete.plist
+com.apple.imagent.CacheDelete.plist
+com.apple.itunesstored.CacheDelete.plist
+com.apple.logd.cachedelete.plist
+com.apple.medialibraryd.CacheDelete.plist
+com.apple.mobile.CacheDeleteAppContainerCaches.plist
+com.apple.mobile.CacheDeleteDaily.plist
+com.apple.mobile.CacheDeleteiBooks.plist
+com.apple.nsurlsessiond.cachedelete.plist
+com.apple.pasteboard.CacheDelete.plist
+com.apple.powerlog.CacheDelete.plist
+com.apple.quicklook.ThumbnailsAgent.CacheDelete.plist
+com.apple.replayd.CacheDelete.plist
+com.apple.revisiond.CacheDelete.plist
+com.apple.seymour.cachedelete.plist
+com.apple.siri.CacheDelete.plist
+com.apple.symptomsd-diag.CacheDelete.plist
+com.apple.sysdiagnose.CacheDelete.plist
+com.apple.triald.cachedelete.plist
+com.apple.voiced.CacheDelete.plist
+2. service lists naming the prefix or its volume:
+   none
+3. per program: size, mentions of /var/jb or preboot, container and Caches paths
+/System/Library/PrivateFrameworks/CacheDelete.framework/deleted: 582640 bytes, prefix mentions: 0
+   Library/Caches
+/System/Library/PrivateFrameworks/CacheDelete.framework/deleted_helper: 93600 bytes, prefix mentions: 0
+   /private/var/mobile/Library/Caches/com.apple.CacheDeleteAppContainerCaches.deathrow
+   /private/var/mobile/Library/Caches/com.apple.CacheDeleteAppContainerCaches.discardedCaches
+   /private/var/mobile/Library/Caches/com.apple.cache_delete/com.apple.CacheDeleteAppContainerCaches.discardedCaches
+   /tmp/
+/System/Library/CoreServices/CacheDeleteAppContainerCaches: 148672 bytes, prefix mentions: 0
+   /private/var/mobile/Containers/Data
+   /private/var/mobile/Library/Caches/com.apple.space_hog
+   /private/var/tmp
+   /private/var/vm
+   /private/var/vm/swapfile
+   Library/Caches
+   Library/Caches/
+/System/Library/CoreServices/CacheDeleteDaily: 113296 bytes, prefix mentions: 0
+   /private/var/mobile/Containers/Data
+   /private/var/mobile/Containers/Shared
+   /private/var/mobile/Library/Caches
+   /private/var/tmp
+/usr/libexec/dirs_cleaner: 54144 bytes, prefix mentions: 0
+   /tmp
+4. volumes (KB): same size and free space, different device
+   Filesystem 1024-blocks Available on
+   /dev/disk1s2 249983572 98429996 /private/var
+   /dev/disk1s5 249983572 98429996 /private/preboot
+5. /var/jb is on: /private/preboot
+6. last CacheDelete activity, and files over 30 days old still in our caches
+   Dec 17 15:21
+   /var/jb/var/mobile/.cache: 54
+   /var/jb/var/mobile/Library/Caches: 163
