@@ -1,3 +1,15 @@
+vim (9.2.1536+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * Update to 9.2.1536. Security fix (9.2.1533): heap buffer overflow when reading an
+    xchacha20 encrypted file with a line longer than a decryption block.
+  * 9.2.1534: the Wayland selection is released when Vim is suspended.
+  * 9.2.1536: libvterm (:terminal) updated to revision 847.
+  * Depend on the libraries vim links that were not declared: libz1,
+    libwayland0, libcairo2, libpango-1.0-0, libglib2.0-0, libharfbuzz0b, libpixman-1-0,
+    libgtkintl.
+
+ -- Xios <root@localhost>  Thu, 17 Dec 2026 04:00:00 +0100
+
 vim (9.2.1531+ios1) iphoneos-arm64-rootless; urgency=medium
 
   * Built here instead of taken from Procursus, which serves 9.0.1000: update to 9.2.1531

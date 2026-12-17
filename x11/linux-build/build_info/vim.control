@@ -2,7 +2,7 @@ Package: vim
 Version: @DEB_VIM_V@
 Architecture: @DEB_ARCH@
 Maintainer: @DEB_MAINTAINER@
-Depends: libncursesw6, xxd, libintl8, libsodium23
+Depends: libncursesw6, xxd, libintl8, libsodium23, libz1, libwayland0, libcairo2, libpango-1.0-0, libglib2.0-0, libharfbuzz0b, libpixman-1-0, libgtkintl
 Section: Text_Editors
 Priority: standard
 Description: Vi IMproved - enhanced vi editor
