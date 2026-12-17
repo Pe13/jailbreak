@@ -1,0 +1,6 @@
+xcb-proto (1.14.1) iphoneos-arm64-rootless; urgency=medium
+
+  * Built with the host's default Python instead of Python 3.11; same files.
+  * Earlier builds have no changelog entry.
+
+ -- Xios <root@localhost>  Thu, 17 Dec 2026 11:00:00 +0100

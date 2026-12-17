@@ -3,6 +3,7 @@ $(error Use the main Makefile)
 endif
 
 SUBPROJECTS      += xcb-proto
+# 1.17.0 needs a newer libxcb than 1.14, whose c_client.py stops at its enum parameters: bump both together.
 XCBPROTO_VERSION := 1.14.1
 DEB_XCBPROTO_V   ?= $(XCBPROTO_VERSION)
 
@@ -20,8 +21,11 @@ xcb-proto: xcb-proto-setup
 		$(DEFAULT_CONFIGURE_FLAGS) \
 		--disable-static \
 		am_cv_python_pythondir=$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/python3/dist-packages \
-		PYTHON="$(shell command -v python3.11 || command -v python3)"
+		PYTHON="$(shell command -v python3)"
+	# No byte-compiling: its 2020 py-compile needs Python's imp module (gone in 3.12), and the
+	# package drops __pycache__.
 	+$(MAKE) -C $(BUILD_WORK)/xcb-proto install \
+		am__py_compile=true \
 		DESTDIR=$(BUILD_STAGE)/xcb-proto
 	$(call AFTER_BUILD,copy)
 endif
