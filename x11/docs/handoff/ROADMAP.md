@@ -430,6 +430,13 @@ Not done: GPU (`-DBTOP_GPU=OFF`; needs IOReport), killing a process or changing 
 ### R27. KDE recipes and the X11 requirement of KF6WindowSystem (owner, 2026-12-02; right after R26's frame-copy fix)
 Since `kf6-windowsystem +ios2` (Xwayland) every consumer needs `-DAPPLE_FORCE_X11=ON` at configure (FIX_STRATEGIES 8.77); `xdg-desktop-portal-kde` broke on it. Go through every KDE recipe that finds KF6WindowSystem *before* each next rebuilds: add the flags, and check what X11 code they switch on in that package.
 
+### R31. libxcb and xcb-proto to 1.17 together (owner, 2026-12-17; not started)
+Both are at 1.14 (2020); upstream is at 1.17.0 for both. They have to move in one job: libxcb 1.14's `c_client.py` fails on xcb-proto 1.17 (`KeyError: 'xcb_report_level_t'`; tried 2026-12-17, so `xcb-proto` stayed at 1.14.1).
+- **Recipes:** `recipes/xcb-proto.mk` is ours. `libxcb.mk` is still Procursus's own (`makefiles/libxcb.mk`): take it over into `recipes/`, with changelogs. It makes 24 library packages and their `-dev` ones. Check its configure flags and file lists against 1.17 (new extension libraries such as `dbe`, dropped ones), and keep every library name the installed packages link.
+- **xcb-proto 1.17** installs its `.pc` file in `share/pkgconfig` instead of `lib/pkgconfig`: remove the old one from `build_base`, or the old version is found first.
+- **Who uses it:** libX11, cairo, Qt 6, KWin, mutter, libxkbcommon, ffmpeg, the `xcb-util` libraries and others. Compare the exported symbols of every library old against new before installing; with none gone, the dependents need no rebuild.
+- **Test on the iPad:** KDE and GNOME sessions start, an X11 program through Xwayland, clipboard between X11 and Wayland, and keyboard layouts. Keep the 1.14 debs at hand to go back.
+
 ### R17. Small cleanups
 - `libtiff` stays at 4.2.0 to match `libtiff5`; revisit only if something needs newer.
 - The iosc EGL shim's process-wide display cache (4ef068ab) may be unnecessary: its reason (ANGLE refusing a second Metal display) didn't reproduce in probes (`x11/docs/ios-wiki/gpu-and-egl.md`). If it still looks useless, remove it the next time the shim is rebuilt, and check a KDE launch.
