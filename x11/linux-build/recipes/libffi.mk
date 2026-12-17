@@ -3,13 +3,17 @@ $(error Use the main Makefile)
 endif
 
 STRAPPROJECTS  += libffi
-LIBFFI_VERSION := 3.7.1
-DEB_LIBFFI_V   ?= $(LIBFFI_VERSION)+ios4
+LIBFFI_VERSION := 3.8.3
+DEB_LIBFFI_V   ?= $(LIBFFI_VERSION)+ios1
 
 libffi-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://github.com/libffi/libffi/releases/download/v$(LIBFFI_VERSION)/libffi-$(LIBFFI_VERSION).tar.gz)
 	$(call EXTRACT_TAR,libffi-$(LIBFFI_VERSION).tar.gz,libffi-$(LIBFFI_VERSION),libffi)
 	$(call DO_PATCH,libffi,libffi,-p1)
+	# Patch 0001 changes the size of a trampoline table. An upstream two-page size that it missed would free part of one.
+	if grep -nE 'PAGE_MAX_SIZE \* 2|2 \* PAGE_MAX_SIZE' $(BUILD_WORK)/libffi/src/closures.c; then \
+		echo "libffi: closures.c has a table size patch 0001 doesn't cover"; exit 1; \
+	fi
 	# A compile-time prefix: libffi sits under nearly everything, so it takes no libroot dependency.
 	sed -i 's|@MEMO_PREFIX@|$(MEMO_PREFIX)|g; s|@MEMO_SUB_PREFIX@|$(MEMO_SUB_PREFIX)|g' $(BUILD_WORK)/libffi/src/closures.c
 

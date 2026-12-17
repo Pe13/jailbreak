@@ -1,9 +1,15 @@
 Remap the whole __TEXT of a small trampoline dylib, as libffi PR #621 and Apple do.
 iOS drops execute permission from a single remapped code page.
 
+Every vm_deallocate of a table uses FFI_TRAMPOLINE_ALLOC_SIZE: a table here is the config
+page plus the dylib's __TEXT, not upstream's two pages. After a libffi update, check for new
+uses of "PAGE_MAX_SIZE * 2" in closures.c (3.8 added two, in the out-of-memory paths). The
+recipe fails the build if one is left. Checked against Apple's libffi-40 (2026-12-17): same
+mechanism.
+
 --- a/src/closures.c
 +++ b/src/closures.c
-@@ -170,7 +170,47 @@
+@@ -176,7 +176,47 @@
  #include <stdio.h>
  #include <stdlib.h>
  
@@ -52,7 +58,7 @@ iOS drops execute permission from a single remapped code page.
  
  typedef struct ffi_trampoline_table ffi_trampoline_table;
  typedef struct ffi_trampoline_table_entry ffi_trampoline_table_entry;
-@@ -207,52 +247,37 @@
+@@ -213,58 +253,43 @@
    ffi_trampoline_table *table;
    vm_address_t config_page;
    vm_address_t trampoline_page;
@@ -122,7 +128,23 @@ iOS drops execute permission from a single remapped code page.
  
    /* We have valid trampoline and config pages */
    table = calloc (1, sizeof (ffi_trampoline_table));
-@@ -292,7 +317,7 @@
+   if (table == NULL)
+     {
+-      vm_deallocate (mach_task_self (), config_page, PAGE_MAX_SIZE * 2);
++      vm_deallocate (mach_task_self (), config_page, FFI_TRAMPOLINE_ALLOC_SIZE);
+       return NULL;
+     }
+   table->free_count = FFI_TRAMPOLINE_COUNT;
+@@ -275,7 +300,7 @@
+     calloc (FFI_TRAMPOLINE_COUNT, sizeof (ffi_trampoline_table_entry));
+   if (table->free_list_pool == NULL)
+     {
+-      vm_deallocate (mach_task_self (), config_page, PAGE_MAX_SIZE * 2);
++      vm_deallocate (mach_task_self (), config_page, FFI_TRAMPOLINE_ALLOC_SIZE);
+       free (table);
+       return NULL;
+     }
+@@ -309,7 +334,7 @@
      table->next->prev = table->prev;
  
    /* Deallocate pages */
@@ -133,7 +155,7 @@ iOS drops execute permission from a single remapped code page.
    free (table->free_list_pool);
 --- a/src/aarch64/ffi.c
 +++ b/src/aarch64/ffi.c
-@@ -940,7 +940,7 @@
+@@ -1013,7 +1013,7 @@
  #  ifdef HAVE_ARM64E_PTRAUTH
    codeloc = ptrauth_auth_data(codeloc, ptrauth_key_function_pointer, 0);
  #  endif

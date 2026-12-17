@@ -1,0 +1,14 @@
+libffi8 (3.8.3+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * Update from 3.7.1 to 3.8.3. Security fixes that apply to arm64 iOS: a heap
+    use-after-free in the closure allocator once a process has more than one
+    trampoline table, over 1024 live closures (GHSA-23hx-9rxv-9qfp), and wrong
+    stack placement of large by-value structs (GHSA-h52h-3759-xqm4,
+    GHSA-vg77-j273-647r, GHSA-wc36-xxj4-cxh5). New: FFI_TYPE_VECTOR and
+    ffi_call_plan_size. The library name stays libffi.8.
+  * Patch 0001 (trampolines in their own dylib) rebased. The two out-of-memory
+    paths added in 3.8 now free a whole trampoline table. The build stops if a
+    later version adds another place with upstream's table size.
+  * Earlier versions have no changelog entries.
+
+ -- Xios <root@localhost>  Thu, 17 Dec 2026 14:37:06 +0100
