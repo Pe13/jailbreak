@@ -1,0 +1,32 @@
+swayimg: compile the folder monitor (inotify) with the SDK's libc++.
+
+libinotify-kqueue gives iOS sys/inotify.h, so meson turns HAVE_INOTIFY on and
+fsmonitor.cpp is compiled. The SDK's libc++ has no std::views::keys, and its
+std::filesystem::path takes no char[0] (inotify_event's flexible name), so both are
+written the plain way. Both can go when swayimg builds with a newer libc++.
+
+Not covered: iOS's kqueue reports no close events, so IN_CLOSE_WRITE never arrives and a
+file overwritten in place is not reloaded. Added, removed and renamed files are seen.
+
+--- a/src/fsmonitor.cpp
++++ b/src/fsmonitor.cpp
+@@ -36,8 +36,8 @@
+ FsMonitor::~FsMonitor()
+ {
+     if (fd != -1) {
+-        for (const auto& wd : std::views::keys(fds)) {
+-            inotify_rm_watch(fd, wd);
++        for (const auto& it : fds) {
++            inotify_rm_watch(fd, it.first);
+         }
+         close(fd);
+     }
+@@ -131,7 +131,7 @@
+     // compose full path
+     std::filesystem::path path = it->second;
+     if (event->len) {
+-        path /= event->name;
++        path /= static_cast<const char*>(event->name);
+     }
+ 
+     // send app event

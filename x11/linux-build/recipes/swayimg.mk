@@ -8,7 +8,7 @@ endif
 
 SUBPROJECTS    += swayimg
 SWAYIMG_VERSION := 5.4
-DEB_SWAYIMG_V   ?= $(SWAYIMG_VERSION)+ios2
+DEB_SWAYIMG_V   ?= $(SWAYIMG_VERSION)+ios4
 
 swayimg-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://github.com/artemsen/swayimg/archive/refs/tags/v$(SWAYIMG_VERSION).tar.gz)
@@ -38,7 +38,7 @@ ifneq ($(wildcard $(BUILD_WORK)/swayimg/.build_complete),)
 swayimg:
 	@echo "Using previously built swayimg."
 else
-swayimg: swayimg-setup wayland wayland-protocols libxkbcommon fontconfig freetype luajit epoll-shim libfmt libpng16 libjpeg-turbo
+swayimg: swayimg-setup wayland wayland-protocols libxkbcommon fontconfig freetype luajit epoll-shim libfmt libpng16 libjpeg-turbo libgif libtiff libwebp librsvg exiv2 libinotify-kqueue
 	cd $(BUILD_WORK)/swayimg/build && \
 		printf "[binaries]\npkg-config = 'pkg-config'\npkgconfig = 'pkg-config'\n[built-in options]\npkg_config_path = ['$(WAYLAND_NATIVE_ROOT)/lib/pkgconfig']\n" > native.txt && \
 		PATH="$(WAYLAND_NATIVE_ROOT)/bin:$$PATH" meson \
@@ -51,18 +51,18 @@ swayimg: swayimg-setup wayland wayland-protocols libxkbcommon fontconfig freetyp
 		-Dcompositor=disabled \
 		-Dpng=enabled \
 		-Djpeg=enabled \
-		-Dgif=disabled \
+		-Dgif=enabled \
 		-Dexr=disabled \
 		-Dheif=disabled \
 		-Davif=disabled \
 		-Djp2=disabled \
 		-Djxl=disabled \
-		-Dsvg=disabled \
-		-Dtiff=disabled \
+		-Dsvg=enabled \
+		-Dtiff=enabled \
 		-Dsixel=disabled \
 		-Draw=disabled \
-		-Dwebp=disabled \
-		-Dexif=disabled \
+		-Dwebp=enabled \
+		-Dexif=enabled \
 		-Dbash=disabled \
 		-Dzsh=disabled \
 		-Ddesktop=true \

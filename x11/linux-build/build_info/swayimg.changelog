@@ -1,0 +1,19 @@
+swayimg (5.4+ios4) iphoneos-arm64-rootless; urgency=medium
+
+  * Rebuilt against libtiff 4.7.2 (libtiff.6, was libtiff.5 4.2.0).
+  * An open folder is watched (libinotify-kqueue): images added to it or removed
+    from it are noticed. A file overwritten in place is not reloaded, because
+    iOS reports no close events. Patch 0006 makes that code compile.
+
+ -- Xios <root@localhost>  Thu, 17 Dec 2026 14:39:13 +0100
+
+swayimg (5.4+ios3) iphoneos-arm64-rootless; urgency=medium
+
+  * GIF, SVG (librsvg), TIFF, WebP and EXIF orientation (exiv2) are enabled
+    (owner, 2026-12-06, port review S1 question). The libraries were already in
+    the sysroot except giflib, which is now built from Procursus's libgif recipe.
+  * Patch 0005: the SVG loader's RSVG_UNIT_CH case (librsvg 2.58+) is built only
+    when librsvg has it; the sysroot's is 2.56.6.
+
+ -- Xios <root@localhost>  Sun, 06 Dec 2026 05:10:00 +0100
+

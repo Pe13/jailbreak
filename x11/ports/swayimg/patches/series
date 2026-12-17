@@ -1,3 +1,5 @@
 0001-ios-darwin-portability.patch
 0003-ios-libcxx-format-compat.patch
 0004-ios-pipe2-compat.patch
+0005-librsvg-unit-ch-version-guard.patch
+0006-fsmonitor-sdk-libcxx.patch

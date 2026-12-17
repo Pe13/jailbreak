@@ -1,0 +1,21 @@
+swayimg: build the SVG loader against librsvg older than 2.58.
+
+svg.cpp names RSVG_UNIT_CH, which librsvg added in 2.58; the sysroot has 2.56.6, so
+the loader failed with "use of undeclared identifier RSVG_UNIT_CH". The case is now
+built only when librsvg has it. Older librsvg never reports that unit.
+
+diff -ruN a/src/formats/svg.cpp b/src/formats/svg.cpp
+--- a/src/formats/svg.cpp	2026-12-06 10:31:28.656749559 +0100
++++ b/src/formats/svg.cpp	2026-12-06 10:31:28.668964638 +0100
+@@ -169,9 +169,11 @@
+                 case RSVG_UNIT_PC:
+                     units = "pc";
+                     break;
++#if LIBRSVG_CHECK_VERSION(2, 58, 0) /* RSVG_UNIT_CH is new in 2.58 */
+                 case RSVG_UNIT_CH:
+                     units = "ch";
+                     break;
++#endif
+             }
+         } else if (viewbox_ok) {
+             svg_w.length = viewbox.width;
