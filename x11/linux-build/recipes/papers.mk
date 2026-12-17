@@ -13,7 +13,7 @@ endif
 SUBPROJECTS      += papers
 PAPERS_MAJOR_V   := 46
 PAPERS_VERSION   := 46.2
-DEB_PAPERS_V     ?= $(PAPERS_VERSION)+ios1
+DEB_PAPERS_V     ?= $(PAPERS_VERSION)+ios3
 PAPERS_BIN       := $(BUILD_WORK)/papers/.bin
 PAPERS_RUSTFLAGS := -Clink-arg=-B$(PAPERS_BIN)/ -Clink-arg=-isysroot -Clink-arg=$(TARGET_SYSROOT) -Clink-arg=-miphoneos-version-min=16.0 -L$(BUILD_BASE)$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib -Clink-arg=-rpath -Clink-arg=$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib -Clink-arg=-liosexec -Clink-arg=-framework -Clink-arg=CoreFoundation -Clink-arg=-liconv
 
@@ -62,7 +62,7 @@ papers:
 else
 # Deps (gtk4/libadwaita/poppler-glib/exempi/gsettings-desktop-schemas) pre-staged in build_base;
 # the driver sequences poppler/exempi before papers. No make-level prereqs.
-papers: papers-setup cairo exempi gdk-pixbuf graphene gtk4 libadwaita poppler
+papers: papers-setup cairo exempi gdk-pixbuf graphene gtk4 libadwaita poppler libtiff libarchive
 	mkdir -p $(PAPERS_BIN)
 	ln -sf $$(command -v $(GNU_HOST_TRIPLE)-ld) $(PAPERS_BIN)/ld || true
 	cd $(BUILD_WORK)/papers/build && meson \
@@ -75,10 +75,10 @@ papers: papers-setup cairo exempi gdk-pixbuf graphene gtk4 libadwaita poppler
 		-Dnautilus=false \
 		-Dpdf=enabled \
 		-Dps=disabled \
-		-Dtiff=disabled \
+		-Dtiff=enabled \
 		-Ddjvu=disabled \
 		-Dxps=disabled \
-		-Dcomics=disabled \
+		-Dcomics=enabled \
 		-Dkeyring=disabled \
 		-Dgtk_unix_print=disabled \
 		..
