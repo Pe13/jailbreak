@@ -10,12 +10,11 @@ endif
 
 SUBPROJECTS += kfilemetadata
 KFILEMETADATA_VERSION = $(KF6_VERSION)
-DEB_KFILEMETADATA_V ?= $(KFILEMETADATA_VERSION)+ios3
+DEB_KFILEMETADATA_V ?= $(KFILEMETADATA_VERSION)+ios4
 
-kfilemetadata-setup: setup
+kfilemetadata-setup: setup host-qttools
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),$(call KF6_URL,kfilemetadata))
 	$(call EXTRACT_TAR,kfilemetadata-$(KF6_VERSION).tar.xz,kfilemetadata-$(KF6_VERSION),kfilemetadata)
-	sed -i '/^[[:space:]]*ecm_install_po_files_as_qm(/s/^/# ios-bringup-no-linguist: /' $(BUILD_WORK)/kfilemetadata/CMakeLists.txt
 	$(call QT6_WRITE_IOSEXEC_FIXUP)
 	$(call QT6_RM_SHADOW_HEADERS)
 

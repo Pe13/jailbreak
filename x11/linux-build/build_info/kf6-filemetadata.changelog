@@ -1,0 +1,6 @@
+kf6-filemetadata (6.30.0+ios4) iphoneos-arm64-rootless; urgency=medium
+
+  * Rebuilt against poppler 26.12.0 (libpoppler.167, was libpoppler.154).
+  * Earlier versions have no changelog entry.
+
+ -- Xios <root@localhost>  Thu, 17 Dec 2026 02:14:32 +0100
