@@ -3,35 +3,57 @@ $(error Use the main Makefile)
 endif
 
 SUBPROJECTS   += cairo
-CAIRO_VERSION := 1.16.0
-DEB_CAIRO_V   ?= $(CAIRO_VERSION)-3+ios1
+CAIRO_VERSION := 1.18.6
+DEB_CAIRO_V   ?= $(CAIRO_VERSION)+ios1
 
+# No autotools since 1.17.8. FreeType and fontconfig are off by default on Darwin, so they are named.
+# Quartz needs ApplicationServices (macOS only). Upstream sets the dylibs' compatibility version to
+# 1.0 (1.16 had 11603); iOS 16's dyld doesn't compare it (measured on the iPad, 2026-12-17).
 cairo-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://cairographics.org/releases/cairo-$(CAIRO_VERSION).tar.xz)
 	$(call EXTRACT_TAR,cairo-$(CAIRO_VERSION).tar.xz,cairo-$(CAIRO_VERSION),cairo)
+	mkdir -p $(BUILD_WORK)/cairo/build
+	echo -e "[host_machine]\n \
+	system = 'darwin'\n \
+	cpu_family = '$(shell echo $(GNU_HOST_TRIPLE) | cut -d- -f1)'\n \
+	cpu = '$(MEMO_ARCH)'\n \
+	endian = 'little'\n \
+	[properties]\n \
+	root = '$(BUILD_BASE)'\n \
+	needs_exe_wrapper = true\n \
+	ipc_rmid_deferred_release = false\n \
+	[built-in options]\n \
+	prefix ='$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)'\n \
+	[binaries]\n \
+	c = '$(CC)'\n \
+	cpp = '$(CXX)'\n \
+	pkgconfig = '$(BUILD_TOOLS)/cross-pkg-config'\n" > $(BUILD_WORK)/cairo/build/cross.txt
 
 ifneq ($(wildcard $(BUILD_WORK)/cairo/.build_complete),)
 cairo:
 	@echo "Using previously built cairo."
 else
 cairo: cairo-setup freetype gettext fontconfig glib2.0 libpng16 liblzo2 libpixman libxcb libxrender libx11 libxext
-	sed -i 's/SUBDIRS += boilerplate test perf//' $(BUILD_WORK)/cairo/Makefile.am
-	cd $(BUILD_WORK)/cairo && ./autogen.sh \
-		$(DEFAULT_CONFIGURE_FLAGS) \
-		--enable-pdf \
-		--enable-ps \
-		--enable-png \
-		--enable-tee \
-		--enable-pref-utils \
-		--enable-svg \
-		--enable-xcb \
-		--enable-xlib \
-		--enable-gobject
-	sed -i 's/boilerplate test perf//' $(BUILD_WORK)/cairo/Makefile
-	+$(MAKE) -C $(BUILD_WORK)/cairo \
-		CFLAGS="$(CFLAGS) -I$(BUILD_BASE)$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/glib-2.0/include"
-	+$(MAKE) -C $(BUILD_WORK)/cairo install \
-		DESTDIR=$(BUILD_STAGE)/cairo
+	cd $(BUILD_WORK)/cairo/build && meson setup \
+		--cross-file cross.txt \
+		-Ddefault_library=both \
+		-Dfontconfig=enabled \
+		-Dfreetype=enabled \
+		-Dpng=enabled \
+		-Dzlib=enabled \
+		-Dtee=enabled \
+		-Dxcb=enabled \
+		-Dxlib=enabled \
+		-Dglib=enabled \
+		-Dlzo=enabled \
+		-Dquartz=disabled \
+		-Ddwrite=disabled \
+		-Dspectre=disabled \
+		-Dsymbol-lookup=disabled \
+		-Dtests=disabled \
+		..
+	+ninja -C $(BUILD_WORK)/cairo/build
+	+DESTDIR="$(BUILD_STAGE)/cairo" ninja -C $(BUILD_WORK)/cairo/build install
 	$(call AFTER_BUILD,copy)
 endif
 

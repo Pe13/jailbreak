@@ -1,0 +1,12 @@
+libcairo2 (1.18.6+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * Update from 1.16.0, because poppler 26.05 and later need cairo 1.18:
+    COLRv1 and SVG colour fonts, colour fonts in PDF output, fixes for
+    overflows and malformed input.
+  * Built with meson (upstream removed autotools). Same surface and font
+    backends as before; upstream removed its GL and other long-disabled
+    backends and the cairo-sphinx tool, none of which we shipped.
+  * libcairo2-dev gains cairo-script-interpreter.pc.
+  * Earlier versions have no changelog entry.
+
+ -- Xios <root@localhost>  Thu, 17 Dec 2026 02:11:21 +0100
