@@ -5,6 +5,7 @@ Maintainer: @DEB_MAINTAINER@
 Section: Libraries
 Priority: optional
 Homepage: https://github.com/libsdl-org/SDL_image
-Depends: xios-sdl2, libpng16-16, libjpeg62-turbo
+Depends: xios-sdl2, libpng16-16, libjpeg62-turbo, libtiff6, libwebp7
 Description: SDL2 image loading library for Xios games
- SDL2_image with PNG, JPEG, BMP, TGA, and native Xios SDL2 support.
+ SDL2_image with PNG, JPEG, TIFF, WebP, SVG, GIF, BMP, TGA and the other built-in
+ formats, over Xios SDL2.

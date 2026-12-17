@@ -3,8 +3,11 @@ $(error Use the main Makefile)
 endif
 
 SUBPROJECTS        += sdl2-image
+# Every format that needs no missing library is on: the built-in decoders (GIF, LBM, PCX, PNM, QOI, SVG,
+# XCF, XPM, XV) and TIFF and WebP through the packaged libtiff and libwebp. AVIF and JXL (no packaged
+# library) stay off.
 SDL2_IMAGE_VERSION := 2.8.12
-DEB_SDL2_IMAGE_V   ?= $(SDL2_IMAGE_VERSION)+ios1
+DEB_SDL2_IMAGE_V   ?= $(SDL2_IMAGE_VERSION)+ios3
 
 sdl2-image-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://github.com/libsdl-org/SDL_image/releases/download/release-$(SDL2_IMAGE_VERSION)/SDL2_image-$(SDL2_IMAGE_VERSION).tar.gz)
@@ -16,7 +19,7 @@ ifneq ($(wildcard $(BUILD_WORK)/sdl2-image/.build_complete),)
 sdl2-image:
 	@echo "Using previously built SDL2_image."
 else
-sdl2-image: sdl2-image-setup sdl2
+sdl2-image: sdl2-image-setup sdl2 libtiff libwebp
 	cd $(BUILD_WORK)/sdl2-image/build && cmake .. -G Ninja \
 		$(DEFAULT_CMAKE_FLAGS) \
 		-DCMAKE_BUILD_TYPE=Release \
@@ -29,21 +32,21 @@ sdl2-image: sdl2-image-setup sdl2
 		-DSDL2IMAGE_BACKEND_IMAGEIO=OFF \
 		-DSDL2IMAGE_AVIF=OFF \
 		-DSDL2IMAGE_BMP=ON \
-		-DSDL2IMAGE_GIF=OFF \
+		-DSDL2IMAGE_GIF=ON \
 		-DSDL2IMAGE_JPG=ON \
 		-DSDL2IMAGE_JXL=OFF \
-		-DSDL2IMAGE_LBM=OFF \
-		-DSDL2IMAGE_PCX=OFF \
+		-DSDL2IMAGE_LBM=ON \
+		-DSDL2IMAGE_PCX=ON \
 		-DSDL2IMAGE_PNG=ON \
-		-DSDL2IMAGE_PNM=OFF \
-		-DSDL2IMAGE_QOI=OFF \
-		-DSDL2IMAGE_SVG=OFF \
+		-DSDL2IMAGE_PNM=ON \
+		-DSDL2IMAGE_QOI=ON \
+		-DSDL2IMAGE_SVG=ON \
 		-DSDL2IMAGE_TGA=ON \
-		-DSDL2IMAGE_TIF=OFF \
-		-DSDL2IMAGE_WEBP=OFF \
-		-DSDL2IMAGE_XCF=OFF \
-		-DSDL2IMAGE_XPM=OFF \
-		-DSDL2IMAGE_XV=OFF
+		-DSDL2IMAGE_TIF=ON \
+		-DSDL2IMAGE_WEBP=ON \
+		-DSDL2IMAGE_XCF=ON \
+		-DSDL2IMAGE_XPM=ON \
+		-DSDL2IMAGE_XV=ON
 	+ninja -C $(BUILD_WORK)/sdl2-image/build
 	+DESTDIR="$(BUILD_STAGE)/sdl2-image" ninja -C $(BUILD_WORK)/sdl2-image/build install
 	$(call AFTER_BUILD,copy)
