@@ -27,6 +27,7 @@ gobject-introspection-setup: setup
 	endian = 'little'\n \
 	[properties]\n \
 	root = '$(BUILD_BASE)'\n \
+	sys_root = '$(BUILD_BASE)$(MEMO_PREFIX)'\n \
 	needs_exe_wrapper = true\n \
 	[built-in options]\n \
 	prefix ='$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)'\n \
@@ -40,7 +41,8 @@ ifneq ($(wildcard $(BUILD_WORK)/gobject-introspection/.build_complete),)
 gobject-introspection:
 	@echo "Using previously built gobject-introspection."
 else
-gobject-introspection: gobject-introspection-setup glib2.0 libffi
+# sys_root in cross.txt: where meson (1.12) looks for the target Python's headers, python-3.14.pc.
+gobject-introspection: gobject-introspection-setup glib2.0 libffi python3.14
 	cd $(BUILD_WORK)/gobject-introspection/build && meson \
 		--cross-file cross.txt \
 		-Dbuild_introspection_data=false \
