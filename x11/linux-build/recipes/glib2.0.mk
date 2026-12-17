@@ -3,9 +3,10 @@ $(error Use the main Makefile)
 endif
 
 SUBPROJECTS     += glib2.0
-GLIB2.0_MAJOR_V := 2.78
-GLIB2.0_VERSION := $(GLIB2.0_MAJOR_V).0
-DEB_GLIB2.0_V   ?= $(GLIB2.0_VERSION)+ios4
+GLIB2.0_MAJOR_V := 2.90
+GLIB2.0_VERSION := $(GLIB2.0_MAJOR_V).2
+DEB_GLIB2.0_V   ?= $(GLIB2.0_VERSION)+ios1
+# Needs meson >= 1.4.
 
 glib2.0-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://ftp.gnome.org/pub/gnome/sources/glib/$(GLIB2.0_MAJOR_V)/glib-$(GLIB2.0_VERSION).tar.xz)
@@ -14,6 +15,7 @@ glib2.0-setup: setup
 	mkdir -p $(BUILD_WORK)/glib2.0/build
 	echo -e "[host_machine]\n \
 	system = 'darwin'\n \
+	subsystem = 'ios'\n \
 	cpu_family = '$(shell echo $(GNU_HOST_TRIPLE) | cut -d- -f1)'\n \
 	cpu = '$(MEMO_ARCH)'\n \
 	endian = 'little'\n \
@@ -30,7 +32,9 @@ glib2.0-setup: setup
 	cpp = '$(CXX)'\n \
 	pkgconfig = '$(BUILD_TOOLS)/cross-pkg-config'\n" > $(BUILD_WORK)/glib2.0/build/cross.txt
 
-ifneq ($(wildcard $(BUILD_TOOLS)/gdbus-codegen),)
+# The stamp makes a glib version change rebuild the tool: it must match the target's glib.
+GDBUS_CODEGEN_STAMP := $(BUILD_TOOLS)/.gdbus-codegen-$(GLIB2.0_VERSION)
+ifneq ($(and $(wildcard $(BUILD_TOOLS)/gdbus-codegen),$(wildcard $(GDBUS_CODEGEN_STAMP))),)
 $(BUILD_TOOLS)/gdbus-codegen:
 else
 $(BUILD_TOOLS)/gdbus-codegen: glib2.0-setup
@@ -45,6 +49,7 @@ $(BUILD_TOOLS)/gdbus-codegen: glib2.0-setup
 	python3 -m zipapp $$d -o $@ -p "/usr/bin/env python3"; \
 	chmod +x $@; \
 	rm -rf $$d
+	touch $(GDBUS_CODEGEN_STAMP)
 endif
 
 ifneq ($(wildcard $(BUILD_WORK)/glib2.0/.build_complete),)
@@ -52,9 +57,12 @@ glib2.0: $(BUILD_TOOLS)/gdbus-codegen
 	@echo "Using previously built glib2.0."
 else
 glib2.0: glib2.0-setup $(BUILD_TOOLS)/gdbus-codegen gettext pcre2 libffi zlib
-	cd $(BUILD_WORK)/glib2.0/build && meson \
+	cd $(BUILD_WORK)/glib2.0/build && meson setup \
 		--cross-file cross.txt \
-		-Ddtrace=false \
+		-Ddtrace=disabled \
+		-Dintrospection=disabled \
+		-Dtests=false \
+		-Dman-pages=enabled \
 		-Dbsymbolic_functions=false \
 		-Dlibelf=disabled \
 		..
@@ -67,25 +75,42 @@ endif
 
 glib2.0-package: glib2.0-stage
 	# glib2.0.mk Package Structure
-	rm -rf $(BUILD_DIST)/libglib2.0-{0,bin,dev{,-bin}}
+	rm -rf $(BUILD_DIST)/libglib2.0-{0,bin,dev{,-bin}} $(BUILD_DIST)/libgirepository-2.0-{0,dev} $(BUILD_DIST)/girepository-tools
 	mkdir -p $(BUILD_DIST)/libglib2.0-0/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/{lib,libexec,share} \
 		$(BUILD_DIST)/libglib2.0-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/{lib,share/glib-2.0} \
 		$(BUILD_DIST)/libglib2.0-bin/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/{bin,share} \
 		$(BUILD_DIST)/libglib2.0-dev-bin/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/{bin,share/glib-2.0}
 
 	# glib2.0.mk Prep libglib2.0-0
-	cp -a $(BUILD_STAGE)/glib2.0/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/*2.0.0.dylib $(BUILD_DIST)/libglib2.0-0/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib
+	cp -a $(BUILD_STAGE)/glib2.0/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/lib{gio,glib,gmodule,gobject,gthread}-2.0.0.dylib $(BUILD_DIST)/libglib2.0-0/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib
 	cp -a $(BUILD_STAGE)/glib2.0/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/libexec/gio-launch-desktop $(BUILD_DIST)/libglib2.0-0/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/libexec
 	cp -a $(BUILD_STAGE)/glib2.0/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share/locale $(BUILD_DIST)/libglib2.0-0/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share
 
+	# glib2.0.mk Prep libgirepository-2.0-0, libgirepository-2.0-dev and girepository-tools (in GLib since 2.80;
+	# gobject-introspection's libgirepository-1.0 is another library and stays)
+	mkdir -p $(BUILD_DIST)/libgirepository-2.0-0/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib \
+		$(BUILD_DIST)/libgirepository-2.0-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/{include/glib-2.0,lib/pkgconfig} \
+		$(BUILD_DIST)/girepository-tools/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/{bin,share/man/man1}
+	cp -a $(BUILD_STAGE)/glib2.0/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/libgirepository-2.0.0.dylib $(BUILD_DIST)/libgirepository-2.0-0/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib
+	cp -a $(BUILD_STAGE)/glib2.0/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/libgirepository-2.0.dylib $(BUILD_DIST)/libgirepository-2.0-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib
+	cp -a $(BUILD_STAGE)/glib2.0/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/pkgconfig/girepository-2.0.pc $(BUILD_DIST)/libgirepository-2.0-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/pkgconfig
+	cp -a $(BUILD_STAGE)/glib2.0/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/include/glib-2.0/girepository $(BUILD_DIST)/libgirepository-2.0-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/include/glib-2.0
+	cp -a $(BUILD_STAGE)/glib2.0/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/bin/gi-{compile-repository,decompile-typelib,inspect-typelib} $(BUILD_DIST)/girepository-tools/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/bin
+	cp -a $(BUILD_STAGE)/glib2.0/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share/man/man1/gi-{compile-repository,decompile-typelib,inspect-typelib}.1* $(BUILD_DIST)/girepository-tools/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share/man/man1
+
 	# glib2.0.mk Prep libglib2.0-dev
-	cp -a $(BUILD_STAGE)/glib2.0/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/include $(BUILD_DIST)/libglib2.0-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/
-	cp -a $(BUILD_STAGE)/glib2.0/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/!(*2.0.0*) $(BUILD_DIST)/libglib2.0-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/
+	mkdir -p $(BUILD_DIST)/libglib2.0-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/{include/glib-2.0,lib/pkgconfig}
+	cp -a $(BUILD_STAGE)/glib2.0/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/include/!(glib-2.0) $(BUILD_DIST)/libglib2.0-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/include/
+	cp -a $(BUILD_STAGE)/glib2.0/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/include/glib-2.0/!(girepository) $(BUILD_DIST)/libglib2.0-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/include/glib-2.0/
+	cp -a $(BUILD_STAGE)/glib2.0/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/!(*2.0.0*|libgirepository*|pkgconfig) $(BUILD_DIST)/libglib2.0-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/
+	cp -a $(BUILD_STAGE)/glib2.0/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/pkgconfig/!(girepository*) $(BUILD_DIST)/libglib2.0-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/pkgconfig/
 	cp -a $(BUILD_STAGE)/glib2.0/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share/{gdb,gettext} $(BUILD_DIST)/libglib2.0-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share/
-	cp -a $(BUILD_STAGE)/glib2.0/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share/glib-2.0/{gdb,schemas,valgrind} $(BUILD_DIST)/libglib2.0-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share/glib-2.0
+	cp -a $(BUILD_STAGE)/glib2.0/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share/glib-2.0/{dtds,gdb,schemas,valgrind} $(BUILD_DIST)/libglib2.0-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share/glib-2.0
 
 	# glib2.0.mk Prep libglib2.0-bin
-	cp -a $(BUILD_STAGE)/glib2.0/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/bin/{gdbus,gio,gresource,gsettings,glib-compile-schemas} $(BUILD_DIST)/libglib2.0-bin/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/bin
+	cp -a $(BUILD_STAGE)/glib2.0/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/bin/{gapplication,gdbus,gio,gio-querymodules,gresource,gsettings,glib-compile-schemas} $(BUILD_DIST)/libglib2.0-bin/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/bin
+	mkdir -p $(BUILD_DIST)/libglib2.0-bin/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share/man/man1
+	cp -a $(BUILD_STAGE)/glib2.0/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share/man/man1/{gapplication,gdbus,gio,gio-querymodules,gresource,gsettings,glib-compile-schemas}.1* $(BUILD_DIST)/libglib2.0-bin/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share/man/man1
 	cp -a $(BUILD_STAGE)/glib2.0/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share/bash-completion $(BUILD_DIST)/libglib2.0-bin/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share
 
 	# glib2.0.mk Prep libglib2.0-dev-bin
@@ -93,7 +118,12 @@ glib2.0-package: glib2.0-stage
 	cp -a $(BUILD_STAGE)/glib2.0/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share/aclocal $(BUILD_DIST)/libglib2.0-dev-bin/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share
 	cp -a $(BUILD_STAGE)/glib2.0/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share/glib-2.0/{codegen,gettext} $(BUILD_DIST)/libglib2.0-dev-bin/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share/glib-2.0
 
+	mkdir -p $(BUILD_DIST)/libglib2.0-dev-bin/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share/man/man1
+	cp -a $(BUILD_STAGE)/glib2.0/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share/man/man1/{gdbus-codegen,glib-{compile-resources,genmarshal,gettextize,mkenums},gobject-query,gtester{,-report}}.1* $(BUILD_DIST)/libglib2.0-dev-bin/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share/man/man1
+
 	# glib2.0.mk Sign
+	$(call SIGN,libgirepository-2.0-0,general.xml)
+	$(call SIGN,girepository-tools,general.xml)
 	$(call SIGN,libglib2.0-0,general.xml)
 	$(call SIGN,libglib2.0-bin,general.xml)
 	$(call SIGN,libglib2.0-dev-bin,general.xml)
@@ -103,8 +133,11 @@ glib2.0-package: glib2.0-stage
 	$(call PACK,libglib2.0-dev,DEB_GLIB2.0_V)
 	$(call PACK,libglib2.0-bin,DEB_GLIB2.0_V)
 	$(call PACK,libglib2.0-dev-bin,DEB_GLIB2.0_V)
+	$(call PACK,libgirepository-2.0-0,DEB_GLIB2.0_V)
+	$(call PACK,libgirepository-2.0-dev,DEB_GLIB2.0_V)
+	$(call PACK,girepository-tools,DEB_GLIB2.0_V)
 
 	# glib2.0.mk Build cleanup
-	rm -rf $(BUILD_DIST)/libglib2.0-{0,bin,dev{,-bin}}
+	rm -rf $(BUILD_DIST)/libglib2.0-{0,bin,dev{,-bin}} $(BUILD_DIST)/libgirepository-2.0-{0,dev} $(BUILD_DIST)/girepository-tools
 
 .PHONY: glib2.0 glib2.0-package

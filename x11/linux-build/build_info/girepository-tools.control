@@ -1,0 +1,11 @@
+Package: girepository-tools
+Version: @DEB_GLIB2.0_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Depends: libgirepository-2.0-0 (= @DEB_GLIB2.0_V@), libglib2.0-0 (= @DEB_GLIB2.0_V@)
+Section: Development
+Priority: optional
+Homepage: https://docs.gtk.org/girepository/
+Description: Command-line tools for GObject introspection typelibs
+ gi-compile-repository (GIR to typelib), gi-decompile-typelib (typelib to GIR)
+ and gi-inspect-typelib (shared libraries and dependencies of a typelib).

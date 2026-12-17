@@ -1,0 +1,22 @@
+Subject: giomodule: load modules from the build-time directory on iOS
+
+Symptom (iOS, GLib 2.87.3 and later): GIO loads no modules: no TLS in libsoup (glib-networking),
+GSettings falls back from dconf to the memory backend, so settings don't persist.
+Cause: upstream !4987 split the Darwin code and returns NULL for everything that is not macOS,
+because an App Store app has no such directory. GLib 2.87.2 and earlier used GIO_MODULE_DIR there.
+Fix: use GIO_MODULE_DIR on iOS again; a jailbreak prefix has dylib modules like any Unix. A missing
+directory is harmless (the scan skips it), so this would be right upstream too. Drop it if upstream
+restores the fallback.
+
+--- a/gio/giomodule.c
++++ b/gio/giomodule.c
+@@ -1288,6 +1288,9 @@
+         }
+     }
+   return g_strdup (GIO_MODULE_DIR);
++#elif TARGET_OS_IOS
++  /* A rootless iOS prefix holds dylib modules like any Unix. */
++  return g_strdup (GIO_MODULE_DIR);
+ #else
+   return NULL;
+ #endif

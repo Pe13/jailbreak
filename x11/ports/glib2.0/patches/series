@@ -1,5 +1,5 @@
 # paths.diff: Procursus's own patch (also in Procursus git as build_patch/glib2.0/paths.diff),
 # kept in this series so sync-procursus.py does not drop it as unlisted.
 paths.diff
-0001-glocalfileinfo-macos-nsec.patch
 0002-gtimezone-ios-localtime.patch
+0003-giomodule-ios-module-dir.patch
