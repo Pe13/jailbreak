@@ -1,7 +1,0 @@
-libpoppler154 (25.11.0+ios2) iphoneos-arm64-rootless; urgency=medium
-
-  * Rebuilt with the command-line utilities enabled (new poppler-utils
-    package). The libraries are built with the same options as +ios1.
-  * No changelog entry was written for 25.11.0+ios1.
-
- -- Xios <root@localhost>  Thu, 10 Dec 2026 08:10:36 +0100

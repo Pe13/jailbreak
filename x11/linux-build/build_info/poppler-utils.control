@@ -5,7 +5,7 @@ Maintainer: @DEB_MAINTAINER@
 Section: Graphics
 Priority: optional
 Homepage: https://poppler.freedesktop.org/
-Depends: libpoppler154 (= @DEB_POPPLER_V@), libcairo2, libfreetype6, libiosexec1
+Depends: libpoppler167 (= @DEB_POPPLER_V@), libcairo2 (>= 1.18), libfreetype6, libiosexec1
 Description: PDF utilities (based on Poppler)
  Command-line tools for PDF files from Poppler: pdftoppm and pdftocairo
  (render pages to images), pdfinfo, pdffonts, pdfimages, pdftotext,

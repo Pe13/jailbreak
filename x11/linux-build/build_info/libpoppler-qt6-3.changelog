@@ -1,0 +1,8 @@
+libpoppler-qt6-3 (26.12.0+qt6ios1+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * Update from 25.11.0 (security fixes: see libpoppler167).
+  * Breaks the kf6-filemetadata and okular builds that link libpoppler.154:
+    with this library they would load two poppler cores in one process.
+  * Earlier versions have no changelog entry.
+
+ -- Xios <root@localhost>  Thu, 17 Dec 2026 02:18:59 +0100

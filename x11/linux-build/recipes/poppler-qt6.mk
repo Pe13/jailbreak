@@ -2,10 +2,10 @@ ifneq ($(PROCURSUS),1)
 $(error Use the main Makefile)
 endif
 
-# Qt6 binding split from poppler.mk's core libpoppler154 (same upstream version).
+# Qt6 binding split from poppler.mk's core libpoppler167 (same upstream version).
 
 SUBPROJECTS           += poppler-qt6
-POPPLER_QT6_VERSION   := 25.11.0
+POPPLER_QT6_VERSION   := 26.12.0
 POPPLER_QT6_SOV       := 3
 DEB_POPPLER_QT6_V     ?= $(POPPLER_QT6_VERSION)+qt6ios1+ios1
 
@@ -21,10 +21,11 @@ ifneq ($(wildcard $(BUILD_WORK)/poppler-qt6/.build_complete),)
 poppler-qt6:
 	@echo "Using previously built poppler-qt6."
 else
-poppler-qt6: poppler-qt6-setup qtbase
+poppler-qt6: poppler-qt6-setup $(WEBKIT_LIBCXX_DIR)/.complete poppler qtbase
 	rm -rf $(BUILD_WORK)/poppler-qt6/build
 	cd $(BUILD_WORK)/poppler-qt6 && cmake -G Ninja -B build \
 		$(QT6_MODULE_CMAKE_FLAGS) \
+		-DCMAKE_CXX_COMPILER=$(WEBKIT_LIBCXX_DIR)/bin/cxx \
 		-DPKG_CONFIG_EXECUTABLE=$(BUILD_TOOLS)/cross-pkg-config \
 		-DBUILD_SHARED_LIBS=ON \
 		-DENABLE_QT6=ON \
@@ -44,8 +45,10 @@ poppler-qt6: poppler-qt6-setup qtbase
 		-DENABLE_LIBCURL=OFF \
 		-DENABLE_LCMS=OFF \
 		-DENABLE_LIBTIFF=OFF \
-		-DENABLE_LIBOPENJPEG=none \
-		-DENABLE_DCTDECODER=libjpeg \
+		-DENABLE_LIBOPENJPEG=OFF \
+		-DENABLE_LIBJPEG=ON \
+		-DENABLE_BROTLI=ON \
+		-DENABLE_HARFBUZZ=ON \
 		-DENABLE_ZLIB_UNCOMPRESS=OFF
 	+ninja -C $(BUILD_WORK)/poppler-qt6/build
 	+DESTDIR="$(BUILD_STAGE)/poppler-qt6" ninja -C $(BUILD_WORK)/poppler-qt6/build install

@@ -1,0 +1,22 @@
+libpoppler167 (26.12.0+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * Update from 25.11.0. Fixes CVE-2026-10118 (heap overflow in the Splash
+    renderer from a crafted PDF, high severity), CVE-2026-107705,
+    CVE-2026-102621, CVE-2026-102620, CVE-2026-93312, CVE-2026-93314 and many
+    crashes on malformed documents.
+  * The package is renamed from libpoppler154: the library is now
+    libpoppler.167. The glib (8) and Qt 6 (3) libraries keep their names.
+  * New: Brotli-compressed streams, and font subsetting with HarfBuzz when
+    annotations and forms are saved.
+  * Needs cairo 1.18 and glib 2.80. Compiled as C++23 with the private libc++
+    headers.
+
+ -- Xios <root@localhost>  Thu, 17 Dec 2026 02:12:34 +0100
+
+libpoppler154 (25.11.0+ios2) iphoneos-arm64-rootless; urgency=medium
+
+  * Rebuilt with the command-line utilities enabled (new poppler-utils
+    package). The libraries are built with the same options as +ios1.
+  * No changelog entry was written for 25.11.0+ios1.
+
+ -- Xios <root@localhost>  Thu, 10 Dec 2026 08:10:36 +0100

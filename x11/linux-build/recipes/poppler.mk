@@ -2,19 +2,22 @@ ifneq ($(PROCURSUS),1)
 $(error Use the main Makefile)
 endif
 
-# 25.11.0 is the last C++20 poppler (26.01+ is C++23); soname libpoppler.154 (was 140), so the core package is
-# libpoppler154 and the old libpoppler140 stays installable for rollback. libpoppler-glib8 keeps its soname,
-# which is why papers/zathura-pdf-poppler/gimp (glib consumers) need no rebuild.
+# C++23 since 25.12, so it is compiled with the private libc++ headers (cxx-modern-libcxx.mk,
+# fix strategy 8.26). The soname moves with most releases (libpoppler.167 for 26.12): it names the
+# core package, and whatever links the core library (poppler-qt6, okular, kfilemetadata) is
+# rebuilt with it. libpoppler-glib8 keeps its soname, so papers and zathura-pdf-poppler are not.
+# 26.05 and later need cairo 1.18 and glib 2.80.
 # glib bindings (libpoppler-glib) for Papers, and the command-line utils (poppler-utils:
 # pdftoppm/pdfinfo for Luciole's PDF thumbnails and details); qt5/qt6/cpp frontends, tests,
-# and every optional codec that would pull a new lib (nss/gpgme/libcurl/lcms/openjpeg/
-# libtiff/boost) are off. GObject-Introspection is OFF — Papers links poppler-glib
-# directly, not via typelib.
+# and the optional parts that would pull a new lib (nss/gpgme/libcurl/lcms/openjpeg/
+# libtiff/boost) are off. lcms needs 2.14 and libtiff 4.5 (we have 2.12 and 4.2). Without
+# openjpeg, JPEG 2000 images in a PDF are not drawn (as before).
+# GObject-Introspection is OFF: Papers links poppler-glib directly, not via typelib.
 
 SUBPROJECTS      += poppler
-POPPLER_VERSION  := 25.11.0
-POPPLER_SOV      := 154
-DEB_POPPLER_V    ?= $(POPPLER_VERSION)+ios2
+POPPLER_VERSION  := 26.12.0
+POPPLER_SOV      := 167
+DEB_POPPLER_V    ?= $(POPPLER_VERSION)+ios1
 
 poppler-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://poppler.freedesktop.org/poppler-$(POPPLER_VERSION).tar.xz)
@@ -24,12 +27,12 @@ ifneq ($(wildcard $(BUILD_WORK)/poppler/.build_complete),)
 poppler:
 	@echo "Using previously built poppler."
 else
-# Deps are pre-staged in build_base; no make-level prereqs needed.
-poppler: poppler-setup cairo libgtkintl libjpeg-turbo
+poppler: poppler-setup $(WEBKIT_LIBCXX_DIR)/.complete brotli cairo fontconfig freetype glib2.0 harfbuzz libgtkintl libjpeg-turbo libpng16 zlib
 	# Wipe the build dir so a prior crashed configure can't leave a poisoned CMake cache.
 	rm -rf $(BUILD_WORK)/poppler/build
 	cd $(BUILD_WORK)/poppler && cmake -B build \
 		$(DEFAULT_CMAKE_FLAGS) \
+		-DCMAKE_CXX_COMPILER=$(WEBKIT_LIBCXX_DIR)/bin/cxx \
 		-DPKG_CONFIG_EXECUTABLE=$(BUILD_TOOLS)/cross-pkg-config \
 		-DBUILD_SHARED_LIBS=ON \
 		-DENABLE_GLIB=ON \
@@ -49,8 +52,10 @@ poppler: poppler-setup cairo libgtkintl libjpeg-turbo
 		-DENABLE_LIBCURL=OFF \
 		-DENABLE_LCMS=OFF \
 		-DENABLE_LIBTIFF=OFF \
-		-DENABLE_LIBOPENJPEG=none \
-		-DENABLE_DCTDECODER=libjpeg \
+		-DENABLE_LIBOPENJPEG=OFF \
+		-DENABLE_LIBJPEG=ON \
+		-DENABLE_BROTLI=ON \
+		-DENABLE_HARFBUZZ=ON \
 		-DENABLE_ZLIB_UNCOMPRESS=OFF
 	+$(MAKE) -C $(BUILD_WORK)/poppler/build
 	+$(MAKE) -C $(BUILD_WORK)/poppler/build install DESTDIR="$(BUILD_STAGE)/poppler"
