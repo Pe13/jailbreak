@@ -55,3 +55,4 @@ one in `device.env` stopped answering partway through the night.
   it up. I did not change it: it is worth adding a rule or a task.
   (https://security-tracker.debian.org/tracker/CVE-2026-124851,
   https://openwall.com/lists/oss-security/2026/11/24/1)
+  **Answered (owner, 2026-12-17):** yes, zstd is now watched and the nightly run takes 1.6.0.

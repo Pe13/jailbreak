@@ -212,11 +212,31 @@
     {
       "match": "linux-build/recipes/neovim.mk:NEOVIM_VERSION",
       "security": true,
-      "note": "Watched for coherence with vim, nano and micro (owner, 2026-12-16). Procursus's 0.9.0 recipe: a current release needs tree-sitter 0.25+ (move it too), utf8proc and its tree-sitter parsers.",
+      "release_train": true,
+      "hold": "Procursus's 0.9.0 recipe: a current release needs tree-sitter 0.25+ (move it too), utf8proc and its tree-sitter parsers. Owner, 2026-12-17: that move is its own task, then remove this hold.",
+      "note": "Watched for coherence with vim, nano and micro (owner, 2026-12-16).",
       "source": {
-        "kind": "github",
-        "repo": "neovim/neovim"
+        "kind": "git",
+        "url": "https://github.com/neovim/neovim.git",
+        "regex": "v(?P<version>[0-9]+\\.[0-9]+\\.[0-9]+)"
       }
+    },
+    {
+      "match": "linux-build/recipes/glib2.0.mk:GLIB2.0_VERSION",
+      "security": true,
+      "note": "Owner, 2026-12-17. Nearly every desktop package links it. Moving to a new series changes GLIB2.0_MAJOR_V; the host gdbus-codegen follows the version by itself."
+    },
+    {
+      "match": "linux-build/recipes/cairo.mk:CAIRO_VERSION",
+      "security": true,
+      "track": "1.18",
+      "note": "Owner, 2026-12-17. Odd minors (1.17, 1.19) are development snapshots in the same directory."
+    },
+    {
+      "match": "linux-build/recipes/zstd.mk:ZSTD_VERSION",
+      "security": true,
+      "track": "1",
+      "note": "Owner, 2026-12-17. apt, dpkg and Python link libzstd1; the library name is stable across 1.x. 1.6.0 fixes CVE-2026-124851."
     },
     {
       "match": "linux-build/recipes/apt.mk:APT_VERSION",

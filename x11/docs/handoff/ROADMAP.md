@@ -32,7 +32,7 @@ Trimmed 2026-11-26: finished work and superseded notes were removed and live in 
 ## Owner questions outside a track file
 
 Questions that don't belong to a track with its own handoff file go here (owner, 2026-12-10). The
-numbers continue the shared counter used in `niri-noctalia.md`: the next free number is 82.
+numbers continue the shared counter used in `niri-noctalia.md`: the next free number is 85.
 
 53. **Generated data in git:** answered (owner, 2026-12-13): yes. `x11/linux-build/gir-data/`
    (the scanned GIR files, xz, and NM-1.0.typelib, pinned by `SHA256SUMS` and checked by the
@@ -117,6 +117,18 @@ fixed in a later version; they were not checked one by one, so they overstate. N
 **76-81 answered (owner, 2026-12-16):** take 76-80; 81: rsync and vim; also watch nano, micro and
 neovim. Python: drop the unversioned `python3` of Procursus and provide it with update-alternatives.
 
+82. **Host meson:** answered (owner, 2026-12-17): one meson for every recipe, on the latest stable
+    release. `~/repos/meson` is on the local branch `xios-1.12.1` (not pushed): upstream 1.12.1 plus
+    "Remove -Werror=unused-command-line-argument ... on linux". Without that patch nearly every
+    compile check fails, because our clang wrapper always passes `-Wl,-adhoc_codesign`. The fork's
+    other patch (`-isystem`) has been upstream since August 2024 (85e92331c). The old 1.3.99 is still
+    on `master`. Checked on the 118 meson trees in `build_work`, configured with both versions: same
+    results, except gobject-introspection, which needed `sys_root` in its cross file (done). sratom
+    stops at its documentation subproject (sphinxygen) with both versions, so it was not compared.
+83. **Watched for security fixes too:** answered (owner, 2026-12-17): glib, cairo and zstd.
+84. **neovim:** answered (owner, 2026-12-17): on hold in the nightly updater until its move from
+    0.9.0 to a current release, with tree-sitter, is done as its own task; then remove the hold.
+
 State 2026-12-16 (recipes, patches and watch rules committed, not pushed):
 
 - **Installed and tested on the iPad:** apt 3.0.4+ios1 (update, HTTPS install; `libapt-pkg6.0`
@@ -128,7 +140,7 @@ State 2026-12-16 (recipes, patches and watch rules committed, not pushed):
   apt 3.0 was not tried.
 - **Built, not installed:** the rest of gnupg 2.4.9+ios1.
 - **None of these is in `repo/`** (not staged or published).
-- **Left:** neovim 0.9.0 (tree-sitter 0.25+, parsers; watched, so the nightly queue sees it);
+- **Left:** neovim 0.9.0 (tree-sitter 0.25+, parsers; on hold, question 84);
   gnupg's move off the end-of-life 2.4 series; meson 1.12.1 (0.64 runs on 3.14); Python 3.9's
   removal (`gir-data/regen.sh` still calls `python3.9`). Procursus's liblocale-gettext-perl,
   libterm-readkey-perl and libxml-parser-perl are built for 5.32: `perl` now `Breaks` them;

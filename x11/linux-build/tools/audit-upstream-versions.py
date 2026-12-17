@@ -45,8 +45,9 @@ X11_ROOT = Path(__file__).resolve().parents[2]
 RECIPE_ROOTS = (X11_ROOT / "linux-build/recipes",)
 POLICY_PATH = X11_ROOT / "linux-build/upstream-version-policy.json"
 CACHE_DIR = Path(os.environ.get("XIOS_UPSTREAM_CACHE", Path.home() / ".cache/xios-upstream-versions"))
-ASSIGN_RE = re.compile(r"^([A-Z][A-Z0-9_]*)\s*[:?+]?=\s*([^#\n]+)", re.M)
-REF_RE = re.compile(r"\$\(([A-Z][A-Z0-9_]*)\)")
+# Names can hold a dot (GLIB2.0_VERSION, PYTHON3.14_VERSION).
+ASSIGN_RE = re.compile(r"^([A-Z][A-Z0-9_.]*)\s*[:?+]?=\s*([^#\n]+)", re.M)
+REF_RE = re.compile(r"\$\(([A-Z][A-Z0-9_.]*)\)")
 VERSION_VAR_RE = re.compile(r"_(?:VERSION|COMMIT)$")
 ARCHIVE_SUFFIX_RE = re.compile(r"(?:\.tar\.(?:xz|gz|bz2|zst)|\.tgz|\.zip)(?:\{.*)?$")
 UNSTABLE_RE = re.compile(r"(?:^|[._+~-])(alpha|beta|rc|pre|preview|snapshot|dev)(?:[._+~-]|\d|$)", re.I)
@@ -111,12 +112,12 @@ def resolve(value: str, variables: dict[str, str]) -> str | None:
     for _ in range(12):
         old = out
         out = re.sub(
-            r"\$\(shell echo \$\(([A-Z0-9_]+)\) \| cut -(?:d\.|f-?\d+ -d\.|d\. -f-?\d+)\)",
+            r"\$\(shell echo \$\(([A-Z0-9_.]+)\) \| cut -(?:d\.|f-?\d+ -d\.|d\. -f-?\d+)\)",
             lambda m: ".".join(resolve(variables.get(m.group(1), ""), variables).split(".")[:2])
             if resolve(variables.get(m.group(1), ""), variables) else m.group(0), out,
         )
         out = re.sub(
-            r"\$\(basename \$\(([A-Z0-9_]+)\)\)",
+            r"\$\(basename \$\(([A-Z0-9_.]+)\)\)",
             lambda m: ".".join((resolve(variables.get(m.group(1), ""), variables) or "").split(".")[:2]), out,
         )
         out = REF_RE.sub(lambda m: variables.get(m.group(1), m.group(0)).strip(), out)
@@ -158,15 +159,15 @@ def expand_url(template: str, variable: str, current: str,
         )
         out = out.replace("$(basename XIOSVERSIONMARKER)", ".".join(current.split(".")[:2]))
         out = re.sub(
-            r"\$\(shell echo \$\(([A-Z0-9_]+)\) \| cut -d\. -f-?(\d+)\)",
+            r"\$\(shell echo \$\(([A-Z0-9_.]+)\) \| cut -d\. -f-?(\d+)\)",
             lambda m: ".".join((resolve(variables.get(m.group(1), ""), variables) or "").split(".")[:int(m.group(2))]), out,
         )
         out = re.sub(
-            r"\$\(shell echo \$\(([A-Z0-9_]+)\) \| cut -f-?(\d+) -d\.\)",
+            r"\$\(shell echo \$\(([A-Z0-9_.]+)\) \| cut -f-?(\d+) -d\.\)",
             lambda m: ".".join((resolve(variables.get(m.group(1), ""), variables) or "").split(".")[:int(m.group(2))]), out,
         )
         out = re.sub(
-            r"\$\(basename \$\(([A-Z0-9_]+)\)\)",
+            r"\$\(basename \$\(([A-Z0-9_.]+)\)\)",
             lambda m: ".".join((resolve(variables.get(m.group(1), ""), variables) or "").split(".")[:2]), out,
         )
         out = REF_RE.sub(lambda m: resolve(variables.get(m.group(1), ""), variables) or m.group(0), out)
