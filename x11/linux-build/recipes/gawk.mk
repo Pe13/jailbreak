@@ -1,0 +1,55 @@
+ifneq ($(PROCURSUS),1)
+$(error Use the main Makefile)
+endif
+
+# Taken over from Procursus (5.3.0) to run commands through the jailbreak's shell: rootless has no
+# /bin/sh (owner, 2026-12-18). Shim: xios-compat.mk; patch 0001.
+
+SUBPROJECTS  += gawk
+GAWK_VERSION := 5.4.2
+DEB_GAWK_V   ?= $(GAWK_VERSION)+ios1
+
+gawk-setup: setup
+	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://ftpmirror.gnu.org/gawk/gawk-$(GAWK_VERSION).tar.xz{$(comma).sig})
+	$(call PGP_VERIFY,gawk-$(GAWK_VERSION).tar.xz)
+	$(call EXTRACT_TAR,gawk-$(GAWK_VERSION).tar.xz,gawk-$(GAWK_VERSION),gawk)
+	$(call DO_PATCH,gawk,gawk,-p1)
+
+ifneq ($(wildcard $(BUILD_WORK)/gawk/.build_complete),)
+gawk:
+	@echo "Using previously built gawk."
+else
+gawk: gawk-setup gettext mpfr4 libgmp10 readline xios-compat
+	# uchar.h: configure finds libc++'s, which needs a C one that iOS lacks (no mbrtoc32). Without
+	# it gawk uses wchar_t and mbrtowc, upstream's path for such systems (wchar_t is 32 bits).
+	cd $(BUILD_WORK)/gawk && ./configure \
+		$(DEFAULT_CONFIGURE_FLAGS) \
+		CPPFLAGS="$(XIOS_INTL_CPPFLAGS) $(CPPFLAGS) $(XIOS_SHELL_CFLAGS)" \
+		LDFLAGS="$(XIOS_INTL_LDFLAGS) $(LDFLAGS)" \
+		LIBS="$(XIOS_SHELL_LIBS)" \
+		--without-libsigsegv-prefix \
+		ac_cv_header_uchar_h=no
+	+$(MAKE) -C $(BUILD_WORK)/gawk install \
+		DESTDIR=$(BUILD_STAGE)/gawk
+	rm -f $(BUILD_STAGE)/gawk/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/bin/*awk-*
+	rm -f $(BUILD_STAGE)/gawk/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/bin/awk
+	$(call AFTER_BUILD)
+endif
+
+gawk-package: gawk-stage
+	# gawk.mk Package Structure
+	rm -rf $(BUILD_DIST)/gawk
+
+	# gawk.mk Prep gawk
+	cp -a $(BUILD_STAGE)/gawk $(BUILD_DIST)
+
+	# gawk.mk Sign
+	$(call SIGN,gawk,general.xml)
+
+	# gawk.mk Make .debs
+	$(call PACK,gawk,DEB_GAWK_V)
+
+	# gawk.mk Build cleanup
+	rm -rf $(BUILD_DIST)/gawk
+
+.PHONY: gawk gawk-package

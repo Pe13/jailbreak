@@ -1,0 +1,81 @@
+Run system() and every pipe ("cmd" | getline, print | "cmd", |&) through the jailbreak's shell.
+
+Symptom (rootless iPad, 5.3.0): "cmd" | getline reads nothing and reports no error; print |
+"cmd" dies with "Broken pipe".
+Cause: gawk forks and execs /bin/sh, which rootless and roothide don't have. 5.4 does the same
+for system(), which went through libiosexec's system() before.
+Fix: XIOS_SHELL_PATH (xios-compat's xios-shell.h). Rootful builds keep /bin/sh.
+
+--- a/awk.h
++++ b/awk.h
+@@ -258,6 +258,12 @@
+ #define ATTRIBUTE_PRINTF_2 ATTRIBUTE_PRINTF(2, 3)
+ #endif /* ATTRIBUTE_PRINTF */
+ 
++#if defined XIOS_SHELL_PREFIX || defined XIOS_SHELL_PATH_JBROOT
++# include <xios-compat/xios-shell.h>
++#else
++# define XIOS_SHELL_PATH "/bin/sh"
++#endif
++
+ /* ------------------ Constants, Structures, Typedefs  ------------------ */
+ 
+ #define AWKNUM	double
+--- a/builtin.c
++++ b/builtin.c
+@@ -3447,7 +3447,7 @@
+ 		istat = signal(SIGINT, istat);
+ 		qstat = signal(SIGQUIT, qstat);
+ #endif
+-		execl("/bin/sh", "sh", "-c", command, NULL);
++		execl(XIOS_SHELL_PATH, "sh", "-c", command, NULL);
+ 		_exit(errno == ENOENT ? 127 : 126);
+ 
+ 		return 0;	// silence compiler warnings
+--- a/io.c
++++ b/io.c
+@@ -2080,7 +2080,7 @@
+ 
+ 		set_sigpipe_to_default();
+ 
+-		execl("/bin/sh", "sh", "-c", command, NULL);
++		execl(XIOS_SHELL_PATH, "sh", "-c", command, NULL);
+ 		_exit(errno == ENOENT ? 127 : 126);
+ 
+ 	case -1:
+@@ -2132,7 +2132,7 @@
+ 
+ 		signal(SIGPIPE, SIG_DFL);
+ 
+-		execl("/bin/sh", "sh", "-c", command, NULL);
++		execl(XIOS_SHELL_PATH, "sh", "-c", command, NULL);
+ 		_exit(errno == ENOENT ? 127 : 126);
+ 
+ 	case -1:
+@@ -2471,7 +2471,7 @@
+ 			fatal(_("close of pipe failed: %s"), strerror(errno));
+ 		/* stderr does NOT get dup'ed onto child's stdout */
+ 		set_sigpipe_to_default();
+-		execl("/bin/sh", "sh", "-c", str, NULL);
++		execl(XIOS_SHELL_PATH, "sh", "-c", str, NULL);
+ 		_exit(errno == ENOENT ? 127 : 126);
+ 	}
+ #endif /* NOT __MINGW32__ */
+@@ -2719,7 +2719,7 @@
+ 		if (close(p[0]) == -1 || close(p[1]) == -1)
+ 			fatal(_("close of pipe failed: %s"), strerror(errno));
+ 		set_sigpipe_to_default();
+-		execl("/bin/sh", "sh", "-c", cmd, NULL);
++		execl(XIOS_SHELL_PATH, "sh", "-c", cmd, NULL);
+ 		_exit(errno == ENOENT ? 127 : 126);
+ 	}
+ #endif /* NOT __MINGW32__ */
+@@ -4731,7 +4731,7 @@
+ 			fatal(_("gawk_popen_write: failed to move pipe fd to standard input"));
+ 		(void) close(pipefds[0]);
+ 		set_sigpipe_to_default();
+-		execl("/bin/sh", "sh", "-c", cmd, NULL);
++		execl(XIOS_SHELL_PATH, "sh", "-c", cmd, NULL);
+ 		_exit(errno == ENOENT ? 127 : 126);
+ 	} else if (childpid < 0) {
+ 		(void) close(pipefds[0]);
