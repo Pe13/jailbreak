@@ -1,3 +1,18 @@
+make (4.4.1+ios3) iphoneos-arm64-rootless; urgency=medium
+
+  * Link gettext's libintl8 instead of libgtkintl, which was needed but not declared.
+
+ -- Xios <root@localhost>  Fri, 18 Dec 2026 19:00:00 +0100
+
+make (4.4.1+ios2) iphoneos-arm64-rootless; urgency=medium
+
+  * $(SHELL) names the jailbreak's shell: a Makefile's SHELL = /bin/sh is stored as
+    /var/jb/bin/sh, so recipes that run $(SHELL) themselves no longer fail with
+    "/bin/sh: not found" (PORT_REVIEW 68). Rootful builds unchanged; roothide builds take the
+    shell from jbroot() (not built here).
+
+ -- Xios <root@localhost>  Sun, 13 Dec 2026 03:30:00 +0100
+
 make (4.4.1+ios1) iphoneos-arm64-rootless; urgency=medium
 
   * Built here from Procursus's recipe, plus patch 0001: recipes run through

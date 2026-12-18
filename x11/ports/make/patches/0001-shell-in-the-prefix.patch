@@ -1,33 +1,53 @@
-Recipes run through the prefix's shell. GNU make's default shell is /bin/sh, which a
-rootless jailbreak does not have, so every recipe line that needs a shell (";", "&&",
-pipes, redirections) failed with "make: /bin/sh: No such file or directory" (Error 127);
-only simple lines worked, because make runs those itself. The default is now
-MAKE_DEFAULT_SHELL (the recipe passes $(MEMO_PREFIX)/bin/sh), and a Makefile that
-sets SHELL = /bin/sh, as every CMake-generated one does, gets that shell too.
+Recipes run through the jailbreak's shell, and $(SHELL) names it.
 
---- a/src/job.c
-+++ b/src/job.c
-@@ -76,7 +76,12 @@
+GNU make's default shell is /bin/sh, which a rootless or roothide jailbreak does not have,
+so every recipe line that needs a shell (";", "&&", pipes, redirections) failed with
+"make: /bin/sh: No such file or directory" (Error 127). The default is now MAKE_DEFAULT_SHELL
+(the recipe passes $(MEMO_PREFIX)/bin/sh), or for roothide jbroot("/bin/sh") at start-up
+(MAKE_DEFAULT_SHELL_JBROOT, with libroothide). A Makefile that sets SHELL = /bin/sh, as
+every CMake-generated one does, gets that shell stored in the variable, so a recipe that
+runs $(SHELL) itself ("$(SHELL) ./script", automake-style) works too (PORT_REVIEW 68, owner
+2026-12-13); job.c also maps a SHELL that only expands to /bin/sh. Rootful builds keep
+/bin/sh and behave as upstream. Roothide is not built or tested here (no such target in
+this Procursus tree).
+
+diff -urN a/src/job.c b/src/job.c
+--- a/src/job.c	2023-02-22 02:53:48.000000000 +0100
++++ b/src/job.c	2026-12-13 01:58:48.914329871 +0100
+@@ -76,9 +76,25 @@
  
  #else
  
 -const char *default_shell = "/bin/sh";
-+/* Xios: the shell is named at build time. A rootless jailbreak has no /bin/sh; the
-+   build passes -DMAKE_DEFAULT_SHELL='"<prefix>/bin/sh"'.  */
++/* Xios: the shell lives under the jailbreak's root. A rootless jailbreak has no /bin/sh:
++   the build passes -DMAKE_DEFAULT_SHELL='"<prefix>/bin/sh"'. A roothide one has no fixed
++   prefix: the build defines MAKE_DEFAULT_SHELL_JBROOT and links libroothide, and the
++   shell is jbroot("/bin/sh"), found at start-up. Rootful: /bin/sh, as upstream.  */
 +#ifndef MAKE_DEFAULT_SHELL
 +# define MAKE_DEFAULT_SHELL "/bin/sh"
 +#endif
 +const char *default_shell = MAKE_DEFAULT_SHELL;
  int batch_mode_shell = 0;
  
++#ifdef MAKE_DEFAULT_SHELL_JBROOT
++# include <roothide.h>
++__attribute__((constructor)) static void
++jbroot_default_shell (void)
++{
++  default_shell = jbroot ("/bin/sh");
++}
++#endif
++
  #endif
-@@ -3723,6 +3728,15 @@
+ 
+ #ifdef __MSDOS__
+@@ -3723,6 +3739,15 @@
      warn_undefined_variables_flag = 0;
  
      shell = allocated_variable_expand_for_file ("$(SHELL)", file);
 +#if !defined(WINDOWS32) && !defined(__MSDOS__) && !defined(VMS) && !defined(__EMX__)
-+    /* Xios: "SHELL = /bin/sh" (CMake's Makefiles, many hand-written ones) means the
-+       system shell, which lives in the prefix here.  */
++    /* Xios: a SHELL that only expands to /bin/sh (SHELL = $(SH), say) means the system
++       shell too; variable.c handles a plain "SHELL = /bin/sh".  */
 +    if (shell && streq (shell, "/bin/sh") && !streq (default_shell, "/bin/sh"))
 +      {
 +        free (shell);
@@ -37,3 +57,23 @@ sets SHELL = /bin/sh, as every CMake-generated one does, gets that shell too.
  #ifdef WINDOWS32
      /*
       * Convert to forward slashes so that construct_command_argv_internal()
+diff -urN a/src/variable.c b/src/variable.c
+--- a/src/variable.c	2023-01-28 19:04:47.000000000 +0100
++++ b/src/variable.c	2026-12-13 01:58:48.914988399 +0100
+@@ -1442,6 +1442,16 @@
+ 
+   assert (newval);
+ 
++#if !defined(WINDOWS32) && !defined(__MSDOS__) && !defined(VMS) && !defined(__EMX__)
++  /* Xios: "SHELL = /bin/sh" (CMake's Makefiles, many hand-written ones) names the system
++     shell, which a rootless or roothide jailbreak keeps under its own root (job.c). Store
++     that shell, so that recipes running $(SHELL) themselves find it too. Rootful: the
++     default shell is /bin/sh and nothing changes.  */
++  if (streq (varname, "SHELL") && streq (newval, "/bin/sh")
++      && !streq (default_shell, "/bin/sh"))
++    newval = default_shell;
++#endif
++
+ #ifdef __MSDOS__
+   /* Many Unix Makefiles include a line saying "SHELL=/bin/sh", but
+      non-Unix systems don't conform to this default configuration (in

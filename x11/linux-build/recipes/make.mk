@@ -2,11 +2,18 @@ ifneq ($(PROCURSUS),1)
 $(error Use the main Makefile)
 endif
 
-# Xios: Procursus's recipe plus patch 0001: recipes run through $(MEMO_PREFIX)/bin/sh
-# (there is no /bin/sh), also when a Makefile sets SHELL = /bin/sh (CMake's do).
+# Xios: Procursus's recipe plus patch 0001: recipes run through the jailbreak's shell
+# (rootless and roothide have no /bin/sh), also when a Makefile sets SHELL = /bin/sh (CMake's
+# do), and $(SHELL) then names that shell. Rootless: $(MEMO_PREFIX)/bin/sh, fixed at build
+# time; roothide: jbroot("/bin/sh") at run time; rootful: /bin/sh as upstream.
 SUBPROJECTS  += make
 MAKE_VERSION := 4.4.1
-DEB_MAKE_V   ?= $(MAKE_VERSION)+ios1
+DEB_MAKE_V   ?= $(MAKE_VERSION)+ios3
+ifneq (,$(findstring roothide,$(MEMO_TARGET)))
+MAKE_SHELL_FLAGS = CPPFLAGS="$(XIOS_INTL_CPPFLAGS) $(CPPFLAGS) -DMAKE_DEFAULT_SHELL_JBROOT" LIBS="-lroothide"
+else
+MAKE_SHELL_FLAGS = CPPFLAGS="$(XIOS_INTL_CPPFLAGS) $(CPPFLAGS) -DMAKE_DEFAULT_SHELL='\"$(MEMO_PREFIX)/bin/sh\"'"
+endif
 
 make-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://ftpmirror.gnu.org/make/make-$(MAKE_VERSION).tar.gz{$(comma).sig})
@@ -18,10 +25,12 @@ ifneq ($(wildcard $(BUILD_WORK)/make/.build_complete),)
 make:
 	@echo "Using previously built make."
 else
-make: make-setup gettext
+make: make-setup gettext xios-compat
+	# XIOS_INTL_*: gettext's libintl8, not the GLib bridge (xios-compat.mk).
 	cd $(BUILD_WORK)/make && ./configure -C \
 		$(DEFAULT_CONFIGURE_FLAGS) \
-		CPPFLAGS="$(CPPFLAGS) -DMAKE_DEFAULT_SHELL='\"$(MEMO_PREFIX)/bin/sh\"'" \
+		$(MAKE_SHELL_FLAGS) \
+		LDFLAGS="$(XIOS_INTL_LDFLAGS) $(LDFLAGS)" \
 		--with-guile=no \
 		--program-prefix="$(GNU_PREFIX)"
 	+$(MAKE) -C $(BUILD_WORK)/make
