@@ -1,0 +1,44 @@
+xios-compat-dev (1.2.0-1) iphoneos-arm64-rootless; urgency=medium
+
+  * xios-shell.h: XIOS_SHELL_PATH, the jailbreak's sh, for programs that exec /bin/sh.
+  * xios-popen.h: popen() and pclose() through that shell; libSystem's run /bin/sh, which
+    rootless lacks, and return an empty stream.
+  * Both are opt-in. 285 checks pass on the iPad (iOS 16.6).
+
+ -- Xios <root@localhost>  Fri, 18 Dec 2026 14:00:00 +0100
+
+xios-compat-dev (1.1.0-1) iphoneos-arm64-rootless; urgency=medium
+
+  * xios-socket.h: SOCK_CLOEXEC and SOCK_NONBLOCK for socket() and
+    socketpair(), and accept4() (which also clears the O_NONBLOCK Darwin's
+    accept() inherits from the listener, as Linux does).
+  * xios-memfd.h: memfd_create() on shm_open with a short random name,
+    unlinked at once (owner answers 5 and 6, niri-noctalia.md). Darwin shm
+    objects size once, map MAP_SHARED only and refuse write(2): see the file.
+  * Both are opt-in (not in xios-compat.h). Tests in tests/test-xios-compat.c,
+    270 checks passing on the iPad (iOS 16.6) and on glibc; mlock() on a
+    memfd mapping works as mobile.
+
+ -- Xios <root@localhost>  Wed, 09 Dec 2026 08:30:00 +0100
+
+xios-compat-dev (1.0.0-1) iphoneos-arm64-rootless; urgency=medium
+
+  * First version (port review question 21): one shared, header-only copy of
+    the shims the ports carried separately. xios-pipe2.h, xios-stdlib.h
+    (reallocarray), xios-threads.h, xios-uchar.h, xios-timers.h,
+    xios-wordexp.h, xios-semaphore.h, the umbrella xios-compat.h, and
+    std/threads.h and std/uchar.h for unpatched includes.
+  * Fixed against the per-port copies: thrd_create no longer calls an
+    int-returning routine through a void * pointer (undefined behaviour);
+    mtx_trylock reports thrd_busy only for a held mutex; pipe2 rejects
+    unknown flags with EINVAL, closes both ends when fcntl fails and keeps
+    other descriptor flags; mbrtoc16/c16rtomb handle surrogate pairs;
+    wordexp checks every allocation, honours quotes, WRDE_UNDEF, WRDE_APPEND,
+    WRDE_DOOFFS and WRDE_REUSE, globs, and refuses command substitution.
+  * Added what no copy had: call_once, tss_*, cnd_timedwait, mtx_timedlock,
+    thrd_sleep/exit/detach, timer_create and friends, sem_trywait,
+    sem_timedwait. pipe2 switches to the real call at an iOS 27 target.
+  * Tested on the iPad (iOS 16.6) as root and as mobile: 204 checks of
+    tests/test-xios-compat.c pass; the same tests pass against glibc.
+
+ -- Xios <root@localhost>  Sun, 06 Dec 2026 22:30:00 +0100

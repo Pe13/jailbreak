@@ -1,0 +1,17 @@
+Package: xios-compat-dev
+Version: @DEB_XIOS_COMPAT_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Section: Development
+Priority: optional
+Multi-Arch: foreign
+Description: Header-only shims for functions iOS libSystem lacks
+ C headers that supply, as static inline code over what iOS does have, the
+ functions Linux software expects and iOS 16 lacks at run time: pipe2,
+ reallocarray, C11 threads (thrd_*, mtx_*, cnd_*, call_once, tss_*), C11
+ uchar (mbrtoc16, c16rtomb, mbrtoc32, c32rtomb), POSIX timers (struct
+ itimerspec, timer_create and friends), wordexp without a shell, and unnamed
+ semaphores (sem_init). Nothing is linked. Include <xios-compat/xios-compat.h>
+ or a single header; add -I.../include/xios-compat/std to make an unchanged
+ #include <threads.h> or <uchar.h> work. Each header switches itself off on
+ other platforms. The Xios ports are built against the same headers.
