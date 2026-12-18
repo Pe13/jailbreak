@@ -1,0 +1,32 @@
+Start #! scripts through libiosexec
+
+system(), exec, backticks and piped opens run a command without shell characters with execvp().
+The kernel refuses scripts there: EPERM for an interpreter in the prefix, ENOENT for /bin/sh, so
+autoreconf could not start autom4te ("Operation not permitted"). The recipe builds with
+LIBIOSEXEC_INTERNAL, which turns off libiosexec's renames, as Procursus's does; this
+renames only the three exec calls. The perl built for this machine (Linux) is unchanged.
+
+--- a/iperlsys.h	2026-12-18 15:02:45.226092122 +0100
++++ b/iperlsys.h	2026-12-18 15:02:45.267496665 +0100
+@@ -1081,10 +1081,21 @@
+ #  define PerlProc_crypt(c,s)   crypt((c), (s))
+ #  define PerlProc_exit(s)      exit((s))
+ #  define PerlProc__exit(s)     _exit((s))
++#  ifdef __APPLE__
++/* iOS's kernel doesn't start #! scripts from a jailbreak's prefix; libiosexec does. */
++EXTERN_C int ie_execl(const char *, const char *, ...);
++EXTERN_C int ie_execv(const char *, char *const []);
++EXTERN_C int ie_execvp(const char *, char *const []);
++#  define PerlProc_execl(c,w,x,y,z)                                     \
++        ie_execl((c), (w), (x), (y), (z))
++#  define PerlProc_execv(c, a)  ie_execv((c), (a))
++#  define PerlProc_execvp(c, a) ie_execvp((c), (a))
++#  else
+ #  define PerlProc_execl(c,w,x,y,z)                                     \
+         execl((c), (w), (x), (y), (z))
+ #  define PerlProc_execv(c, a)  execv((c), (a))
+ #  define PerlProc_execvp(c, a) execvp((c), (a))
++#  endif
+ #  define PerlProc_getuid()     getuid()
+ #  define PerlProc_geteuid()    geteuid()
+ #  define PerlProc_getgid()     getgid()

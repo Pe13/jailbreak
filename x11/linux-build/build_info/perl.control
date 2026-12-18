@@ -2,6 +2,7 @@ Package: perl
 Version: @DEB_PERL_V@
 Architecture: @DEB_ARCH@
 Maintainer: @DEB_MAINTAINER@
+Depends: libdb18.1, libgdbm6
 Priority: optional
 Section: Scripting
 Breaks: libapt-pkg-perl (<< 0.1.42+ios1), liblocale-gettext-perl, libterm-readkey-perl, libxml-parser-perl

@@ -1,3 +1,25 @@
+perl (5.44.0+ios4) iphoneos-arm64-rootless; urgency=medium
+
+  * system(), exec, backticks and piped opens start scripts: without shell characters in the
+    command they failed with "Operation not permitted" or "No such file or directory", which
+    also stopped autoreconf.
+
+ -- Xios <root@localhost>  Fri, 18 Dec 2026 20:00:00 +0100
+
+perl (5.44.0+ios3) iphoneos-arm64-rootless; urgency=medium
+
+  * Declare libdb18.1 and libgdbm6: DB_File and GDBM_File could not load without them.
+
+ -- Xios <root@localhost>  Fri, 18 Dec 2026 19:00:00 +0100
+
+perl (5.44.0+ios2) iphoneos-arm64-rootless; urgency=medium
+
+  * Starts with LC_CTYPE=UTF-8 and LANG=C, which Xios sessions and login shells set. +ios1
+    stopped with "panic: Can't change locale for LC_CTYPE": it was built for glibc's
+    format of mixed locale names, not Apple's.
+
+ -- Xios <root@localhost>  Fri, 18 Dec 2026 15:00:00 +0100
+
 perl (5.44.0+ios1) iphoneos-arm64-rootless; urgency=medium
 
   * Perl 5.44.0 (5.32 ended in 2021). Modules with compiled code must be rebuilt.

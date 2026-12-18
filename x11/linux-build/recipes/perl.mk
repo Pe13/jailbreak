@@ -8,7 +8,7 @@ PERL_MAJOR   := 5.44
 PERL_VERSION := $(PERL_MAJOR).0
 PERL_API_V   := $(PERL_MAJOR).0
 PERL_CROSS_V := 1.6.5
-DEB_PERL_V   ?= $(PERL_VERSION)+ios1
+DEB_PERL_V   ?= $(PERL_VERSION)+ios4
 
 export PERL_MAJOR
 
@@ -21,6 +21,7 @@ perl-setup: setup
 	# perl-cross unpacks over perl on purpose: keep EXTRACT_TAR from treating perl as stale.
 	rm -f $(BUILD_WORK)/perl/.xios-source
 	$(call EXTRACT_TAR,perl-cross-$(PERL_CROSS_V).tar.gz,perl-cross-$(PERL_CROSS_V),perl,1)
+	$(call DO_PATCH,perl,perl,-p1)
 	sed -i 's/readelf --syms/nm -g/g' $(BUILD_WORK)/perl/cnf/configure_type.sh
 	sed -i 's/readelf/nm/g' $(BUILD_WORK)/perl/cnf/configure__f.sh
 	sed -i 's/readelf/nm/g' $(BUILD_WORK)/perl/cnf/configure_tool.sh
@@ -40,6 +41,10 @@ perl-setup: setup
 	# The sed edits above measure type sizes from nm, which reports them only for common symbols
 	# (not the default in current gcc or clang): make the probe's variable one.
 	sed -i 's/try_add "$$2 foo;"/try_add "__attribute__((common)) $$2 foo;"/' $(BUILD_WORK)/perl/cnf/configure_type.sh
+	# How setlocale(LC_ALL, NULL) names mixed categories. perl-cross can't probe it and assumes
+	# glibc's name=value pairs; with those, LC_CTYPE=UTF-8 (every Xios session and login shell)
+	# made each perl start panic ("Can't change locale for LC_CTYPE"). Apple's libc
+	# (setlocale.c, currentlocale) joins categories 1 to 6 with "/", as perl's Configure finds on macOS.
 	touch $(BUILD_WORK)/perl/cnf/hints/darwin
 	echo -e "# Linux syscalls\n\
 	d_voidsig='undef'\n\
@@ -50,6 +55,11 @@ perl-setup: setup
 	d_clock_nanosleep='undef'\n\
 	d_clock='define'\n\
 	byteorder='12345678'\n\
+	d_perl_lc_all_uses_name_value_pairs='undef'\n\
+	d_perl_lc_all_separator='define'\n\
+	perl_lc_all_separator='\"/\"'\n\
+	d_perl_lc_all_category_positions_init='define'\n\
+	perl_lc_all_category_positions_init='{ 1, 2, 3, 4, 5, 6 }'\n\
 	libperl='libperl.dylib'" > $(BUILD_WORK)/perl/cnf/hints/darwin
 
 ifneq ($(wildcard $(BUILD_WORK)/perl/.build_complete),)
