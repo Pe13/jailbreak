@@ -6,7 +6,7 @@ endif
 
 STRAPPROJECTS += apt
 APT_VERSION   := 3.0.4
-DEB_APT_V     ?= $(APT_VERSION)+ios1
+DEB_APT_V     ?= $(APT_VERSION)+ios2
 
 ifeq ($(shell [ "$(CFVER_WHOLE)" -lt 1500 ] && echo 1),1)
 APT_CMAKE_ARGS := -DHAVE_PTSNAME_R=0
@@ -34,7 +34,8 @@ ifneq ($(wildcard $(BUILD_WORK)/apt/.build_complete),)
 apt:
 	@echo "Using previously built apt."
 else
-apt: apt-setup libgcrypt berkeleydb lz4 xxhash xz zstd openssl gettext
+apt: apt-setup libgcrypt berkeleydb lz4 xxhash xz zstd openssl gettext xios-compat
+	# Intl_*: gettext's libintl8, not the GLib bridge in build_base (xios-compat.mk).
 	cd $(BUILD_WORK)/apt/build && unset MACOSX_DEPLOYMENT_TARGET && cmake . \
 		$(DEFAULT_CMAKE_FLAGS) \
 		-DSTATE_DIR=$(MEMO_PREFIX)/var/lib/apt \
@@ -45,6 +46,8 @@ apt: apt-setup libgcrypt berkeleydb lz4 xxhash xz zstd openssl gettext
 		-DCURRENT_VENDOR=procursus \
 		-DCOMMON_ARCH=$(DEB_ARCH) \
 		-DUSE_NLS=1 \
+		-DIntl_INCLUDE_DIR=$(patsubst -I%,%,$(XIOS_INTL_CPPFLAGS)) \
+		-DIntl_LIBRARY=$(patsubst -L%,%,$(XIOS_INTL_LDFLAGS))/libintl.8.dylib \
 		-DWITH_DOC=0 \
 		-DWITH_DOC_MANPAGES=1 \
 		-DWITH_TESTS=0 \

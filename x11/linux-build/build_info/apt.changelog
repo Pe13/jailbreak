@@ -1,3 +1,10 @@
+apt (3.0.4+ios2) iphoneos-arm64-rootless; urgency=medium
+
+  * Link gettext's libintl8 instead of libgtkintl, which was needed but not declared.
+  * Declare zlib (libz1), which libapt-pkg links.
+
+ -- Xios <root@localhost>  Fri, 18 Dec 2026 19:00:00 +0100
+
 apt (3.0.4+ios1) iphoneos-arm64-rootless; urgency=medium
 
   * Built here instead of taken from Procursus, which serves 2.9.4: update to 3.0.4
