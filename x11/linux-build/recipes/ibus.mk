@@ -7,7 +7,7 @@ endif
 
 SUBPROJECTS  += ibus
 IBUS_VERSION := 1.5.29
-DEB_IBUS_V   ?= $(IBUS_VERSION)+ios2
+DEB_IBUS_V   ?= $(IBUS_VERSION)+ios5
 
 ibus-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://github.com/ibus/ibus/releases/download/$(IBUS_VERSION)/ibus-$(IBUS_VERSION).tar.gz)
@@ -66,31 +66,18 @@ ibus: ibus-setup glib2.0
 endif
 
 ibus-package: ibus-stage
-	rm -rf $(BUILD_DIST)/libibus-1.0-5 $(BUILD_DIST)/ibus $(BUILD_DIST)/libibus-dev
+	rm -rf $(BUILD_DIST)/libibus-1.0-5 $(BUILD_DIST)/libibus-dev
 	mkdir -p $(BUILD_DIST)/libibus-1.0-5/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib \
-		$(BUILD_DIST)/ibus/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX) \
 		$(BUILD_DIST)/libibus-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib
 
 	# libibus-1.0-5 — the client library gnome-shell links
 	cp -a $(BUILD_STAGE)/ibus/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/libibus-1.0.*.dylib \
 		$(BUILD_DIST)/libibus-1.0-5/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib
 
-	# ibus — daemon + CLI + component/keymap data + D-Bus services + GSettings schema
-	if [ -d "$(BUILD_STAGE)/ibus/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/bin" ]; then \
-		cp -a $(BUILD_STAGE)/ibus/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/bin $(BUILD_DIST)/ibus/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX); \
-	fi
-	if [ -d "$(BUILD_STAGE)/ibus/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/libexec" ]; then \
-		cp -a $(BUILD_STAGE)/ibus/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/libexec $(BUILD_DIST)/ibus/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX); \
-	fi
-	if [ -d "$(BUILD_STAGE)/ibus/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share" ]; then \
-		cp -a $(BUILD_STAGE)/ibus/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share $(BUILD_DIST)/ibus/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX); \
-	fi
-	if [ -d "$(BUILD_STAGE)/ibus/$(MEMO_PREFIX)/etc" ]; then \
-		cp -a $(BUILD_STAGE)/ibus/$(MEMO_PREFIX)/etc $(BUILD_DIST)/ibus/$(MEMO_PREFIX); \
-	fi
-	rm -rf $(BUILD_DIST)/ibus/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share/doc \
-		$(BUILD_DIST)/ibus/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share/gtk-doc \
-		$(BUILD_DIST)/ibus/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share/man
+	# No ibus deb (owner, 2026-12-06): built with --disable-engine/-dconf/-memconf/-ui, the
+	# daemon can't work as an input method, and nothing depends on it. GNOME Shell links only
+	# the library (and ran on the iPad without the daemon package). Ship it again together
+	# with an engine and a config backend when input-method work starts.
 
 	# libibus-dev — headers + .pc + unversioned symlink
 	cp -a $(BUILD_STAGE)/ibus/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/include $(BUILD_DIST)/libibus-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)
@@ -99,10 +86,8 @@ ibus-package: ibus-stage
 		$(BUILD_DIST)/libibus-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib
 
 	$(call SIGN,libibus-1.0-5,general.xml)
-	$(call SIGN,ibus,general.xml)
 	$(call PACK,libibus-1.0-5,DEB_IBUS_V)
-	$(call PACK,ibus,DEB_IBUS_V)
 	$(call PACK,libibus-dev,DEB_IBUS_V)
-	rm -rf $(BUILD_DIST)/libibus-1.0-5 $(BUILD_DIST)/ibus $(BUILD_DIST)/libibus-dev
+	rm -rf $(BUILD_DIST)/libibus-1.0-5 $(BUILD_DIST)/libibus-dev
 
 .PHONY: ibus ibus-package

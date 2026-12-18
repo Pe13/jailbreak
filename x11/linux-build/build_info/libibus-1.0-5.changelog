@@ -1,0 +1,21 @@
+libibus-1.0-5 (1.5.29+ios5) iphoneos-arm64-rootless; urgency=medium
+
+  * Declare every library it links itself: libgtkintl.
+
+ -- Xios <root@localhost>  Fri, 18 Dec 2026 21:00:00 +0100
+
+libibus-1.0-5 (1.5.29+ios4) iphoneos-arm64-rootless; urgency=medium
+
+  * The ibus daemon deb is no longer built (owner, 2026-12-06). Without an engine
+    and a config backend it could not work as an input method, and nothing
+    depends on it. This library and libibus-dev stay.
+
+ -- Xios <root@localhost>  Sun, 06 Dec 2026 05:20:00 +0100
+
+libibus-1.0-5 (1.5.29+ios3) iphoneos-arm64-rootless; urgency=medium
+
+  * Patch 0002 (machine-id path) writes the prefix as @MEMO_PREFIX@ instead of a literal
+    /var/jb, as the other ports do. The built path is unchanged (/var/jb/var/lib/dbus/machine-id).
+  * Not yet tested on the iPad.
+
+ -- Xios <root@localhost>  Sat, 05 Dec 2026 19:20:00 +0100

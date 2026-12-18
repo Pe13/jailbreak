@@ -5,7 +5,7 @@ Maintainer: @DEB_MAINTAINER@
 Section: Libraries
 Priority: optional
 Homepage: https://github.com/ibus/ibus
-Depends: libglib2.0-0
+Depends: libglib2.0-0, libgtkintl
 Description: Intelligent Input Bus - client library
  libibus is the GLib/GDBus client library for the IBus input method
  framework. GNOME Shell links it for its input source handling.
