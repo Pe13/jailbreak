@@ -1,0 +1,20 @@
+Run the e command and s///e through the jailbreak's shell.
+
+Symptom (rootless iPad): "echo x | sed 's/.*/echo OK/e'" prints an empty line, without an error.
+Cause: libSystem's popen() spawns /bin/sh, which rootless and roothide don't have, and returns an
+empty stream; libiosexec wraps system() but not popen().
+Fix: xios-compat's popen()/pclose() (xios-popen.h). Rootful builds keep libSystem's.
+
+--- a/sed/execute.c
++++ b/sed/execute.c
+@@ -39,6 +39,10 @@
+ #include "progname.h"
+ #include "xalloc.h"
+ 
++#if defined XIOS_SHELL_PREFIX || defined XIOS_SHELL_PATH_JBROOT
++# include <xios-compat/xios-popen.h>
++#endif
++
+ /* The number of extra bytes that must be allocated/usable, beyond
+    the declared "end" of each line buffer that may be passed to
+    match_regex.  This is imposed by its use of dfaexec.  */

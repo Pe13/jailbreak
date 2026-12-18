@@ -1,0 +1,8 @@
+sed (4.10+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * Built here instead of taken from Procursus, which serves 4.9. Update to 4.10.
+  * The e command and s///e work on rootless: popen() ran /bin/sh, which isn't there.
+  * Earlier versions have no entry here.
+  * The real man page; Procursus's package had a stub.
+
+ -- Xios <root@localhost>  Fri, 18 Dec 2026 14:00:00 +0100
