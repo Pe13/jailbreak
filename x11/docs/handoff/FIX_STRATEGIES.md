@@ -378,7 +378,7 @@ numbers are unchanged, so a reference like "guide 8.45" in a recipe, patch or do
 - **Symptoms**: Everything installs, then a program fails with a missing library. Procursus `libtiff5` needs `libjpeg.62`, for example, and Procursus has only `libjpeg.8`.
 - **Root Cause**: apt checks `Depends:` only, never what a binary links. `-undefined dynamic_lookup` hides missing symbols at link time as well. Package names also drift: `libtiff6` vs `libtiff5`, `libicu74` vs `libicu78`. Fact: `x11/docs/ios-wiki/linking-and-dyld.md`.
 - **Strategy**:
-  Scan with the tools in section 11 (`x11/tools/scan-deb-links.py`, `scan-device-links.py`). To fix: add the real dependency, rename a stale one, add `Provides:` where the library really is there (`libwebp7` provides `libwebpmux3`), or build a local recipe against the right soname (`libtiff.mk`, 4.2.0-1+ios1).
+  Scan with the tools in section 11 (`x11/tools/scan-deb-links.py`, `scan-device-links.py`). To fix: add the real dependency (also when another dependency already brings it in: AGENT_GUIDE section 11, "Declare every direct dependency"), rename a stale one, add `Provides:` where the library really is there (`libwebp7` provides `libwebpmux3`), or build a local recipe against the right soname (`libtiff.mk`, 4.2.0-1+ios1).
 
 ### 8.47 iOS's Default of 256 Open Files
 - **Symptoms**: Unrelated errors appearing together: FreeType error 1 (cannot open resource), SQLite error 14 ("unable to open database file"), then a crash. Krita hit this at startup because it holds every font file open, and iOS exposes about 1,385 fonts to fontconfig.

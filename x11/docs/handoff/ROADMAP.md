@@ -193,10 +193,10 @@ exec of `/bin/sh` (FIX_STRATEGIES 8.80). Installed and tested on the iPad with
   gettext's libintl8 instead of an undeclared `libgtkintl`.
 
 Found on the way, not fixed:
-- Undeclared libraries (`scan-deb-links.py`): kf6-kio (kf6-wallet), kf6-windowsystem and kwin
-  (libice6, libsm6, libxext6; kwin also libpipewire-0.3-0), krita (libgif7), plasma5support
-  (kf6-idletime), pipewire (libreadline8), libsfml-audio3.1 (libvorbisfile3), rsync (libidn2-0,
-  libz1), zsh (libpcre2-8-0), pcre2-utils (libz1), liblldb-21 (swift).
+- Dependencies (owner, 2026-12-18: declare everything a package links itself, AGENT_GUIDE section
+  11): `scan-deb-links.py` finds no library that nothing brings in. 196 packages still link one that
+  only comes through another dependency (`=>` in its report). Fix them when they are next touched,
+  unless the owner wants one batch.
 - Procursus's groff scripts name programs in `/opt/procursus` (no failure seen).
 - `popen()` callers not tested: lua5.4 and luajit (`io.popen`), troff, whereis, xterm.
 
