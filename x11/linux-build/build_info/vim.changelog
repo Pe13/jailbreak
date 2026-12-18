@@ -1,3 +1,10 @@
+vim (9.2.1541+ios2) iphoneos-arm64-rootless; urgency=medium
+
+  * Python 3 and Lua scripting (:python3, :lua, has('python3')), which plugins use. The
+    libraries are loaded on first use: install python3.14 or liblua5.4-0 to have them.
+
+ -- Xios <root@localhost>  Fri, 18 Dec 2026 16:00:00 +0100
+
 vim (9.2.1541+ios1) iphoneos-arm64-rootless; urgency=medium
 
   * Update to 9.2.1541. Security fixes: CVE-2026-154491 (9.2.1540: a tags file in a
