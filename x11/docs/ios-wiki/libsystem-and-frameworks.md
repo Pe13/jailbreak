@@ -15,6 +15,7 @@ really are absent. `shmget` kills the caller.
 |---|---|---|---|
 | `fork` | available (both SDKs prohibit it only on watchOS and tvOS) | **works** (under Dopamine; see `processes-and-ipc.md`) | `ports-libc`, `sys-limits` |
 | `system` | `__IOS_PROHIBITED` (both SDKs) | present; returns **127**: no `/bin/sh` (`filesystem-and-users.md`). libiosexec's header maps it to `ie_system`, which works | `ports-libc`, `sys-spawn` |
+| `popen` | declared | present, but runs nothing: the stream is at end of file and `pclose` returns exit status 127 (`filesystem-and-users.md`, "There is no `/bin/sh`"); libiosexec doesn't wrap it | `popen` |
 | `posix_spawn_file_actions_addchdir_np` | unavailable on iOS | **works** | `sysapis` |
 | `shmget`, `semget`, `msgget` (System V IPC) | declared | present, but the system calls are **unimplemented**: each kills the caller with SIGSYS, as does a nonexistent syscall number; no entitlement or root changes it | `ports-libc`, `ent-present-failing` |
 | `getutxent`, `pututxline`, `setutxent` | declared | present; `_PATH_UTMPX` is `/var/run/utmpx` (exists, root-owned, 0644) and `getutxent` reads records as `mobile` and root. **Unverified:** writing (`pututxline`, not called: the file is outside `/var/jb`) | `ports-libc`, `ent-present-failing` |

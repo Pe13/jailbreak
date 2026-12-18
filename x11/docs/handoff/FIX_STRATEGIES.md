@@ -561,3 +561,15 @@ numbers are unchanged, so a reference like "guide 8.45" in a recipe, patch or do
 - **Root Cause**: Since `kf6-windowsystem +ios2` (Xwayland support) its CMake package requires X11, and ECM skips X11 lookups on Apple unless `APPLE_FORCE_X11` is set.
 - **Strategy**:
   Pass `-DAPPLE_FORCE_X11=ON -DAPPLE_SUPPRESS_X11_WARNING=ON` in the consumer's CMake call (`xdg-desktop-portal-kde.mk`, `kwin.mk`). It also lets the package's own X11 code compile when it has some: check what that switches on before shipping.
+
+### 8.80 A Program's Own Commands Do Nothing: `popen()` or a Built-In `/bin/sh`
+- **Symptoms**: a program works until it runs a command itself: a pipe, filter, pager, compressor or `!cmd` gives empty output, often with no error, or fails with `No such file or directory`. Seen with `tar --zstd`, gawk's pipes, `zless`, sed's `e`, m4's `syscmd`, Python's `shell=True`, and nano and vi with `$SHELL` unset.
+- **Root Cause**: rootless has no `/bin/sh`. libiosexec covers `#!` scripts (8.76) and `system()`, but not `popen()` or a program that starts `/bin/sh` by path, and `popen()` doesn't report the failure (fact: `x11/docs/ios-wiki/filesystem-and-users.md`, "There is no `/bin/sh`").
+- **Strategy**:
+  Fix each program, not libiosexec (owner, 2026-12-13), with two headers of `xios-compat` (8.79):
+  1. Look for both causes: `nm -u <binary> | grep popen`, and `grep -rn '/bin/sh\|_PATH_BSHELL' <source>`.
+  2. If upstream has a switch for the shell, use it and skip the patch (`m4.mk`: `--with-syscmd-shell`).
+  3. Otherwise add `xios-compat` to the prerequisites, `$(XIOS_SHELL_CFLAGS)` to `CPPFLAGS` and `$(XIOS_SHELL_LIBS)` to `LIBS`. They name the right shell on rootless, rootful and roothide (roothide not built yet).
+  4. For `popen()`, include `<xios-compat/xios-popen.h>` after `<stdio.h>` in every source that calls `popen()` or `pclose()`. For a shell path, use `XIOS_SHELL_PATH` from `xios-shell.h` as the fallback and keep `$SHELL` first where upstream reads it.
+  5. Test on the iPad with `$SHELL` set and unset, and add a check to `x11/tools/nightly-updates/shell-smoke.sh`, which the nightly updater runs.
+  Models: `less` (popen) and `tar` (shell path). The prefix expands where `XIOS_SHELL_PATH` is used, so a source that defines `var` or `jb` as a macro changes it: vi looked for `/extern/jb/bin/sh` until its patch read the path above that definition.

@@ -39,6 +39,7 @@ while porting, and says which. Read it before patching a port around a guess.
 | A function "missing on iOS" (`fork`, `wordexp`, `pipe2`, `thrd_create`, ...); a framework "not on iOS"; SIGSYS from `shmget` | [libsystem-and-frameworks.md](libsystem-and-frameworks.md) |
 | `dyld: Symbol not found: __ZNSt3__13pmr...`; `'to_chars' is unavailable: introduced in iOS 16.3` | [c-and-cxx-libraries.md](c-and-cxx-libraries.md) |
 | `posix_spawn failed: No such file or directory` / `Operation not permitted` for a script; child exits 127 | [processes-and-ipc.md](processes-and-ipc.md) |
+| A command run by a program (filter, pager, compressor, `popen()`) gives empty output and no error | [filesystem-and-users.md](filesystem-and-users.md) |
 | `KERN_INVALID_CAPABILITY` moving a thread port; child dies sending its task port | [processes-and-ipc.md](processes-and-ipc.md) |
 | `socket()` gives EPROTONOSUPPORT with `SOCK_CLOEXEC`; `sem_init` gives ENOSYS | [processes-and-ipc.md](processes-and-ipc.md), [platform-basics.md](platform-basics.md) |
 | `/proc/<pid>/cwd` missing; a new terminal window opens in the home folder instead of the shell's | [processes-and-ipc.md](processes-and-ipc.md) |

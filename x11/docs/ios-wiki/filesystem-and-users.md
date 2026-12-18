@@ -45,10 +45,20 @@ sticky. Test binaries go in `/var/jb/var/mobile/tmp`: binaries are killed in `/v
   without `-Wl,-rpath,/var/jb/usr/lib` aborts at launch (`linking-and-dyld.md`).
 - **Source:** iOS 16.6, 2026-12-02: `sys-spawn.c`, `sys-spawn-results-2026-12-02.txt`.
   **Unverified:** the name of libiosexec's redirect setting (`SHEBANG_REDIRECT_PATH`).
+- **`popen()` hides the failure:** it returns a stream, not NULL, with `errno` 0. Reading gives
+  end of file, a short write succeeds, and only `pclose()` tells, with exit status 127. A program
+  that ignores `pclose()` sees a command with no output. The shell's path is compiled into libSystem, so naming
+  the jailbreak's shell in the command doesn't help, and neither does running as root.
+  libiosexec wraps `system()` but not `popen()`, nor a program's own
+  `posix_spawn("/bin/sh")` or `execl("/bin/sh", ...)`: those give ENOENT.
+  Source: iOS 16.6, 2026-12-18: `popen.c`, `popen-results-2026-12-18.txt`. Online: Apple Libc
+  `popen.c` (apple-oss-distributions, `main`: the spawn of `_PATH_BSHELL` returns NULL only for
+  ENOMEM and EAGAIN; `pclose` makes up the 127).
 - **In code:** start children through libiosexec's exec entry points if the caller is ours
   (`x11/apps/iosc-desktop/src/xios-iosexec.h`); make the helper a compiled program if the
   caller is someone else's (`swift-toolchain` patch 0001) (FIX_STRATEGIES 8.76). Testing
-  from an interactive shell hides the failure, since the shell links libiosexec.
+  from an interactive shell hides the failure, since the shell links libiosexec. For `popen()`
+  and a built-in `/bin/sh`, use `xios-popen.h` and `xios-shell.h` (FIX_STRATEGIES 8.80).
 
 ## `/var/jb/tmp` is sticky and shared by root and `mobile`
 

@@ -19,6 +19,7 @@ raw results (`*-results-<date>.txt` next to each source).
 | `cxx-pmr-link.sh` (host) | where a `std::pmr` program fails, by SDK, before and after `ios-sdk` 0003 | `sdk-availability.md`, `c-and-cxx-libraries.md` |
 | `sys-limits.c` | open files, stacks, semaphores, ptys, `fork`, absent Linux paths | `platform-basics.md`, `processes-and-ipc.md` |
 | `sys-spawn.c` | `#!` scripts with and without libiosexec, `system()`, rpath | `filesystem-and-users.md` |
+| `popen.c` | `popen()` without `/bin/sh`, with and without libiosexec, as mobile and root: a stream at end of file, 127 only from `pclose()` (results 2026-12-18) | `filesystem-and-users.md` |
 | `sys-fs.c` | prefix, read-only root, sticky `/var/jb/tmp`, binaries killed in `/var/jb/tmp` | `filesystem-and-users.md` |
 | `sys-dyld.c`, `sys-dyld-run.sh` | `DYLD_LIBRARY_PATH`, `DYLD_INSERT_LIBRARIES` | `linking-and-dyld.md` |
 | `sys-link.sh` (host) | ld64 versus GNU ld/lld on undefined symbols | `linking-and-dyld.md` |

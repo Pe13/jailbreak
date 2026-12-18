@@ -1,0 +1,48 @@
+# popen.c on iPad13,16, iOS 16.6 (20G75), Dopamine rootless, 2026-12-18
+# built as in the source header, ad hoc signed; popen-plain without libiosexec, popen-ie with it
+== popen-plain as mobile
+uid 501, access(/bin/sh): No such file or directory
+popen("echo ok", "r"): stream, errno 0 (Undefined error: 0)
+  fgets: NULL, feof 1, ferror 0
+  pclose: 0x7f00, WIFEXITED 1, WEXITSTATUS 127
+popen("/var/jb/bin/sh -c 'echo ok'", "r"): stream, errno 0 (Undefined error: 0)
+  fgets: NULL, feof 1, ferror 0
+  pclose: 0x7f00, WIFEXITED 1, WEXITSTATUS 127
+popen("cat", "w"): stream; fputs 2, fflush 0 (Undefined error: 0), pclose 0x7f00
+posix_spawn(/bin/sh): 2 (No such file or directory)
+system: 0x7f00
+== popen-ie as mobile
+uid 501, access(/bin/sh): No such file or directory
+popen("echo ok", "r"): stream, errno 0 (Undefined error: 0)
+  fgets: NULL, feof 1, ferror 0
+  pclose: 0x7f00, WIFEXITED 1, WEXITSTATUS 127
+popen("/var/jb/bin/sh -c 'echo ok'", "r"): stream, errno 0 (Undefined error: 0)
+  fgets: NULL, feof 1, ferror 0
+  pclose: 0x7f00, WIFEXITED 1, WEXITSTATUS 127
+popen("cat", "w"): stream; fputs 2, fflush 0 (Undefined error: 0), pclose 0x7f00
+posix_spawn(/bin/sh): 2 (No such file or directory)
+  system ran
+system: 0x0
+== popen-plain as root
+uid 0, access(/bin/sh): No such file or directory
+popen("echo ok", "r"): stream, errno 0 (Undefined error: 0)
+  fgets: NULL, feof 1, ferror 0
+  pclose: 0x7f00, WIFEXITED 1, WEXITSTATUS 127
+popen("/var/jb/bin/sh -c 'echo ok'", "r"): stream, errno 0 (Undefined error: 0)
+  fgets: NULL, feof 1, ferror 0
+  pclose: 0x7f00, WIFEXITED 1, WEXITSTATUS 127
+popen("cat", "w"): stream; fputs 2, fflush 0 (Undefined error: 0), pclose 0x7f00
+posix_spawn(/bin/sh): 2 (No such file or directory)
+system: 0x7f00
+== popen-ie as root
+uid 0, access(/bin/sh): No such file or directory
+popen("echo ok", "r"): stream, errno 0 (Undefined error: 0)
+  fgets: NULL, feof 1, ferror 0
+  pclose: 0x7f00, WIFEXITED 1, WEXITSTATUS 127
+popen("/var/jb/bin/sh -c 'echo ok'", "r"): stream, errno 0 (Undefined error: 0)
+  fgets: NULL, feof 1, ferror 0
+  pclose: 0x7f00, WIFEXITED 1, WEXITSTATUS 127
+popen("cat", "w"): stream; fputs 2, fflush 0 (Undefined error: 0), pclose 0x7f00
+posix_spawn(/bin/sh): 2 (No such file or directory)
+  system ran
+system: 0x0
