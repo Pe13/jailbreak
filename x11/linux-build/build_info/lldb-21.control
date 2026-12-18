@@ -2,7 +2,7 @@ Package: lldb-21
 Version: @DEB_SWIFT_TOOLCHAIN_LLVM_V@
 Architecture: @DEB_ARCH@
 Maintainer: @DEB_MAINTAINER@
-Depends: liblldb-21 (= @DEB_SWIFT_TOOLCHAIN_LLVM_V@), debugserver-16
+Depends: liblldb-21 (= @DEB_SWIFT_TOOLCHAIN_LLVM_V@), debugserver-16, libllvm21, libedit0
 Replaces: swift-6.4.3 (<< 6.4.3+ios4)
 Breaks: swift-6.4.3 (<< 6.4.3+ios4)
 Section: Development

@@ -41,8 +41,8 @@ SUBPROJECTS                 += swift-toolchain
 SWIFT_TOOLCHAIN_VERSION     := 6.4.3
 SWIFT_TOOLCHAIN_TAG         := swift-$(SWIFT_TOOLCHAIN_VERSION)-RELEASE
 SWIFT_TOOLCHAIN_LLVM_MAJOR  := 21
-DEB_SWIFT_TOOLCHAIN_V       ?= $(SWIFT_TOOLCHAIN_VERSION)+ios7
-DEB_SWIFT_TOOLCHAIN_LLVM_V  ?= 21.1.6+ios9
+DEB_SWIFT_TOOLCHAIN_V       ?= $(SWIFT_TOOLCHAIN_VERSION)+ios8
+DEB_SWIFT_TOOLCHAIN_LLVM_V  ?= 21.1.6+ios10
 SWIFT_TOOLCHAIN_STAGE       := $(BUILD_STAGE)/swift-toolchain$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/swift-$(SWIFT_TOOLCHAIN_VERSION)
 # Commands put in /usr/bin as <tool>-21 (LLVM) and <tool>-6.4.3 (Swift). The unversioned
 # names are update-alternatives links (build_info/{clang,lldb,swift}.postinst).

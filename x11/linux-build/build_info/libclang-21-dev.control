@@ -2,7 +2,7 @@ Package: libclang-21-dev
 Version: @DEB_SWIFT_TOOLCHAIN_LLVM_V@
 Architecture: @DEB_ARCH@
 Maintainer: @DEB_MAINTAINER@
-Depends: libclang-cpp21 (= @DEB_SWIFT_TOOLCHAIN_LLVM_V@), libclang1-21 (= @DEB_SWIFT_TOOLCHAIN_LLVM_V@), llvm-21-dev (= @DEB_SWIFT_TOOLCHAIN_LLVM_V@)
+Depends: libclang-cpp21 (= @DEB_SWIFT_TOOLCHAIN_LLVM_V@), libclang1-21 (= @DEB_SWIFT_TOOLCHAIN_LLVM_V@), llvm-21-dev (= @DEB_SWIFT_TOOLCHAIN_LLVM_V@), libzstd1
 Replaces: swift-6.4.3 (<< 6.4.3+ios4)
 Breaks: swift-6.4.3 (<< 6.4.3+ios4)
 Section: Development
