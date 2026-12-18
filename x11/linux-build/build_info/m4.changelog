@@ -1,0 +1,7 @@
+m4 (1.4.21+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * Built here instead of taken from Procursus, which serves 1.4.19-1. Update to 1.4.21.
+  * syscmd and esyscmd work on rootless: they ran /bin/sh, which isn't there.
+  * Earlier versions have no entry here.
+
+ -- Xios <root@localhost>  Fri, 18 Dec 2026 14:00:00 +0100
