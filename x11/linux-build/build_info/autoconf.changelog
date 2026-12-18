@@ -1,0 +1,7 @@
+autoconf (2.73+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * Taken over from Procursus (2.71), whose scripts started /opt/procursus/bin/perl, so
+    autoconf failed with "autom4te: not found".
+  * Depend on m4, which autoconf runs.
+
+ -- Xios <root@localhost>  Fri, 18 Dec 2026 19:00:00 +0100
