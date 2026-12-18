@@ -6,7 +6,7 @@ endif
 
 STRAPPROJECTS += pcre2
 PCRE2_VERSION := 10.50
-DEB_PCRE2_V   ?= $(PCRE2_VERSION)+ios2
+DEB_PCRE2_V   ?= $(PCRE2_VERSION)+ios3
 
 pcre2-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://github.com/PCRE2Project/pcre2/releases/download/pcre2-$(PCRE2_VERSION)/pcre2-$(PCRE2_VERSION).tar.bz2{$(comma).sig})
