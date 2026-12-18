@@ -1,0 +1,19 @@
+zstd (1.6.0+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * Security update from zstd 1.5.5 to 1.6.0. Fixes CVE-2026-124851 (Low,
+    CVSS 3.7: crafted data makes the decompressor return an internal buffer
+    that can hold uninitialised memory or earlier literals) and the memory
+    safety bugs listed in the 1.6.0 notes (out-of-bounds reads and writes in
+    dictionary, stable-buffer and target-block-size paths, use-after-free in
+    multithreaded compression, legacy decoder reads).
+  * Documented behaviour changes: ZSTD_copyCCtx and ZSTD_copyDCtx removed
+    from the library (nothing we ship imports them); ZSTD_d_refMultipleDDicts
+    needs an exact dictionary id; benchmark mode is single-threaded by
+    default; --blocksize/-B renamed --split/--jobsize (old names still work).
+  * New: --patch-apply, G/GB/GiB size suffixes, faster AArch64 decoding.
+  * The zstd program now also reads and writes gzip, xz/lzma and lz4 files
+    (it was built without them before, though its control already depended
+    on liblz4 and liblzma). The deb now depends on libz1 as well.
+  * Earlier versions (1.5.5+ios1 and before) have no entry here.
+
+ -- Xios <root@localhost>  Fri, 18 Dec 2026 03:00:00 +0100

@@ -3,7 +3,7 @@ $(error Use the main Makefile)
 endif
 
 STRAPPROJECTS += zstd
-ZSTD_VERSION  := 1.5.5
+ZSTD_VERSION  := 1.6.0
 DEB_ZSTD_V    ?= $(ZSTD_VERSION)+ios1
 
 zstd-setup: setup
@@ -17,7 +17,7 @@ ifneq ($(wildcard $(BUILD_WORK)/zstd/.build_complete),)
 zstd:
 	@echo "Using previously built zstd."
 else
-zstd: zstd-setup
+zstd: zstd-setup lz4 xz zlib
 	cd $(BUILD_WORK)/zstd/build/cmake/build && cmake .. -G Ninja \
 		$(DEFAULT_CMAKE_FLAGS) \
 		-DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
@@ -26,7 +26,10 @@ zstd: zstd-setup
 		-DZSTD_BUILD_PROGRAMS=ON \
 		-DZSTD_BUILD_TESTS=OFF \
 		-DZSTD_LEGACY_SUPPORT=ON \
-		-DZSTD_MULTITHREAD_SUPPORT=ON
+		-DZSTD_MULTITHREAD_SUPPORT=ON \
+		-DZSTD_ZLIB_SUPPORT=ON \
+		-DZSTD_LZMA_SUPPORT=ON \
+		-DZSTD_LZ4_SUPPORT=ON
 	+ninja -C $(BUILD_WORK)/zstd/build/cmake/build
 	+DESTDIR="$(BUILD_STAGE)/zstd" ninja -C $(BUILD_WORK)/zstd/build/cmake/build install
 	$(call AFTER_BUILD,copy)
