@@ -195,8 +195,8 @@ exec of `/bin/sh` (FIX_STRATEGIES 8.80). Installed and tested on the iPad with
 Found on the way, not fixed:
 - Dependencies (owner, 2026-12-18: declare everything a package links itself, AGENT_GUIDE section
   11): `scan-deb-links.py` finds no library that nothing brings in. 196 packages still link one that
-  only comes through another dependency (`=>` in its report). Fix them when they are next touched,
-  unless the owner wants one batch.
+  only comes through another dependency (`=>` in its report). Fix each
+  when it is next touched (owner, 2026-12-18), not as one batch.
 - Procursus's groff scripts name programs in `/opt/procursus` (no failure seen).
 - `popen()` callers not tested: lua5.4 and luajit (`io.popen`), troff, whereis, xterm.
 
