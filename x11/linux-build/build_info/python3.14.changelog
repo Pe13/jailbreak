@@ -1,3 +1,12 @@
+python3.14 (3.14.11+ios2) iphoneos-arm64-rootless; urgency=medium
+
+  * subprocess with shell=True and os.popen() work on rootless: they ran /bin/sh, which
+    isn't there.
+  * locale.bindtextdomain() and the other gettext calls in the locale module: the library
+    called libgtkintl's names but links libintl8.
+
+ -- Xios <root@localhost>  Fri, 18 Dec 2026 14:00:00 +0100
+
 python3.14 (3.14.11+ios1) iphoneos-arm64-rootless; urgency=high
 
   * Python 3.14.11, a security release: bundled expat 2.11.0

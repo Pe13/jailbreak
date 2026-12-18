@@ -1,0 +1,20 @@
+subprocess: shell=True and os.popen() use the jailbreak's shell.
+
+Symptom (rootless iPad): subprocess.run("...", shell=True) and os.popen() raise
+FileNotFoundError: [Errno 2] No such file or directory: '/bin/sh'. os.system() works
+(libiosexec).
+Cause: subprocess.py names /bin/sh, which rootless doesn't have. Procursus's open pull request
+1519 and Termux make the same change. Rootful: the prefix is empty, as upstream. Roothide
+(not built here) would need jbroot() at run time instead.
+
+--- a/Lib/subprocess.py
++++ b/Lib/subprocess.py
+@@ -1847,7 +1847,7 @@
+             if shell:
+                 # On Android the default shell is at '/system/bin/sh'.
+                 unix_shell = ('/system/bin/sh' if
+-                          hasattr(sys, 'getandroidapilevel') else '/bin/sh')
++                          hasattr(sys, 'getandroidapilevel') else '@MEMO_PREFIX@/bin/sh')
+                 args = [unix_shell, "-c"] + args
+                 if executable:
+                     args[0] = executable

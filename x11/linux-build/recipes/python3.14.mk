@@ -21,9 +21,9 @@ endif
 SUBPROJECTS          += python3.14
 PYTHON314_MAJOR_V    := 3.14
 PYTHON314_VERSION    := $(PYTHON314_MAJOR_V).11
-DEB_PYTHON314_V      ?= $(PYTHON314_VERSION)+ios1
+DEB_PYTHON314_V      ?= $(PYTHON314_VERSION)+ios2
 # The python3 package: only the unversioned commands (update-alternatives, in its postinst).
-DEB_PYTHON3_V        ?= $(PYTHON314_VERSION)+ios1
+DEB_PYTHON3_V        ?= $(PYTHON314_VERSION)+ios2
 PYTHON314_WORK       := $(BUILD_WORK)/python3.14
 PYTHON314_PREFIX     := $(MEMO_PREFIX)$(MEMO_SUB_PREFIX)
 
@@ -38,14 +38,19 @@ ifneq ($(wildcard $(PYTHON314_WORK)/.build_complete),)
 python3.14:
 	@echo "Using previously built python3.14."
 else
-python3.14: python3.14-setup gettext libffi ncurses readline xz openssl libgdbm libxcrypt zstd sqlite3 zlib
+python3.14: python3.14-setup gettext xios-compat libffi ncurses readline xz openssl libgdbm libxcrypt zstd sqlite3 zlib
 	# MACOSX_DEPLOYMENT_TARGET empty, not configure's guess from the build machine's sw_vers (absent here: it
 	# became "."). setuptools hands this value to the compiler as $$MACOSX_DEPLOYMENT_TARGET when it builds C
 	# extensions, and with any value the iPad's clang compiles for macOS, which iOS won't load; "." also broke
 	# every wheel build (ValueError in setuptools' macOS tag code). Empty: sysconfig.get_platform() is
 	# darwin-<kernel>-<machine> and extensions are built for iOS.
+	# XIOS_INTL_*: gettext's libintl8, not the GLib bridge (xios-compat.mk).
+	# ac_cv_*textdomain*: libintl8 exports only libintl_textdomain() and the like (its header maps
+	# the names), which configure's link tests don't find.
 	cd $(PYTHON314_WORK) && MACOSX_DEPLOYMENT_TARGET= ./configure -C \
 		$(DEFAULT_CONFIGURE_FLAGS) \
+		CPPFLAGS="$(XIOS_INTL_CPPFLAGS) $(CPPFLAGS)" \
+		LDFLAGS="$(XIOS_INTL_LDFLAGS) $(LDFLAGS)" \
 		--with-build-python=$$(command -v python$(PYTHON314_MAJOR_V)) \
 		--enable-ipv6 \
 		--enable-shared \
@@ -59,7 +64,9 @@ python3.14: python3.14-setup gettext libffi ncurses readline xz openssl libgdbm 
 		ac_cv_func_sendfile=no \
 		ax_cv_c_float_words_bigendian=no \
 		ac_cv_working_tzset=yes \
-		ac_cv_header_libutil_h=no
+		ac_cv_header_libutil_h=no \
+		ac_cv_lib_intl_textdomain=yes \
+		ac_cv_func_bind_textdomain_codeset=yes
 	+$(MAKE) -C $(PYTHON314_WORK)
 	+$(MAKE) -C $(PYTHON314_WORK) install DESTDIR=$(BUILD_STAGE)/python3.14
 	# Only the versioned commands and man page: the plain ones belong to the python3 package.
@@ -75,16 +82,11 @@ python3.14: python3.14-setup gettext libffi ncurses readline xz openssl libgdbm 
 	cd $(BUILD_STAGE)/python3.14$(PYTHON314_PREFIX) && for f in bin/python$(PYTHON314_MAJOR_V)-config \
 			lib/python$(PYTHON314_MAJOR_V)/_sysconfigdata_*.py lib/python$(PYTHON314_MAJOR_V)/_sysconfig_vars_*.json \
 			lib/python$(PYTHON314_MAJOR_V)/config-$(PYTHON314_MAJOR_V)-*/Makefile lib/pkgconfig/*.pc; do \
-		sed -i -E -e 's#-isysroot +$(TARGET_SYSROOT)##g' -e 's#-(isystem|I) *$(TARGET_SYSROOT)[^ "'"'"']*##g' \
+		sed -i -E -e 's#-[IL]$(BUILD_STAGE)/gettext[^ "'"'"']*##g' -e 's#-isysroot +$(TARGET_SYSROOT)##g' -e 's#-(isystem|I) *$(TARGET_SYSROOT)[^ "'"'"']*##g' \
 			-e 's#$(BUILD_BASE)##g' -e 's#$(BUILD_WORK)/python3.14#$(PYTHON314_PREFIX)/lib/python$(PYTHON314_MAJOR_V)#g' \
 			-e 's# *--ld-path=[^ "'"'"']*##g' -e 's#$(GNU_HOST_TRIPLE)-##g' -e 's#$(HOME)/[^ "'"'"':]*##g' $$f; \
 	done; \
 	! grep -lI -e '$(HOME)' bin/python$(PYTHON314_MAJOR_V)-config lib/python$(PYTHON314_MAJOR_V)/_sysconfig* lib/python$(PYTHON314_MAJOR_V)/config-*/Makefile
-	# build_base's libintl.dylib is libgtkintl (guide 8.1, the GLib bridge); Python wants plain
-	# gettext, libintl8.
-	for f in $$(find $(BUILD_STAGE)/python3.14$(PYTHON314_PREFIX)/{bin,lib} -type f \( -perm -u+x -o -name '*.so' -o -name '*.dylib' \)); do \
-		$(I_N_T) -change @rpath/libgtkintl.dylib @rpath/libintl.8.dylib $$f 2>/dev/null || true; \
-	done
 	mkdir -p $(BUILD_STAGE)/python3.14$(PYTHON314_PREFIX)/lib/python$(PYTHON314_MAJOR_V)/site-packages
 	$(call AFTER_BUILD,copy)
 endif

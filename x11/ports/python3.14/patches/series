@@ -2,3 +2,4 @@
 0002-ctypes-prefix-library-fallback.patch
 0003-no-system-logger-by-default.patch
 0004-urllib-without-scproxy.patch
+0005-subprocess-shell-in-the-jailbreak-prefix.patch
