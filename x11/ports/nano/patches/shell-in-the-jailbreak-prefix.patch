@@ -1,0 +1,30 @@
+Execute Command (^T): fall back to the jailbreak's shell when $SHELL is unset.
+
+Symptom (rootless iPad): with $SHELL unset the command inserts nothing ("Error: ---").
+Cause: rootless and roothide have no /bin/sh.
+Fix: XIOS_SHELL_PATH (xios-compat's xios-shell.h). Rootful builds keep /bin/sh.
+
+--- a/src/files.c
++++ b/src/files.c
+@@ -21,6 +21,12 @@
+ 
+ #include "prototypes.h"
+ 
++#if defined XIOS_SHELL_PREFIX || defined XIOS_SHELL_PATH_JBROOT
++# include <xios-compat/xios-shell.h>
++#else
++# define XIOS_SHELL_PATH "/bin/sh"
++#endif
++
+ #include <errno.h>
+ #include <fcntl.h>
+ #include <libgen.h>
+@@ -978,7 +984,7 @@
+ 		const char *theshell = getenv("SHELL");
+ 
+ 		if (theshell == NULL)
+-			theshell = (char *)"/bin/sh";
++			theshell = (char *)XIOS_SHELL_PATH;
+ 
+ 		/* Child: close the unused read end of the output pipe. */
+ 		close(from_fd[0]);

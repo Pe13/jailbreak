@@ -6,7 +6,7 @@ endif
 
 SUBPROJECTS  += nano
 NANO_VERSION := 9.4
-DEB_NANO_V   ?= $(NANO_VERSION)+ios1
+DEB_NANO_V   ?= $(NANO_VERSION)+ios3
 
 nano-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://www.nano-editor.org/dist/v$(basename $(NANO_VERSION))/nano-$(NANO_VERSION).tar.xz{$(comma).asc})
@@ -18,12 +18,14 @@ ifneq ($(wildcard $(BUILD_WORK)/nano/.build_complete),)
 nano:
 	@echo "Using previously built nano."
 else
-nano: nano-setup ncurses gettext file
+nano: nano-setup ncurses gettext file xios-compat
 	cd $(BUILD_WORK)/nano && ./configure -C \
 		$(DEFAULT_CONFIGURE_FLAGS) \
 		--enable-utf8 \
 		--enable-all \
 		--disable-debug \
+		CPPFLAGS="$(XIOS_INTL_CPPFLAGS) $(CPPFLAGS) $(XIOS_SHELL_CFLAGS)" \
+		LDFLAGS="$(XIOS_INTL_LDFLAGS) $(LDFLAGS)" \
 		NCURSESW_LIBS="$(BUILD_BASE)$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/libncursesw.dylib"
 	+$(MAKE) -C $(BUILD_WORK)/nano
 	+$(MAKE) -C $(BUILD_WORK)/nano install \

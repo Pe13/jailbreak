@@ -1,3 +1,17 @@
+nano (9.4+ios3) iphoneos-arm64-rootless; urgency=medium
+
+  * Declare libz1, which nano links.
+
+ -- Xios <root@localhost>  Fri, 18 Dec 2026 19:00:00 +0100
+
+nano (9.4+ios2) iphoneos-arm64-rootless; urgency=medium
+
+  * Execute Command (^T) works on rootless with $SHELL unset.
+  * Link gettext's libintl8, as Depends says; +ios1 of 9.3 and 9.4 needed an undeclared
+    libgtkintl.
+
+ -- Xios <root@localhost>  Fri, 18 Dec 2026 14:00:00 +0100
+
 nano (9.4+ios1) iphoneos-arm64-rootless; urgency=medium
 
   * Update to 9.4: "set modernbindings" and "set arrowcolor" are new. The

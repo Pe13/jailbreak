@@ -2,7 +2,7 @@ Package: nano
 Version: @DEB_NANO_V@
 Architecture: @DEB_ARCH@
 Maintainer: @DEB_MAINTAINER@
-Depends: libmagic1, libncursesw6, libintl8
+Depends: libmagic1, libncursesw6, libintl8, libz1
 Section: Text_Editors
 Priority: standard
 Homepage: https://www.nano-editor.org/
