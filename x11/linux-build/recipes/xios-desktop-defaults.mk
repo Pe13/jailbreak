@@ -5,7 +5,7 @@ endif
 # Ambient Xios desktop defaults. Data only: the payload is x11/packages/xios-desktop-defaults.
 
 SUBPROJECTS  += xios-desktop-defaults
-XIOS_DESKTOP_DEFAULTS_VERSION := 1.1.18
+XIOS_DESKTOP_DEFAULTS_VERSION := 1.1.22
 DEB_XIOS_DESKTOP_DEFAULTS_V   ?= $(XIOS_DESKTOP_DEFAULTS_VERSION)
 
 ifneq ($(wildcard $(BUILD_WORK)/xios-desktop-defaults/.build_complete),)

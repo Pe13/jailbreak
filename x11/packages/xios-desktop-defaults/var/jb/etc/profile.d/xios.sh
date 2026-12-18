@@ -11,6 +11,9 @@ export PATH
 : "${USER:=root}"
 : "${LOGNAME:=$USER}"
 : "${SHELL:=/var/jb/bin/sh}"
+# autoconf's configure replaces $SHELL with ${CONFIG_SHELL-/bin/sh} and runs helper
+# scripts (config.sub) with it; iOS has no /bin/sh, and libiosexec rewrites only #! lines.
+: "${CONFIG_SHELL:=/var/jb/bin/sh}"
 : "${TERM:=xterm-256color}"
 # The pager is less (through the pager alternative), and without -R it prints
 # colour codes as literal ESC[...m. bat, git and man all page through it.
@@ -29,7 +32,7 @@ if [ -z "${XDG_RUNTIME_DIR:-}" ]; then
   XDG_RUNTIME_DIR="/var/jb/var/run/user/$xios_uid"
   unset xios_uid
 fi
-export HOME USER LOGNAME SHELL TERM LESS LANG LC_CTYPE FC_LANG XCOMPOSEFILE NO_AT_BRIDGE
+export HOME USER LOGNAME SHELL CONFIG_SHELL TERM LESS LANG LC_CTYPE FC_LANG XCOMPOSEFILE NO_AT_BRIDGE
 export XDG_DATA_DIRS XDG_CONFIG_DIRS XDG_CONFIG_HOME XDG_CACHE_HOME XDG_RUNTIME_DIR
 
 # iOS keeps its time zone in /var/db/timezone/localtime, not /etc/localtime,

@@ -1,0 +1,25 @@
+# Default applications for the niri desktop, from xios-desktop-defaults. GLib reads
+# $XDG_CONFIG_DIRS/niri-mimeapps.list only while XDG_CURRENT_DESKTOP is niri, so KDE and
+# GNOME keep their own choices, and ~/.config/mimeapps.list (written by "Open With" when
+# a choice is remembered) overrides anything here.
+#
+# Images: swayimg. Without this the Noctalia Annotator, an editor, came first.
+# Text: micro (in a terminal), stated so it no longer depends on alphabetical order.
+# PDF: Papers, GNOME's document viewer (owner answer 35; xios-niri recommends it). It opens
+# PDFs in its own window, where Firefox could not when it already ran in another desktop
+# ("Firefox is already running"). Firefox (pdf.js), zathura with zathura-pdf-poppler and
+# Okular work too; name one in ~/.config/mimeapps.list to use it instead. Without Papers
+# installed, GLib skips this line and falls back to any installed handler.
+[Default Applications]
+text/plain=micro.desktop
+image/png=swayimg.desktop
+image/jpeg=swayimg.desktop
+image/gif=swayimg.desktop
+image/webp=swayimg.desktop
+image/bmp=swayimg.desktop
+image/tiff=swayimg.desktop
+image/avif=swayimg.desktop
+image/heif=swayimg.desktop
+image/jxl=swayimg.desktop
+image/svg+xml=swayimg.desktop
+application/pdf=org.gnome.Papers.desktop

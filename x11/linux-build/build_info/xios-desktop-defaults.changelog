@@ -1,0 +1,35 @@
+xios-desktop-defaults (1.1.22) iphoneos-arm64-rootless; urgency=medium
+
+  * fish: set LC_CTYPE=UTF-8 when it is unset, as profile.d/xios.sh does for zsh and bash.
+    vim started from fish over SSH treated UTF-8 text as latin1.
+
+ -- Xios <root@localhost>  Fri, 18 Dec 2026 14:00:00 +0100
+
+xios-desktop-defaults (1.1.21) iphoneos-arm64-rootless; urgency=medium
+
+  * niri-mimeapps.list: application/pdf opens in Papers
+    (org.gnome.Papers.desktop) instead of Firefox (owner answer 35). Firefox
+    could not open a PDF from niri while it already ran in another desktop.
+    Tested on the iPad in a niri slot.
+
+ -- Xios <root@localhost>  Thu, 10 Dec 2026 02:20:00 +0100
+
+xios-desktop-defaults (1.1.20) iphoneos-arm64-rootless; urgency=medium
+
+  * Depends: desktop-file-utils, so every desktop gets
+    share/applications/mimeinfo.cache (GLib finds default applications only
+    through it; the postinst already runs update-desktop-database).
+  * etc/xdg/niri-mimeapps.list: default applications for the niri desktop
+    only (XDG_CURRENT_DESKTOP=niri): swayimg for images (the Noctalia
+    Annotator came first before), micro for text, Firefox (pdf.js) for PDF,
+    which had no application. Checked on the iPad with gio mime: niri gets
+    these, KDE is unchanged.
+
+ -- Xios <root@localhost>  Thu, 10 Dec 2026 01:15:00 +0100
+
+xios-desktop-defaults (1.1.19) iphoneos-arm64-rootless; urgency=medium
+
+  * profile.d/xios.sh sets CONFIG_SHELL=/var/jb/bin/sh: autoconf configure
+    scripts run config.sub with ${CONFIG_SHELL-/bin/sh}, and iOS has no /bin/sh.
+
+ -- Xios <root@localhost>  Thu, 03 Dec 2026 16:30:00 +0100

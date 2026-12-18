@@ -4,7 +4,7 @@ Version: @DEB_XIOS_DESKTOP_DEFAULTS_V@
 Architecture: @DEB_ARCH@
 Maintainer: Max Leiter <maxwell.leiter@gmail.com>
 Author: Max Leiter <maxwell.leiter@gmail.com>
-Depends: x11-fonts-sf, fontconfig, dbus, libglib2.0-bin, hicolor-icon-theme, gtk-update-icon-cache
+Depends: x11-fonts-sf, fontconfig, dbus, libglib2.0-bin, hicolor-icon-theme, gtk-update-icon-cache, desktop-file-utils
 Section: X11
 Priority: optional
 Description: Retina, XDG, GTK, font and session defaults for Xios
