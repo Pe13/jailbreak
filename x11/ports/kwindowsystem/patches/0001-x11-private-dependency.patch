@@ -1,0 +1,48 @@
+KWindowSystem: link X11 privately and stop exporting the X11 lookup.
+
+With the X11 half on (kf6-windowsystem +ios3, for KWin's Xwayland), the installed config ran
+find_dependency(X11) and the target linked X11::X11 PUBLIC. ECM disables find_package(X11)
+on Apple, so every KDE consumer failed to configure; enabling the lookup for them (tried
+2026-12-06) switched on their own X11 code instead (plasma-desktop's pager failed) and
+linked libX11 into a dozen Plasma libraries. Owner's choice: keep X11 inside KWindowSystem.
+
+diff -ruN a/KF6WindowSystemConfig.cmake.in b/KF6WindowSystemConfig.cmake.in
+--- a/KF6WindowSystemConfig.cmake.in	2026-12-06 11:29:26.018888643 +0100
++++ b/KF6WindowSystemConfig.cmake.in	2026-12-06 11:29:26.031896534 +0100
+@@ -3,12 +3,11 @@
+ include(CMakeFindDependencyMacro)
+ find_dependency(Qt6Gui @REQUIRED_QT_VERSION@)
+ 
+-if(@X11_FOUND@)
+-    find_dependency(X11)
+-endif()
+-
++# Xios: X11 is a private dependency of the shared library (see src/CMakeLists.txt), so only
++# a static build needs consumers to find it.
+ if(NOT @BUILD_SHARED_LIBS@)
+     if(@X11_FOUND@)
++        find_dependency(X11)
+         find_dependency(XCB)
+     endif()
+ endif()
+diff -ruN a/src/CMakeLists.txt b/src/CMakeLists.txt
+--- a/src/CMakeLists.txt	2026-12-06 11:29:26.016894863 +0100
++++ b/src/CMakeLists.txt	2026-12-06 11:29:26.031839465 +0100
+@@ -38,11 +38,14 @@
+             ${CMAKE_CURRENT_SOURCE_DIR}/platforms/xcb
+    )
+ 
++   # Xios: X11 is linked PRIVATE. PUBLIC made every consumer link libX11 and made the installed
++   # config run find_dependency(X11), which ECM disables on Apple, so all KDE packages failed to
++   # configure; turning the lookup on for them switched on their own X11 code instead. Only
++   # kwin and xdg-desktop-portal-kde use the X11 API (kkeyserver_x11.h, netwm.h, KX11Extras)
++   # and they find X11 themselves.
+    target_link_libraries(KF6WindowSystem
+-        PUBLIC
+-            # public because they are used in kkeyserver_x11.h
+-            X11::X11
+         PRIVATE
++            X11::X11
+             XCB::XCB
+             XCB::RES
+             X11::Xfixes

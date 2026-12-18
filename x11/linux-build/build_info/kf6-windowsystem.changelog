@@ -1,3 +1,21 @@
+kf6-windowsystem (6.30.0+ios5) iphoneos-arm64-rootless; urgency=medium
+
+  * Declare every library it links itself: angle, libwayland0, libxkbcommon0, libice6,
+    libsm6, libxext6.
+
+ -- Xios <root@localhost>  Fri, 18 Dec 2026 21:00:00 +0100
+
+kf6-windowsystem (6.30.0+ios4) iphoneos-arm64-rootless; urgency=medium
+
+  * Patch 0001: X11 is linked PRIVATE and the installed CMake config no longer runs
+    find_dependency(X11) for the shared library. Since +ios3 every KDE package that uses
+    KF6WindowSystem failed to configure (ECM disables the X11 lookup on Apple), and
+    turning the lookup on for them enabled their own X11 code and linked libX11 into
+    them (owner's choice, 2026-12-06, port review question 25). KWin and
+    xdg-desktop-portal-kde, the users of the X11 API, find X11 themselves.
+
+ -- Xios <root@localhost>  Sun, 06 Dec 2026 11:30:00 +0100
+
 kf6-windowsystem (6.30.0+ios3) iphoneos-arm64-rootless; urgency=medium
 
   * Built against Qt's own QX11Info (qt6-base 6.10.3-2+ios6 has xcb)
