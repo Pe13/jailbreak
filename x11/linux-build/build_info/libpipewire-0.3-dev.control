@@ -1,0 +1,10 @@
+Package: libpipewire-0.3-dev
+Version: @DEB_PIPEWIRE_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Depends: libpipewire-0.3-0 (= @DEB_PIPEWIRE_V@), libspa-0.2-dev (= @DEB_PIPEWIRE_V@)
+Section: Development
+Priority: optional
+Homepage: https://pipewire.org
+Description: PipeWire client library (development files)
+ Headers and pkg-config file for libpipewire-0.3.

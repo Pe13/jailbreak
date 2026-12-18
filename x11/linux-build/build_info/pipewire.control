@@ -1,0 +1,13 @@
+Package: pipewire
+Version: @DEB_PIPEWIRE_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Depends: libpipewire-0.3-0 (= @DEB_PIPEWIRE_V@), libspa-0.2-modules (= @DEB_PIPEWIRE_V@), libsndfile1, dbus, libncursesw6, libreadline8
+Section: Sound
+Priority: optional
+Homepage: https://pipewire.org
+Description: Audio and video server (iPad build)
+ The PipeWire daemon, its modules and tools (pw-cli, pw-cat/pw-play/pw-record,
+ pw-dump, pw-link, pw-top). module-xios plays to the iPad speaker through
+ xios-audiod and records the iPad microphone through xios-mediad. For the niri
+ session; KDE and GNOME keep PulseAudio. No ALSA, BlueZ, JACK, V4L2 or systemd.

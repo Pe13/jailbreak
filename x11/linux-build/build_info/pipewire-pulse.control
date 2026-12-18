@@ -1,0 +1,12 @@
+Package: pipewire-pulse
+Version: @DEB_PIPEWIRE_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Depends: pipewire (= @DEB_PIPEWIRE_V@), dbus
+Section: Sound
+Priority: optional
+Homepage: https://pipewire.org
+Description: PulseAudio protocol server on PipeWire
+ pipewire-pulse lets PulseAudio clients (libpulse, pactl, parec) talk to a
+ PipeWire daemon. It does not replace the pulseaudio package: KDE and GNOME
+ keep running pulseaudio; this is for sessions that run PipeWire.

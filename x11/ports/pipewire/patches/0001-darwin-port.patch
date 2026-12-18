@@ -1,0 +1,1080 @@
+Subject: [PATCH] PipeWire on Darwin/iOS (Xios): build and core port
+
+The FreeBSD branches extended to __APPLE__ where Darwin behaves the same, and Darwin
+replacements where it does not (ROADMAP R29, x11/docs/handoff/niri-noctalia.md):
+  - meson: epoll-shim on darwin too (epoll, timerfd, signalfd); module-rt not built
+    (no SCHED_FIFO/rtkit, no gettid; configs load it "nofail").
+  - spa/support/system.c: eventfd is an unlinked FIFO opened read-write (owner answer 4):
+    epoll-shim's eventfd is a kqueue, and a kqueue cannot be passed over SCM_RIGHTS
+    (EINVAL), while node activation eventfds go to clients. A read sums the queued 8-byte
+    counts; semaphore eventfds give one count per read and put the rest back.
+  - pipewire/mem.c: memfd_create from xios-compat (shm_open, unlinked, sized once; owner
+    answers 5/6), no seals; MAP_LOCKED becomes mlock() after mmap; read-only MAP_PRIVATE
+    maps become MAP_SHARED (Darwin cannot map shm MAP_PRIVATE).
+  - Mach-O sections for the spa log topics and pulse module table ("__DATA,name", bounds
+    from section$start$/section$end$ symbols, names of 16 characters at most).
+  - endian.h: Darwin's machine/endian.h and __builtin_bswap*; string.h: <xlocale.h>.
+  - cpu count from sysctl HW_NCPU; no pthread_condattr_setclock (Darwin condvars use
+    CLOCK_REALTIME, which is what is set); program name from getprogname().
+  - Peer credentials from LOCAL_PEERCRED/LOCAL_PEERPID (protocol-native, pulse).
+  - No <malloc.h> / malloc_trim on Darwin; EBADFD -> EBADF; ECHRNG -> ERANGE (spa defs.h).
+  - Threads: Darwin names only the calling thread, so new threads name themselves through
+    a trampoline; no CPU affinity; no SCHED_RESET_ON_FORK.
+  - protocol-native: no MSG_CMSG_CLOEXEC, received fds get FD_CLOEXEC with fcntl.
+  - rlimit table without the Linux-only limits; O_PATH as 0 (as on FreeBSD); struct ucred
+    stub as on FreeBSD; nanosleep for clock_nanosleep in the filter-graph busy option.
+  - Modules and SPA plugins are loaded as .dylib (meson's Darwin suffix), not .so.
+  - The spa logger expands %m itself (Darwin's printf has no %m).
+  - Not built on Darwin: the network transports (netjack2, rtp, sap, vban: ifr_ifindex,
+    SIOCGIFINDEX, SO_PASSCRED) and the spa tests/benchmarks.
+The recipe force-includes xios-compat's xios-timers.h (struct itimerspec) and
+xios-socket.h (SOCK_CLOEXEC/SOCK_NONBLOCK, accept4) and xios-pipe2.h.
+
+--- a/meson.build
++++ b/meson.build
+@@ -488,7 +488,7 @@
+ endif
+ 
+ # On FreeBSD and MidnightBSD, epoll-shim library is required for eventfd() and timerfd()
+-epoll_shim_dep = (host_machine.system() == 'freebsd' or host_machine.system() == 'midnightbsd'
++epoll_shim_dep = (host_machine.system() == 'freebsd' or host_machine.system() == 'midnightbsd' or host_machine.system() == 'darwin'
+     ? dependency('epoll-shim', required: true)
+     : dependency('', required: false))
+ 
+--- a/spa/include/spa/support/log.h
++++ b/spa/include/spa/support/log.h
+@@ -337,9 +337,16 @@
+  *
+  * \since 1.1.0
+  */
++#ifdef __APPLE__
++/* Mach-O: sections are "segment,section" and the linker provides the bounds as
++ * section$start$/section$end$ symbols instead of __start_/__stop_. */
++#define SPA_LOG_TOPIC_SECTION "__DATA,spa_log_topic"
++#else
++#define SPA_LOG_TOPIC_SECTION "spa_log_topic"
++#endif
+ #define SPA_LOG_TOPIC_REGISTER(v)		      \
+ 	__attribute__((used)) __attribute__((retain)) \
+-	__attribute__((section("spa_log_topic"))) __attribute__((aligned(__alignof__(struct spa_log_topic *)))) \
++	__attribute__((section(SPA_LOG_TOPIC_SECTION))) __attribute__((aligned(__alignof__(struct spa_log_topic *)))) \
+ 	static struct spa_log_topic * const spa_log_topic_export_##v = &v
+ 
+ /**
+@@ -366,10 +373,19 @@
+  *
+  * \since 1.1.0
+  */
++#ifdef __APPLE__
++#define SPA_LOG_TOPIC_ENUM_DEFINE_REGISTERED \
++	extern struct spa_log_topic * const __start_spa_log_topic[] \
++		__asm("section$start$__DATA$spa_log_topic"); \
++	extern struct spa_log_topic * const __stop_spa_log_topic[] \
++		__asm("section$end$__DATA$spa_log_topic"); \
++	SPA_LOG_TOPIC_ENUM_DEFINE(__start_spa_log_topic, __stop_spa_log_topic)
++#else
+ #define SPA_LOG_TOPIC_ENUM_DEFINE_REGISTERED \
+ 	extern struct spa_log_topic * const __start_spa_log_topic[]; \
+ 	extern struct spa_log_topic * const __stop_spa_log_topic[]; \
+ 	SPA_LOG_TOPIC_ENUM_DEFINE(__start_spa_log_topic, __stop_spa_log_topic)
++#endif
+ 
+ /** \fn spa_log_error */
+ 
+--- a/spa/include/spa/utils/defs.h
++++ b/spa/include/spa/utils/defs.h
+@@ -12,6 +12,14 @@
+ #include <stddef.h>
+ #include <stdio.h>
+ 
++#ifdef __APPLE__
++#include <errno.h>
++#ifndef ECHRNG
++/* Linux's "channel number out of range", returned by the audio layout helpers. */
++#define ECHRNG ERANGE
++#endif
++#endif
++
+ #ifdef __cplusplus
+ extern "C" {
+ # if __cplusplus >= 201103L
+--- a/spa/include/spa/utils/endian.h
++++ b/spa/include/spa/utils/endian.h
+@@ -10,6 +10,14 @@
+ #define bswap_16 bswap16
+ #define bswap_32 bswap32
+ #define bswap_64 bswap64
++#elif defined(__APPLE__)
++#include <machine/endian.h>
++#define __LITTLE_ENDIAN LITTLE_ENDIAN
++#define __BIG_ENDIAN BIG_ENDIAN
++#define __BYTE_ORDER BYTE_ORDER
++#define bswap_16 __builtin_bswap16
++#define bswap_32 __builtin_bswap32
++#define bswap_64 __builtin_bswap64
+ #elif defined(_MSC_VER) && defined(_WIN32)
+ #include <stdlib.h>
+ #define __LITTLE_ENDIAN 1234
+--- a/spa/include/spa/utils/string.h
++++ b/spa/include/spa/utils/string.h
+@@ -10,6 +10,9 @@
+ #include <errno.h>
+ #include <stdlib.h>
+ #include <locale.h>
++#ifdef __APPLE__
++#include <xlocale.h>
++#endif
+ #include <sys/types.h>
+ 
+ #include <spa/utils/defs.h>
+--- a/spa/meson.build
++++ b/spa/meson.build
+@@ -162,6 +162,9 @@
+ endif
+ 
+ subdir('tools')
+-subdir('tests')
++# Darwin: the spa tests and benchmarks use Linux-only APIs (sched_getcpu, linux/limits.h).
++if host_machine.system() != 'darwin'
++  subdir('tests')
++endif
+ subdir('examples')
+ subdir('lib')
+--- a/spa/plugins/filter-graph/plugin_builtin.c
++++ b/spa/plugins/filter-graph/plugin_builtin.c
+@@ -2977,7 +2977,11 @@
+ 		busy_nsec = (uint64_t)(impl->wait_scale * SampleCount);
+ 		ts.tv_sec = busy_nsec / SPA_NSEC_PER_SEC;
+ 		ts.tv_nsec = busy_nsec % SPA_NSEC_PER_SEC;
++#ifdef __APPLE__
++		nanosleep(&ts, NULL);
++#else
+ 		clock_nanosleep(CLOCK_MONOTONIC, 0, &ts, NULL);
++#endif
+ 	}
+ 	if (impl->cpu_scale > 0.0f) {
+ 		clock_gettime(CLOCK_MONOTONIC, &ts);
+--- a/spa/plugins/support/cpu.c
++++ b/spa/plugins/support/cpu.c
+@@ -12,7 +12,7 @@
+ #include <sched.h>
+ #include <fcntl.h>
+ 
+-#if defined(__FreeBSD__) || defined(__MidnightBSD__)
++#if defined(__FreeBSD__) || defined(__MidnightBSD__) || defined(__APPLE__)
+ #include <sys/sysctl.h>
+ #endif
+ 
+@@ -92,7 +92,7 @@
+ 	return 0;
+ }
+ 
+-#ifndef __FreeBSD__
++#if !defined(__FreeBSD__) && !defined(__APPLE__)
+ static uint32_t get_count(struct impl *this)
+ {
+ 	cpu_set_t cpuset;
+@@ -107,7 +107,7 @@
+ 	static const int mib[] = {CTL_HW, HW_NCPU};
+ 	int r;
+ 	size_t rSize = sizeof(r);
+-	if(-1 == sysctl(mib, 2, &r, &rSize, 0, 0))
++	if(-1 == sysctl((int *)mib, 2, &r, &rSize, 0, 0))
+ 		return 1;
+ 	return r;
+ }
+--- a/spa/plugins/support/logger.c
++++ b/spa/plugins/support/logger.c
+@@ -57,6 +57,41 @@
+ 	unsigned int line:1;
+ };
+ 
++#ifdef __APPLE__
++/* Darwin's printf has no %m (glibc: strerror(errno)), which PipeWire's messages use
++ * throughout: expand it into a copy of the format before formatting. */
++static const char *xios_expand_m(const char *fmt, int err, char *buf, size_t size)
++{
++	const char *msg, *s;
++	size_t o = 0;
++
++	if (strstr(fmt, "%m") == NULL)
++		return fmt;
++	msg = strerror(err);
++	for (s = fmt; *s != '\0' && o + 1 < size; s++) {
++		if (s[0] == '%' && s[1] == '%') {
++			if (o + 2 >= size)
++				break;
++			buf[o++] = '%';
++			buf[o++] = '%';
++			s++;
++		} else if (s[0] == '%' && s[1] == 'm') {
++			const char *t;
++			for (t = msg; *t != '\0' && o + 2 < size; t++) {
++				if (*t == '%')
++					buf[o++] = '%';
++				buf[o++] = *t;
++			}
++			s++;
++		} else {
++			buf[o++] = *s;
++		}
++	}
++	buf[o] = '\0';
++	return buf;
++}
++#endif
++
+ static SPA_PRINTF_FUNC(7,0) void
+ impl_log_logtv(void *object,
+ 	      enum spa_log_level level,
+@@ -78,6 +113,10 @@
+ 	const char *prefix = "", *suffix = "";
+ 	int size, len;
+ 	bool do_trace;
++#ifdef __APPLE__
++	char xios_fmt[1024];
++	fmt = xios_expand_m(fmt, errno, xios_fmt, sizeof(xios_fmt));
++#endif
+ 
+ 	if ((do_trace = (level == SPA_LOG_LEVEL_TRACE && impl->have_source)))
+ 		level++;
+--- a/spa/plugins/support/loop.c
++++ b/spa/plugins/support/loop.c
+@@ -1390,7 +1390,11 @@
+ 	pthread_mutexattr_destroy(&attr);
+ 
+ 	CHECK(pthread_condattr_init(&cattr), error_exit_free_mutex);
++#ifndef __APPLE__
++	/* Darwin has no pthread_condattr_setclock; its condvars time out on CLOCK_REALTIME,
++	 * which is what is set here anyway. */
+ 	CHECK(pthread_condattr_setclock(&cattr, CLOCK_REALTIME), error_exit_free_mutex);
++#endif
+ 
+ 	CHECK(pthread_cond_init(&impl->cond, &cattr), error_exit_free_mutex);
+ 	CHECK(pthread_cond_init(&impl->accept_cond, &cattr), error_exit_free_mutex);
+--- a/spa/plugins/support/system.c
++++ b/spa/plugins/support/system.c
+@@ -11,7 +11,14 @@
+ #include <sys/epoll.h>
+ #include <sys/ioctl.h>
+ #include <sys/timerfd.h>
++#ifdef __APPLE__
++#include <fcntl.h>
++#include <limits.h>
++#include <pthread.h>
++#include <sys/stat.h>
++#else
+ #include <sys/eventfd.h>
++#endif
+ #include <sys/signalfd.h>
+ 
+ #include <spa/support/log.h>
+@@ -30,6 +37,10 @@
+ #  define TFD_TIMER_CANCEL_ON_SET (1 << 1)
+ #endif
+ 
++#ifdef __APPLE__
++static void xios_eventfd_mark_semaphore(int fd, bool on);
++#endif
++
+ struct impl {
+ 	struct spa_handle handle;
+ 	struct spa_system system;
+@@ -65,7 +76,11 @@
+ static int impl_close(void *object, int fd)
+ {
+ 	struct impl *impl = object;
+-	int res = close(fd);
++	int res;
++#ifdef __APPLE__
++	xios_eventfd_mark_semaphore(fd, false);
++#endif
++	res = close(fd);
+ 	spa_log_debug(impl->log, "%p: close fd:%d", impl, fd);
+ 	return res < 0 ? -errno : res;
+ }
+@@ -188,6 +203,138 @@
+ }
+ 
+ /* events */
++#ifdef __APPLE__
++/* Darwin has no eventfd, and epoll-shim's is a kqueue, which cannot be passed to another
++ * process over SCM_RIGHTS (sendmsg fails EINVAL). PipeWire hands node activation eventfds
++ * to its clients, so an eventfd here is an unlinked FIFO opened read-write: one descriptor,
++ * pollable, and it crosses processes (probe eventfd-xproc, ios-wiki processes-and-ipc.md).
++ * Each write puts one 8-byte count in the FIFO; a read takes all queued counts and returns
++ * their sum, as an eventfd does. The FIFO holds 1024 counts before writes get EAGAIN.
++ * Semaphore eventfds (local to this process) take one count per read and put the rest
++ * back. Owner answer 4, niri-noctalia.md. */
++#define XIOS_EVENTFD_MAX_FD 4096
++static pthread_mutex_t xios_eventfd_lock = PTHREAD_MUTEX_INITIALIZER;
++static uint8_t xios_eventfd_semaphore[XIOS_EVENTFD_MAX_FD / 8];
++
++static void xios_eventfd_mark_semaphore(int fd, bool on)
++{
++	if (fd < 0 || fd >= XIOS_EVENTFD_MAX_FD)
++		return;
++	pthread_mutex_lock(&xios_eventfd_lock);
++	if (on)
++		xios_eventfd_semaphore[fd / 8] |= 1u << (fd % 8);
++	else
++		xios_eventfd_semaphore[fd / 8] &= ~(1u << (fd % 8));
++	pthread_mutex_unlock(&xios_eventfd_lock);
++}
++
++static bool xios_eventfd_is_semaphore(int fd)
++{
++	bool res;
++	if (fd < 0 || fd >= XIOS_EVENTFD_MAX_FD)
++		return false;
++	pthread_mutex_lock(&xios_eventfd_lock);
++	res = (xios_eventfd_semaphore[fd / 8] >> (fd % 8)) & 1;
++	pthread_mutex_unlock(&xios_eventfd_lock);
++	return res;
++}
++
++static int xios_eventfd(int flags)
++{
++	static unsigned int counter;
++	const char *dir = getenv("PIPEWIRE_RUNTIME_DIR");
++	char path[PATH_MAX];
++	int fd, i;
++
++	if (dir == NULL || dir[0] == '\0')
++		dir = getenv("XDG_RUNTIME_DIR");
++	if (dir == NULL || dir[0] == '\0')
++		dir = getenv("TMPDIR");
++	if (dir == NULL || dir[0] == '\0')
++		dir = "/var/jb/tmp";
++
++	for (i = 0; i < 16; i++) {
++		snprintf(path, sizeof(path), "%s/pw-efd-%d-%u-%08x", dir, (int)getpid(),
++				__atomic_fetch_add(&counter, 1, __ATOMIC_RELAXED), arc4random());
++		if (mkfifo(path, 0600) == 0)
++			break;
++		if (errno != EEXIST)
++			return -1;
++	}
++	if (i == 16) {
++		errno = EEXIST;
++		return -1;
++	}
++	/* O_NONBLOCK for the open itself, so it can never wait; reset below if not asked. */
++	fd = open(path, O_RDWR | O_NONBLOCK | O_CLOEXEC);
++	unlink(path);
++	if (fd < 0)
++		return -1;
++	if (!(flags & SPA_FD_CLOEXEC) && fcntl(fd, F_SETFD, 0) < 0)
++		goto error;
++	if (!(flags & SPA_FD_NONBLOCK) && fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) & ~O_NONBLOCK) < 0)
++		goto error;
++	xios_eventfd_mark_semaphore(fd, flags & SPA_FD_EVENT_SEMAPHORE);
++	return fd;
++error:
++	{
++		int saved = errno;
++		close(fd);
++		errno = saved;
++	}
++	return -1;
++}
++
++static int impl_eventfd_create(void *object, int flags)
++{
++	struct impl *impl = object;
++	int res, err;
++	res = xios_eventfd(flags);
++	err = -errno; /* save errno in case it is overwritten before return */
++	spa_log_debug(impl->log, "%p: new fd:%d", impl, res);
++	return res < 0 ? err : res;
++}
++
++static int impl_eventfd_write(void *object, int fd, uint64_t count)
++{
++	if (write(fd, &count, sizeof(uint64_t)) != sizeof(uint64_t))
++		return -errno;
++	return 0;
++}
++
++static int impl_eventfd_read(void *object, int fd, uint64_t *count)
++{
++	uint64_t buf[64], sum;
++	int avail = 0;
++	ssize_t n;
++
++	/* The first count, waiting if the descriptor is blocking (eventfd semantics). */
++	if (read(fd, &sum, sizeof(uint64_t)) != sizeof(uint64_t))
++		return -errno;
++
++	if (xios_eventfd_is_semaphore(fd)) {
++		/* One per read: put the rest back. */
++		if (sum > 1) {
++			uint64_t rest = sum - 1;
++			if (write(fd, &rest, sizeof(uint64_t)) != sizeof(uint64_t))
++				return -errno;
++		}
++		*count = 1;
++		return 0;
++	}
++	/* Then whatever else is queued, without waiting. */
++	while (ioctl(fd, FIONREAD, &avail) == 0 && avail >= (int)sizeof(uint64_t)) {
++		size_t want = SPA_MIN((size_t)avail, sizeof(buf)) & ~(sizeof(uint64_t) - 1);
++		n = read(fd, buf, want);
++		if (n <= 0)
++			break;
++		for (ssize_t j = 0; j < n / (ssize_t)sizeof(uint64_t); j++)
++			sum += buf[j];
++	}
++	*count = sum;
++	return 0;
++}
++#else
+ static int impl_eventfd_create(void *object, int flags)
+ {
+ 	struct impl *impl = object;
+@@ -217,6 +364,7 @@
+ 		return -errno;
+ 	return 0;
+ }
++#endif
+ 
+ /* signals */
+ static int impl_signalfd_create(void *object, int signal, int flags)
+--- a/src/modules/meson.build
++++ b/src/modules/meson.build
+@@ -151,23 +151,27 @@
+ endif
+ summary({'Opus with custom modes for NetJack2': opus_custom_dep}, bool_yn: true, section: 'Streaming between daemons')
+ 
+-pipewire_module_netjack2_driver = shared_library('pipewire-module-netjack2-driver',
+-  [ 'module-netjack2-driver.c' ],
+-  include_directories : [configinc],
+-  install : true,
+-  install_dir : modules_install_dir,
+-  install_rpath: modules_install_dir,
+-  dependencies : [spa_dep, mathlib, dl_lib, pipewire_dep, opus_custom_dep],
+-)
++# Darwin: network transports (ifr_ifindex/SIOCGIFINDEX, SO_PASSCRED) are not ported;
++# the desktop does not need them.
++if host_machine.system() != 'darwin'
++  pipewire_module_netjack2_driver = shared_library('pipewire-module-netjack2-driver',
++    [ 'module-netjack2-driver.c' ],
++    include_directories : [configinc],
++    install : true,
++    install_dir : modules_install_dir,
++    install_rpath: modules_install_dir,
++    dependencies : [spa_dep, mathlib, dl_lib, pipewire_dep, opus_custom_dep],
++  )
+ 
+-pipewire_module_netjack2_manager = shared_library('pipewire-module-netjack2-manager',
+-  [ 'module-netjack2-manager.c' ],
+-  include_directories : [configinc],
+-  install : true,
+-  install_dir : modules_install_dir,
+-  install_rpath: modules_install_dir,
+-  dependencies : [spa_dep, mathlib, dl_lib, pipewire_dep, opus_custom_dep],
+-)
++  pipewire_module_netjack2_manager = shared_library('pipewire-module-netjack2-manager',
++    [ 'module-netjack2-manager.c' ],
++    include_directories : [configinc],
++    install : true,
++    install_dir : modules_install_dir,
++    install_rpath: modules_install_dir,
++    dependencies : [spa_dep, mathlib, dl_lib, pipewire_dep, opus_custom_dep],
++  )
++endif
+ 
+ pipewire_module_parametric_equalizer = shared_library('pipewire-module-parametric-equalizer',
+   [ 'module-parametric-equalizer.c' ],
+@@ -188,13 +192,16 @@
+   dependencies : [spa_dep, mathlib, dl_lib, pipewire_dep],
+ )
+ 
+-pipewire_module_rt = shared_library('pipewire-module-rt', [ 'module-rt.c' ],
+-  include_directories : [configinc],
+-  install : true,
+-  install_dir : modules_install_dir,
+-  install_rpath: modules_install_dir,
+-  dependencies : [dbus_dep, mathlib, dl_lib, pipewire_dep],
+-)
++# Darwin: no SCHED_FIFO/rtkit and no gettid; the configs load module-rt with "nofail".
++if host_machine.system() != 'darwin'
++  pipewire_module_rt = shared_library('pipewire-module-rt', [ 'module-rt.c' ],
++    include_directories : [configinc],
++    install : true,
++    install_dir : modules_install_dir,
++    install_rpath: modules_install_dir,
++    dependencies : [dbus_dep, mathlib, dl_lib, pipewire_dep],
++  )
++endif
+ 
+ build_module_rtkit = dbus_dep.found() and (get_option('legacy-rtkit') == true)
+ if build_module_rtkit
+@@ -630,65 +637,69 @@
+ roc_dep = dependency('roc', version: '>= 0.4.0', required: get_option('roc'))
+ summary({'ROC': roc_dep.found()}, bool_yn: true, section: 'Streaming between daemons')
+ 
+-pipewire_module_rtp_source = shared_library('pipewire-module-rtp-source',
+-  [ 'module-rtp-source.c' ],
+-  include_directories : [configinc],
+-  install : true,
+-  install_dir : modules_install_dir,
+-  install_rpath: modules_install_dir,
+-  dependencies : [pipewire_module_rtp_common_dep],
+-)
+-
+-pipewire_module_rtp_sink = shared_library('pipewire-module-rtp-sink',
+-  [ 'module-rtp-sink.c' ],
+-  include_directories : [configinc],
+-  install : true,
+-  install_dir : modules_install_dir,
+-  install_rpath: modules_install_dir,
+-  dependencies : [pipewire_module_rtp_common_dep],
+-)
++# Darwin: network transports (ifr_ifindex/SIOCGIFINDEX, SO_PASSCRED) are not ported;
++# the desktop does not need them.
++if host_machine.system() != 'darwin'
++  pipewire_module_rtp_source = shared_library('pipewire-module-rtp-source',
++    [ 'module-rtp-source.c' ],
++    include_directories : [configinc],
++    install : true,
++    install_dir : modules_install_dir,
++    install_rpath: modules_install_dir,
++    dependencies : [pipewire_module_rtp_common_dep],
++  )
+ 
+-build_module_rtp_session = avahi_dep.found()
+-if build_module_rtp_session
+-  pipewire_module_rtp_session = shared_library('pipewire-module-rtp-session',
+-    [ 'module-zeroconf-discover/avahi-poll.c',
+-      'module-rtp-session.c' ],
++  pipewire_module_rtp_sink = shared_library('pipewire-module-rtp-sink',
++    [ 'module-rtp-sink.c' ],
+     include_directories : [configinc],
+     install : true,
+     install_dir : modules_install_dir,
+     install_rpath: modules_install_dir,
+-    dependencies : [pipewire_module_rtp_common_dep, avahi_dep],
++    dependencies : [pipewire_module_rtp_common_dep],
+   )
+-endif
+ 
+-pipewire_module_rtp_sap = shared_library('pipewire-module-rtp-sap',
+-  [ 'module-rtp-sap.c' ],
+-  include_directories : [configinc],
+-  install : true,
+-  install_dir : modules_install_dir,
+-  install_rpath: modules_install_dir,
+-  dependencies : [mathlib, dl_lib, rt_lib, pipewire_dep],
+-)
++  build_module_rtp_session = avahi_dep.found()
++  if build_module_rtp_session
++    pipewire_module_rtp_session = shared_library('pipewire-module-rtp-session',
++      [ 'module-zeroconf-discover/avahi-poll.c',
++        'module-rtp-session.c' ],
++      include_directories : [configinc],
++      install : true,
++      install_dir : modules_install_dir,
++      install_rpath: modules_install_dir,
++      dependencies : [pipewire_module_rtp_common_dep, avahi_dep],
++    )
++  endif
+ 
+-pipewire_module_vban_send = shared_library('pipewire-module-vban-send',
+-  [ 'module-vban-send.c',
+-    'module-vban/stream.c' ],
+-  include_directories : [configinc],
+-  install : true,
+-  install_dir : modules_install_dir,
+-  install_rpath: modules_install_dir,
+-  dependencies : [mathlib, dl_lib, rt_lib, pipewire_dep],
+-)
++  pipewire_module_rtp_sap = shared_library('pipewire-module-rtp-sap',
++    [ 'module-rtp-sap.c' ],
++    include_directories : [configinc],
++    install : true,
++    install_dir : modules_install_dir,
++    install_rpath: modules_install_dir,
++    dependencies : [mathlib, dl_lib, rt_lib, pipewire_dep],
++  )
+ 
+-pipewire_module_vban_recv = shared_library('pipewire-module-vban-recv',
+-  [ 'module-vban-recv.c',
+-    'module-vban/stream.c' ],
+-  include_directories : [configinc],
+-  install : true,
+-  install_dir : modules_install_dir,
+-  install_rpath: modules_install_dir,
+-  dependencies : [mathlib, dl_lib, rt_lib, pipewire_dep],
+-)
++  pipewire_module_vban_send = shared_library('pipewire-module-vban-send',
++    [ 'module-vban-send.c',
++      'module-vban/stream.c' ],
++    include_directories : [configinc],
++    install : true,
++    install_dir : modules_install_dir,
++    install_rpath: modules_install_dir,
++    dependencies : [mathlib, dl_lib, rt_lib, pipewire_dep],
++  )
++
++  pipewire_module_vban_recv = shared_library('pipewire-module-vban-recv',
++    [ 'module-vban-recv.c',
++      'module-vban/stream.c' ],
++    include_directories : [configinc],
++    install : true,
++    install_dir : modules_install_dir,
++    install_rpath: modules_install_dir,
++    dependencies : [mathlib, dl_lib, rt_lib, pipewire_dep],
++  )
++endif
+ 
+ build_module_roc = roc_dep.found()
+ if build_module_roc
+--- a/src/modules/module-protocol-native.c
++++ b/src/modules/module-protocol-native.c
+@@ -24,6 +24,9 @@
+ #endif
+ #if defined(__FreeBSD__) || defined(__MidnightBSD__)
+ #include <sys/ucred.h>
++#elif defined(__APPLE__)
++#include <sys/ucred.h>
++#include <sys/un.h>
+ #endif
+ 
+ #include <spa/pod/parser.h>
+@@ -600,7 +603,7 @@
+ 	struct pw_impl_client *client;
+ 	struct pw_protocol *protocol = s->this.protocol;
+ 	socklen_t len;
+-#if defined(__FreeBSD__) || defined(__MidnightBSD__)
++#if defined(__FreeBSD__) || defined(__MidnightBSD__) || defined(__APPLE__)
+ 	struct xucred xucred;
+ #else
+ 	struct ucred ucred;
+@@ -662,6 +665,20 @@
+ 		// this is what Linuxulator does at the moment, see sys/compat/linux/linux_socket.c
+ 		pw_properties_set(props, PW_KEY_SEC_LABEL, "unconfined");
+ 	}
++#elif defined(__APPLE__)
++	len = sizeof(xucred);
++	if (getsockopt(fd, SOL_LOCAL, LOCAL_PEERCRED, &xucred, &len) < 0) {
++		pw_log_warn("server %p: no peercred: %m", s);
++	} else {
++		pid_t pid;
++		socklen_t plen = sizeof(pid);
++		if (getsockopt(fd, SOL_LOCAL, LOCAL_PEERPID, &pid, &plen) == 0)
++			pw_properties_setf(props, PW_KEY_SEC_PID, "%d", (int)pid);
++		pw_properties_setf(props, PW_KEY_SEC_UID, "%d", xucred.cr_uid);
++		if (xucred.cr_ngroups > 0)
++			pw_properties_setf(props, PW_KEY_SEC_GID, "%d", xucred.cr_groups[0]);
++		pw_properties_set(props, PW_KEY_SEC_LABEL, "unconfined");
++	}
+ #endif
+ 
+ 	pw_properties_setf(props, PW_KEY_MODULE_ID, "%d", d->module->global->id);
+--- a/src/modules/module-protocol-native/connection.c
++++ b/src/modules/module-protocol-native/connection.c
+@@ -16,6 +16,12 @@
+ 
+ #include <pipewire/pipewire.h>
+ 
++#ifndef MSG_CMSG_CLOEXEC
++/* Darwin: no MSG_CMSG_CLOEXEC; received descriptors get FD_CLOEXEC with fcntl below. */
++#define MSG_CMSG_CLOEXEC 0
++#define XIOS_SET_CLOEXEC_ON_RECEIVED_FDS 1
++#endif
++
+ PW_LOG_TOPIC_EXTERN(mod_topic);
+ #define PW_LOG_TOPIC_DEFAULT mod_topic
+ PW_LOG_TOPIC_EXTERN(mod_topic_connection);
+@@ -249,6 +255,9 @@
+ 			goto too_many_fds;
+ 		for (i = 0; i < n_fds; i++) {
+ 			pw_log_debug("connection %p: buffer:%p got fd:%d", conn, buf, fds[i]);
++#ifdef XIOS_SET_CLOEXEC_ON_RECEIVED_FDS
++			fcntl(fds[i], F_SETFD, FD_CLOEXEC);
++#endif
+ 			buf->fds[buf->n_fds++] = fds[i];
+ 		}
+ 	}
+--- a/src/modules/module-protocol-pulse/message-handler.c
++++ b/src/modules/module-protocol-pulse/message-handler.c
+@@ -6,7 +6,9 @@
+ #include <stdio.h>
+ 
+ #include <regex.h>
++#ifndef __APPLE__
+ #include <malloc.h>
++#endif
+ 
+ #include <spa/param/props.h>
+ #include <spa/pod/builder.h>
+--- a/src/modules/module-protocol-pulse/module.c
++++ b/src/modules/module-protocol-pulse/module.c
+@@ -300,8 +300,15 @@
+ 
+ const struct module_info *module_info_next(struct impl *impl, const struct module_info *info)
+ {
++#ifdef __APPLE__
++	extern const struct module_info __start_pw_mod_pulse_modules[]
++		__asm("section$start$__DATA$pw_mod_pulse");
++	extern const struct module_info __stop_pw_mod_pulse_modules[]
++		__asm("section$end$__DATA$pw_mod_pulse");
++#else
+ 	extern const struct module_info __start_pw_mod_pulse_modules[];
+ 	extern const struct module_info __stop_pw_mod_pulse_modules[];
++#endif
+ 
+ 	if (info == NULL)
+ 		info = __start_pw_mod_pulse_modules;
+--- a/src/modules/module-protocol-pulse/module.h
++++ b/src/modules/module-protocol-pulse/module.h
+@@ -32,10 +32,17 @@
+ 	size_t data_size;
+ };
+ 
++/* Mach-O section names are "segment,section", at most 16 characters each. */
++#ifdef __APPLE__
++#define PW_MOD_PULSE_SECTION "__DATA,pw_mod_pulse"
++#else
++#define PW_MOD_PULSE_SECTION "pw_mod_pulse_modules"
++#endif
++
+ #define DEFINE_MODULE_INFO(name)					\
+ 	__attribute__((used))						\
+ 	__attribute__((retain))						\
+-	__attribute__((section("pw_mod_pulse_modules")))		\
++	__attribute__((section(PW_MOD_PULSE_SECTION)))			\
+ 	__attribute__((aligned(__alignof__(struct module_info))))	\
+ 	const struct module_info name
+ 
+--- a/src/modules/module-protocol-pulse/utils.c
++++ b/src/modules/module-protocol-pulse/utils.c
+@@ -18,6 +18,10 @@
+ #ifdef HAVE_SYS_VFS_H
+ #include <sys/vfs.h>
+ #endif
++#ifdef __APPLE__
++#include <sys/mount.h>
++#include <sys/un.h>
++#endif
+ #ifdef HAVE_PWD_H
+ #include <pwd.h>
+ #endif
+@@ -142,6 +146,13 @@
+ 		return xucred.cr_pid;
+ #endif
+ 	}
++#elif defined(__APPLE__)
++	pid_t pid;
++	len = sizeof(pid);
++	if (getsockopt(client_fd, SOL_LOCAL, LOCAL_PEERPID, &pid, &len) < 0)
++		pw_log_warn("client %p: no peer pid: %m", client);
++	else
++		return pid;
+ #endif
+ 	return 0;
+ }
+--- a/src/pipewire/conf.c
++++ b/src/pipewire/conf.c
+@@ -18,7 +18,7 @@
+ #ifdef HAVE_PWD_H
+ #include <pwd.h>
+ #endif
+-#if defined(__FreeBSD__) || defined(__MidnightBSD__) || defined(__GNU__)
++#if defined(__FreeBSD__) || defined(__MidnightBSD__) || defined(__GNU__) || defined(__APPLE__)
+ #ifndef O_PATH
+ #define O_PATH 0
+ #endif
+--- a/src/pipewire/context.c
++++ b/src/pipewire/context.c
+@@ -351,16 +351,19 @@
+ 		[RLIMIT_CPU]        = "cpu",
+ 		[RLIMIT_DATA]       = "data",
+ 		[RLIMIT_FSIZE]      = "fsize",
++#ifndef __APPLE__
++		/* Darwin has none of these, and its RLIMIT_RSS is RLIMIT_AS. */
+ 		[RLIMIT_LOCKS]      = "locks",
+-		[RLIMIT_MEMLOCK]    = "memlock",
+ 		[RLIMIT_MSGQUEUE]   = "msgqueue",
+ 		[RLIMIT_NICE]       = "nice",
+-		[RLIMIT_NOFILE]     = "nofile",
+-		[RLIMIT_NPROC]      = "nproc",
+ 		[RLIMIT_RSS]        = "rss",
+ 		[RLIMIT_RTPRIO]     = "rtprio",
+ 		[RLIMIT_RTTIME]     = "rttime",
+ 		[RLIMIT_SIGPENDING] = "sigpending",
++#endif
++		[RLIMIT_MEMLOCK]    = "memlock",
++		[RLIMIT_NOFILE]     = "nofile",
++		[RLIMIT_NPROC]      = "nproc",
+ 		[RLIMIT_STACK]      = "stack",
+ 	};
+ 	int res;
+--- a/src/pipewire/impl-module.c
++++ b/src/pipewire/impl-module.c
+@@ -42,7 +42,12 @@
+ 	struct stat s;
+ 	int res;
+ 
++#ifdef __APPLE__
++	/* meson names Darwin shared libraries .dylib */
++	filename = spa_aprintf("%s/%s.dylib", path, name);
++#else
+ 	filename = spa_aprintf("%s/%s.so", path, name);
++#endif
+ 	if (filename == NULL)
+ 		return NULL;
+ 
+--- a/src/pipewire/impl-node.c
++++ b/src/pipewire/impl-node.c
+@@ -10,7 +10,9 @@
+ #include <unistd.h>
+ #include <errno.h>
+ #include <time.h>
++#ifndef __APPLE__
+ #include <malloc.h>
++#endif
+ #include <limits.h>
+ 
+ #include <spa/support/system.h>
+--- a/src/pipewire/mem.c
++++ b/src/pipewire/mem.c
+@@ -26,6 +26,14 @@
+ PW_LOG_TOPIC_EXTERN(log_mem);
+ #define PW_LOG_TOPIC_DEFAULT log_mem
+ 
++#ifdef __APPLE__
++/* memfd_create from xios-compat: an unlinked shm_open object (owner answers 5 and 6,
++ * niri-noctalia.md). Darwin shm objects are sized once (one ftruncate, which is all the pool
++ * does), map MAP_SHARED only and have no seals. */
++#include <xios-compat/xios-memfd.h>
++#define HAVE_MEMFD_CREATE 1
++#endif
++
+ #if !defined(__FreeBSD__) && !defined(__MidnightBSD__) && !defined(__GNU__) \
+        && !defined(HAVE_MEMFD_CREATE)
+ /*
+@@ -44,7 +52,7 @@
+ #define HAVE_MEMFD_CREATE 1
+ #endif
+ 
+-#if defined(__FreeBSD__) || defined(__MidnightBSD__) || defined(__GNU__)
++#if defined(__FreeBSD__) || defined(__MidnightBSD__) || defined(__GNU__) || defined(__APPLE__)
+ #define MAP_LOCKED 0
+ #endif
+ 
+@@ -314,6 +322,13 @@
+ 		fl |= MAP_PRIVATE;
+ 	else
+ 		fl |= MAP_SHARED;
++#ifdef __APPLE__
++	/* Darwin cannot map a shm object MAP_PRIVATE (EINVAL); read-only, shared is the same. */
++	if ((fl & MAP_PRIVATE) && !(prot & PROT_WRITE)) {
++		fl &= ~MAP_PRIVATE;
++		fl |= MAP_SHARED;
++	}
++#endif
+ 
+ 	if (flags & PW_MEMMAP_FLAG_LOCKED)
+ 		fl |= MAP_LOCKED;
+@@ -341,6 +356,12 @@
+ 				p, b->this.fd, offset, size);
+ 		return NULL;
+ 	}
++#ifdef __APPLE__
++	/* No MAP_LOCKED: wire the pages afterwards (works as mobile on iOS 16.6, xios-compat
++	 * tests). Best effort, as MAP_LOCKED itself is. */
++	if ((flags & PW_MEMMAP_FLAG_LOCKED) && mlock(ptr, size) < 0)
++		pw_log_debug("%p: mlock of %u bytes failed: %m", p, size);
++#endif
+ 
+ 	m = calloc(1, sizeof(struct mapping));
+ 	if (m == NULL) {
+@@ -589,7 +610,7 @@
+ 		pw_log_warn("%p: Failed to truncate temporary file: %m", pool);
+ 		goto error_close;
+ 	}
+-#ifdef HAVE_MEMFD_CREATE
++#if defined(HAVE_MEMFD_CREATE) && !defined(__APPLE__)
+ 	if (flags & PW_MEMBLOCK_FLAG_SEAL) {
+ 		unsigned int seals = F_SEAL_GROW | F_SEAL_SHRINK | F_SEAL_SEAL;
+ 		if (fcntl(b->this.fd, F_ADD_SEALS, seals) == -1) {
+--- a/src/pipewire/pipewire.c
++++ b/src/pipewire/pipewire.c
+@@ -8,8 +8,10 @@
+ #include <limits.h>
+ #include <stdio.h>
+ #if !defined(__FreeBSD__) && !defined(__MidnightBSD__) && !defined(__GNU__)
++#ifndef __APPLE__
+ #include <sys/prctl.h>
+ #endif
++#endif
+ #include <pwd.h>
+ #include <errno.h>
+ #include <dlfcn.h>
+@@ -102,7 +104,13 @@
+ 	spa_handle_factory_enum_func_t enum_func;
+ 	int res;
+ 
+-        if ((res = spa_scnprintf(filename, sizeof(filename), "%.*s/%s.so", (int)len, path, lib)) < 0)
++        if ((res = spa_scnprintf(filename, sizeof(filename), 
++#ifdef __APPLE__
++			"%.*s/%s.dylib",
++#else
++			"%.*s/%s.so",
++#endif
++			(int)len, path, lib)) < 0)
+ 		goto error_out;
+ 
+ 	if ((plugin = find_plugin(registry, filename)) != NULL) {
+@@ -310,7 +318,11 @@
+ error:
+ 	pw_log_error("load lib: pw_init() was not called");
+ 	pthread_mutex_unlock(&support_lock);
++#ifdef EBADFD
+ 	errno = EBADFD;
++#else
++	errno = EBADF;
++#endif
+ 	return NULL;
+ }
+ 
+@@ -683,7 +695,16 @@
+ 		}
+ 	}
+ #endif
+-#if !defined(__FreeBSD__) && !defined(__MidnightBSD__) && !defined(__GNU__)
++#if defined(__APPLE__)
++	{
++		const char *n = getprogname();
++		if (n != NULL && n[0] != '\0') {
++			snprintf(name, sizeof(name), "%s", n);
++			prgname = name;
++			return;
++		}
++	}
++#elif !defined(__FreeBSD__) && !defined(__MidnightBSD__) && !defined(__GNU__)
+ 	{
+ 		if (prctl(PR_GET_NAME, (unsigned long) name, 0, 0, 0) == 0) {
+ 			prgname = name;
+--- a/src/pipewire/private.h
++++ b/src/pipewire/private.h
+@@ -24,7 +24,7 @@
+ extern "C" {
+ #endif
+ 
+-#if defined(__FreeBSD__) || defined(__MidnightBSD__) || defined(__GNU__)
++#if defined(__FreeBSD__) || defined(__MidnightBSD__) || defined(__GNU__) || defined(__APPLE__)
+ struct ucred {
+ };
+ #endif
+--- a/src/pipewire/thread.c
++++ b/src/pipewire/thread.c
+@@ -29,6 +29,7 @@
+ 	}								\
+ } while(false);
+ 
++#ifndef __APPLE__
+ static int parse_affinity(const char *affinity, cpu_set_t *set)
+ {
+ 	struct spa_json it[1];
+@@ -44,6 +45,7 @@
+         }
+ 	return 0;
+ }
++#endif
+ 
+ SPA_EXPORT
+ void *pw_thread_fill_attr(const struct spa_dict *props, void *_attr)
+@@ -78,12 +80,36 @@
+ int pthread_setname_np(pthread_t thread, const char *name) { return 0; }
+ #endif
+ 
++#ifndef __APPLE__
+ static int thread_setaffinity(pthread_t thread, const char *affinity)
+ {
+ 	cpu_set_t set;
+ 	parse_affinity(affinity, &set);
+ 	return -pthread_setaffinity_np(thread, sizeof(set), &set);
+ }
++#else /* __APPLE__ */
++/* Darwin names only the calling thread (pthread_setname_np(name)) and has no CPU affinity
++ * API: the new thread names itself through a trampoline, and affinity is ignored. */
++struct xios_thread_start {
++	void *(*start)(void *);
++	void *arg;
++	char name[64];
++};
++
++static void *xios_thread_trampoline(void *data)
++{
++	struct xios_thread_start s = *(struct xios_thread_start *)data;
++	free(data);
++	if (s.name[0] != '\0')
++		pthread_setname_np(s.name);
++	return s.start(s.arg);
++}
++
++static int thread_setaffinity(pthread_t thread, const char *affinity)
++{
++	return 0;
++}
++#endif
+ 
+ static struct spa_thread *impl_create(void *object,
+ 			const struct spa_dict *props,
+@@ -104,7 +130,25 @@
+ 	   sscanf(str, "pointer:%p", &create_func) != 1)
+ 		create_func = pthread_create;
+ 
++#ifdef __APPLE__
++	{
++		struct xios_thread_start *s = calloc(1, sizeof(*s));
++		if (s == NULL) {
++			if (attr)
++				pthread_attr_destroy(attr);
++			return NULL;
++		}
++		s->start = start;
++		s->arg = arg;
++		if (props && (str = spa_dict_lookup(props, SPA_KEY_THREAD_NAME)) != NULL)
++			snprintf(s->name, sizeof(s->name), "%s", str);
++		err = create_func(&pt, attr, xios_thread_trampoline, s);
++		if (err != 0)
++			free(s);
++	}
++#else
+ 	err = create_func(&pt, attr, start, arg);
++#endif
+ 
+ 	if (attr)
+ 		pthread_attr_destroy(attr);
+@@ -114,9 +158,11 @@
+ 		return NULL;
+ 	}
+ 	if (props) {
++#ifndef __APPLE__
+ 		if ((str = spa_dict_lookup(props, SPA_KEY_THREAD_NAME)) != NULL &&
+ 		    (err = pthread_setname_np(pt, str)) != 0)
+ 			pw_log_warn("pthread_setname error: %s", strerror(err));
++#endif
+ 		if ((str = spa_dict_lookup(props, SPA_KEY_THREAD_AFFINITY)) != NULL &&
+ 		    (err = thread_setaffinity(pt, str)) != 0)
+ 			pw_log_warn("pthread_setaffinity error: %s", strerror(-err));
+@@ -124,11 +170,15 @@
+ 			reset_on_fork = spa_atob(str);
+ 	}
+ 
++#ifdef SCHED_RESET_ON_FORK
+ 	pthread_getschedparam(pt, &old_policy, &sp);
+ 	new_policy = old_policy;
+ 	SPA_FLAG_UPDATE(new_policy, SCHED_RESET_ON_FORK, reset_on_fork);
+ 	if (old_policy != new_policy)
+ 		pthread_setschedparam(pt, new_policy, &sp);
++#else
++	(void)old_policy; (void)new_policy; (void)sp; (void)reset_on_fork;
++#endif
+ 
+ 	return (struct spa_thread*)pt;
+ }

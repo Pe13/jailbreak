@@ -1,0 +1,10 @@
+Package: libpipewire-0.3-0
+Version: @DEB_PIPEWIRE_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Depends: libiosexec1, libgtkintl, libspa-0.2-modules (= @DEB_PIPEWIRE_V@)
+Section: Libraries
+Priority: optional
+Homepage: https://pipewire.org
+Description: PipeWire client library
+ libpipewire-0.3, the library PipeWire clients and the daemon link.

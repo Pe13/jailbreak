@@ -1,0 +1,9 @@
+Package: libspa-0.2-dev
+Version: @DEB_PIPEWIRE_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Section: Development
+Priority: optional
+Homepage: https://pipewire.org
+Description: PipeWire Simple Plugin API (development files)
+ Headers and pkg-config file for SPA 0.2.

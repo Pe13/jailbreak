@@ -1,0 +1,11 @@
+Package: libspa-0.2-modules
+Version: @DEB_PIPEWIRE_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Depends: libepoll-shim0, libsndfile1, dbus
+Section: Libraries
+Priority: optional
+Homepage: https://pipewire.org
+Description: PipeWire SPA plugins
+ The Simple Plugin API plugins PipeWire loads: support (loop, system, log),
+ audioconvert, audiomixer, volume, control, audiotestsrc, filter-graph.

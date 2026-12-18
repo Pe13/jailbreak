@@ -1,0 +1,26 @@
+Subject: [PATCH] Build module-xios (the iPad speaker and microphone)
+
+The recipe copies module-xios.c and the two Xios protocol headers from
+x11/linux-build/audio and x11/linux-build/media into src/modules; this builds them as
+libpipewire-module-xios.
+
+--- a/src/modules/meson.build
++++ b/src/modules/meson.build
+@@ -428,6 +428,17 @@
+ endif
+ summary({'pulse-tunnel': build_module_pulse_tunnel}, bool_yn: true, section: 'Optional Modules')
+ 
++# Xios: the iPad speaker and microphone (x11/linux-build/audio/module-xios.c, copied in by
++# the recipe).
++pipewire_module_xios = shared_library('pipewire-module-xios',
++  [ 'module-xios.c' ],
++  include_directories : [configinc],
++  install : true,
++  install_dir : modules_install_dir,
++  install_rpath: modules_install_dir,
++  dependencies : [mathlib, dl_lib, pipewire_dep],
++)
++
+ pipewire_module_pipe_tunnel = shared_library('pipewire-module-pipe-tunnel',
+   [ 'module-pipe-tunnel.c' ],
+   include_directories : [configinc],
