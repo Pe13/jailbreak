@@ -1,3 +1,10 @@
+krita (6.1.0~prealpha+git20260730.5ea9d77+ios9) iphoneos-arm64-rootless; urgency=medium
+
+  * Declare every library it links itself: libjpeg62-turbo, libsharpyuv0, libwayland0,
+    libxkbcommon0, libgif7.
+
+ -- Xios <root@localhost>  Fri, 18 Dec 2026 21:00:00 +0100
+
 krita (6.1.0~prealpha+git20260730.5ea9d77+ios8) iphoneos-arm64-rootless; urgency=medium
 
   * Rebuilt against libtiff 4.7.2 (libtiff.6, was libtiff.5 4.2.0).

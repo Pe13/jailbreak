@@ -9,7 +9,7 @@ endif
 SUBPROJECTS += krita
 KRITA_COMMIT := 5ea9d77087eacc61ce4efa48d60ffe96fd3038ce
 KRITA_VERSION := 6.1.0~prealpha+git20260730.5ea9d77
-DEB_KRITA_V ?= $(KRITA_VERSION)+ios8
+DEB_KRITA_V ?= $(KRITA_VERSION)+ios9
 
 krita-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://invent.kde.org/graphics/krita/-/archive/$(KRITA_COMMIT)/krita-$(KRITA_COMMIT).tar.gz)
