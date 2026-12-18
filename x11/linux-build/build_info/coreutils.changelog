@@ -1,0 +1,8 @@
+coreutils (9.12+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * Built here instead of taken from Procursus, which serves 9.5. Update to 9.12.
+  * split --filter works on rootless with $SHELL unset.
+  * Earlier versions have no entry here.
+  * Upstream no longer builds chcon and runcon without SELinux, which iOS doesn't have.
+
+ -- Xios <root@localhost>  Fri, 18 Dec 2026 14:00:00 +0100

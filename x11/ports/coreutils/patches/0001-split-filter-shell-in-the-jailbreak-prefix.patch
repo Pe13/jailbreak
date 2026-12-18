@@ -1,0 +1,31 @@
+split --filter: fall back to the jailbreak's shell when $SHELL is unset.
+
+Symptom (rootless iPad): 'split: failed to run command: "/bin/sh -c ..."'.
+Cause: rootless and roothide have no /bin/sh.
+Fix: XIOS_SHELL_PATH (xios-compat's xios-shell.h). Rootful builds keep /bin/sh. chroot's
+/bin/sh is left alone: that path is inside the new root.
+
+--- a/src/split.c
++++ b/src/split.c
+@@ -45,6 +45,12 @@
+ #include "xdectoint.h"
+ #include "xstrtol.h"
+ 
++#if defined XIOS_SHELL_PREFIX || defined XIOS_SHELL_PATH_JBROOT
++# include <xios-compat/xios-shell.h>
++#else
++# define XIOS_SHELL_PATH "/bin/sh"
++#endif
++
+ /* The official name of this program (e.g., no 'g' prefix).  */
+ #define PROGRAM_NAME "split"
+ 
+@@ -594,7 +600,7 @@
+ 
+       char const *shell_prog = getenv ("SHELL");
+       if (shell_prog == NULL)
+-        shell_prog = "/bin/sh";
++        shell_prog = XIOS_SHELL_PATH;
+       char const *const argv[] = { last_component (shell_prog), "-c",
+                                    filter_command, NULL };
+ 
