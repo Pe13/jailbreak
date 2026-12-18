@@ -1,0 +1,45 @@
+Run compressors and --to-command, --checkpoint-action=exec, -F through the jailbreak's shell.
+
+Symptom (rootless iPad): tar czf fails: "tar (child): gzip: Cannot exec: No such file or
+directory". Extracting works, because that path runs the program without a shell.
+Cause: xexec() execs /bin/sh, which rootless and roothide don't have; libiosexec maps script
+shebangs, not an exec of /bin/sh (ProcursusTeam/libiosexec issue 19, open since 2023).
+Fix: XIOS_SHELL_PATH (xios-compat's xios-shell.h). Rootful builds keep /bin/sh.
+
+--- a/src/system.c
++++ b/src/system.c
+@@ -24,17 +24,23 @@
+ #include <signal.h>
+ #include <wordsplit.h>
+ 
++#if defined XIOS_SHELL_PREFIX || defined XIOS_SHELL_PATH_JBROOT
++# include <xios-compat/xios-shell.h>
++#else
++# define XIOS_SHELL_PATH "/bin/sh"
++#endif
++
+ static _Noreturn void
+ xexec (const char *cmd)
+ {
+   char *argv[4];
+ 
+-  argv[0] = (char *) "/bin/sh";
++  argv[0] = (char *) XIOS_SHELL_PATH;
+   argv[1] = (char *) "-c";
+   argv[2] = (char *) cmd;
+   argv[3] = NULL;
+ 
+-  execv ("/bin/sh", argv);
++  execv (XIOS_SHELL_PATH, argv);
+   exec_fatal (cmd);
+ }
+ 
+@@ -231,7 +237,7 @@
+   pid_t child;
+   const char *shell = getenv ("SHELL");
+   if (! shell)
+-    shell = "/bin/sh";
++    shell = XIOS_SHELL_PATH;
+   child = xfork ();
+   if (child == 0)
+     {

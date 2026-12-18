@@ -1,0 +1,8 @@
+tar (1.35+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * Built here instead of taken from Procursus, which serves 1.35.
+  * Creating compressed archives works on rootless (tar czf, --xz, --zstd, -I), as do
+    --to-command and --checkpoint-action=exec: tar ran /bin/sh, which isn't there.
+  * Earlier versions have no entry here.
+
+ -- Xios <root@localhost>  Fri, 18 Dec 2026 14:00:00 +0100
