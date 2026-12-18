@@ -143,6 +143,21 @@ Decide as much of this as you can from release notes and source before building.
    (without the last option apt throws away the Procursus lists, and its packages look missing),
    then `apt-get install -y` the new debs and rerun exactly the baseline tests. Compare. A difference that upstream documents
    is not a regression; anything else is.
+   - **Shell commands and pipes** (owner, 2026-12-18): before and after every update, run
+     `ssh mobile@<ip> sh < x11/tools/nightly-updates/shell-smoke.sh` and put both results in the
+     report. If the updated program, or one that links it, can run a command for the user (a
+     filter, a pipe, a pager, a compressor, a hook, `!cmd`), test that too, with `$SHELL` set and
+     unset, and add a check to the script if it has none.
+     **Why:** rootless iOS has no `/bin/sh`. A program that execs it by path, or calls libSystem's
+     `popen()`, fails, often silently with an empty result, while its other functions work. On
+     2026-12-18 a night's reports called `tar --zstd` unrelated and `zstdless` untestable; both
+     were this fault, which also broke gawk's pipes, Python's `shell=True`, sed's `e` and m4's
+     `syscmd`. New upstream versions can bring it back: gawk 5.4 execs `/bin/sh` for `system()`.
+     **So:** when a test fails the same way before and after, or can't run, find out why and say
+     it in the report; look whether other installed programs share the cause. "It failed before
+     too" is a finding, not a pass. The fix is in the package, never in libiosexec:
+     `$(XIOS_SHELL_CFLAGS)` with `xios-shell.h` or `xios-popen.h` from `xios-compat` (models:
+     `tar`, `less`). Keep those patches when you update a package that has them.
    - **openssh:** sshd is how you and the owner reach the iPad. Before replacing it, run the new
      `sshd -t` and a second new sshd on port 2222, connect to it with a new session, and only then
      install. After installing, open a new connection on port 22 while your old one is still open.

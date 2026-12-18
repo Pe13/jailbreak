@@ -176,6 +176,30 @@ State 2026-12-16 (recipes, patches and watch rules committed, not pushed):
   rebuild one if it is wanted.
 - **Seen, not fixed:** Procursus's `automake` has `#!/opt/procursus/bin/perl` and doesn't start.
 
+## Programs that run `/bin/sh` (2026-12-18)
+
+Rootless has no `/bin/sh`; libiosexec covers `#!` scripts and `system()`, not `popen()` or a direct
+exec of `/bin/sh` (FIX_STRATEGIES 8.80). Installed and tested on the iPad with
+`x11/tools/nightly-updates/shell-smoke.sh` (62 checks, all pass; 41 of the first 56 failed before):
+
+- Taken over from Procursus and watched: tar 1.35+ios1, gawk 5.4.2+ios1, less 710+ios1, sed
+  4.10+ios1, m4 1.4.21+ios1, coreutils 9.12+ios1, gzip 1.15+ios1, autoconf 2.73+ios1, automake
+  1.20+ios1, vi 070224+ios2 (not watched: it has no upstream releases).
+- nano 9.4+ios3, python3.14 3.14.11+ios2, vim 9.2.1541+ios2 (`:python3`, `:lua`),
+  xios-desktop-defaults 1.1.22 (`LC_CTYPE` in fish).
+- perl 5.44.0+ios4: starts with `LC_CTYPE=UTF-8`, starts scripts without a shell, declares
+  `libdb18.1` and `libgdbm6`. `autoreconf`, `configure`, `make` work on the iPad.
+- apt 3.0.4+ios2, gnupg 2.4.9+ios2, git 2.56.1+ios2, make 4.4.1+ios3, man-db 2.9.4-4+ios2: link
+  gettext's libintl8 instead of an undeclared `libgtkintl`.
+
+Found on the way, not fixed:
+- Undeclared libraries (`scan-deb-links.py`): kf6-kio (kf6-wallet), kf6-windowsystem and kwin
+  (libice6, libsm6, libxext6; kwin also libpipewire-0.3-0), krita (libgif7), plasma5support
+  (kf6-idletime), pipewire (libreadline8), libsfml-audio3.1 (libvorbisfile3), rsync (libidn2-0,
+  libz1), zsh (libpcre2-8-0), pcre2-utils (libz1), liblldb-21 (swift).
+- Procursus's groff scripts name programs in `/opt/procursus` (no failure seen).
+- `popen()` callers not tested: lua5.4 and luajit (`io.popen`), troff, whereis, xterm.
+
 ## P1: Open after the owner's tests
 
 - **R2:** neofetch's `Terminal Font` line is missing because `qdbus` and `qtpaths` aren't on the device.

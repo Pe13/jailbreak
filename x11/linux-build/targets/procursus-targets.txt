@@ -54,3 +54,13 @@ apt-package
 perl-package
 libapt-pkg-perl-package
 xios-cache-cleaner-package
+tar-package
+gawk-package
+less-package
+sed-package
+m4-package
+coreutils-package
+vi-package
+gzip-package
+autoconf-package
+automake-package
