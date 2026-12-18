@@ -5,7 +5,7 @@ endif
 # Taken over from Procursus (7.2) for security fixes (owner, 2026-12-16).
 
 SUBPROJECTS  += nano
-NANO_VERSION := 9.3
+NANO_VERSION := 9.4
 DEB_NANO_V   ?= $(NANO_VERSION)+ios1
 
 nano-setup: setup
