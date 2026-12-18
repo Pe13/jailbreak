@@ -8,7 +8,7 @@ else # ($(MEMO_TARGET),darwin-\*)
 SUBPROJECTS   += zsh
 endif # ($(MEMO_TARGET),darwin-\*)
 ZSH_VERSION   := 5.9.2
-DEB_ZSH_V     ?= $(ZSH_VERSION)+ios1
+DEB_ZSH_V     ?= $(ZSH_VERSION)+ios2
 ZSH_SHA256    := 36fa734374b44783582cec09bcd67822e2f992c779ec1624ab5596df078d2f81
 
 zsh-setup: setup
