@@ -13,7 +13,7 @@ endif
 # rootful: /bin/sh as upstream.
 SUBPROJECTS += git
 GIT_VERSION := 2.56.1
-DEB_GIT_V   ?= $(GIT_VERSION)+ios1
+DEB_GIT_V   ?= $(GIT_VERSION)+ios2
 
 GIT_ARGS += uname_S=Darwin \
 	HOST_CPU=$(GNU_HOST_TRIPLE) \
@@ -35,7 +35,8 @@ GIT_ARGS   += EXTLIBS="-lroothide"
 else ifneq (,$(MEMO_PREFIX))
 GIT_CFLAGS += -DXIOS_SHELL_PREFIX=$(MEMO_PREFIX)
 endif
-GIT_ARGS += CFLAGS="$(CFLAGS) $(GIT_CFLAGS)"
+# XIOS_INTL_*: gettext's libintl8, not the GLib bridge (xios-compat.mk).
+GIT_ARGS += CFLAGS="$(XIOS_INTL_CPPFLAGS) $(CFLAGS) $(GIT_CFLAGS)" LDFLAGS="$(XIOS_INTL_LDFLAGS) $(LDFLAGS)"
 # git 2.56 builds parts in Rust by default, for the build machine when cross-compiling. They only
 # duplicate C code git still ships (no feature differs), so use that until the recipe cross-builds it.
 GIT_ARGS += NO_RUST=1
@@ -52,7 +53,7 @@ ifneq ($(wildcard $(BUILD_WORK)/git/.build_complete),)
 git:
 	@echo "Using previously built git."
 else
-git: git-setup openssl curl pcre2 gettext libidn2 expat
+git: git-setup openssl curl pcre2 gettext libidn2 expat xios-compat
 	+$(MAKE) -C "$(BUILD_WORK)/git" configure
 	cd "$(BUILD_WORK)/git" && ./configure -C \
 		$(DEFAULT_CONFIGURE_FLAGS) \
