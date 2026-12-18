@@ -6,7 +6,7 @@ endif
 
 STRAPPROJECTS += gnupg
 GNUPG_VERSION := 2.4.9
-DEB_GNUPG_V   ?= $(GNUPG_VERSION)+ios1
+DEB_GNUPG_V   ?= $(GNUPG_VERSION)+ios2
 
 gnupg-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://gnupg.org/ftp/gcrypt/gnupg/gnupg-$(GNUPG_VERSION).tar.bz2)
@@ -16,9 +16,12 @@ ifneq ($(wildcard $(BUILD_WORK)/gnupg/.build_complete),)
 gnupg:
 	@echo "Using previously built gnupg."
 else
-gnupg: gnupg-setup readline libgpg-error libgcrypt libassuan libksba npth gettext gnutls libusb sqlite3
+gnupg: gnupg-setup readline libgpg-error libgcrypt libassuan libksba npth gettext gnutls libusb sqlite3 xios-compat
+	# XIOS_INTL_*: gettext's libintl8, not the GLib bridge (xios-compat.mk).
 	cd $(BUILD_WORK)/gnupg && ./configure -C \
 		$(DEFAULT_CONFIGURE_FLAGS) \
+		CPPFLAGS="$(XIOS_INTL_CPPFLAGS) $(CPPFLAGS)" \
+		LDFLAGS="$(XIOS_INTL_LDFLAGS) $(LDFLAGS)" \
 		$(foreach x, libgpg-error libgcrypt libassuan ksba npth, --with-$x-prefix=$(BUILD_BASE)$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)) \
 		--with-bzip2 \
 		--enable-sqlite
