@@ -1,0 +1,90 @@
+Nested Wayland backend: pass axis_source and axis_stop through (Xios R30)
+
+Symptom: no app flings (kinetic scrolling) after a two-finger scroll in the KDE desktop,
+while the same apps fling in niri on the same iosc.
+Cause: the nested backend emitted every wl_pointer.axis with PointerAxisSource::Unknown
+(upstream "TODO: Send discreteDelta and source as well") and ignored axis_stop, so KWin's
+seat sent its clients neither axis_source finger nor axis_stop. GTK4 and Firefox start a
+fling only on a finger scroll that ends with axis_stop.
+Fix: remember the frame's axis_source, emit it with each axis event, and turn axis_stop
+into a zero delta, which SeatInterface::notifyPointerAxis already sends as axis_stop (the
+libinput backend reports finger stops the same way). Upstreamable; discrete steps are
+still not forwarded (iosc sends none).
+Expiry: drop when upstream's nested backend forwards the source and the stop.
+
+diff --git a/src/backends/wayland/wayland_backend.cpp b/src/backends/wayland/wayland_backend.cpp
+index 2e8deb3..cf3e30a 100644
+--- a/src/backends/wayland/wayland_backend.cpp
++++ b/src/backends/wayland/wayland_backend.cpp
+@@ -126,23 +126,46 @@ WaylandInputDevice::WaylandInputDevice(KWayland::Client::Pointer *pointer, Wayla
+         }
+         Q_EMIT pointerButtonChanged(button, state, std::chrono::milliseconds(time), this);
+     });
+-    // TODO: Send discreteDelta and source as well.
+-    connect(pointer, &Pointer::axisChanged, this, [this](quint32 time, Pointer::Axis nativeAxis, qreal delta) {
+-        PointerAxis axis;
+-        switch (nativeAxis) {
+-        case Pointer::Axis::Horizontal:
+-            axis = PointerAxis::Horizontal;
++    // xios-axis-source: pass the host's axis_source through and turn its axis_stop into a
++    // zero delta, which the seat sends on as axis_stop (SeatInterface::notifyPointerAxis).
++    // With the source always Unknown and the stop dropped, no client in KWin ever saw the
++    // end of a finger scroll, so GTK4 and Firefox never started their kinetic fling.
++    // Discrete steps stay unsent (iosc sends none).
++    connect(pointer, &Pointer::axisSourceChanged, this, [this](Pointer::AxisSource nativeSource) {
++        switch (nativeSource) {
++        case Pointer::AxisSource::Wheel:
++            m_axisSource = PointerAxisSource::Wheel;
+             break;
+-        case Pointer::Axis::Vertical:
+-            axis = PointerAxis::Vertical;
++        case Pointer::AxisSource::Finger:
++            m_axisSource = PointerAxisSource::Finger;
++            break;
++        case Pointer::AxisSource::Continuous:
++            m_axisSource = PointerAxisSource::Continuous;
++            break;
++        case Pointer::AxisSource::WheelTilt:
++            m_axisSource = PointerAxisSource::WheelTilt;
+             break;
+         default:
+-            Q_UNREACHABLE();
++            m_axisSource = PointerAxisSource::Unknown;
++            break;
+         }
+-        Q_EMIT pointerAxisChanged(axis, delta, 0, PointerAxisSource::Unknown, false, std::chrono::milliseconds(time), this);
++    });
++    const auto toAxis = [](Pointer::Axis nativeAxis) {
++        return nativeAxis == Pointer::Axis::Horizontal ? PointerAxis::Horizontal : PointerAxis::Vertical;
++    };
++    connect(pointer, &Pointer::axisChanged, this, [this, toAxis](quint32 time, Pointer::Axis nativeAxis, qreal delta) {
++        m_lastAxisSource = m_axisSource;
++        Q_EMIT pointerAxisChanged(toAxis(nativeAxis), delta, 0, m_axisSource, false, std::chrono::milliseconds(time), this);
++    });
++    connect(pointer, &Pointer::axisStopped, this, [this, toAxis](quint32 time, Pointer::Axis nativeAxis) {
++        // axis_stop is only meaningful for finger scrolls; a stop with no axis_source in its
++        // frame ends the last scroll, whatever its source.
++        const PointerAxisSource source = m_axisSource != PointerAxisSource::Unknown ? m_axisSource : m_lastAxisSource;
++        Q_EMIT pointerAxisChanged(toAxis(nativeAxis), 0, 0, source, false, std::chrono::milliseconds(time), this);
+     });
+ 
+     connect(pointer, &Pointer::frame, this, [this]() {
++        m_axisSource = PointerAxisSource::Unknown;
+         Q_EMIT pointerFrame(this);
+     });
+ 
+diff --git a/src/backends/wayland/wayland_backend.h b/src/backends/wayland/wayland_backend.h
+index 462d74c..2d55e26 100644
+--- a/src/backends/wayland/wayland_backend.h
++++ b/src/backends/wayland/wayland_backend.h
+@@ -100,6 +100,10 @@ private:
+     std::unique_ptr<KWayland::Client::PointerSwipeGesture> m_swipeGesture;
+ 
+     QSet<quint32> m_pressedKeys;
++    // xios-axis-source: wl_pointer.axis_source of the current frame, and the source of
++    // the last scroll, for the axis_stop that ends it.
++    PointerAxisSource m_axisSource = PointerAxisSource::Unknown;
++    PointerAxisSource m_lastAxisSource = PointerAxisSource::Unknown;
+ };
+ 
+ class WaylandInputBackend : public InputBackend

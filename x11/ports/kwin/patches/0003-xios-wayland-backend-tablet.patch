@@ -1,8 +1,7 @@
-diff --git a/src/backends/wayland/CMakeLists.txt b/src/backends/wayland/CMakeLists.txt
-index 437abf8..be1bfb2 100644
---- a/src/backends/wayland/CMakeLists.txt
-+++ b/src/backends/wayland/CMakeLists.txt
-@@ -7,6 +7,7 @@ target_sources(kwin PRIVATE
+diff -ruN a/src/backends/wayland/CMakeLists.txt b/src/backends/wayland/CMakeLists.txt
+--- a/src/backends/wayland/CMakeLists.txt	2026-09-08 12:53:35.000000000 +0200
++++ b/src/backends/wayland/CMakeLists.txt	2026-12-05 18:49:31.181713682 +0100
+@@ -7,6 +7,7 @@
      wayland_logging.cpp
      wayland_output.cpp
      wayland_qpainter_backend.cpp
@@ -10,10 +9,9 @@ index 437abf8..be1bfb2 100644
  )
  
  target_link_libraries(kwin PRIVATE Plasma::KWaylandClient Wayland::Client gbm::gbm)
-diff --git a/src/backends/wayland/wayland_backend.cpp b/src/backends/wayland/wayland_backend.cpp
-index 856fb68..2e8deb3 100644
---- a/src/backends/wayland/wayland_backend.cpp
-+++ b/src/backends/wayland/wayland_backend.cpp
+diff -ruN a/src/backends/wayland/wayland_backend.cpp b/src/backends/wayland/wayland_backend.cpp
+--- a/src/backends/wayland/wayland_backend.cpp	2026-09-08 12:53:35.000000000 +0200
++++ b/src/backends/wayland/wayland_backend.cpp	2026-12-05 18:49:31.181777205 +0100
 @@ -19,6 +19,7 @@
  #include "wayland_logging.h"
  #include "wayland_output.h"
@@ -22,7 +20,7 @@ index 856fb68..2e8deb3 100644
  
  #include <KWayland/Client/keyboard.h>
  #include <KWayland/Client/pointer.h>
-@@ -306,6 +307,15 @@ void WaylandInputBackend::initialize()
+@@ -306,6 +307,15 @@
  
      connect(seat, &WaylandSeat::deviceAdded, this, &InputBackend::deviceAdded);
      connect(seat, &WaylandSeat::deviceRemoved, this, &InputBackend::deviceRemoved);
@@ -38,7 +36,7 @@ index 856fb68..2e8deb3 100644
  }
  
  WaylandSeat::WaylandSeat(KWayland::Client::Seat *nativeSeat, WaylandBackend *backend)
-@@ -345,6 +355,11 @@ WaylandSeat::WaylandSeat(KWayland::Client::Seat *nativeSeat, WaylandBackend *bac
+@@ -345,6 +355,11 @@
  
      updateTouchDevice();
      connect(m_seat, &Seat::hasTouchChanged, this, updateTouchDevice);
@@ -50,7 +48,7 @@ index 856fb68..2e8deb3 100644
  }
  
  WaylandSeat::~WaylandSeat()
-@@ -352,6 +367,7 @@ WaylandSeat::~WaylandSeat()
+@@ -352,6 +367,7 @@
      destroyPointerDevice();
      destroyKeyboardDevice();
      destroyTouchDevice();
@@ -58,11 +56,10 @@ index 856fb68..2e8deb3 100644
  }
  
  void WaylandSeat::createPointerDevice()
-diff --git a/src/backends/wayland/wayland_backend.h b/src/backends/wayland/wayland_backend.h
-index 288c55a..462d74c 100644
---- a/src/backends/wayland/wayland_backend.h
-+++ b/src/backends/wayland/wayland_backend.h
-@@ -60,6 +60,7 @@ class WaylandSeat;
+diff -ruN a/src/backends/wayland/wayland_backend.h b/src/backends/wayland/wayland_backend.h
+--- a/src/backends/wayland/wayland_backend.h	2026-09-08 12:53:35.000000000 +0200
++++ b/src/backends/wayland/wayland_backend.h	2026-12-05 18:49:31.181846477 +0100
+@@ -60,6 +60,7 @@
  class WaylandOutput;
  class WaylandEglBackend;
  class WaylandDisplay;
@@ -70,7 +67,7 @@ index 288c55a..462d74c 100644
  
  class WaylandInputDevice : public InputDevice
  {
-@@ -143,6 +144,14 @@ public:
+@@ -143,6 +144,14 @@
      {
          return m_touchDevice.get();
      }
@@ -85,7 +82,7 @@ index 288c55a..462d74c 100644
  
      void createRelativePointer();
      void destroyRelativePointer();
-@@ -166,6 +175,7 @@ private:
+@@ -166,6 +175,7 @@
      std::unique_ptr<WaylandInputDevice> m_relativePointerDevice;
      std::unique_ptr<WaylandInputDevice> m_keyboardDevice;
      std::unique_ptr<WaylandInputDevice> m_touchDevice;
@@ -93,10 +90,9 @@ index 288c55a..462d74c 100644
  };
  
  class WaylandBuffer : public QObject
-diff --git a/src/backends/wayland/wayland_display.cpp b/src/backends/wayland/wayland_display.cpp
-index e008665..64142b1 100644
---- a/src/backends/wayland/wayland_display.cpp
-+++ b/src/backends/wayland/wayland_display.cpp
+diff -ruN a/src/backends/wayland/wayland_display.cpp b/src/backends/wayland/wayland_display.cpp
+--- a/src/backends/wayland/wayland_display.cpp	2026-09-08 12:53:35.000000000 +0200
++++ b/src/backends/wayland/wayland_display.cpp	2026-12-05 18:49:31.181892073 +0100
 @@ -43,6 +43,7 @@
  #include "wayland-presentation-time-client-protocol.h"
  #include "wayland-relative-pointer-unstable-v1-client-protocol.h"
@@ -105,7 +101,7 @@ index e008665..64142b1 100644
  #include "wayland-tearing-control-v1-client-protocol.h"
  #include "wayland-viewporter-client-protocol.h"
  #include "wayland-xdg-decoration-unstable-v1-client-protocol.h"
-@@ -201,6 +202,9 @@ WaylandDisplay::~WaylandDisplay()
+@@ -201,6 +202,9 @@
      if (m_toplevelIconManager) {
          xdg_toplevel_icon_manager_v1_destroy(m_toplevelIconManager);
      }
@@ -115,7 +111,7 @@ index e008665..64142b1 100644
      if (m_keyboardShortcutsInhibitManager) {
          zwp_keyboard_shortcuts_inhibit_manager_v1_destroy(m_keyboardShortcutsInhibitManager);
      }
-@@ -375,6 +379,11 @@ zwp_keyboard_shortcuts_inhibit_manager_v1 *WaylandDisplay::keyboardShortcutsInhi
+@@ -375,6 +379,11 @@
      return m_keyboardShortcutsInhibitManager;
  }
  
@@ -127,7 +123,7 @@ index e008665..64142b1 100644
  void WaylandDisplay::registry_global(void *data, wl_registry *registry, uint32_t name, const char *interface, uint32_t version)
  {
      WaylandDisplay *display = static_cast<WaylandDisplay *>(data);
-@@ -431,6 +440,8 @@ void WaylandDisplay::registry_global(void *data, wl_registry *registry, uint32_t
+@@ -431,6 +440,8 @@
          display->m_toplevelIconManager = reinterpret_cast<xdg_toplevel_icon_manager_v1 *>(wl_registry_bind(registry, name, &xdg_toplevel_icon_manager_v1_interface, 1));
      } else if (strcmp(interface, zwp_keyboard_shortcuts_inhibit_manager_v1_interface.name) == 0) {
          display->m_keyboardShortcutsInhibitManager = reinterpret_cast<zwp_keyboard_shortcuts_inhibit_manager_v1 *>(wl_registry_bind(registry, name, &zwp_keyboard_shortcuts_inhibit_manager_v1_interface, 1));
@@ -136,11 +132,10 @@ index e008665..64142b1 100644
      }
  }
  
-diff --git a/src/backends/wayland/wayland_display.h b/src/backends/wayland/wayland_display.h
-index 2c5225e..d03edd4 100644
---- a/src/backends/wayland/wayland_display.h
-+++ b/src/backends/wayland/wayland_display.h
-@@ -21,6 +21,7 @@ struct wp_fractional_scale_manager_v1;
+diff -ruN a/src/backends/wayland/wayland_display.h b/src/backends/wayland/wayland_display.h
+--- a/src/backends/wayland/wayland_display.h	2026-09-08 12:53:35.000000000 +0200
++++ b/src/backends/wayland/wayland_display.h	2026-12-05 18:49:31.181942400 +0100
+@@ -21,6 +21,7 @@
  struct wp_single_pixel_buffer_manager_v1;
  struct xdg_toplevel_icon_manager_v1;
  struct zwp_keyboard_shortcuts_inhibit_manager_v1;
@@ -148,7 +143,7 @@ index 2c5225e..d03edd4 100644
  
  namespace KWayland
  {
-@@ -85,6 +86,7 @@ public:
+@@ -85,6 +86,7 @@
      wp_single_pixel_buffer_manager_v1 *singlePixelManager() const;
      xdg_toplevel_icon_manager_v1 *toplevelIconManager() const;
      zwp_keyboard_shortcuts_inhibit_manager_v1 *keyboardShortcutsInhibitManager() const;
@@ -156,7 +151,7 @@ index 2c5225e..d03edd4 100644
  
  public Q_SLOTS:
      void flush();
-@@ -103,6 +105,7 @@ private:
+@@ -103,6 +105,7 @@
      wp_single_pixel_buffer_manager_v1 *m_singlePixelManager = nullptr;
      xdg_toplevel_icon_manager_v1 *m_toplevelIconManager = nullptr;
      zwp_keyboard_shortcuts_inhibit_manager_v1 *m_keyboardShortcutsInhibitManager = nullptr;
@@ -164,12 +159,10 @@ index 2c5225e..d03edd4 100644
      std::unique_ptr<ColorManager> m_colorManager;
      std::unique_ptr<WaylandEventThread> m_eventThread;
      std::unique_ptr<WaylandClient::LinuxDmabufV1> m_linuxDmabuf;
-diff --git a/src/backends/wayland/wayland_tablet.cpp b/src/backends/wayland/wayland_tablet.cpp
-new file mode 100644
-index 0000000..c222672
---- /dev/null
-+++ b/src/backends/wayland/wayland_tablet.cpp
-@@ -0,0 +1,519 @@
+diff -ruN a/src/backends/wayland/wayland_tablet.cpp b/src/backends/wayland/wayland_tablet.cpp
+--- a/src/backends/wayland/wayland_tablet.cpp	1970-01-01 01:00:00.000000000 +0100
++++ b/src/backends/wayland/wayland_tablet.cpp	2026-12-05 18:49:31.203656367 +0100
+@@ -0,0 +1,520 @@
 +/*
 +    KWin - the KDE window manager
 +    This file is part of the KDE project.
@@ -565,7 +558,8 @@ index 0000000..c222672
 +void WaylandTabletTool::sendFrame(std::chrono::microseconds time)
 +{
 +    WaylandTabletDevice *device = m_device;
-+    if (device && device->isEnabled()) {
++    // Only a tablet KWin has been told about (deviceAdded after its done event) can send events.
++    if (device && device->isReady() && device->isEnabled()) {
 +        const QPointF pos = globalPosition();
 +        if (m_frameProximityIn) {
 +            Q_EMIT device->tabletToolProximityEvent(pos, m_tiltX, m_tiltY, m_rotation, m_distance, true, m_slider, this, time, device);
@@ -689,12 +683,10 @@ index 0000000..c222672
 +}
 +
 +#include "moc_wayland_tablet.cpp"
-diff --git a/src/backends/wayland/wayland_tablet.h b/src/backends/wayland/wayland_tablet.h
-new file mode 100644
-index 0000000..bc500e5
---- /dev/null
-+++ b/src/backends/wayland/wayland_tablet.h
-@@ -0,0 +1,202 @@
+diff -ruN a/src/backends/wayland/wayland_tablet.h b/src/backends/wayland/wayland_tablet.h
+--- a/src/backends/wayland/wayland_tablet.h	1970-01-01 01:00:00.000000000 +0100
++++ b/src/backends/wayland/wayland_tablet.h	2026-12-05 18:49:31.203531374 +0100
+@@ -0,0 +1,204 @@
 +/*
 +    KWin - the KDE window manager
 +    This file is part of the KDE project.
@@ -715,6 +707,7 @@ index 0000000..bc500e5
 +#include <QList>
 +#include <QObject>
 +#include <QPointF>
++#include <QPointer>
 +
 +#include <chrono>
 +#include <memory>
@@ -840,7 +833,8 @@ index 0000000..bc500e5
 +    quint64 m_hardwareId = 0;
 +
 +    // Current state.
-+    WaylandTabletDevice *m_device = nullptr; // the tablet we're in proximity of
++    // The tablet we're in proximity of. A QPointer: the host can remove a tablet while a tool is near it.
++    QPointer<WaylandTabletDevice> m_device;
 +    wl_surface *m_surface = nullptr;
 +    QPointF m_surfacePos;
 +    qreal m_pressure = 0;

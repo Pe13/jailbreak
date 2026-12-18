@@ -7,7 +7,7 @@ endif
 
 SUBPROJECTS += kwin
 KWIN_VERSION = $(PLASMA_VERSION)
-DEB_KWIN_V ?= $(KWIN_VERSION)+ios18
+DEB_KWIN_V ?= $(KWIN_VERSION)+ios21
 # The epoxy vs QtGui-iOS-GLES header collision once forced -DKWIN_IOS_QT_NO_OPENGL=1 here.
 # The gl-coexist shim in kwin-ios-compat.h fixed the collision (epoxy included first, then
 # OpenGLES.framework guards pre-defined so Qt's qopengl.h defers to epoxy's Khronos
@@ -24,7 +24,8 @@ KWIN_IOS_COMPAT_DEFS :=
 # ranges::to, views::keys/values, ranges::contains). They are header-only and work on iOS 16, so
 # KWin compiles with WebKit's private libc++ 23 headers over the system libc++ dylib
 # (setup-webkit-libcxx.sh; ios-wiki/c-and-cxx-libraries.md) instead of patching in compat
-# copies. Those headers don't flag std::pmr, which the device lacks: the package rule checks.
+# copies. Those headers don't flag std::pmr, which the device lacks: the SDK's libc++.tbd no longer lists it
+# (ios-sdk patch 0003), so a use fails at link time; x11/tools/check-device-libcxx.sh checks a built tree.
 KWIN_CXX := $(WEBKIT_LIBCXX_DIR)/bin/cxx
 # core/syncobjtimeline.cpp includes <sys/eventfd.h>; epoll-shim provides it (and -lepoll-shim is
 # already on the link line). Same dir as epoll-shim.pc's Cflags.
@@ -32,7 +33,7 @@ KWIN_EPOLL_SHIM_INC = -isystem $(BUILD_BASE)$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/inc
 KWIN_ANGLE_PREFIX := $(BUILD_BASE)$(MEMO_PREFIX)
 KWIN_ANGLE_LIB := $(KWIN_ANGLE_PREFIX)/lib/angle
 
-kwin-setup: setup
+kwin-setup: setup host-qttools
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),$(call PLASMA_URL,kwin))
 	$(call EXTRACT_TAR,kwin-$(PLASMA_VERSION).tar.xz,kwin-$(PLASMA_VERSION),kwin)
 	$(call DO_PATCH,kwin,kwin,-p1)
@@ -99,17 +100,8 @@ kwin-package: kwin-stage
 	$(call KF6_COPY_DEV,kwin,kwin)
 	# kwin_wayland is the compositor side of the ANGLE/IOSurface path. It needs the
 	# iosc GL/platform entitlement set and must not merge general.xml/no-container.
+	# SIGN gives every executable in the deb (Applications/KDE/*.app, libexec) this set.
 	$(call SIGN,kwin,iosc-gl-ent.xml,,,nogeneral)
-	for dir in $(BUILD_DIST)/kwin$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/bin \
-		$(BUILD_DIST)/kwin$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/libexec; do \
-		if [ -d "$$dir" ]; then \
-			for f in $$(find "$$dir" -type f); do \
-				if file "$$f" | grep -q 'Mach-O'; then \
-					ldid -Sbuild_misc/entitlements/iosc-gl-ent.xml "$$f"; \
-				fi; \
-			done; \
-		fi; \
-	done
 	$(call SIGN,kwin-dev,general.xml)
 	$(call PACK,kwin,DEB_KWIN_V)
 	$(call PACK,kwin-dev,DEB_KWIN_V)

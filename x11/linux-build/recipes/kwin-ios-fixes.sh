@@ -27,8 +27,6 @@ pperl() {
     [ "$before" != "$after" ] || NOMATCH+=("${file#"$src"/} :: ${code:0:90}")
 }
 
-# No host Qt LinguistTools in this bring-up stack.
-sed -i '/^[[:space:]]*ecm_install_po_files_as_qm(/s/^/# ios-bringup-no-linguist: /' "$src/CMakeLists.txt"
 
 # First-light target: nested Wayland compositor. Keep Linux-only dependencies out of
 # feature_summary and avoid probing X11 as a required package when KWIN_BUILD_X11=OFF.
@@ -654,62 +652,34 @@ IoscClientBufferIntegration::~IoscClientBufferIntegration() = default;
 } // namespace KWin
 EOF
 
-# KWin has Linux/FreeBSD executable path backends only. The sysctl backend is the closest
-# Darwin-family implementation and compiles against the iOS SDK.
-pperl 's/elseif\(CMAKE_SYSTEM_NAME MATCHES "FreeBSD"\)\n    target_sources\(kwin PRIVATE executable_path_sysctl\.cpp\)\nelse\(\)\n    message\(FATAL_ERROR "Unsupported platform \$\{CMAKE_SYSTEM_NAME\}"\)\nendif\(\)/elseif(CMAKE_SYSTEM_NAME MATCHES "FreeBSD")\n    target_sources(kwin PRIVATE executable_path_sysctl.cpp)\nelseif(CMAKE_SYSTEM_NAME MATCHES "Darwin")\n    target_sources(kwin PRIVATE executable_path_sysctl.cpp)\nelse()\n    message(FATAL_ERROR "Unsupported platform \${CMAKE_SYSTEM_NAME}")\nendif()/g' "$src/src/utils/CMakeLists.txt"
-cat > "$src/src/utils/executable_path_sysctl.cpp" <<'EOF'
+# KWin has Linux/FreeBSD executable path backends only. On Darwin, proc_pidpath() gives any process's executable
+# as mobile with no entitlement (probes-ios-platform/proc-pidpath.c, proc-pidpath-results-2026-12-05.txt). KWin needs
+# other clients' paths: wayland_server.cpp refuses the restricted interfaces (org_kde_plasma_window_management,
+# zkde_screencast, ...) to a client whose path is empty, so plasmashell's task manager saw no windows. The SDK has no
+# <libproc.h>; libSystem exports proc_pidpath, declared below. The path is already resolved (/private/preboot/...),
+# which is what serviceutils.h compares a desktop file's canonical Exec path with.
+pperl 's/elseif\(CMAKE_SYSTEM_NAME MATCHES "FreeBSD"\)\n    target_sources\(kwin PRIVATE executable_path_sysctl\.cpp\)\nelse\(\)\n    message\(FATAL_ERROR "Unsupported platform \$\{CMAKE_SYSTEM_NAME\}"\)\nendif\(\)/elseif(CMAKE_SYSTEM_NAME MATCHES "FreeBSD")\n    target_sources(kwin PRIVATE executable_path_sysctl.cpp)\nelseif(CMAKE_SYSTEM_NAME MATCHES "Darwin")\n    target_sources(kwin PRIVATE executable_path_darwin.cpp)\nelse()\n    message(FATAL_ERROR "Unsupported platform \${CMAKE_SYSTEM_NAME}")\nendif()/g' "$src/src/utils/CMakeLists.txt"
+cat > "$src/src/utils/executable_path_darwin.cpp" <<'EOF'
 /*
-   SPDX-FileCopyrightText: 2021 Tobias C. Berner <tcberner@FreeBSD.org>
-
-   SPDX-License-Identifier: LGPL-2.1-only OR LGPL-3.0-only OR LicenseRef-KDE-Accepted-LGPL
+    Darwin (iOS) backend for executablePathFromPid, see kwin-ios-fixes.sh.
+    SPDX-License-Identifier: LGPL-2.1-only OR LGPL-3.0-only OR LicenseRef-KDE-Accepted-LGPL
 */
 
 #include "executable_path.h"
 
-#include <sys/types.h>
-#include <unistd.h>
+#include <stdint.h>
 
-#if defined(__APPLE__)
-#include <limits.h>
-#include <mach-o/dyld.h>
-#include <stdlib.h>
+extern "C" int proc_pidpath(int pid, void *buffer, uint32_t buffersize); // <libproc.h>, not in the iOS SDK
 
 QString executablePathFromPid(pid_t pid)
 {
-    if (pid != getpid()) {
+    char buf[4 * 1024]; // PROC_PIDPATHINFO_MAXSIZE
+    const int length = proc_pidpath(static_cast<int>(pid), buf, sizeof(buf));
+    if (length <= 0) {
         return QString();
     }
-
-    char buf[PATH_MAX];
-    uint32_t size = sizeof(buf);
-    if (_NSGetExecutablePath(buf, &size) != 0) {
-        return QString();
-    }
-
-    char *resolved = realpath(buf, nullptr);
-    if (!resolved) {
-        return QString::fromLocal8Bit(buf);
-    }
-
-    const QString path = QString::fromLocal8Bit(resolved);
-    free(resolved);
-    return path;
+    return QString::fromLocal8Bit(buf, length);
 }
-#else
-#include <sys/param.h>
-#include <sys/sysctl.h>
-
-QString executablePathFromPid(pid_t pid)
-{
-    int mib[4] = {CTL_KERN, KERN_PROC, KERN_PROC_PATHNAME, static_cast<int>(pid)};
-    char buf[MAXPATHLEN];
-    size_t cb = sizeof(buf);
-    if (sysctl(mib, 4, buf, &cb, nullptr, 0) == 0) {
-        return QString::fromLocal8Bit(realpath(buf, nullptr));
-    }
-    return QString();
-}
-#endif
 EOF
 
 # qtx11extras_p.h is only needed inside the KWIN_BUILD_X11 sections.

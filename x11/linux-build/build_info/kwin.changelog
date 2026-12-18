@@ -1,3 +1,35 @@
+kwin (6.7.5+ios21) iphoneos-arm64-rootless; urgency=medium
+
+  * Declare every library it links itself: kf6-configwidgets, qt6-svg, libice6, libsm6,
+    libxext6, libpipewire-0.3-0.
+
+ -- Xios <root@localhost>  Fri, 18 Dec 2026 21:00:00 +0100
+
+kwin (6.7.5+ios20) iphoneos-arm64-rootless; urgency=medium
+
+  * Kinetic scrolling in the KDE desktop (ROADMAP R30, patch 0005): the
+    nested Wayland backend now passes the host's wl_pointer.axis_source on
+    with each scroll and turns its axis_stop into a zero delta, which KWin's
+    seat sends to the app as axis_stop. Before, every scroll reached apps
+    with no source and no stop, so GTK4 apps and Firefox never flung after
+    a two-finger scroll. Mouse-wheel scrolls now carry source wheel.
+
+ -- Xios <root@localhost>  Thu, 10 Dec 2026 15:40:00 +0100
+
+kwin (6.7.5+ios19) iphoneos-arm64-rootless; urgency=medium
+
+  * KWin finds other clients' executables with proc_pidpath. It used to know
+    only its own, so every client was refused the restricted interfaces
+    (plasmashell's task manager: "The PlasmaWindowManagement protocol hasn't
+    activated in time"). plasmashell also needs the path in its desktop file
+    (/var/jb/usr/bin/plasmashell) to exist, see port-review/O4.md.
+  * Pencil input: a tool no longer keeps a dangling pointer to a tablet the
+    host removed, and only a tablet KWin was told about sends events
+    (patch 0003).
+  * The package rule no longer signs bin and libexec a second time.
+
+ -- Xios <root@localhost>  Sat, 05 Dec 2026 19:00:00 +0100
+
 kwin (6.7.5+ios18) iphoneos-arm64-rootless; urgency=medium
 
   * Built with private libc++ 23 headers over the system libc++ (as WebKitGTK),
