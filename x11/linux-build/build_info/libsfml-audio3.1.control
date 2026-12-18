@@ -2,7 +2,7 @@ Package: libsfml-audio3.1
 Version: @DEB_SFML_V@
 Architecture: @DEB_ARCH@
 Maintainer: @DEB_MAINTAINER@
-Depends: libsfml-system3.1 (= @DEB_SFML_V@), libflac8, libvorbis0a, libvorbisenc2, libogg0, libpulse0
+Depends: libsfml-system3.1 (= @DEB_SFML_V@), libflac8, libvorbis0a, libvorbisenc2, libogg0, libpulse0, libvorbisfile3
 Section: Libraries
 Priority: optional
 Homepage: https://www.sfml-dev.org/

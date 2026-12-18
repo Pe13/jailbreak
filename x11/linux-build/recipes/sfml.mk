@@ -5,8 +5,9 @@ endif
 # SFML 3.1 for the Xios desktop (ROADMAP R25, step 1): the X11 backend under the iosc
 # desktop's Xwayland, desktop OpenGL through GLX on Mesa's libGL (software), sound through
 # PulseAudio. SFML has no Wayland backend upstream (its FAQ: Wayland desktops run it
-# through XWayland), and KWin and Mutter here are built without Xwayland, so for now it
-# runs only in the iosc desktop.
+# through XWayland). Xwayland runs under iosc, and kwin (+ios17 and later) and mutter
+# are built with it too (ROADMAP.md, "GPU X11 programs and Xwayland everywhere"), so
+# SFML can run there too (it was tested only under iosc).
 #   - Patch 0001 makes an iOS target the Unix X11 desktop (SFML_SYSTEM_XIOS, -DSFML_XIOS=ON)
 #     instead of UIKit, as guide 8.73 says for desktop apps.
 #   - System libraries for FreeType, HarfBuzz, FLAC and Vorbis. mbedTLS (no Procursus
@@ -21,7 +22,7 @@ endif
 SUBPROJECTS    += sfml
 SFML_VERSION   := 3.1.0
 SFML_SOVERSION := 3.1
-DEB_SFML_V     ?= $(SFML_VERSION)+ios2
+DEB_SFML_V     ?= $(SFML_VERSION)+ios3
 SFML_PREFIX    := $(MEMO_PREFIX)$(MEMO_SUB_PREFIX)
 SFML_MODULES   := system window graphics audio network
 
