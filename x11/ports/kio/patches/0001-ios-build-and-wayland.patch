@@ -1,0 +1,82 @@
+KIO: iOS build fixes (were seds in kio.mk), and the Wayland integration.
+
+- Wayland: upstream gives APPLE neither HAVE_WAYLAND nor HAVE_X11. With HAVE_WAYLAND off, KIO
+  sent no xdg-activation token with "open with" and "show in file manager" requests, so KWin
+  could refuse to raise the window they open. X11 stays off (-DWITH_X11=OFF).
+- kiod6: drop the AppKit LSUIElement agent and its AppKit link, keep the rest of the APPLE blocks
+  (ecm_mark_nongui_executable), so kiod6 stays a plain libexec binary.
+- Qt6::Test is only for BUILD_TESTING.
+- The file worker's NTFS hidden-attribute helper uses the Darwin getxattr() arguments on iOS too.
+- kio_trash: no DiskArbitration framework in the iPhoneOS SDK.
+
+kio.mk's sed for the USE_DBUS default no longer matched (6.x added "AND NOT HAIKU") and was
+redundant, because the recipe passes -DUSE_DBUS=ON. Its Q_OS_OSX -> Q_OS_MACOS sed changed nothing
+on iOS, where both are undefined.
+
+diff -ruN a/CMakeLists.txt b/CMakeLists.txt
+--- a/CMakeLists.txt	2026-09-04 16:01:22.000000000 +0200
++++ b/CMakeLists.txt	2026-12-06 16:29:09.280197370 +0100
+@@ -96,7 +96,7 @@
+                       )
+ 
+ set(REQUIRED_QT_VERSION 6.9.0)
+-find_package(Qt6 ${REQUIRED_QT_VERSION} CONFIG REQUIRED Widgets Network Concurrent Xml Test)
++find_package(Qt6 ${REQUIRED_QT_VERSION} CONFIG REQUIRED Widgets Network Concurrent Xml) # xios: Test only for BUILD_TESTING
+ 
+ if (Qt6Gui_VERSION VERSION_GREATER_EQUAL "6.10.0")
+     find_package(Qt6GuiPrivate ${REQUIRED_QT_VERSION} REQUIRED NO_MODULE)
+@@ -118,7 +118,8 @@
+     set(DBUS_LIB Qt6::DBus)
+ endif()
+ 
+-if (NOT APPLE AND NOT WIN32 AND NOT ANDROID AND NOT HAIKU)
++# xios: on iOS the session is Wayland (KWin); the recipe passes -DWITH_X11=OFF.
++if (NOT WIN32 AND NOT ANDROID AND NOT HAIKU)
+     option(WITH_X11 "Build with X11 integration" ON)
+     set(HAVE_X11 ${WITH_X11})
+ 
+diff -ruN a/src/kiod/CMakeLists.txt b/src/kiod/CMakeLists.txt
+--- a/src/kiod/CMakeLists.txt	2026-09-04 16:01:22.000000000 +0200
++++ b/src/kiod/CMakeLists.txt	2026-12-06 16:29:09.280298863 +0100
+@@ -8,7 +8,6 @@
+ 
+ if (APPLE)
+     target_sources(kiod6 PRIVATE
+-        kiod_agent.mm
+     )
+ endif()
+ 
+@@ -31,7 +30,7 @@
+ )
+ 
+ if (APPLE)
+-    target_link_libraries(kiod6 "-framework AppKit -framework CoreFoundation")
++    # xios: no AppKit in the iPhoneOS SDK; the LSUIElement agent above is macOS-only.
+ 
+     # Mark it as non-gui so we won't create an app bundle on Mac OS X
+     ecm_mark_nongui_executable(kiod6)
+diff -ruN a/src/kioworkers/file/file_unix.cpp b/src/kioworkers/file/file_unix.cpp
+--- a/src/kioworkers/file/file_unix.cpp	2026-09-04 16:01:22.000000000 +0200
++++ b/src/kioworkers/file/file_unix.cpp	2026-12-06 16:29:09.280498900 +0100
+@@ -854,7 +854,7 @@
+     uint32_t intAttr = 0;
+     constexpr size_t xattr_size = sizeof(intAttr);
+     char strAttr[xattr_size];
+-#ifdef Q_OS_MACOS
++#if defined(Q_OS_MACOS) || defined(Q_OS_IOS) // xios: same Darwin getxattr()
+     auto length = getxattr(filenameEncoded.data(), attrName, strAttr, xattr_size, 0, XATTR_NOFOLLOW);
+ #else
+     auto length = getxattr(filenameEncoded.data(), attrName, strAttr, xattr_size);
+diff -ruN a/src/kioworkers/trash/CMakeLists.txt b/src/kioworkers/trash/CMakeLists.txt
+--- a/src/kioworkers/trash/CMakeLists.txt	2026-09-04 16:01:22.000000000 +0200
++++ b/src/kioworkers/trash/CMakeLists.txt	2026-12-06 16:33:13.608138436 +0100
+@@ -58,7 +58,8 @@
+   KF6::ConfigCore
+ )
+ if(APPLE)
+-    target_link_libraries(kio_trash "-framework DiskArbitration -framework CoreFoundation")
++    # xios: no DiskArbitration in the iPhoneOS SDK
++    target_link_libraries(kio_trash "-framework CoreFoundation")
+ endif(APPLE)
+ 
+ 

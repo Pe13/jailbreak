@@ -6,13 +6,14 @@ endif
 # The widest framework in the subset; unavoidable, libplasma and kglobalacceld
 # both REQUIRE it. Darwin spares us two Linux-isms (audited): LibMount is
 # Linux-guarded (KMountPoint uses getmntinfo, present in the iOS libc) and X11
-# integration is APPLE-guarded off. Qt6Core5Compat (QTextCodec) is REQUIRED,
-# hence the qt6-5compat module dep - one of the three Qt module gaps the audit
-# opened against the Qt layer. Qt6Test is only used by KIO's test programs;
-# drop it from the unconditional Qt component list while BUILD_TESTING=OFF.
+# integration is APPLE-guarded off upstream; patch 0001 lets APPLE have the
+# Wayland half (xdg-activation tokens) since +ios2, with X11 off.
+# Qt6Core5Compat (QTextCodec) is REQUIRED, hence the qt6-5compat module dep.
+# Qt6Test is only used by KIO's test programs; drop it from the unconditional
+# Qt component list while BUILD_TESTING=OFF.
 # Plasma Workspace's real desktop:/ worker needs KIOCore's DBus-gated
-# ForwardingWorkerBase/KDirNotify sources, so the iOS build uses the Unix
-# QtDBus branch instead of upstream's broad APPLE exclusion.
+# ForwardingWorkerBase/KDirNotify sources, so the recipe passes -DUSE_DBUS=ON
+# (upstream's default is OFF on APPLE).
 # Enabling that branch exposes kiod; keep kiod6 but drop the macOS AppKit
 # LSUIElement agent/link path because the iPhoneOS SDK has no AppKit.
 # ios3: the old fix collapsed BOTH src/kiod/CMakeLists.txt if(APPLE) guards
@@ -30,8 +31,6 @@ endif
 # is TRUE for the iOS cross-compile target too) and kiod6 installs as a plain
 # binary at libexec/kf6/kiod6, matching every service file - same mechanism kded6
 # already uses unconditionally (see kded.mk/kded's CMakeLists.txt).
-# KIOGui's file-manager DBus strategy has a Linux/FreeBSD declaration guard
-# but source-level WITH_QTDBUS use, so include Q_OS_IOS in that guard.
 # The file worker's NTFS hidden-attribute helper already has Darwin getxattr()
 # arguments but upstream guards it as Q_OS_MACOS-only; include Q_OS_IOS too.
 # The trash worker's macOS DiskArbitration branch is unavailable in the
@@ -41,19 +40,13 @@ endif
 
 SUBPROJECTS += kio
 KIO_VERSION = $(KF6_VERSION)
-DEB_KIO_V ?= $(KIO_VERSION)+ios1
+DEB_KIO_V ?= $(KIO_VERSION)+ios3
 
-kio-setup: setup
+kio-setup: setup host-qttools
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),$(call KF6_URL,kio))
 	$(call EXTRACT_TAR,kio-$(KF6_VERSION).tar.xz,kio-$(KF6_VERSION),kio)
-	sed -i 's/if(UNIX AND NOT APPLE AND NOT ANDROID)/if(UNIX AND NOT ANDROID)/' $(BUILD_WORK)/kio/CMakeLists.txt
-	sed -i '/kiod_agent\.mm/d' $(BUILD_WORK)/kio/src/kiod/CMakeLists.txt
-	sed -i '/-framework AppKit -framework CoreFoundation/d' $(BUILD_WORK)/kio/src/kiod/CMakeLists.txt
-	sed -i 's/ Widgets Network Concurrent Xml Test)/ Widgets Network Concurrent Xml)/' $(BUILD_WORK)/kio/CMakeLists.txt
-	sed -i 's/#ifdef Q_OS_MACOS/#if defined(Q_OS_MACOS) || defined(Q_OS_IOS)/' $(BUILD_WORK)/kio/src/kioworkers/file/file_unix.cpp
-	sed -i 's/Q_OS_OSX/Q_OS_MACOS/g' $(BUILD_WORK)/kio/src/kioworkers/trash/trashimpl.cpp
-	sed -i 's/-framework DiskArbitration //' $(BUILD_WORK)/kio/src/kioworkers/trash/CMakeLists.txt
-	sed -i '/^[[:space:]]*ecm_install_po_files_as_qm(/s/^/# ios-bringup-no-linguist: /' $(BUILD_WORK)/kio/CMakeLists.txt
+	# The source edits (kiod, Qt6Test, file worker xattr, trash, Wayland) are x11/ports/kio/patches/0001.
+	$(call DO_PATCH,kio,kio,-p1)
 	$(call QT6_WRITE_IOSEXEC_FIXUP)
 	$(call QT6_RM_SHADOW_HEADERS)
 

@@ -1,0 +1,21 @@
+kf6-kio (6.30.0+ios3) iphoneos-arm64-rootless; urgency=medium
+
+  * Declare every library it links itself: angle, libxkbcommon0, kf6-wallet.
+
+ -- Xios <root@localhost>  Fri, 18 Dec 2026 21:00:00 +0100
+
+kf6-kio (6.30.0+ios2) iphoneos-arm64-rootless; urgency=medium
+
+  * Build KIO's Wayland integration (HAVE_WAYLAND): "open with" and "show in
+    file manager" requests carry an xdg-activation token. X11 stays off.
+  * The kio.mk seds are now patch 0001, which fails loudly if upstream changes.
+    The USE_DBUS-default sed had matched nothing since KF 6.x (the recipe passes
+    -DUSE_DBUS=ON), and the Q_OS_OSX sed changed nothing on iOS; both dropped.
+
+ -- Xios <root@localhost>  Sun, 06 Dec 2026 16:45:00 +0100
+
+kf6-kio (6.30.0+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * No changelog was kept for this version.
+
+ -- Xios <root@localhost>  Sun, 06 Dec 2026 16:45:00 +0100
