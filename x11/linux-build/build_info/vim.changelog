@@ -1,3 +1,13 @@
+vim (9.2.1541+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * Update to 9.2.1541. Security fixes: CVE-2026-154491 (9.2.1540: a tags file in a
+    directory with a newline in its name could run Ex commands during C
+    omni-completion) and CVE-2026-155334 (9.2.1541: out-of-bounds read in :terminal).
+  * 9.2.1538: abbreviations no longer expand inside a word after an undo break.
+  * Runtime files: sh and ssh syntax highlighting.
+
+ -- Xios <root@localhost>  Fri, 18 Dec 2026 02:30:00 +0100
+
 vim (9.2.1536+ios1) iphoneos-arm64-rootless; urgency=medium
 
   * Update to 9.2.1536. Security fix (9.2.1533): heap buffer overflow when reading an
