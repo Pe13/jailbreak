@@ -1,0 +1,15 @@
+wesnoth (1.18.5+ios4) iphoneos-arm64-rootless; urgency=medium
+
+  * Declare every library it links itself: libglib2.0-0, libgtkintl, libharfbuzz0b.
+
+ -- Xios <root@localhost>  Fri, 18 Dec 2026 21:00:00 +0100
+
+wesnoth (1.18.5+ios3) iphoneos-arm64-rootless; urgency=medium
+
+  * The launcher no longer sets DYLD_LIBRARY_PATH, which leaked xios-sdl2 into every
+    child process. SDL2_image and SDL2_mixer find libSDL2 through the same rpath. The binary now carries LC_RPATH /var/jb/usr/lib/xios-sdl2
+    ahead of /var/jb/usr/lib, so libSDL2 is xios-sdl2's and not Procursus's.
+    Tested in the KDE session on the iPad.
+  * Earlier versions have no changelog entry.
+
+ -- Xios <root@localhost>  Sun, 06 Dec 2026 12:00:00 +0100

@@ -4,7 +4,7 @@ endif
 
 SUBPROJECTS     += wesnoth
 WESNOTH_VERSION := 1.18.5
-DEB_WESNOTH_V   ?= $(WESNOTH_VERSION)+ios2
+DEB_WESNOTH_V   ?= $(WESNOTH_VERSION)+ios4
 # Bump when the patch series changes, so an existing source tree is
 # re-extracted and re-patched without needing a deb-version bump. Same
 # mechanism as OPENTTD_PATCH_REV.
@@ -34,6 +34,7 @@ wesnoth: wesnoth-setup sdl2-image sdl2-mixer boost-games pango cairo curl libvor
 	if [ ! -f "$(BUILD_WORK)/wesnoth/build/build.ninja" ]; then \
 		cd $(BUILD_WORK)/wesnoth/build && cmake .. -G Ninja \
 			$(DEFAULT_CMAKE_FLAGS) \
+			-DCMAKE_EXE_LINKER_FLAGS="$(LDFLAGS) -Wl,-rpath,$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/xios-sdl2" \
 			-DCMAKE_BUILD_TYPE=Release \
 			-DCMAKE_INSTALL_PREFIX=$(MEMO_PREFIX)$(MEMO_SUB_PREFIX) \
 			-DCMAKE_PREFIX_PATH="$(BUILD_BASE)/var/jb/usr;$(BUILD_BASE)/var/jb" \
@@ -76,9 +77,6 @@ wesnoth-package: wesnoth-stage
 		'export SDL_VIDEODRIVER="$${SDL_VIDEODRIVER:-wayland}"' \
 		'export SDL_AUDIODRIVER="$${SDL_AUDIODRIVER:-pulseaudio}"' \
 		'export PANGOCAIRO_BACKEND="$${PANGOCAIRO_BACKEND:-fontconfig}"' \
-		'# xios-sdl2 is vendored in a private directory so it never stands in for' \
-		'# Procursus SDL2. This is the only thing that puts it on the search path.' \
-		'export DYLD_LIBRARY_PATH="$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/xios-sdl2$${DYLD_LIBRARY_PATH:+:$$DYLD_LIBRARY_PATH}"' \
 		'exec $(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/libexec/games/wesnoth.real "$$@"' \
 		> $(BUILD_DIST)/wesnoth/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/bin/wesnoth
 	chmod 0755 $(BUILD_DIST)/wesnoth/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/bin/wesnoth
