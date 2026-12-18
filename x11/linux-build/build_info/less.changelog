@@ -1,0 +1,9 @@
+less (710+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * Built here instead of taken from Procursus, which serves 643. Update to 710.
+  * LESSOPEN filters work on rootless, so zless and zstdless decompress: popen() ran
+    /bin/sh, which isn't there.
+  * Earlier versions have no entry here.
+  * Upstream removed the lesskey program: less reads the lesskey source file itself.
+
+ -- Xios <root@localhost>  Fri, 18 Dec 2026 14:00:00 +0100

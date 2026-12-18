@@ -1,0 +1,20 @@
+Run LESSOPEN, LESSCLOSE, tag and pipe commands through the jailbreak's shell.
+
+Symptom (rootless iPad): zless and zstdless show the compressed bytes ("may be a binary file");
+any LESSOPEN filter is ignored, without a message.
+Cause: libSystem's popen() spawns /bin/sh, which rootless and roothide don't have, and returns an
+empty stream; libiosexec wraps system() but not popen().
+Fix: xios-compat's popen()/pclose() (xios-popen.h). Rootful builds keep libSystem's.
+
+--- a/less.h
++++ b/less.h
+@@ -43,6 +43,9 @@
+ #if HAVE_STDIO_H
+ #include <stdio.h>
+ #endif
++#if defined XIOS_SHELL_PREFIX || defined XIOS_SHELL_PATH_JBROOT
++# include <xios-compat/xios-popen.h>
++#endif
+ #if HAVE_FCNTL_H
+ #include <fcntl.h>
+ #endif
