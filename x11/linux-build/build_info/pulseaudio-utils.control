@@ -5,7 +5,7 @@ Maintainer: @DEB_MAINTAINER@
 Section: Utilities
 Priority: optional
 Homepage: https://www.freedesktop.org/wiki/Software/PulseAudio/
-Depends: libpulse0 (>= 17.0), libsndfile1
+Depends: libpulse0 (>= 17.0), libsndfile1, libgtkintl
 Description: PulseAudio command line tools
  pactl, pacat, paplay, parec and friends. The fastest way to prove the Xios
  audio path end to end: pactl info shows the server, pactl list sinks shows

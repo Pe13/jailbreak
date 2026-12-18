@@ -20,6 +20,7 @@
 
 #include <pulse/rtclock.h>
 #include <pulse/timeval.h>
+#include <pulse/util.h>
 #include <pulse/xmalloc.h>
 
 #include <pulsecore/core-error.h>
@@ -259,6 +260,12 @@ static void thread_func(void *userdata) {
 
     pa_assert(u);
     pa_log_debug("xios-source IO thread starting up");
+    /* Real-time, as ALSA sources do: at default priority a busy desktop (Firefox
+     * loading a page) delays this thread enough to drop microphone audio. Needs
+     * realtime-scheduling = yes in daemon.conf and the Darwin fix in pulseaudio
+     * patch 0002. */
+    if (u->core->realtime_scheduling)
+        pa_thread_make_realtime(u->core->realtime_priority);
     pa_thread_mq_install(&u->thread_mq);
 
     for (;;) {

@@ -5,7 +5,7 @@ Maintainer: @DEB_MAINTAINER@
 Section: Utilities
 Priority: optional
 Homepage: https://www.freedesktop.org/wiki/Software/PulseAudio/
-Depends: libpulse0 (>= 17.0), libltdl7, libsndfile1, libglib2.0-0, xios-audio-server, xios-media-server
+Depends: libpulse0 (>= 17.0), libltdl7, libsndfile1, libglib2.0-0, xios-audio-server, xios-media-server, libgtkintl
 Description: PulseAudio sound server for the Xios desktop
  The real PulseAudio daemon, built for rootless iOS. Hardware output goes
  through module-xios-sink, which forwards the mixed stream to xios-audiod

@@ -12,8 +12,9 @@
  * The sink is fixed at the daemon's native 48 kHz stereo, streamed as f32le
  * (PA renders float natively, and the daemon ingests XIOS_AUDIO_FMT_F32LE, so
  * nothing is converted twice). Sink volume is treated as iOS hardware volume:
- * PA's hardware-volume callback forwards the level to xios-sysintd, which asks
- * the Xios app to set system volume. Mute remains PA-side software policy.
+ * PA's hardware-volume callback hands the level to a small worker thread, which
+ * forwards it to xios-sysintd, which asks the Xios app to set system volume.
+ * Mute remains PA-side software policy.
  *
  * MIT, clean-room against the public PA module API (modeled on the structure
  * of module-null-sink).
@@ -34,6 +35,7 @@
 
 #include <pulse/rtclock.h>
 #include <pulse/timeval.h>
+#include <pulse/util.h>
 #include <pulse/volume.h>
 #include <pulse/xmalloc.h>
 
@@ -44,6 +46,7 @@
 #include <pulsecore/macro.h>
 #include <pulsecore/modargs.h>
 #include <pulsecore/module.h>
+#include <pulsecore/mutex.h>
 #include <pulsecore/poll.h>
 #include <pulsecore/rtpoll.h>
 #include <pulsecore/sink.h>
@@ -104,6 +107,19 @@ struct userdata {
     unsigned long dropped;      /* blocks dropped to backpressure (for logging) */
 
     char *sysint_socket_path;
+
+    /* Volume forwarding to xios-sysintd. The callback runs in PA's main
+     * thread, which on Darwin also serves every client refill, and a forward
+     * is a blocking connect plus up to SYSINT_REPLY_TIMEOUT_MS for the reply.
+     * So the callback only stores the latest level and signals vol_thread;
+     * levels set while a forward is in flight coalesce into the newest one. */
+    pa_thread *vol_thread;
+    pa_mutex *vol_mutex;
+    pa_cond *vol_cond;
+    uint32_t vol_v16;           /* latest requested level, 0..65535 */
+    bool vol_pending;           /* vol_v16 not yet forwarded */
+    bool vol_quit;              /* module unloading */
+
     pa_usec_t block_usec;
     pa_usec_t timestamp;
 };
@@ -135,11 +151,11 @@ static int write_sysint_record(int fd, const void *buf, size_t len) {
     return 0;
 }
 
-/* The sysintd calls come from the PA main thread (sink_set_volume_cb), so they
- * must never wait on the peer for long: xios-sysintd runs `pactl` itself, and
- * a pactl waiting on this thread while this thread waits on sysintd is a
- * deadlock. Bound every read; a missed volume forward is harmless (the next
- * change sends it again). */
+/* The sysintd calls run on vol_thread, never on PA's main thread: xios-sysintd
+ * runs `pactl` itself, so waiting on it from the main thread could deadlock,
+ * and every wait there stalls all clients. Reads are still bounded, so unload
+ * waits at most one timeout; a missed forward is harmless (the next change
+ * sends it again). */
 #define SYSINT_REPLY_TIMEOUT_MS 150
 
 static int read_sysint_record(int fd, void *buf, size_t len) {
@@ -163,12 +179,13 @@ static int read_sysint_record(int fd, void *buf, size_t len) {
     return 0;
 }
 
+/* vol_thread only (sysint_warned is the thread's own). */
 static void send_sysint_volume(struct userdata *u, uint32_t v16) {
     struct sockaddr_un sa;
     xios_msg hello, peer, msg;
     int fd;
 
-    if (!u->hw_volume || !u->sysint_socket_path || !*u->sysint_socket_path)
+    if (!u->sysint_socket_path || !*u->sysint_socket_path)
         return;
 
     if ((fd = pa_socket_cloexec(AF_UNIX, SOCK_STREAM, 0)) < 0)
@@ -210,6 +227,41 @@ static void send_sysint_volume(struct userdata *u, uint32_t v16) {
         u->sysint_warned = false;
 
     pa_close(fd);
+}
+
+static void vol_thread_func(void *userdata) {
+    struct userdata *u = userdata;
+
+    pa_mutex_lock(u->vol_mutex);
+    for (;;) {
+        uint32_t v16;
+
+        while (!u->vol_pending && !u->vol_quit)
+            pa_cond_wait(u->vol_cond, u->vol_mutex);
+        if (u->vol_quit)
+            break;
+
+        v16 = u->vol_v16;
+        u->vol_pending = false;
+        pa_mutex_unlock(u->vol_mutex);
+
+        send_sysint_volume(u, v16);
+
+        pa_mutex_lock(u->vol_mutex);
+    }
+    pa_mutex_unlock(u->vol_mutex);
+}
+
+/* Main thread: never blocks beyond the short mutex hold above. */
+static void queue_sysint_volume(struct userdata *u, uint32_t v16) {
+    if (!u->vol_thread)
+        return;
+
+    pa_mutex_lock(u->vol_mutex);
+    u->vol_v16 = v16;
+    u->vol_pending = true;
+    pa_cond_signal(u->vol_cond, false);
+    pa_mutex_unlock(u->vol_mutex);
 }
 
 /* --- socket plumbing (IO thread only) ------------------------------------ */
@@ -425,7 +477,7 @@ static void sink_set_volume_cb(pa_sink *s) {
     pa_cvolume_set(&s->real_volume, s->sample_spec.channels, hw);
     pa_cvolume_reset(&s->soft_volume, s->sample_spec.channels);
 
-    send_sysint_volume(u, v16);
+    queue_sysint_volume(u, v16);
 }
 
 static void process_render(struct userdata *u, pa_usec_t now) {
@@ -473,6 +525,12 @@ static void thread_func(void *userdata) {
     pa_assert(u);
 
     pa_log_debug("xios-sink IO thread starting up");
+    /* Real-time, as ALSA sinks do: a late block is an audible gap, and at default
+     * priority a busy desktop (Firefox loading a page) delayed this thread past
+     * the few milliseconds xios-audiod buffers. Needs realtime-scheduling = yes
+     * in daemon.conf and the Darwin fix in pulseaudio patch 0002. */
+    if (u->core->realtime_scheduling)
+        pa_thread_make_realtime(u->core->realtime_priority);
     pa_thread_mq_install(&u->thread_mq);
 
     u->timestamp = pa_rtclock_now();
@@ -590,8 +648,15 @@ int pa__init(pa_module *m) {
     u->sink->parent.process_msg = sink_process_msg;
     u->sink->set_state_in_io_thread = sink_set_state_in_io_thread_cb;
     u->sink->userdata = u;
-    if (u->hw_volume)
+    if (u->hw_volume) {
+        u->vol_mutex = pa_mutex_new(false, false);
+        u->vol_cond = pa_cond_new();
+        if (!(u->vol_thread = pa_thread_new("xios-sink-vol", vol_thread_func, u))) {
+            pa_log("Failed to create volume thread.");
+            goto fail;
+        }
         pa_sink_set_set_volume_callback(u->sink, sink_set_volume_cb);
+    }
 
     pa_sink_set_asyncmsgq(u->sink, u->thread_mq.inq);
     pa_sink_set_rtpoll(u->sink, u->rtpoll);
@@ -636,6 +701,20 @@ void pa__done(pa_module *m) {
     }
 
     pa_thread_mq_done(&u->thread_mq);
+
+    /* After the sink is unlinked, so no new level is queued. Waits for a
+     * forward in flight (bounded by its connect and SYSINT_REPLY_TIMEOUT_MS). */
+    if (u->vol_thread) {
+        pa_mutex_lock(u->vol_mutex);
+        u->vol_quit = true;
+        pa_cond_signal(u->vol_cond, false);
+        pa_mutex_unlock(u->vol_mutex);
+        pa_thread_free(u->vol_thread);
+    }
+    if (u->vol_cond)
+        pa_cond_free(u->vol_cond);
+    if (u->vol_mutex)
+        pa_mutex_free(u->vol_mutex);
 
     if (u->sink)
         pa_sink_unref(u->sink);

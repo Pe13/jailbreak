@@ -1,3 +1,59 @@
+pulseaudio (17.0-9+ios10) iphoneos-arm64-rootless; urgency=medium
+
+  * Declare every library it links itself: libgtkintl.
+
+ -- Xios <root@localhost>  Fri, 18 Dec 2026 21:00:00 +0100
+
+pulseaudio (17.0-9+ios9) iphoneos-arm64-rootless; urgency=medium
+
+  * daemon.conf: resample-method = ffmpeg instead of trivial. Measured on the
+    iPad for 44.1 kHz into the 48 kHz xios sink: tone-to-other 83.0 / 72.1 dB
+    at 1 / 6 kHz (trivial: 27.7 / 11.9 dB, audible aliasing). PulseAudio's CPU
+    with one 44.1 kHz stream, proc_pid_rusage over 20 s: 9.5% of a core with
+    ffmpeg, 8.9% with trivial, 9.6% for a 48 kHz stream with no resampling.
+
+ -- Xios <root@localhost>  Sun, 06 Dec 2026 13:30:00 +0100
+
+pulseaudio (17.0-9+ios8) iphoneos-arm64-rootless; urgency=medium
+
+  * module-xios-sink forwards the hardware volume to xios-sysintd from its
+    own thread. The volume callback runs in PulseAudio's main thread, which
+    on Darwin also serves every client refill, and each change made a
+    blocking connect and waited up to 150 ms for sysintd's reply. The
+    callback now only stores the newest level; changes made while one is
+    being sent are merged into the newest. The thread ends when the module
+    unloads.
+
+ -- Xios <root@localhost>  Sun, 06 Dec 2026 11:00:00 +0100
+
+pulseaudio (17.0-9+ios7) iphoneos-arm64-rootless; urgency=medium
+
+  * Patch 0002 names the thread with pthread_mach_thread_np() instead of
+    mach_thread_self(), which took a port reference on every call and never
+    released it.
+  * xios-pulse.sh checks for pulseaudio, xios-audiod and xios-mediad by
+    executable name (ps -axo comm=). The grep on the command line also
+    matches e.g. `tail -f /var/jb/tmp/pulseaudio.log`, and xios_pulse_start
+    would then not start the daemon.
+  * daemon.conf: the comment on default-fragments said they match the sink's
+    block clock; only ALSA, OSS and module-loopback read them.
+
+ -- Xios <root@localhost>  Sat, 05 Dec 2026 19:00:00 +0100
+
+pulseaudio (17.0-9+ios6) iphoneos-arm64-rootless; urgency=medium
+
+  * Real-time I/O threads. pa_thread_make_realtime() on Darwin read
+    hw.cpufrequency, which iOS lacks, so it always failed; patch 0002 builds the
+    Mach time-constraint policy (5 ms period, 1 ms of work) from
+    mach_timebase_info(). module-xios-sink and module-xios-source take it, and
+    daemon.conf sets realtime-scheduling = yes. In one A/B with Mixxx while
+    Firefox loaded YouTube it removed the xios-audiod underruns (16 to 0) but
+    not the gaps in Mixxx's own stream (16 to 21 a minute at a 21-23 ms
+    client latency): that stream still runs dry. Mixxx avoids
+    them with PortAudio's "iOS Audio" host (libportaudio2 +ios3).
+
+ -- Xios <root@localhost>  Sat, 05 Dec 2026 15:10:00 +0100
+
 pulseaudio (17.0-9+ios5) iphoneos-arm64-rootless; urgency=medium
 
   * module-xios-sink takes output_pair=0|1. default.pa loads a second stereo sink,

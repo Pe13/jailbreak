@@ -19,12 +19,13 @@ endif
 #   pulseaudio-utils  pactl/pacat/paplay/... debug + scripting tools
 #
 # adrian-aec=true because meson hard-errors a daemon build with zero echo cancellers
-# (speex/webrtc disabled); adrian is bundled dependency-free C. Requires /work/audio
-# and /work/media mounted (module-xios-*.c, protocol headers, pulse-config/).
+# (speex/webrtc disabled); adrian is bundled dependency-free C. The module sources,
+# protocol headers and pulse-config/ come from $(XIOS_X11_DIR)/linux-build/{audio,media}
+# and apps/shared (pulseaudio-ios-fixes.sh).
 
 SUBPROJECTS         += pulseaudio
 PULSEAUDIO_VERSION  := 17.0
-DEB_PULSEAUDIO_V    ?= $(PULSEAUDIO_VERSION)-9+ios5
+DEB_PULSEAUDIO_V    ?= $(PULSEAUDIO_VERSION)-9+ios10
 
 pulseaudio-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://www.freedesktop.org/software/pulseaudio/releases/pulseaudio-$(PULSEAUDIO_VERSION).tar.xz)

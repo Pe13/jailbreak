@@ -5,7 +5,7 @@ Maintainer: @DEB_MAINTAINER@
 Section: Libraries
 Priority: optional
 Homepage: https://www.freedesktop.org/wiki/Software/PulseAudio/
-Depends: libglib2.0-0, libsndfile1, libintl8
+Depends: libglib2.0-0, libsndfile1, libintl8, libgtkintl
 Provides: libpulse-simple0
 Description: PulseAudio client libraries
  libpulse, libpulse-simple and libpulse-mainloop-glib, built without the

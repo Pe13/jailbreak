@@ -1,0 +1,66 @@
+Subject: [PATCH] pulseaudio: real-time threads on arm64 Darwin
+
+pa_thread_make_realtime()'s Darwin branch reads hw.cpufrequency, which iOS and
+Apple silicon do not provide, so real-time scheduling always failed, and it
+used CPU cycles where the Mach policy takes absolute-time units. Compute the
+time-constraint policy from mach_timebase_info() instead: 5 ms period, 1 ms of
+computation, 5 ms constraint, preemptible. Name the thread with
+pthread_mach_thread_np(), which takes no port reference; upstream's
+mach_thread_self() leaked one per call.
+
+--- pulseaudio-17.0/src/pulse/util.c	2026-12-05 18:51:44.632419968 +0100
++++ pulseaudio-17.0.patched/src/pulse/util.c	2026-12-05 18:51:49.536233743 +0100
+@@ -94,6 +94,7 @@
+ #include <mach/mach_init.h>
+ #include <mach/thread_act.h>
+ #include <mach/thread_policy.h>
++#include <mach/mach_time.h>
+ #include <sys/sysctl.h>
+ #endif
+ 
+@@ -466,26 +467,31 @@
+ int pa_thread_make_realtime(int rtprio) {
+ 
+ #if defined(OS_IS_DARWIN)
++    /* Upstream derives these from hw.cpufrequency, which arm64 Darwin (iOS, Apple
++     * silicon) does not have, and treats CPU cycles as Mach time units, which they
++     * never were. The policy is in Mach absolute time: convert from nanoseconds.
++     * A 5 ms period with 1 ms of work and a 5 ms deadline fits PulseAudio's I/O
++     * threads (module-xios-sink renders 5 ms blocks). The kernel preempts a
++     * time-constraint thread that overruns its budget and demotes one that keeps
++     * overrunning. pthread_mach_thread_np() takes no port reference, where upstream's
++     * mach_thread_self() leaked one per call. */
+     struct thread_time_constraint_policy ttcpolicy;
+-    uint64_t freq = 0;
+-    size_t size = sizeof(freq);
+-    int ret;
+-
+-    ret = sysctlbyname("hw.cpufrequency", &freq, &size, NULL, 0);
+-    if (ret < 0) {
+-        pa_log_info("Unable to read CPU frequency, acquisition of real-time scheduling failed.");
++    mach_timebase_info_data_t timebase;
++    uint64_t ms;
++    kern_return_t ret;
++
++    if (mach_timebase_info(&timebase) != KERN_SUCCESS || !timebase.numer) {
++        pa_log_info("Unable to read the Mach timebase, acquisition of real-time scheduling failed.");
+         return -1;
+     }
++    ms = 1000000ULL * timebase.denom / timebase.numer;
+ 
+-    pa_log_debug("sysctl for hw.cpufrequency: %llu", freq);
+-
+-    /* See http://developer.apple.com/library/mac/#documentation/Darwin/Conceptual/KernelProgramming/scheduler/scheduler.html */
+-    ttcpolicy.period = freq / 160;
+-    ttcpolicy.computation = freq / 3300;
+-    ttcpolicy.constraint = freq / 2200;
++    ttcpolicy.period = (uint32_t) (5 * ms);
++    ttcpolicy.computation = (uint32_t) ms;
++    ttcpolicy.constraint = (uint32_t) (5 * ms);
+     ttcpolicy.preemptible = 1;
+ 
+-    ret = thread_policy_set(mach_thread_self(),
++    ret = thread_policy_set(pthread_mach_thread_np(pthread_self()),
+                             THREAD_TIME_CONSTRAINT_POLICY,
+                             (thread_policy_t) &ttcpolicy,
+                             THREAD_TIME_CONSTRAINT_POLICY_COUNT);
