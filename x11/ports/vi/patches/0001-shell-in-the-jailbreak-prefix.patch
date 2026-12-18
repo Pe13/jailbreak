@@ -1,0 +1,29 @@
+Default the shell option to the jailbreak's shell when $SHELL is unset.
+
+Symptom (rootless iPad): ":!cmd" prints "No /bin/sh!".
+Cause: rootless and roothide have no /bin/sh.
+Fix: XIOS_SHELL_PATH (xios-compat's xios-shell.h). Rootful builds keep /bin/sh.
+
+--- a/ex.c
++++ b/ex.c
+@@ -1,3 +1,9 @@
++#if defined XIOS_SHELL_PREFIX || defined XIOS_SHELL_PATH_JBROOT
++/* First: ex.h defines var as extern, which turns /var/jb into /extern/jb. */
++# include <xios-compat/xios-shell.h>
++static const char *xios_shell(void) { return XIOS_SHELL_PATH; }
++#endif
++
+ /*
+  * This code contains changes by
+  *      Gunnar Ritter, Freiburg i. Br., Germany, 2002. All rights reserved.
+@@ -574,6 +580,10 @@
+ 		value(PROMPT) = intty;
+ 		if ((cp = getenv("SHELL")) != NULL && *cp != '\0')
+ 			safecp(shell, cp, sizeof shell, "$SHELL too long");
++#if defined XIOS_SHELL_PREFIX || defined XIOS_SHELL_PATH_JBROOT
++		else
++			safecp(shell, (char *)xios_shell(), sizeof shell, "shell path too long");
++#endif
+ 		if (fast || !intty)
+ 			setterm("dumb");
+ 		else {

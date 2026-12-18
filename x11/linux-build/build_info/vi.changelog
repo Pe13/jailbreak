@@ -1,0 +1,17 @@
+vi (070224+ios2) iphoneos-arm64-rootless; urgency=medium
+
+  * ":!cmd" with $SHELL unset, for real: +ios1 looked for /extern/jb/bin/sh, because vi's
+    source defines "var" as a macro.
+
+ -- Xios <root@localhost>  Fri, 18 Dec 2026 16:30:00 +0100
+
+vi (070224+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * Built here instead of taken from Procursus, which serves 070224.
+  * ":!cmd" works on rootless with $SHELL unset.
+  * Arch Linux's fixes: crash on large terminals, text used as a format string, cursor
+    column with "set number".
+  * Removing the package also removes its alternatives.
+  * Earlier versions have no entry here.
+
+ -- Xios <root@localhost>  Fri, 18 Dec 2026 14:00:00 +0100
