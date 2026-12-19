@@ -172,33 +172,17 @@ text = path.read_text()
 #   systemmonitor    KSysGuard::Sensors     no KSysGuard port; fails at cmake generate
 #   devicenotifier   KSysGuard::ProcessCore ditto (and an iPad has no removable media)
 #   cameraindicator  gated on KPipeWire upstream already
-#   brightness       powerdevil DOES now export the
-#                    org.kde.Solid.PowerManagement.Actions.BrightnessControl object
-#                    this applet drives (XiosBacklightDetector, see
-#                    powerdevil-ios-fixes.sh), so the KDE side of the chain is in
-#                    place. What is still missing is the last hop to the panel:
-#                    BKSDisplayBrightnessSet is inert on iPadOS 17.6.1 from a
-#                    non-SpringBoard process -- symbols resolve, the brightness
-#                    transaction creates, the entitlement is present, and
-#                    BKSDisplayBrightnessGetCurrent never budges, with or without
-#                    auto-brightness. Until that is replaced (UIScreen.brightness
-#                    from Xios.app is the promising route), this applet would show a
-#                    slider that moves nothing. Enabling it would also collide with
-#                    plasma-mobile's qmldir for the same QML URI, so retire that
-#                    stand-in at the same time.
+# The battery and brightness applets moved to powerdevil in 6.x and ship from there; the
+# slider writes xios-hwbridged's synthetic backlight node (powerdevil-xiosbacklight-67.cpp).
 keep_subdirs = {
-    "digital-clock", "kicker", "notifications", "systemtray",
-    "batterymonitor", "calendar",
+    "digital-clock", "kicker", "notifications", "systemtray", "calendar",
     "mediacontroller", "panelspacer", "keyboardindicator", "appmenu", "icon",
-}
-# Substring-matched against the whole plasma_install_package() argument list.
-# Applets pulled in via keep_subdirs install their own package from their own
-# CMakeLists, so they need no entry here.
-keep_packages = {
-    "org.kde.plasma.digitalclock", "org.kde.plasma.notifications",
-    "org.kde.plasma.activitybar", "org.kde.plasma.analogclock",
-    "org.kde.plasma.lock_logout", "org.kde.plasma.manage-inputmethod",
-    "org.kde.plasma.clipboard",
+    # QML-only applets (plasma_add_applet ... GENERATE_APPLET_CLASS). Until +ios21 these
+    # sat in a keep_packages list matched against plasma_install_package(), which 6.7 no
+    # longer uses, so they were silently skipped: no clipboard applet in the tray, no
+    # margins separator for the default panel layout.
+    "clipboard", "lock_logout", "analog-clock", "activitybar",
+    "manage-inputmethod", "margins-separator",
 }
 
 text = re.sub(
@@ -377,15 +361,6 @@ text = path.read_text()
 text = text.replace("if(HAVE_X11)\n    target_link_libraries(kcm_colors PRIVATE X11::X11 Qt::GuiPrivate)\nendif()\n", "")
 text = text.replace("    Qt::GuiPrivate\n", "")
 text = text.replace("    X11::X11\n", "")
-path.write_text(text)
-PY
-
-python3 - "$src/kcms/lookandfeel/kcm.cpp" <<'PY'
-import sys
-from xios_fixlib import Path, todo
-
-path = Path(sys.argv[1])
-text = path.read_text()
 path.write_text(text)
 PY
 
@@ -648,45 +623,16 @@ text = text.replace(
 path.write_text(text)
 PY
 
-python3 - "$src/applets/digital-clock/plugin/CMakeLists.txt" "$src/applets/digital-clock/plugin/timezonesi18n.h" "$src/applets/digital-clock/plugin/timezonesi18n.cpp" <<'PY'
+# The digital clock keeps upstream's ICU city names (ICU 78 is in the sysroot and on the
+# iPad; until +ios21 this block stripped it). Its plugin only needs Qt::DBus spelled out.
+python3 - "$src/applets/digital-clock/plugin/CMakeLists.txt" <<'PY'
 import sys
 from xios_fixlib import Path, todo
 
 cmake = Path(sys.argv[1])
 text = cmake.read_text()
-text = text.replace("        ICU::i18n\n", "")
-text = text.replace("        ICU::uc\n", "")
 text = text.replace("        Qt::Qml\n        Qt::Widgets", "        Qt::Qml\n        Qt::DBus\n        Qt::Widgets")
 cmake.write_text(text)
-
-header = Path(sys.argv[2])
-text = header.read_text()
-text = text.replace("#include <unicode/tznames.h>\n\n", "")
-text = text.replace("    QScopedPointer<icu::TimeZoneNames> m_tzNames;\n", "")
-header.write_text(text)
-
-source = Path(sys.argv[3])
-text = source.read_text()
-text = text.replace("#include <unicode/localebuilder.h>\n\n", "")
-text = text.replace(
-    """    if (!m_tzNames) {
-        return timezoneId;
-    }
-
-    icu::UnicodeString result;
-    const auto &cityName = m_tzNames->getExemplarLocationName(icu::UnicodeString::fromUTF8(icu::StringPiece(timezoneId.toStdString())), result);
-
-    return cityName.isBogus() ? timezoneId : QStringView(cityName.getBuffer(), cityName.length()).toString();
-""",
-    """    const QString city = timezoneId.section(QLatin1Char('/'), -1).replace(QLatin1Char('_'), QLatin1Char(' '));
-    return city.isEmpty() ? timezoneId : city;
-""",
-)
-import re as _re
-# 6.7 spells the locale as ...toLatin1().constData(): match both.
-text = _re.sub(r"    const auto locale = icu::Locale\(QLocale::system\(\)\.name\(\)\.toLatin1\(\)(?:\.constData\(\))?\);\n"
-               r"    UErrorCode error = U_ZERO_ERROR;\n.*?\n    \}\n\n", "", text, flags=_re.S, count=1)
-source.write_text(text)
 PY
 
 python3 - "$src/shell/main.cpp" <<'PY'
@@ -1192,25 +1138,6 @@ text = text.replace("""    if (window && qGuiApp->nativeInterface<QNativeInterfa
     }
 #endif
 """)
-path.write_text(text)
-PY
-
-python3 - "$src/shell/shellcorona.cpp" <<'PY'
-import sys
-from xios_fixlib import Path, todo
-
-path = Path(sys.argv[1])
-text = path.read_text()
-path.write_text(text)
-PY
-
-python3 - "$src/CMakeLists.txt" <<'PY'
-import re
-import sys
-from xios_fixlib import Path, todo
-
-path = Path(sys.argv[1])
-text = path.read_text()
 path.write_text(text)
 PY
 

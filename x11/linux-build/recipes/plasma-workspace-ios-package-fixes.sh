@@ -30,31 +30,6 @@ path.write_text(text.replace(needle, replacement, 1))
 PY
 fi
 
-for layout in \
-  "$root/var/jb/usr/share/plasma/look-and-feel/org.kde.breeze.desktop/contents/layouts/org.kde.plasma.desktop-layout.js" \
-  "$root/var/jb/usr/share/plasma/look-and-feel/org.kde.breezedark.desktop/contents/layouts/org.kde.plasma.desktop-layout.js" \
-  "$root/var/jb/usr/share/plasma/look-and-feel/org.kde.breezetwilight.desktop/contents/layouts/org.kde.plasma.desktop-layout.js"; do
-  [ -f "$layout" ] || continue
-  python3 - "$layout" <<'PY'
-import re
-import sys
-from pathlib import Path
-
-path = Path(sys.argv[1])
-text = path.read_text()
-text = re.sub(
-    r"desktopsArray\[j\]\.wallpaperPlugin = 'org\.kde\.(?:image|color)';(?:\n    desktopsArray\[j\]\.currentConfigGroup = Array\('Wallpaper', 'org\.kde\.image', 'General'\);\n    desktopsArray\[j\]\.writeConfig\('Image', 'file:///var/jb/usr/share/backgrounds/xios/xios-default\.jpg'\);\n    desktopsArray\[j\]\.writeConfig\('PreviewImage', 'file:///var/jb/usr/share/backgrounds/xios/xios-default\.jpg'\);\n    desktopsArray\[j\]\.writeConfig\('FillMode', 2\);)?",
-    """desktopsArray[j].wallpaperPlugin = 'org.kde.image';
-    desktopsArray[j].currentConfigGroup = Array('Wallpaper', 'org.kde.image', 'General');
-    desktopsArray[j].writeConfig('Image', 'file:///var/jb/usr/share/backgrounds/xios/xios-default.png');
-    desktopsArray[j].writeConfig('PreviewImage', 'file:///var/jb/usr/share/backgrounds/xios/xios-default.png');
-    desktopsArray[j].writeConfig('FillMode', 2);""",
-    text,
-)
-path.write_text(text)
-PY
-done
-
 # ECM builds executables as .app bundles on Apple, but D-Bus service files and
 # callers name the plain path (org.kde.LogoutPrompt -> libexec/ksmserver-logout-greeter,
 # org.kde.Shutdown -> bin/plasma-shutdown), so without these links Log Out did
@@ -67,10 +42,16 @@ for dir in "$root/var/jb/usr/bin" "$root/var/jb/usr/libexec"; do
     [ -x "$bundle/$name" ] && [ ! -e "$dir/$name" ] && ln -s "$name.app/$name" "$dir/$name"
   done
 done
-# Command-line tools ECM put under Applications/KDE. plasmashell is left out on
-# purpose: the session starts it, and a bin/plasmashell would let the autostart
-# entry start a second one.
-for name in plasma-shutdown plasma-apply-lookandfeel kcolorschemeeditor; do
+# Tools ECM put under Applications/KDE, linked where their .desktop files and
+# callers look. plasmashell and plasmawindowed are included (owner, 2026-12-06,
+# port review question 4): KWin grants the restricted protocols (window
+# management for the task manager, ScreenShot2) only when the client's
+# executable path matches the Exec= of its .desktop file, which names
+# /var/jb/usr/bin/plasmashell; KWin resolves symlinks before comparing. The old
+# reason for leaving plasmashell out (XDG autostart starting a second one) does
+# not apply: no Xios session runs XDG autostart, run-kde-plasma.sh starts
+# plasmashell itself, and plasma_session is not built.
+for name in plasma-shutdown plasma-apply-lookandfeel kcolorschemeeditor plasmashell plasmawindowed; do
   bundle="$root/var/jb/Applications/KDE/$name.app"
   [ -x "$bundle/$name" ] || continue
   mkdir -p "$root/var/jb/usr/bin"

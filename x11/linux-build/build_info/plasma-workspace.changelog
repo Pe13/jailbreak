@@ -1,0 +1,24 @@
+plasma-workspace (6.7.5+ios22) iphoneos-arm64-rootless; urgency=medium
+
+  * Rebuilt against kf6-windowsystem +ios4: no library links libX11 any more
+    (+ios21, built with the X11 lookup on, had a dozen that did). Nothing else
+    changes.
+
+ -- Xios <root@localhost>  Sun, 06 Dec 2026 11:30:00 +0100
+
+plasma-workspace (6.7.5+ios21) iphoneos-arm64-rootless; urgency=medium
+
+  * The clipboard, lock/logout, analog clock, activity bar, input method and
+    margins separator applets are built again. The 6.7 port matched them
+    against a plasma_install_package() list that 6.7 no longer uses, so they
+    were left out without notice.
+  * The digital clock uses ICU for its city names again (ICU 78 is on the
+    iPad); they were the time zone id's last part, in English only.
+  * The default layout no longer writes its wallpaper settings twice.
+  * Earlier versions have no changelog entries.
+  * /var/jb/usr/bin/plasmashell and plasmawindowed link to their app bundles, so
+    KWin's restricted-protocol check matches the .desktop Exec= path and the
+    task manager gets windows (owner, 2026-12-06). Built with the shared KDE
+    flags' X11 lookup on (XCB off), which KF6WindowSystem now requires.
+
+ -- Xios <root@localhost>  Sat, 05 Dec 2026 19:00:00 +0100
