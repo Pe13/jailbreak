@@ -14,10 +14,9 @@ SUBPROJECTS += knewstuff
 KNEWSTUFF_VERSION = $(KF6_VERSION)
 DEB_KNEWSTUFF_V ?= $(KNEWSTUFF_VERSION)+ios1
 
-knewstuff-setup: setup
+knewstuff-setup: setup host-qttools
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),$(call KF6_URL,knewstuff))
 	$(call EXTRACT_TAR,knewstuff-$(KF6_VERSION).tar.xz,knewstuff-$(KF6_VERSION),knewstuff)
-	sed -i '/^[[:space:]]*ecm_install_po_files_as_qm(/s/^/# ios-bringup-no-linguist: /' $(BUILD_WORK)/knewstuff/CMakeLists.txt
 	$(call QT6_WRITE_IOSEXEC_FIXUP)
 	$(call QT6_RM_SHADOW_HEADERS)
 
