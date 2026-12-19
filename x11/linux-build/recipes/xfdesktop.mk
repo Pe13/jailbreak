@@ -8,7 +8,7 @@ endif
 SUBPROJECTS       += xfdesktop
 XFDESKTOP_MAJOR_V := 4.16
 XFDESKTOP_VERSION := $(XFDESKTOP_MAJOR_V).1
-DEB_XFDESKTOP_V   ?= $(XFDESKTOP_VERSION)+ios1
+DEB_XFDESKTOP_V   ?= $(XFDESKTOP_VERSION)+ios2
 
 xfdesktop-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://archive.xfce.org/src/xfce/xfdesktop/$(XFDESKTOP_MAJOR_V)/xfdesktop-$(XFDESKTOP_VERSION).tar.bz2)
@@ -31,8 +31,8 @@ endif
 
 xfdesktop-package: xfdesktop-stage
 	rm -rf $(BUILD_DIST)/xfdesktop4
-	mkdir -p $(BUILD_DIST)/xfdesktop4
-	cp -a $(BUILD_STAGE)/xfdesktop/$(MEMO_PREFIX) $(BUILD_DIST)/xfdesktop4/
+	mkdir -p $(BUILD_DIST)/xfdesktop4$(MEMO_PREFIX)
+	cp -a $(BUILD_STAGE)/xfdesktop$(MEMO_PREFIX)/. $(BUILD_DIST)/xfdesktop4$(MEMO_PREFIX)/
 
 	rm -rf $(BUILD_DIST)/xfdesktop4/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/include \
 		$(BUILD_DIST)/xfdesktop4/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/pkgconfig \
