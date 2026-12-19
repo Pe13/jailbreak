@@ -1,0 +1,10 @@
+libgtk-3-0 (3.24.52+ios3) iphoneos-arm64-rootless; urgency=medium
+
+  * Re-enable the AT-SPI bridge (owner question 27): patch 0001 no longer
+    makes atk-bridge-2.0 optional or removes atk_bridge_adaptor_init. Its
+    reason (ATK 2.38 lacked symbols atk-bridge 2.52 imports) is gone since
+    libatk1.0-0 comes from at-spi2-core 2.52. Depends on libatk-bridge2.0-0.
+    NO_AT_BRIDGE=1 (set by xios-desktop-defaults) still disables it at run
+    time. Earlier versions have no changelog entries.
+
+ -- Xios <root@localhost>  Sun, 06 Dec 2026 23:30:00 +0100

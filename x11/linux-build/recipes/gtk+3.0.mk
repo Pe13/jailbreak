@@ -5,7 +5,7 @@ endif
 SUBPROJECTS    += gtk+3.0
 GTK_MAJOR_V    := 3.24
 GTK_VERSION    := $(GTK_MAJOR_V).52
-DEB_LIBGTK_V   ?= $(GTK_VERSION)+ios2
+DEB_LIBGTK_V   ?= $(GTK_VERSION)+ios3
 
 gtk+3.0-setup: setup
 	# download.gnome.org stops at 3.24.43; 3.24.44+ exist only as GitLab tag archives (meson
@@ -22,9 +22,8 @@ gtk+3.0-setup: setup
 	# xkbcommon) + a host wayland-scanner + the linux/input-event-codes + sys/sysmacros shims
 	# are staged by build-gtk.sh — the very same prerequisites GTK4's wayland backend uses.
 	# (The win32 backend-off lines are neutralised too; harmless, we never target win32.)
-	# Drop the AT-SPI accessibility bridge (atk-bridge-2.0): it would pull the whole
-	# at-spi2 + D-Bus stack, which we don't have on iOS (and there's no a11y bus to
-	# connect to at runtime). GTK apps run fine without it.
+	# The AT-SPI bridge (atk-bridge-2.0, from at-spi2-core) is linked and initialised as
+	# upstream does since +ios3; NO_AT_BRIDGE=1 still turns it off at run time.
 	$(call DO_PATCH,gtk+3.0,gtk+3.0,-p1)
 	rm -rf $(BUILD_WORK)/gtk+3.0/build
 	mkdir -p $(BUILD_WORK)/gtk+3.0/build
@@ -48,7 +47,7 @@ ifneq ($(wildcard $(BUILD_WORK)/gtk+3.0/.build_complete),)
 gtk+3.0:
 	@echo "Using previously built gtk+3.0."
 else
-gtk+3.0: gtk+3.0-setup libgtkintl glib2.0 pango gdk-pixbuf atk cairo libepoxy fribidi libxcomposite libxkbcommon wayland \
+gtk+3.0: gtk+3.0-setup libgtkintl glib2.0 pango gdk-pixbuf atk at-spi2-core cairo libepoxy fribidi libxcomposite libxkbcommon wayland \
 		libx11 libxext libxrender libxi libxrandr libxcursor libxfixes \
 		libxdamage libxinerama
 	cd $(BUILD_WORK)/gtk+3.0/build && meson \
