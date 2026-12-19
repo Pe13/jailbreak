@@ -1,0 +1,18 @@
+wayland-utils (1.3.0+ios2) iphoneos-arm64-rootless; urgency=medium
+
+  * Built with -Ddrm=enabled against libdrm2 2.4.120+ios3, which now has
+    drmGetFormatModifierVendor, drmGetFormatModifierName and
+    drmGetDeviceNameFromFd. linux-dmabuf format modifiers print by name when
+    a compositor offers that protocol; KWin, iosc and (by its code) Mutter
+    here do not, so the output on the iPad is unchanged.
+
+ -- Xios <root@localhost>  Mon, 07 Dec 2026 21:00:00 +0100
+
+wayland-utils (1.3.0+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * New package: wayland-utils 1.3.0 (wayland-info) from freedesktop.org, so
+    that the globals a compositor offers can be listed on the iPad. Built with
+    meson against libwayland, with -Ddrm=disabled (this tree's libdrm lacks
+    drmGetDeviceNameFromFd and drmGetFormatModifier*, so the link failed); the tarball is pinned by sha256.
+
+ -- Xios <root@localhost>  Mon, 07 Dec 2026 18:00:00 +0100

@@ -1,0 +1,13 @@
+Package: wayland-utils
+Version: @DEB_WAYLAND-UTILS_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Depends: libwayland0, libdrm2 (>= 2.4.120+ios3)
+Section: X11/Wayland Apps
+Priority: optional
+Homepage: https://gitlab.freedesktop.org/wayland/wayland-utils
+Description: Wayland protocol diagnostics
+ wayland-info lists the protocol globals, with their versions, that a Wayland
+ compositor offers to clients, plus the outputs, seats and linux-dmabuf
+ formats with their DRM modifier names. Run it inside a session to see what the compositor
+ supports.
