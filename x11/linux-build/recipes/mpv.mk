@@ -10,12 +10,12 @@ endif
 
 SUBPROJECTS  += mpv
 MPV_VERSION  := 0.36.0
-DEB_MPV_V    ?= $(MPV_VERSION)+ios7
+DEB_MPV_V    ?= $(MPV_VERSION)+ios8
 
 mpv-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://github.com/mpv-player/mpv/archive/refs/tags/v$(MPV_VERSION).tar.gz)
 	$(call EXTRACT_TAR,v$(MPV_VERSION).tar.gz,mpv-$(MPV_VERSION),mpv)
-	# Darwin/iOS portability shim (pipe2), force-included into every mpv C TU via c_args below.
+	# Darwin/iOS portability shim (pipe2), force-included into every mpv C TU via CFLAGS below.
 	cp $(BUILD_INFO)/mpv-compat.h $(BUILD_WORK)/mpv/mpv-compat.h
 	$(call DO_PATCH,mpv,mpv,-p1)
 	rm -rf $(BUILD_WORK)/mpv/build && mkdir -p $(BUILD_WORK)/mpv/build
@@ -29,8 +29,6 @@ mpv-setup: setup
 	needs_exe_wrapper = true\n \
 	[built-in options]\n \
 	prefix ='$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)'\n \
-	c_args = ['-Wno-error', '-include', '$(BUILD_WORK)/mpv/mpv-compat.h', '-I$(BUILD_BASE)$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/include']\n \
-	objc_args = ['-Wno-error', '-I$(BUILD_BASE)$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/include']\n \
 	[binaries]\n \
 	c = '$(CC)'\n \
 	cpp = '$(CXX)'\n \
@@ -45,7 +43,9 @@ mpv: mpv-setup ffmpeg libass freetype fontconfig harfbuzz libfribidi wayland way
 	# native wayland-scanner on PATH + a native pkg-config at its .pc (same trick as foot/imv).
 	cd $(BUILD_WORK)/mpv/build && \
 		printf "[binaries]\npkgconfig = 'pkg-config'\n[built-in options]\npkg_config_path = ['$(WAYLAND_NATIVE_ROOT)/lib/pkgconfig']\n" > native.txt && \
-		PATH="$(WAYLAND_NATIVE_ROOT)/bin:$$PATH" meson \
+		PATH="$(WAYLAND_NATIVE_ROOT)/bin:$$PATH" CFLAGS="$(CFLAGS) -Wno-error -include $(BUILD_WORK)/mpv/mpv-compat.h" \
+		OBJCFLAGS="$(CFLAGS) -Wno-error" \
+		meson \
 		--cross-file cross.txt \
 		--native-file native.txt \
 		--buildtype=release \
