@@ -1,0 +1,16 @@
+kf6-guiaddons (6.30.0+ios3) iphoneos-arm64-rootless; urgency=medium
+
+  * Build the Wayland half (patch 0001, was a sed that had matched nothing since
+    KF 6.x added "AND NOT HAIKU" to the guard): KSystemClipboard uses KWin's
+    data-control protocol, so Klipper sees copies made in other apps; KModifierKeyInfo
+    uses the keystate protocol; KKeySequenceRecorder inhibits KWin shortcuts while
+    recording. +ios1 and +ios2 had only the QClipboard fallback.
+  * The AppKit colour-scheme watcher stays off, now in the same patch.
+
+ -- Xios <root@localhost>  Sun, 06 Dec 2026 16:45:00 +0100
+
+kf6-guiaddons (6.30.0+ios2) iphoneos-arm64-rootless; urgency=medium
+
+  * No changelog was kept for this or earlier versions.
+
+ -- Xios <root@localhost>  Sun, 06 Dec 2026 16:45:00 +0100

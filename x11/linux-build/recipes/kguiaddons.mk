@@ -3,12 +3,14 @@ $(error Use the main Makefile)
 endif
 
 # kguiaddons.mk — kf6-guiaddons for rootless iOS (KDE flavor, layer K; docs/kde-plasma-plan.md).
-# APPLE guards audited against the real v6.3.0 tree and pre-patched in -setup:
-# (1) the top-level 'UNIX AND NOT APPLE' guard hard-sets WITH_WAYLAND/X11/DBUS
-# OFF on APPLE before the -D flags can win, so APPLE is let into the UNIX
-# branch; (2) src/CMakeLists.txt if(APPLE) adds kcolorschemewatcher_mac.mm +
-# links AppKit (absent on iPhoneOS) -> forced off; the runtime picker compiles
-# the xdg/DBus watcher because Qt for iOS defines Q_OS_IOS, not Q_OS_MACOS.
+# APPLE guards, patched in x11/ports/kguiaddons/patches/0001 (a sed did this until
+# +ios2, and silently stopped matching when 6.x added "AND NOT HAIKU", so +ios1/+ios2
+# had no Wayland half): (1) the top-level 'UNIX AND NOT APPLE' guard hard-sets
+# WITH_WAYLAND/X11 OFF on APPLE before the -D flags can win, so APPLE is let into the
+# UNIX branch; (2) src/CMakeLists.txt adds kcolorschemewatcher_mac.mm + AppKit
+# (absent on iPhoneOS) when CMAKE_SYSTEM_NAME is not "iOS", and ours is Darwin -> off;
+# the runtime picker compiles the xdg/DBus watcher because Qt for iOS defines
+# Q_OS_IOS, not Q_OS_MACOS.
 # Wayland codegen (keystate/wlr-data-control/shortcut-inhibit) runs the HOST
 # qtwaylandscanner via QT_HOST_PATH, and Wayland_DATADIR must resolve to the
 # staged wayland deb's share/wayland/wayland.xml.
@@ -17,14 +19,12 @@ endif
 
 SUBPROJECTS += kguiaddons
 KGUIADDONS_VERSION = $(KF6_VERSION)
-DEB_KGUIADDONS_V ?= $(KGUIADDONS_VERSION)+ios2
+DEB_KGUIADDONS_V ?= $(KGUIADDONS_VERSION)+ios3
 
-kguiaddons-setup: setup
+kguiaddons-setup: setup host-qttools
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),$(call KF6_URL,kguiaddons))
 	$(call EXTRACT_TAR,kguiaddons-$(KF6_VERSION).tar.xz,kguiaddons-$(KF6_VERSION),kguiaddons)
-	sed -i 's/if (UNIX AND NOT ANDROID AND NOT APPLE)/if (UNIX AND NOT ANDROID)/' $(BUILD_WORK)/kguiaddons/CMakeLists.txt
-	sed -i 's/^if(APPLE AND NOT CMAKE_SYSTEM_NAME STREQUAL "iOS")$$/if(FALSE) # iOS: no AppKit/' $(BUILD_WORK)/kguiaddons/src/CMakeLists.txt
-	sed -i '/^[[:space:]]*ecm_install_po_files_as_qm(/s/^/# ios-bringup-no-linguist: /' $(BUILD_WORK)/kguiaddons/CMakeLists.txt
+	$(call DO_PATCH,kguiaddons,kguiaddons,-p1)
 	$(call QT6_WRITE_IOSEXEC_FIXUP)
 	$(call QT6_RM_SHADOW_HEADERS)
 
@@ -34,7 +34,7 @@ kguiaddons:
 else
 # Deps come pre-staged from build_base (mutter.mk precedent, no make-level
 # prereqs); build-kf6.sh runs the targets in audit wave order.
-kguiaddons: kguiaddons-setup libxkbcommon qtbase qtdeclarative
+kguiaddons: kguiaddons-setup libxkbcommon plasma-wayland-protocols qtbase qtdeclarative wayland wayland-protocols
 	mkdir -p $(BUILD_WORK)/kguiaddons/build
 	cd $(BUILD_WORK)/kguiaddons/build && cmake .. \
 		-G Ninja \

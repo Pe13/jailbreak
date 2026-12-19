@@ -1,0 +1,35 @@
+KGuiAddons: build the Wayland half on iOS, and never the AppKit colour-scheme watcher.
+
+Upstream's top-level guard sends APPLE to the branch that sets WITH_WAYLAND and WITH_X11 OFF
+with plain set(), which beats -DWITH_WAYLAND=ON. The recipe's sed for it stopped matching when
+KF 6.x added "AND NOT HAIKU", so +ios1 and +ios2 had no Wayland clipboard (KSystemClipboard fell
+back to QClipboard, which on Wayland only sees the clipboard while the app has focus), no
+keystate-based KModifierKeyInfo and no shortcut inhibiting in KKeySequenceRecorder.
+The iOS toolchain reports CMAKE_SYSTEM_NAME Darwin, so upstream's AppKit block would be built.
+
+diff -ruN a/CMakeLists.txt b/CMakeLists.txt
+--- a/CMakeLists.txt	2026-09-04 13:38:35.000000000 +0200
++++ b/CMakeLists.txt	2026-12-06 16:28:01.147687794 +0100
+@@ -27,7 +27,8 @@
+ 
+ option(BUILD_GEO_SCHEME_HANDLER "Build the geo: URI scheme handler. Disable this if you are building two major versions for co-installability in the older variant." ON)
+ 
+-if(UNIX AND NOT APPLE AND NOT ANDROID AND NOT HAIKU)
++# xios: iOS runs the KDE session on Wayland (KWin), so let APPLE take the Wayland branch.
++if(UNIX AND NOT ANDROID AND NOT HAIKU)
+     option(WITH_WAYLAND "Build with support for KModifierKeyInfo, KSystemClipboard and KKeySequenceRecorder inhibiting shortcuts on Wayland" ON)
+     add_feature_info(WAYLAND ${WITH_WAYLAND} "KeySequenceEditor inhibiting shortcuts on Wayland")
+ 
+diff -ruN a/src/CMakeLists.txt b/src/CMakeLists.txt
+--- a/src/CMakeLists.txt	2026-09-04 13:38:35.000000000 +0200
++++ b/src/CMakeLists.txt	2026-12-06 16:28:01.147760911 +0100
+@@ -71,7 +71,8 @@
+     target_link_libraries(KF6GuiAddons PRIVATE advapi32)
+ endif()
+ 
+-if(APPLE AND NOT CMAKE_SYSTEM_NAME STREQUAL "iOS")
++# xios: the iOS toolchain reports CMAKE_SYSTEM_NAME Darwin, and the SDK has no AppKit.
++if(FALSE)
+     find_library(APPKIT_LIBRARY AppKit)
+     target_sources(KF6GuiAddons PRIVATE colors/kcolorschemewatcher_mac.mm)
+     target_link_libraries(KF6GuiAddons PRIVATE ${APPKIT_LIBRARY})
