@@ -13,8 +13,8 @@ QT6_MINOR   = 6.10
 QT6_HOST_PATH ?= $(BUILD_TOOLS)/host-qt-$(QT6_VERSION)
 
 # $(call QT6_MODULE_URL,qtsvg) -> official submodule tarball URL (6.10.x uses the plain everywhere-src name).
-# EXTRACT_TAR silently skips extraction when build_work/<name> already exists — on a
-# version bump, rm -rf the build_work tree first or you rebuild a stale tree.
+# On a version bump use `make rebuild-<pkg>-package`: EXTRACT_TAR re-extracts a tree whose recorded
+# tarball differs (FIX_STRATEGIES 8.78), but trees extracted before 2026-12-06 carry no record.
 QT6_MODULE_URL = https://download.qt.io/archive/qt/$(QT6_MINOR)/$(QT6_VERSION)/submodules/$(1)-everywhere-src-$(QT6_VERSION).tar.xz
 
 # Compiler wrappers: neutralize meson/cmake probe -Werror on -Wunused-command-line-argument
@@ -98,17 +98,17 @@ QT6_DISABLE_MACOS_CONDITIONS = \
 	find $(BUILD_WORK)/$(1)/src -name CMakeLists.txt -exec \
 		sed -i -E 's/CONDITION MACOS([^X])/CONDITION MACOS AND FALSE\1/g; s/CONDITION MACOS$$/CONDITION MACOS AND FALSE/' {} +
 
-# Official Qt CVE diffs for this lane (x11/ports/qt610-cve). `patch -N` skips hunks
-# already in the tree; any leftover .rej under src/ is a hard failure (a silent partial fix is worse than none).
+# Official Qt CVE diffs for this lane (x11/ports/qt610-cve), applied once per extracted tree (the
+# .xios-cve-applied marker). Any patch failure is a hard failure, a silent partial fix being worse
+# than none: a rejected hunk, a missing file, or a diff already applied (`patch -N` exits 1 and
+# writes a .rej for it). A tree left half patched needs `make rebuild-<pkg>-package`, as with DO_PATCH.
 # Usage in a -setup recipe: $(call QT6_APPLY_CVE,<module>)   (module = build_work dir name = qtbase, qtsvg, ...)
 QT6_APPLY_CVE = \
 	if [ ! -e $(BUILD_WORK)/$(1)/.xios-cve-applied ]; then \
 		for p in $$(ls $(XIOS_X11_DIR)/ports/qt610-cve/$(1)-CVE-*.diff 2>/dev/null | sort -V); do \
-			patch -p1 -N -s --no-backup-if-mismatch -d $(BUILD_WORK)/$(1) < $$p || true; \
+			patch -p1 -N -s --no-backup-if-mismatch -d $(BUILD_WORK)/$(1) < $$p || \
+				{ echo "ERROR: Qt CVE diff $$p failed in $(1)"; exit 1; }; \
 		done; \
-		if find $(BUILD_WORK)/$(1)/src -name '*.rej' | grep -q .; then \
-			echo "ERROR: Qt CVE diff left rejects in $(1):"; find $(BUILD_WORK)/$(1)/src -name '*.rej'; exit 1; \
-		fi; \
 		touch $(BUILD_WORK)/$(1)/.xios-cve-applied; \
 	fi
 
