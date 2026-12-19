@@ -1,0 +1,16 @@
+imv (5.0.1+ios15) iphoneos-arm64-rootless; urgency=medium
+
+  * The imv launcher is upstream's again: imv-wayland whenever
+    WAYLAND_DISPLAY is set, imv-x11 otherwise. The private Xwayland
+    fallback (patch 0002) is gone; native Wayland draws in KDE. It also
+    deleted /tmp/.X11-unix/X1 when its pidfile was stale, which could be a
+    live server's socket.
+  * wordexp() and the key-repeat timer come from xios-compat instead of
+    build_info/imv-compat.h, whose wordexp did not check realloc.
+  * imv-wayland links ANGLE's OpenGL ES at build time (patch 0004) instead
+    of having its libGL repointed with install_name_tool after linking.
+  * Patches that corrected earlier ones were squashed (series is now
+    0001-0004); the GL_VERSION NULL check (old 0006) is dropped.
+  * Earlier versions (up to +ios14) have no changelog entries.
+
+ -- Xios <root@localhost>  Tue, 08 Dec 2026 14:00:00 +0100

@@ -1,0 +1,143 @@
+Subject: [PATCH] imv: GLES context and platform EGL for Wayland on iOS
+
+ANGLE (Metal) offers OpenGL ES only, so the Wayland backend's desktop
+OpenGL context (EGL_OPENGL_API) fails and imv aborts before mapping a
+window. On Apple targets, bind EGL_OPENGL_ES_API and ask for an ES2 window
+config and context.
+
+The Xios EGL shim hands out a Wayland EGL display only through
+eglGetPlatformDisplay(EXT) with EGL_PLATFORM_WAYLAND_EXT; plain
+eglGetDisplay(wl_display) cannot carry the Wayland pointer and returns
+EGL_NO_DISPLAY, and real ANGLE has no Wayland platform at all (wiki
+gpu-and-egl.md, "Getting a Wayland EGL display"). Use
+eglGetPlatformDisplayEXT and eglCreatePlatformWindowSurfaceEXT, and fail
+instead of falling back to the core
+calls. Check the EGL initialize, config and make-current results so a bad
+EGL setup fails there rather than as a black window.
+
+(Squashes the former patches 0003, 0004 and 0009 of this series.)
+
+--- a/src/wl_window.c	2025-11-27 21:03:44.000000000 +0100
++++ b/src/wl_window.c	2026-12-08 12:23:57.185531013 +0100
+@@ -17,6 +17,7 @@
+ #include <wayland-cursor.h>
+ #include <wayland-egl.h>
+ #include <EGL/egl.h>
++#include <EGL/eglext.h>
+ #include <GL/gl.h>
+ #include "xdg-shell-client-protocol.h"
+ #include "pointer-gestures-unstable-v1-client-protocol.h"
+@@ -820,6 +821,40 @@
+   .close = toplevel_close
+ };
+ 
++#ifdef __APPLE__
++#ifndef EGL_PLATFORM_WAYLAND_EXT
++#define EGL_PLATFORM_WAYLAND_EXT 0x31D8
++#endif
++
++static EGLDisplay imv_egl_get_wayland_display(struct wl_display *wl_display)
++{
++  typedef EGLDisplay (*get_platform_display_ext_func)(EGLenum, void *, const EGLint *);
++  get_platform_display_ext_func get_platform_display =
++      (get_platform_display_ext_func)eglGetProcAddress("eglGetPlatformDisplayEXT");
++  if (get_platform_display) {
++    EGLDisplay display = get_platform_display(EGL_PLATFORM_WAYLAND_EXT, wl_display, NULL);
++    if (display != EGL_NO_DISPLAY) {
++      return display;
++    }
++  }
++  imv_log(IMV_ERROR, "Wayland platform EGL display entrypoint unavailable\n");
++  return EGL_NO_DISPLAY;
++}
++
++static EGLSurface imv_egl_create_wayland_surface(EGLDisplay display, EGLConfig config,
++    struct wl_egl_window *window)
++{
++  typedef EGLSurface (*create_platform_window_surface_ext_func)(EGLDisplay, EGLConfig, void *, const EGLint *);
++  create_platform_window_surface_ext_func create_platform_window_surface =
++      (create_platform_window_surface_ext_func)eglGetProcAddress("eglCreatePlatformWindowSurfaceEXT");
++  if (create_platform_window_surface) {
++    return create_platform_window_surface(display, config, window, NULL);
++  }
++  imv_log(IMV_ERROR, "Wayland platform EGL window-surface entrypoint unavailable\n");
++  return EGL_NO_SURFACE;
++}
++#endif
++
+ static bool connect_to_wayland(struct imv_window *window)
+ {
+   window->wl_display = wl_display_connect(NULL);
+@@ -841,8 +876,14 @@
+   assert(window->wl_seat);
+   assert(window->wl_shm);
+ 
++#ifdef __APPLE__
++  window->egl_display = imv_egl_get_wayland_display(window->wl_display);
++#else
+   window->egl_display = eglGetDisplay(window->wl_display);
+-  eglInitialize(window->egl_display, NULL, NULL);
++#endif
++  assert(window->egl_display != EGL_NO_DISPLAY);
++  EGLBoolean initialized = eglInitialize(window->egl_display, NULL, NULL);
++  assert(initialized);
+ 
+   return true;
+ }
+@@ -850,6 +891,22 @@
+ static void create_window(struct imv_window *window, int width, int height,
+     const char *title, const char *app_id)
+ {
++#ifdef __APPLE__
++  eglBindAPI(EGL_OPENGL_ES_API);
++  EGLint attributes[] = {
++    EGL_SURFACE_TYPE, EGL_WINDOW_BIT,
++    EGL_RENDERABLE_TYPE, EGL_OPENGL_ES2_BIT,
++    EGL_RED_SIZE,   8,
++    EGL_GREEN_SIZE, 8,
++    EGL_BLUE_SIZE,  8,
++    EGL_ALPHA_SIZE, 8,
++    EGL_NONE
++  };
++  EGLint context_attributes[] = {
++    EGL_CONTEXT_CLIENT_VERSION, 2,
++    EGL_NONE
++  };
++#else
+   eglBindAPI(EGL_OPENGL_API);
+   EGLint attributes[] = {
+     EGL_RED_SIZE,   8,
+@@ -857,10 +914,15 @@
+     EGL_BLUE_SIZE,  8,
+     EGL_NONE
+   };
++  EGLint context_attributes[] = {
++    EGL_NONE
++  };
++#endif
+   EGLConfig config;
+   EGLint num_config;
+-  eglChooseConfig(window->egl_display, attributes, &config, 1, &num_config);
+-  window->egl_context = eglCreateContext(window->egl_display, config, EGL_NO_CONTEXT, NULL);
++  EGLBoolean chose_config = eglChooseConfig(window->egl_display, attributes, &config, 1, &num_config);
++  assert(chose_config && num_config > 0);
++  window->egl_context = eglCreateContext(window->egl_display, config, EGL_NO_CONTEXT, context_attributes);
+   assert(window->egl_context);
+ 
+   window->wl_surface = wl_compositor_create_surface(window->wl_compositor);
+@@ -882,8 +944,14 @@
+   xdg_toplevel_set_app_id(window->wl_xdg_toplevel, app_id);
+ 
+   window->egl_window = wl_egl_window_create(window->wl_surface, width, height);
++#ifdef __APPLE__
++  window->egl_surface = imv_egl_create_wayland_surface(window->egl_display, config, window->egl_window);
++#else
+   window->egl_surface = eglCreateWindowSurface(window->egl_display, config, window->egl_window, NULL);
+-  eglMakeCurrent(window->egl_display, window->egl_surface, window->egl_surface, window->egl_context);
++#endif
++  assert(window->egl_surface != EGL_NO_SURFACE);
++  EGLBoolean made_current = eglMakeCurrent(window->egl_display, window->egl_surface, window->egl_surface, window->egl_context);
++  assert(made_current);
+ 
+   window->width = width;
+   window->height = height;

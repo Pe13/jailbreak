@@ -1,11 +1,4 @@
 0001-ios-meson-and-stat-portability.patch
-0002-ios-xwayland-wrapper.patch
-0003-ios-wayland-gles-context.patch
-0004-ios-wayland-platform-egl.patch
-0005-ios-gles2-canvas.patch
-0006-ios-null-gl-version.patch
-0007-ios-cairo-rgba-upload.patch
-0008-ios-cross-gl-shader.patch
-0009-ios-require-platform-egl.patch
-0010-ios-contiguous-bitmap-tiles.patch
-0011-ios-remove-gles-dead-fallbacks.patch
+0002-ios-wayland-gles-egl.patch
+0003-ios-gles2-canvas.patch
+0004-ios-link-wayland-glesv2.patch

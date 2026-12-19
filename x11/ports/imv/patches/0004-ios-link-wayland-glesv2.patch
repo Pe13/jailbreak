@@ -1,0 +1,36 @@
+Subject: [PATCH] imv: link imv-wayland against OpenGL ES on Apple targets
+
+All of imv's GL code is in the common static library, which links the
+desktop `gl` dependency (Mesa libGL) into every program. On iOS,
+imv-wayland draws on ANGLE's OpenGL ES, while imv-x11 runs on Mesa GLX
+under Xwayland. Give the common code only the GL headers there, link
+imv-wayland with `glesv2` (ANGLE) and leave imv-x11 on `gl`. This replaces
+the recipe's install_name_tool edits that repointed imv-wayland's libGL
+to ANGLE after linking.
+
+--- a/meson.build	2026-12-08 12:23:57.179992623 +0100
++++ b/meson.build	2026-12-08 12:24:06.444273797 +0100
+@@ -55,6 +55,15 @@
+   gl_dep = dependency('opengl')
+ endif
+ 
++# On Apple targets the shared canvas code runs on OpenGL ES (ANGLE) in
++# imv-wayland and on desktop GL (Mesa GLX) in imv-x11, so each window system
++# links its own GL library and the common code only takes the GL headers.
++gl_link_wayland = gl_dep
++if host_machine.system() == 'darwin'
++  gl_link_wayland = dependency('glesv2')
++  gl_dep = gl_dep.partial_dependency(compile_args: true, includes: true)
++endif
++
+ deps_for_imv = [
+   dependency('pangocairo'),
+   gl_dep,
+@@ -95,6 +104,7 @@
+     dependency('wayland-cursor'),
+     dependency('wayland-egl'),
+     dependency('egl'),
++    gl_link_wayland,
+     cc.find_library('rt', required: false),
+   ]
+ 

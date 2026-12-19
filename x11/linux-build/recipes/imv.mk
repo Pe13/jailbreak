@@ -2,22 +2,23 @@ ifneq ($(PROCURSUS),1)
 $(error Use the main Makefile)
 endif
 
-# imv (git.sr.ht/~exec64/imv) builds both window backends: Wayland is the native target,
-# while X11 is kept as a fallback through Xwayland/glamor since imv's renderer is
-# fixed-function desktop OpenGL.
+# imv (git.sr.ht/~exec64/imv) builds both window backends. The `imv` launcher is upstream's:
+# imv-wayland (OpenGL ES on ANGLE, patches 0002-0004) whenever WAYLAND_DISPLAY is set,
+# imv-x11 (Mesa GLX) otherwise.
 
 SUBPROJECTS  += imv
 IMV_VERSION  := 5.0.1
-DEB_IMV_V    ?= $(IMV_VERSION)+ios14
+DEB_IMV_V    ?= $(IMV_VERSION)+ios15
 
 imv-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://git.sr.ht/~exec64/imv/archive/v$(IMV_VERSION).tar.gz)
 	$(call EXTRACT_TAR,v$(IMV_VERSION).tar.gz,imv-v$(IMV_VERSION),imv)
-	# iOS has no librt and Darwin spells the stat mtime field differently.
 	$(call DO_PATCH,imv,imv,-p1)
-	# Darwin/iOS portability shim (st_mtim -> st_mtimespec, minimal wordexp replacing the
-	# iOS-unavailable one), force-included into every imv C TU via c_args below.
-	cp $(BUILD_INFO)/imv-compat.h $(BUILD_WORK)/imv/imv-compat.h
+	# wordexp() and timer_create() are missing on iOS: xios-compat's xios-wordexp.h and
+	# xios-timers.h replace them, force-included through c_args below (FIX_STRATEGIES 8.79).
+	# They used to be build_info/imv-compat.h, which is no longer used since +ios15.
+	# imv builds with -D_XOPEN_SOURCE=700, which hides the Darwin extensions xios-timers.h
+	# uses (pthread_cond_timedwait_relative_np, NSIG); _DARWIN_C_SOURCE shows them again.
 	rm -rf $(BUILD_WORK)/imv/build && mkdir -p $(BUILD_WORK)/imv/build
 	echo -e "[host_machine]\n \
 	system = 'darwin'\n \
@@ -29,7 +30,7 @@ imv-setup: setup
 	needs_exe_wrapper = true\n \
 	[built-in options]\n \
 	prefix ='$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)'\n \
-	c_args = ['-include', '$(BUILD_WORK)/imv/imv-compat.h', '-Wno-error']\n \
+	c_args = ['-D_DARWIN_C_SOURCE', '-include', '$(XIOS_COMPAT_INC)/xios-wordexp.h', '-include', '$(XIOS_COMPAT_INC)/xios-timers.h', '-Wno-error']\n \
 	[binaries]\n \
 	c = '$(CC)'\n \
 	cpp = '$(CXX)'\n \
@@ -39,7 +40,7 @@ ifneq ($(wildcard $(BUILD_WORK)/imv/.build_complete),)
 imv:
 	@echo "Using previously built imv."
 else
-imv: imv-setup pango wayland wayland-protocols libxkbcommon libx11 libxcb libpng16 libjpeg-turbo libgrapheme mesa
+imv: imv-setup pango wayland wayland-protocols libxkbcommon libx11 libxcb libpng16 libjpeg-turbo libgrapheme mesa xios-compat
 	# find_protocol/scan_xml need the host wayland-scanner on PATH (from libwayland-bin) and a
 	# native pkg-config pointed at the version-matched scanner .pc (same trick as foot).
 	cd $(BUILD_WORK)/imv/build && \
@@ -66,16 +67,6 @@ imv: imv-setup pango wayland wayland-protocols libxkbcommon libx11 libxcb libpng
 		..
 	+PATH="$(WAYLAND_NATIVE_ROOT)/bin:$$PATH" ninja -C $(BUILD_WORK)/imv/build
 	+DESTDIR="$(BUILD_STAGE)/imv" ninja -C $(BUILD_WORK)/imv/build install
-	# Native Wayland uses EGL/GLES through ANGLE. Keep imv-x11 on Mesa libGL for the
-	# Xwayland fallback, but repoint imv-wayland's GL entrypoints to ANGLE GLESv2.
-	$(I_N_T) -change $(MEMO_PREFIX)/usr/lib/libGL.1.dylib $(MEMO_PREFIX)/lib/angle/libGLESv2.dylib \
-		$(BUILD_STAGE)/imv/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/bin/imv-wayland 2>/dev/null || true
-	$(I_N_T) -change @rpath/libGL.1.dylib $(MEMO_PREFIX)/lib/angle/libGLESv2.dylib \
-		$(BUILD_STAGE)/imv/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/bin/imv-wayland 2>/dev/null || true
-	$(I_N_T) -change $(MEMO_PREFIX)/usr/lib/libGL.dylib $(MEMO_PREFIX)/lib/angle/libGLESv2.dylib \
-		$(BUILD_STAGE)/imv/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/bin/imv-wayland 2>/dev/null || true
-	$(I_N_T) -change @rpath/libGL.dylib $(MEMO_PREFIX)/lib/angle/libGLESv2.dylib \
-		$(BUILD_STAGE)/imv/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/bin/imv-wayland 2>/dev/null || true
 	$(call AFTER_BUILD,copy)
 endif
 
