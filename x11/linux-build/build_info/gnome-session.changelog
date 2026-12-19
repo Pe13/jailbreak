@@ -1,0 +1,8 @@
+gnome-session (46.0+ios2) iphoneos-arm64-rootless; urgency=medium
+
+  * The crash-loop limit is upstream's 60 s again (patch 0001 had cut it to
+    3 s), so a component that keeps crashing ends in the failure screen
+    instead of restarting forever. (Entry written 2026-12-05 from
+    PATCH_AUDIT.md section 7; the package itself is unchanged.)
+
+ -- Xios <root@localhost>  Wed, 25 Nov 2026 12:00:00 +0100
