@@ -4,7 +4,7 @@ endif
 
 SUBPROJECTS  += basu
 BASU_VERSION := 0.2.1
-DEB_BASU_V   ?= $(BASU_VERSION)+ios2
+DEB_BASU_V   ?= $(BASU_VERSION)+ios3
 
 basu-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://git.sr.ht/~emersion/basu/archive/v$(BASU_VERSION).tar.gz)
@@ -22,7 +22,6 @@ basu-setup: setup
 	needs_exe_wrapper = true\n \
 	[built-in options]\n \
 	prefix ='$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)'\n \
-	c_args = ['-Wno-error', '-Wno-undef', '-D__MAC_OS_X_VERSION_MIN_REQUIRED=0', '-I$(BUILD_BASE)$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/include']\n \
 	[binaries]\n \
 	c = '$(CC)'\n \
 	cpp = '$(CXX)'\n \
@@ -33,7 +32,8 @@ basu:
 	@echo "Using previously built basu."
 else
 basu: basu-setup
-	cd $(BUILD_WORK)/basu/build && meson \
+	cd $(BUILD_WORK)/basu/build && CFLAGS="$(CFLAGS) -Wno-error -Wno-undef -D__MAC_OS_X_VERSION_MIN_REQUIRED=0" \
+		meson \
 		--cross-file cross.txt \
 		--buildtype=release \
 		-Daudit=disabled \
