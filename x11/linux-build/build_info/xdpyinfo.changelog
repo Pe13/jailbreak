@@ -1,0 +1,7 @@
+xdpyinfo (1.4.0+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * New package: xdpyinfo 1.4.0 from x.org, so that the X server (Xwayland)
+    that X11 clients see can be inspected on the iPad. Built with the stock
+    autotools recipe pattern of iceauth; the tarball is pinned by sha256.
+
+ -- Xios <root@localhost>  Mon, 07 Dec 2026 18:30:00 +0100

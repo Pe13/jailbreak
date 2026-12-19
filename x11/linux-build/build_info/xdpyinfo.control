@@ -1,0 +1,11 @@
+Package: xdpyinfo
+Version: @DEB_XDPYINFO_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Depends: libx11-6, libxext6, libxtst6, libxxf86vm1, libxi6, libxrender1, libxcomposite1, libxinerama1, libxcb1, libx11-xcb1
+Section: X11
+Description: Display information utility for X
+ xdpyinfo lists the capabilities of an X server: the protocol version and
+ vendor, the extensions, the screens with their visuals and depths, and
+ the state of several extensions. Run it against Xwayland to check what X11
+ clients see.
