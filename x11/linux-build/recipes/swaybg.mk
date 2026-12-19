@@ -7,7 +7,7 @@ endif
 
 SUBPROJECTS    += swaybg
 SWAYBG_VERSION := 1.2.2
-DEB_SWAYBG_V   ?= $(SWAYBG_VERSION)+ios2
+DEB_SWAYBG_V   ?= $(SWAYBG_VERSION)+ios3
 
 swaybg-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://github.com/swaywm/swaybg/releases/download/v$(SWAYBG_VERSION)/swaybg-$(SWAYBG_VERSION).tar.gz)
@@ -24,7 +24,6 @@ swaybg-setup: setup
 	needs_exe_wrapper = true\n \
 	[built-in options]\n \
 	prefix ='$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)'\n \
-	c_args = ['-Wno-error']\n \
 	[binaries]\n \
 	c = '$(CC)'\n \
 	cpp = '$(CXX)'\n \
@@ -37,7 +36,8 @@ else
 swaybg: swaybg-setup wayland wayland-protocols cairo gdk-pixbuf
 	cd $(BUILD_WORK)/swaybg/build && \
 		printf "[binaries]\npkgconfig = 'pkg-config'\n[built-in options]\npkg_config_path = ['$(WAYLAND_NATIVE_ROOT)/lib/pkgconfig']\n" > native.txt && \
-		PATH="$(WAYLAND_NATIVE_ROOT)/bin:$$PATH" meson \
+		PATH="$(WAYLAND_NATIVE_ROOT)/bin:$$PATH" CFLAGS="$(CFLAGS) -Wno-error" \
+		meson \
 		--cross-file cross.txt \
 		--native-file native.txt \
 		--buildtype=release \
