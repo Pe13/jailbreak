@@ -16,9 +16,9 @@ stops linking SDL2main, and exposes CRISPY_XIOS=1 to the sources.
  option(ENABLE_SDL2_NET "Enable SDL2_net" On)
  option(ENABLE_SDL2_MIXER "Enable SDL2_mixer" On)
  
-+# Xios: the Procursus toolchain targets iOS, where SDL_main.h expects SDL's
-+# UIKit main trampoline. Xios runs Crispy as a plain Unix Wayland client, so
-+# keep Crispy's own main() and let it mark SDL ready itself (i_main.c).
++# Xios: the Procursus toolchain targets iOS, where SDL_main.h renames main()
++# for SDL's UIKit main trampoline. Xios runs Crispy as a plain Unix Wayland
++# client, so keep Crispy's own main(); xios-sdl2 does not wait for SDL_main.
 +option(CRISPY_XIOS "Build as an Xios Wayland client on the Darwin/iOS target" OFF)
 +if(CRISPY_XIOS)
 +    add_compile_definitions(CRISPY_XIOS=1 SDL_MAIN_HANDLED)

@@ -1,0 +1,19 @@
+crispy-doom (7.1+ios5) iphoneos-arm64-rootless; urgency=medium
+
+  * Patch 0002 (SDL_SetMainReady in main) dropped: xios-sdl2 2.32.10+ios6 no longer
+    requires it. Depends on that version. The patches now have a series file.
+  * The launcher no longer maps SDL_AUDIODRIVER=coreaudio to pulseaudio: nothing exports
+    coreaudio any more (xios-audio-server 0.1.1 dropped it), and xios-sdl2 picks
+    PulseAudio by itself (its only other driver, dummy, is used only when asked for).
+
+ -- Xios <root@localhost>  Tue, 08 Dec 2026 12:33:38 +0100
+
+crispy-doom (7.1+ios4) iphoneos-arm64-rootless; urgency=medium
+
+  * The launcher no longer sets DYLD_LIBRARY_PATH, which leaked xios-sdl2 into every
+    child process. SDL2_mixer finds libSDL2 through the same rpath. The binary now carries LC_RPATH /var/jb/usr/lib/xios-sdl2
+    ahead of /var/jb/usr/lib, so libSDL2 is xios-sdl2's and not Procursus's.
+    Tested in the KDE session on the iPad.
+  * Earlier versions have no changelog entry.
+
+ -- Xios <root@localhost>  Sun, 06 Dec 2026 12:00:00 +0100
