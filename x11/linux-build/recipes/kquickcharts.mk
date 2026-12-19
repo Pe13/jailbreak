@@ -8,10 +8,9 @@ SUBPROJECTS += kquickcharts
 KQUICKCHARTS_VERSION = $(KF6_VERSION)
 DEB_KQUICKCHARTS_V ?= $(KQUICKCHARTS_VERSION)+ios2
 
-kquickcharts-setup: setup
+kquickcharts-setup: setup host-qttools
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),$(call KF6_URL,kquickcharts))
 	$(call EXTRACT_TAR,kquickcharts-$(KF6_VERSION).tar.xz,kquickcharts-$(KF6_VERSION),kquickcharts)
-	sed -i '/ecm_install_po_files_as_qm/s/^/# ios: skip translations for first-light build /' $(BUILD_WORK)/kquickcharts/CMakeLists.txt
 	$(call QT6_WRITE_IOSEXEC_FIXUP)
 	$(call QT6_RM_SHADOW_HEADERS)
 
