@@ -9,7 +9,7 @@ endif
 SUBPROJECTS          += xfce4-session
 XFCE4SESSION_MAJOR_V := 4.16
 XFCE4SESSION_VERSION := $(XFCE4SESSION_MAJOR_V).0
-DEB_XFCE4SESSION_V   ?= $(XFCE4SESSION_VERSION)+ios1
+DEB_XFCE4SESSION_V   ?= $(XFCE4SESSION_VERSION)+ios2
 
 xfce4-session-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://archive.xfce.org/src/xfce/xfce4-session/$(XFCE4SESSION_MAJOR_V)/xfce4-session-$(XFCE4SESSION_VERSION).tar.bz2)
@@ -35,8 +35,8 @@ endif
 
 xfce4-session-package: xfce4-session-stage
 	rm -rf $(BUILD_DIST)/xfce4-session
-	mkdir -p $(BUILD_DIST)/xfce4-session
-	cp -a $(BUILD_STAGE)/xfce4-session/$(MEMO_PREFIX) $(BUILD_DIST)/xfce4-session/
+	mkdir -p $(BUILD_DIST)/xfce4-session$(MEMO_PREFIX)
+	cp -a $(BUILD_STAGE)/xfce4-session$(MEMO_PREFIX)/. $(BUILD_DIST)/xfce4-session$(MEMO_PREFIX)/
 
 	rm -rf $(BUILD_DIST)/xfce4-session/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/include \
 		$(BUILD_DIST)/xfce4-session/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/pkgconfig \
