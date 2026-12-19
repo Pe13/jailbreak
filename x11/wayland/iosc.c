@@ -282,6 +282,13 @@ static int present_batches_pending(void)
 }
 static struct wl_event_source *g_frame_clock_timer;
 static int g_frame_clock_armed;
+static uint64_t now_ms64(void)
+{
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (uint64_t)ts.tv_sec * 1000 + (uint64_t)ts.tv_nsec / 1000000;
+}
+
 /* Display pacing (P0.4's remaining half). The repaint timer is the vblank-paced
  * alternative to recomposite_all()'s idle; g_vblank_paced latches which regime we
  * are in so the [status] line only changes when the behaviour does. */
@@ -700,6 +707,45 @@ static void presentation_present_surface(struct iosc_surface *s, int unchanged)
     presentation_present_list(&s->presentation_feedbacks, unchanged, 0, s);
 }
 
+/* ---- background frame rate --------------------------------------------------
+ *
+ * The app closes its stream when it goes to the background, and its display clock
+ * goes with it. Repainting and answering frame callbacks on the next event-loop
+ * turn then let one animated client (a web page) drive itself, a nested niri and
+ * iosc as fast as the CPU allows: 80-95% of a core in niri for a desktop nobody
+ * sees. With no app attached, both the repaint and the frame clock run at a low
+ * rate instead: -background-fps, else the saved setting, else 2 fps.
+ *
+ * The grace period keeps a quick trip to another app and a desktop that is
+ * starting up at full speed. Native mode has its own canvas clients. */
+#define BACKGROUND_GRACE_MS 5000
+static int g_background_fps_arg = -1;
+static uint64_t g_background_since_ms;
+static uint64_t g_last_repaint_ms;
+
+/* Interval between frames in ms while the limit applies, else 0. */
+static int background_period_ms(void)
+{
+    static uint64_t read_ms;
+    static int saved = IOSC_BACKGROUND_FPS_DEFAULT;
+
+    if (g_native_mode || xios_have_app_client()) {
+        g_background_since_ms = 0;
+        return 0;
+    }
+    uint64_t now = now_ms64();
+    if (!g_background_since_ms)
+        g_background_since_ms = now;
+    if (now - g_background_since_ms < BACKGROUND_GRACE_MS)
+        return 0;
+    if (g_background_fps_arg < 0 && (!read_ms || now - read_ms >= 1000)) {
+        read_ms = now;   /* re-read, so a change applies to a running desktop */
+        saved = iosc_saved_background_fps();
+    }
+    int fps = g_background_fps_arg >= 0 ? g_background_fps_arg : saved;
+    return fps > 0 ? 1000 / fps : 0;
+}
+
 static void presentation_discard_surface(struct iosc_surface *s)
 {
     struct iosc_presentation_feedback *fb, *tmp;
@@ -775,6 +821,8 @@ static void frame_clock_arm(void)
      * of promising it 60 Hz. */
     int period_ms = (int)((g_present_interval_us + 999) / 1000);
     if (period_ms < 1) period_ms = 1;
+    int background_ms = background_period_ms();
+    if (background_ms > period_ms) period_ms = background_ms;
     wl_event_source_timer_update(g_frame_clock_timer, period_ms);
 }
 
@@ -831,6 +879,16 @@ static int present_wake_readable(int fd, uint32_t mask, void *data)
     char buf[64];
     while (read(fd, buf, sizeof(buf)) > 0)
         ;
+    /* An app attached: do not let it wait for a frame deferred at the background rate. */
+    static unsigned seen_gen;
+    unsigned gen = xios_app_client_generation();
+    if (gen != seen_gen) {
+        seen_gen = gen;
+        if (g_repaint_timer_armed)
+            wl_event_source_timer_update(g_repaint_timer, 1);
+        if (g_frame_clock_armed)
+            wl_event_source_timer_update(g_frame_clock_timer, 1);
+    }
     return present_batches_pending() ? present_ack_timer_cb(data) : 0;
 }
 
@@ -844,8 +902,10 @@ static void present_wake_start(struct wl_event_loop *loop)
     }
     g_present_wake_src = wl_event_loop_add_fd(loop, g_present_wake_pipe[0],
                                               WL_EVENT_READABLE, present_wake_readable, NULL);
-    if (g_present_wake_src)
+    if (g_present_wake_src) {
         xios_set_presented_notify(present_wake_notify);
+        xios_set_client_notify(present_wake_notify);
+    }
 }
 
 static int present_ack_timer_cb(void *data)
@@ -2599,6 +2659,7 @@ void recomposite_now(void)
         g_recompose_scheduled = 0;
     }
     PRESENT_TRACE("repaint-start\n");
+    g_last_repaint_ms = now_ms64();
     if (g_native_mode) {
         native_recomposite_now();
         return;
@@ -2812,8 +2873,9 @@ static void recompose_idle(void *data)
  * result in the IOSurface waiting for the app; painting later drops the frame to
  * the tick after.
  *
- * No display clock (no app attached, an app from before pacing, a backgrounded
- * app) means the previous idle behaviour, unchanged. */
+ * With no app attached the background rate applies (background_period_ms). No
+ * display clock for another reason (an app from before pacing, a stalled one)
+ * means the previous idle behaviour, unchanged. */
 static void repaint_timer_fire(void)
 {
     g_repaint_timer_armed = 0;
@@ -2838,18 +2900,12 @@ void repaint_retry_soon(void)
         return;
     if (!g_repaint_timer)
         g_repaint_timer = wl_event_loop_add_timer(loop, repaint_timer_cb, NULL);
+    int background_ms = background_period_ms();
     if (g_repaint_timer &&
-        wl_event_source_timer_update(g_repaint_timer, 4) == 0) {
+        wl_event_source_timer_update(g_repaint_timer, background_ms > 4 ? background_ms : 4) == 0) {
         g_repaint_timer_armed = 1;
         g_recompose_scheduled = 1;
     }
-}
-
-static uint64_t now_ms64(void)
-{
-    struct timespec ts;
-    clock_gettime(CLOCK_MONOTONIC, &ts);
-    return (uint64_t)ts.tv_sec * 1000 + (uint64_t)ts.tv_nsec / 1000000;
 }
 
 /* Announce which pacing regime is live (docs/ios-platform-features.md §0).
@@ -2880,6 +2936,12 @@ static int repaint_delay_ms(void)
     uint32_t interval_us = 0;
     int min_mfps = 0, max_mfps = 0;
 
+    int background_ms = background_period_ms();
+    if (background_ms > 0) {
+        iosc_status_set("pacing", "background fps=%d (no app attached)", 1000 / background_ms);
+        uint64_t t = now_ms64(), due = g_last_repaint_ms + (uint64_t)background_ms;
+        return due > t ? (int)(due - t) : -1;
+    }
     if (!xios_display_clock(&deadline, &interval_us, &min_mfps, &max_mfps)) {
         pacing_status_update(0, 0, 0, 0);
         return -1;
@@ -7642,6 +7704,7 @@ int main(int argc, char **argv)
     g_height = opts.height;
     g_output_dpi = opts.dpi;
     g_output_scale = opts.scale;
+    g_background_fps_arg = opts.background_fps;
 
     if (opts.native_arg >= 0) {
         g_native_mode = opts.native_arg;
@@ -7744,6 +7807,7 @@ int main(int argc, char **argv)
     if (!g_display) { fprintf(stderr, "iosc: wl_display_create failed\n"); return 1; }
     wl_list_init(&g_surfaces);
     wl_list_init(&g_direct_buffer_releases);
+    present_wake_start(wl_display_get_event_loop(g_display));
 
     if (wl_display_add_socket(g_display, opts.sock_name) != 0) {
         fprintf(stderr, "iosc: wl_display_add_socket(%s) failed "

@@ -98,7 +98,7 @@ nohup env XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR \
   ${SLOT:+IOSC_IGNORE_ACTIVE_SESSION=1} \
   "$BIN/iosc" -logical "$IOSC_LOGICAL" -s "$WNAME" \
     -ddx-sock "$DDX" -json "$JSON" -input-sock "$INPUT" \
-    -clipboard-sock "$CLIP" -wm-sock "$WMS" >"$ILOG" 2>&1 &
+    -clipboard-sock "$CLIP" -wm-sock "$WMS" ${IOSC_BACKGROUND_FPS:+-background-fps "$IOSC_BACKGROUND_FPS"} >"$ILOG" 2>&1 &
 ICPID=$!
 # wait for the wayland socket + the app handshake json
 for _ in $(seq 1 30); do [ -S "$WSOCK" ] && [ -f "$JSON" ] && break; sleep 0.2; done

@@ -96,6 +96,7 @@ static uint64_t s_next_client_serial;
 static uint64_t s_dirty_seq = 0;
 static uint64_t s_presented_seq = 0;
 static void (*s_presented_notify)(void) = NULL;
+static void (*s_client_notify)(void) = NULL;
 static char s_compositor_id[32] = "";          /* "iosc"/"mutter-ios"; sent in the typed HELLO */
 static char s_input_socket[108] = "";          /* app input socket; emitted in xios.json when set */
 static char s_clipboard_socket[108] = "";      /* app clipboard socket; emitted when set */
@@ -566,6 +567,8 @@ static int add_client(int fd, mach_port_t dst, uint32_t caps,
                     *serial_out = s_clients[slot].serial;
                 s_nclients++;
                 s_client_generation++;
+                if (s_client_notify)
+                    s_client_notify();
                 fprintf(stderr,
                         "xios: app client attached (typed fd=%d slot=%d caps=0x%x total=%d)\n",
                         fd, slot, caps, s_nclients);
@@ -1353,6 +1356,13 @@ void xios_set_presented_notify(void (*notify)(void))
 {
     pthread_mutex_lock(&s_lock);
     s_presented_notify = notify;
+    pthread_mutex_unlock(&s_lock);
+}
+
+void xios_set_client_notify(void (*notify)(void))
+{
+    pthread_mutex_lock(&s_lock);
+    s_client_notify = notify;
     pthread_mutex_unlock(&s_lock);
 }
 

@@ -1,6 +1,7 @@
 #include "iosc_options.h"
 #include "iosc_util.h"
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "xios-root-path.h"
@@ -19,7 +20,31 @@ void iosc_options_init(struct iosc_options *o)
         .dpi = 96,
         .scale = 2,
         .native_arg = -1,
+        .background_fps = -1,
     };
+}
+
+int iosc_parse_background_fps(const char *s)
+{
+    char *end;
+    long v = strtol(s, &end, 10);
+    if (end == s || (*end && *end != '\n') || v < 0 || v > IOSC_BACKGROUND_FPS_MAX)
+        return -1;
+    return (int)v;
+}
+
+int iosc_saved_background_fps(void)
+{
+    int fps = -1;
+    char line[64];
+    FILE *f = fopen(ROOT_PATH("/var/mobile/.config/xios/background-fps"), "r");
+    if (f) {
+        while (fps < 0 && fgets(line, sizeof(line), f))
+            if (!strncmp(line, "fps=", 4))
+                fps = iosc_parse_background_fps(line + 4);
+        fclose(f);
+    }
+    return fps < 0 ? IOSC_BACKGROUND_FPS_DEFAULT : fps;
 }
 
 void iosc_parse_args(int argc, char **argv, struct iosc_options *o)
@@ -50,6 +75,11 @@ void iosc_parse_args(int argc, char **argv, struct iosc_options *o)
             o->clipboard_sock = argv[++i];
         } else if (!strcmp(argv[i], "-wm-sock") && i + 1 < argc) {
             o->wm_sock = argv[++i];
+        } else if (!strcmp(argv[i], "-background-fps") && i + 1 < argc) {
+            o->background_fps = iosc_parse_background_fps(argv[++i]);
+            if (o->background_fps < 0)
+                fprintf(stderr, "iosc: -background-fps wants 0 (no limit) to %d, not \"%s\"\n",
+                        IOSC_BACKGROUND_FPS_MAX, argv[i]);
         } else if (!strcmp(argv[i], "-native")) {
             o->native_arg = 1;
         } else if (!strcmp(argv[i], "-classic")) {

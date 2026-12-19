@@ -2608,3 +2608,32 @@ the pristine tree the patches are diffed against, `mkpatch.sh` + `hdr-0001.txt` 
    opens alacritty; the overlay title is now "Open Terminal".
 64. **Done (owner: yes, 2026-12-11):** the `proc_pidinfo` cwd fact is in `processes-and-ipc.md`
    ("Another process's working directory").
+
+## Background CPU use (2026-12-19): fixed in iosc
+
+**Symptom (owner):** niri sometimes used about 80% of a core with the Xios app in the background.
+**Cause:** the app closes its stream when it goes to the background and its display clock goes with
+it. iosc then repainted and answered frame callbacks on the next event-loop turn, so one animated
+window (a web page) drove itself, niri and iosc as fast as the CPU allowed.
+**Fix:** with no app attached, iosc runs repaints and the frame clock at 2 fps after a 5 s grace
+period (`background_period_ms` in `iosc.c`); an app that attaches gets its frame at once. Not in
+native mode.
+
+| Package | Version | What |
+|---|---|---|
+| iosc | 0.9.54-26 | the limit; `-background-fps N` (0 = no limit) overrides the setting for one run |
+| xios-session | 1.0.86-57 | `xios-background-fps [N\|off\|default\|--ask]`, launcher entry "Background Frame Rate"; the launchers pass `IOSC_BACKGROUND_FPS` on as the switch |
+| com.max.xios | 0.2.2+ios39 | the sheet `--ask` opens |
+
+The setting is `fps=N` in `/var/jb/var/mobile/.config/xios/background-fps`; running desktops pick up
+a change. The status sidecar says `background fps=2 (no app attached)`. **Tests in a slot without the
+app attached run at 2 fps**: use the switch or `xios-background-fps off` (and `default` afterwards).
+
+Measured on the iPad, es2gears in niri, no app attached (niri / iosc, % of a core): no limit 57 / 17
+(93-96 / 24 in the owner's older session), 30 fps 13 / 4, 10 fps 5 / 1.5, 2 fps 1.7 / 0.3. Firefox
+playing a 720p30 clip at 2 fps kept real time (5.0 s of media per 5.0 s) and 10 s recorded from
+`xios.monitor` had no dropouts. Three trips to another app and back: the display clock was back at
+the first check.
+
+The `-background-fps` switch was run on a separate iosc. Not tested: `IOSC_BACKGROUND_FPS` through a
+full session start, KDE, and GNOME (Mutter has its own iOS backend, which this change does not touch).

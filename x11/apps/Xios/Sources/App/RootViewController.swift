@@ -106,6 +106,14 @@ final class DesktopViewController: UIViewController {
                 let vc = Unmanaged<DesktopViewController>.fromOpaque(observer).takeUnretainedValue()
                 DispatchQueue.main.async { if vc.presenting { vc.openPasswords() } }
             }, "com.max.xios.passwords" as CFString, nil, .deliverImmediately)
+        // And xios-background-fps --ask.
+        CFNotificationCenterAddObserver(
+            CFNotificationCenterGetDarwinNotifyCenter(), Unmanaged.passUnretained(self).toOpaque(),
+            { _, observer, _, _, _ in
+                guard let observer else { return }
+                let vc = Unmanaged<DesktopViewController>.fromOpaque(observer).takeUnretainedValue()
+                DispatchQueue.main.async { if vc.presenting { vc.openSheet(BackgroundRateViewController()) } }
+            }, "com.max.xios.background-fps" as CFString, nil, .deliverImmediately)
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }

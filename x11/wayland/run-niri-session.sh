@@ -189,7 +189,7 @@ nohup "$SETSID" env \
   "$IOSC_BIN" -logical "$IOSC_LOGICAL" -s "$WAYLAND_DISPLAY" \
     -ddx-sock "$IOSC_DDX_SOCK" -json "$XIOS_JSON_PATH" \
     -input-sock "$IOSC_INPUT_SOCK" -clipboard-sock "$IOSC_CLIPBOARD_SOCK" \
-    -wm-sock "$IOSC_WM_SOCK" >"$IOSC_LOG" 2>&1 </dev/null &
+    -wm-sock "$IOSC_WM_SOCK" ${IOSC_BACKGROUND_FPS:+-background-fps "$IOSC_BACKGROUND_FPS"} >"$IOSC_LOG" 2>&1 </dev/null &
 ICPID=$!
 for _ in $(seq 1 50); do
   [ -S "$WSOCK" ] && break

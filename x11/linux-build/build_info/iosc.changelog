@@ -1,0 +1,24 @@
+iosc (0.9.54-26) iphoneos-arm64-rootless; urgency=medium
+
+  * With no Xios app attached, repaints and frame callbacks run at a low rate
+    (2 fps by default) after 5 seconds, instead of on every event-loop turn.
+    One animated window made niri use 80-95% of a core while the app was in
+    the background. An app that attaches gets its frame at once.
+  * The rate is "fps=N" in ~/.config/xios/background-fps, re-read while iosc
+    runs (xios-background-fps in xios-session sets it); 0 means no limit.
+    -background-fps N overrides it for one run.
+  * Built with the XIOS_IN_VOLUME_QUERY support added to the shared input
+    socket code on 2026-12-09; iosc itself does not use it.
+
+ -- Xios <root@localhost>  Sat, 19 Dec 2026 13:17:21 +0100
+
+iosc (0.9.54-25) iphoneos-arm64-rootless; urgency=medium
+
+  * Physical keys F13-F24 that the US keymap leaves without a symbol are sent
+    as evdev KEY_F13..KEY_F24 instead of being dropped ("keysym 0xffd5 not in
+    keymap"). The Xios app's F24 tap, which keeps a Cmd release after Cmd+Tab
+    from opening KWin's launcher (com.max.xios +ios25 and later), never
+    reached KWin before this.
+  * Earlier versions have no changelog entries.
+
+ -- Xios <root@localhost>  Sat, 05 Dec 2026 13:45:00 +0100

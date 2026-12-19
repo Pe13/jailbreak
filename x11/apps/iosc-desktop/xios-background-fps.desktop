@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Background Frame Rate
+Name[it]=Frequenza in background
+Comment=How often the desktop redraws while the Xios app is in the background
+Comment[it]=Quanto spesso il desktop si ridisegna con l'app Xios in background
+Exec=@PREFIX@/usr/local/bin/xios-background-fps --ask
+Icon=preferences-system-power-management
+Categories=Settings;
+Keywords=fps;battery;background;power;heat;batteria;
+StartupNotify=false

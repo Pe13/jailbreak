@@ -7,7 +7,7 @@ endif
 
 SUBPROJECTS          += xios-session
 XIOS_SESSION_VERSION := 1.0.86
-DEB_XIOS_SESSION_V   ?= $(XIOS_SESSION_VERSION)-56
+DEB_XIOS_SESSION_V   ?= $(XIOS_SESSION_VERSION)-57
 
 ifneq ($(wildcard $(BUILD_WORK)/xios-session/.build_complete),)
 xios-session:
@@ -30,9 +30,13 @@ xios-session:
 		-o $(BUILD_STAGE)/xios-session/$(MEMO_PREFIX)/libexec/xios-session/xios-user-shell
 	$(CC) $(CFLAGS) -Wall -Wextra $(XIOS_X11_DIR)/apps/iosc-desktop/src/xios-passwords.c $(LDFLAGS) -Wl,-rpath,$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib \
 		-o $(BUILD_STAGE)/xios-session/$(MEMO_PREFIX)/usr/local/bin/xios-passwords
+	$(CC) $(CFLAGS) -Wall -Wextra $(XIOS_ROOT_CFLAGS) $(XIOS_X11_DIR)/apps/iosc-desktop/src/xios-background-fps.c $(LDFLAGS) -Wl,-rpath,$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib \
+		-o $(BUILD_STAGE)/xios-session/$(MEMO_PREFIX)/usr/local/bin/xios-background-fps
 	mkdir -p $(BUILD_STAGE)/xios-session/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share/applications
 	sed 's|@PREFIX@|$(MEMO_PREFIX)|' $(XIOS_X11_DIR)/apps/iosc-desktop/xios-passwords.desktop \
 		> $(BUILD_STAGE)/xios-session/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share/applications/xios-passwords.desktop
+	sed 's|@PREFIX@|$(MEMO_PREFIX)|' $(XIOS_X11_DIR)/apps/iosc-desktop/xios-background-fps.desktop \
+		> $(BUILD_STAGE)/xios-session/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share/applications/xios-background-fps.desktop
 	mkdir -p $(BUILD_STAGE)/xios-session/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share/glib-2.0/schemas
 	printf '[org.gnome.Console]\nshell=[\x27$(MEMO_PREFIX)/libexec/xios-session/xios-user-shell\x27]\n' \
 		> $(BUILD_STAGE)/xios-session/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share/glib-2.0/schemas/zz-xios-session-console.gschema.override
@@ -47,6 +51,7 @@ xios-session-package: xios-session-stage
 	cp -a $(BUILD_STAGE)/xios-session/. $(BUILD_DIST)/xios-session/
 	ldid -S $(BUILD_DIST)/xios-session/$(MEMO_PREFIX)/libexec/xios-session/xios-user-shell
 	ldid -S $(BUILD_DIST)/xios-session/$(MEMO_PREFIX)/usr/local/bin/xios-passwords
+	ldid -S $(BUILD_DIST)/xios-session/$(MEMO_PREFIX)/usr/local/bin/xios-background-fps
 	$(call PACK,xios-session,DEB_XIOS_SESSION_V)
 	rm -rf $(BUILD_DIST)/xios-session
 

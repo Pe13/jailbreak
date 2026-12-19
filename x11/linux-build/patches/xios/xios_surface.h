@@ -98,6 +98,8 @@ uint64_t xios_presented_generation(void);
 /* Called whenever the presented generation advances, on the reader thread with
  * the lock held: do no more than wake another thread (write to a pipe). */
 void xios_set_presented_notify(void (*notify)(void));
+/* The same, when an app client attaches. */
+void xios_set_client_notify(void (*notify)(void));
 
 /* ---- display pacing (fed by XIOS_MSG_PACING / XIOS_MSG_PRESENTED) ----------
  *
