@@ -11,7 +11,7 @@ endif
 
 SUBPROJECTS   += slurp
 SLURP_VERSION := 1.5.0
-DEB_SLURP_V   ?= $(SLURP_VERSION)+ios1
+DEB_SLURP_V   ?= $(SLURP_VERSION)+ios2
 
 slurp-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://github.com/emersion/slurp/releases/download/v$(SLURP_VERSION)/slurp-$(SLURP_VERSION).tar.gz)
@@ -30,7 +30,6 @@ slurp-setup: setup
 	needs_exe_wrapper = true\n \
 	[built-in options]\n \
 	prefix ='$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)'\n \
-	c_args = ['-Wno-error']\n \
 	[binaries]\n \
 	c = '$(CC)'\n \
 	cpp = '$(CXX)'\n \
@@ -45,7 +44,8 @@ slurp: slurp-setup wayland wayland-protocols libxkbcommon cairo
 	# version-matched scanner WAYLAND_NATIVE_ROOT left behind (same trick as foot/imv).
 	cd $(BUILD_WORK)/slurp/build && \
 		printf "[binaries]\npkgconfig = 'pkg-config'\n[built-in options]\npkg_config_path = ['$(WAYLAND_NATIVE_ROOT)/lib/pkgconfig']\n" > native.txt && \
-		PATH="$(WAYLAND_NATIVE_ROOT)/bin:$$PATH" meson \
+		PATH="$(WAYLAND_NATIVE_ROOT)/bin:$$PATH" CFLAGS="$(CFLAGS) -Wno-error" \
+		meson \
 		--cross-file cross.txt \
 		--native-file native.txt \
 		--buildtype=release \
