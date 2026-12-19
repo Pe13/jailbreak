@@ -15,8 +15,9 @@ qtlocation-setup: setup
 	$(call QT6_WRITE_IOSEXEC_FIXUP)
 	$(call QT6_RM_SHADOW_HEADERS)
 	$(call QT6_APPLY_CVE,qtlocation)
-	# qtlocation's top-level CMake lists Test/QuickTest among the targets it hard-asserts (tests only); our Qt has
-	# FEATURE_testlib=OFF, so the module would otherwise be skipped silently ("TARGET Qt::Test is not met").
+	# qtlocation's top-level CMake lists Test/QuickTest among the targets it hard-asserts (tests only); QuickTest is
+	# not built here (qtdeclarative disables Qt6Test), so the module would otherwise be skipped silently
+	# ("TARGET Qt::Test is not met").
 	sed -i 's/ Test QuickTest / /' $(BUILD_WORK)/qtlocation/CMakeLists.txt
 	grep -q "Qml Quick Network Positioning" $(BUILD_WORK)/qtlocation/CMakeLists.txt
 
