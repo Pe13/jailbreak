@@ -1,0 +1,21 @@
+nautilus (46.4+ios3) iphoneos-arm64-rootless; urgency=medium
+
+  * The package ships org.gnome.nautilus.gschema.xml but had no postinst, so the
+    schema was only registered when some other package happened to run
+    glib-compile-schemas. A postinst now compiles the schema directory (same
+    script as papers). +ios2 (patch 0001 mtime fix) was built but never
+    installed; its contents are unchanged in this version.
+  * Not yet tested on the iPad.
+
+ -- Xios <root@localhost>  Sat, 05 Dec 2026 19:30:00 +0100
+
+nautilus (46.4+ios2) iphoneos-arm64-rootless; urgency=medium
+
+  * Patch 0001: the GLib 2.78 replacement for G_FILE_COPY_TARGET_DEFAULT_MODIFIED_TIME
+    was `(job->new_mtime ? 0 : 0)`, so a new document made from a template kept the
+    template's modification time. The copy is now followed by a
+    g_file_set_attribute_uint64 (time::modified = now) when new_mtime is set. The
+    patched file passes a syntax check with the build's compile command; not yet run.
+  * No earlier changelog entries exist for this package (+ios1).
+
+ -- Xios <root@localhost>  Sat, 05 Dec 2026 17:20:00 +0100

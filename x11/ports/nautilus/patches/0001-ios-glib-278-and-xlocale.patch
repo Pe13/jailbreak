@@ -2,11 +2,14 @@ Subject: [PATCH] nautilus: source-port for the iOS GNOME 46 stack
 
 Lower the conservative GLib floor to the 2.78 stack used by the rest of the
 port, include xlocale.h for Darwin locale_t APIs, and replace two GLib 2.80
-APIs with 2.78-compatible equivalents.
+APIs with 2.78-compatible equivalents: g_strv_builder_take becomes
+g_strv_builder_add plus g_free, and G_FILE_COPY_TARGET_DEFAULT_MODIFIED_TIME
+becomes a g_file_set_attribute_uint64 (time::modified = now) after the copy,
+so a document made from a template still gets the current time.
 
-diff -ruN nautilus-46.4/meson.build nautilus-46.4.patched/meson.build
---- nautilus-46.4/meson.build	2025-02-03 10:18:01
-+++ nautilus-46.4.patched/meson.build	2026-07-04 22:41:12
+diff '--color=never' -ruN a/meson.build b/meson.build
+--- a/meson.build	2026-12-05 16:59:24.318038330 +0100
++++ b/meson.build	2026-12-05 16:59:24.350123730 +0100
 @@ -97,7 +97,7 @@
  ################
  # Dependencies #
@@ -16,9 +19,9 @@ diff -ruN nautilus-46.4/meson.build nautilus-46.4.patched/meson.build
  
  libm = cc.find_library('m')
  
-diff -ruN nautilus-46.4/src/nautilus-date-utilities.c nautilus-46.4.patched/src/nautilus-date-utilities.c
---- nautilus-46.4/src/nautilus-date-utilities.c	2025-02-03 10:18:01
-+++ nautilus-46.4.patched/src/nautilus-date-utilities.c	2026-07-04 22:41:12
+diff '--color=never' -ruN a/src/nautilus-date-utilities.c b/src/nautilus-date-utilities.c
+--- a/src/nautilus-date-utilities.c	2026-12-05 16:59:24.328875956 +0100
++++ b/src/nautilus-date-utilities.c	2026-12-05 16:59:24.349646329 +0100
 @@ -5,6 +5,9 @@
   */
  
@@ -29,21 +32,44 @@ diff -ruN nautilus-46.4/src/nautilus-date-utilities.c nautilus-46.4.patched/src/
  
  #include "nautilus-global-preferences.h"
  
-diff -ruN nautilus-46.4/src/nautilus-file-operations.c nautilus-46.4.patched/src/nautilus-file-operations.c
---- nautilus-46.4/src/nautilus-file-operations.c	2025-02-03 10:18:01
-+++ nautilus-46.4.patched/src/nautilus-file-operations.c	2026-07-04 22:41:12
-@@ -7223,7 +7223,7 @@
+diff '--color=never' -ruN a/src/nautilus-file-operations.c b/src/nautilus-file-operations.c
+--- a/src/nautilus-file-operations.c	2026-12-05 16:59:24.329303240 +0100
++++ b/src/nautilus-file-operations.c	2026-12-05 16:59:24.349661813 +0100
+@@ -7222,12 +7222,29 @@
+         {
              res = g_file_copy (job->src,
                                 dest,
-                                G_FILE_COPY_TARGET_DEFAULT_PERMS |
+-                               G_FILE_COPY_TARGET_DEFAULT_PERMS |
 -                               (job->new_mtime ? G_FILE_COPY_TARGET_DEFAULT_MODIFIED_TIME : 0),
-+                               (job->new_mtime ? 0 : 0),
++                               G_FILE_COPY_TARGET_DEFAULT_PERMS,
                                 common->cancellable,
                                 NULL, NULL,
                                 &error);
-diff -ruN nautilus-46.4/src/nautilus-window-slot.c nautilus-46.4.patched/src/nautilus-window-slot.c
---- nautilus-46.4/src/nautilus-window-slot.c	2025-02-03 10:18:01
-+++ nautilus-46.4.patched/src/nautilus-window-slot.c	2026-07-04 22:41:12
+ 
++            /* GLib 2.78 has no G_FILE_COPY_TARGET_DEFAULT_MODIFIED_TIME (2.80):
++             * give the new file the current time by hand. */
++            if (res && job->new_mtime)
++            {
++                g_autoptr (GError) mtime_error = NULL;
++
++                if (!g_file_set_attribute_uint64 (dest,
++                                                  G_FILE_ATTRIBUTE_TIME_MODIFIED,
++                                                  (guint64) (g_get_real_time () / G_USEC_PER_SEC),
++                                                  G_FILE_QUERY_INFO_NONE,
++                                                  common->cancellable,
++                                                  &mtime_error))
++                {
++                    g_debug ("Could not set the modification time of a new file: %s",
++                             mtime_error->message);
++                }
++            }
++
+             if (res)
+             {
+                 GFile *real;
+diff '--color=never' -ruN a/src/nautilus-window-slot.c b/src/nautilus-window-slot.c
+--- a/src/nautilus-window-slot.c	2026-12-05 16:59:24.331893699 +0100
++++ b/src/nautilus-window-slot.c	2026-12-05 16:59:24.349745836 +0100
 @@ -1320,7 +1320,7 @@
          for (GList *l = selection; l != NULL; l = l->next)
          {
