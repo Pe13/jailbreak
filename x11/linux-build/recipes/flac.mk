@@ -9,7 +9,7 @@ SUBPROJECTS  += flac
 # libFLAC.12 and 1.5 to libFLAC.14, which would need new package names and a
 # rebuild of every consumer, not a drop-in.
 FLAC_VERSION := 1.3.4
-DEB_FLAC_V   ?= $(FLAC_VERSION)+ios1
+DEB_FLAC_V   ?= $(FLAC_VERSION)+ios2
 
 flac-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://ftp.osuosl.org/pub/xiph/releases/flac/flac-$(FLAC_VERSION).tar.xz)
@@ -63,7 +63,7 @@ flac-package: flac-stage
 	# flac.mk Prep libflac-dev
 	cp -a $(BUILD_STAGE)/flac/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/libFLAC.dylib $(BUILD_DIST)/libflac-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib
 	cp -a $(BUILD_STAGE)/flac/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/pkgconfig/flac.pc $(BUILD_DIST)/libflac-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/pkgconfig
-	cp -a $(BUILD_STAGE)/flac/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share/aclocal/libFLAC.m4 $(BUILD_DIST)/libflac-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/pkgconfig
+	cp -a $(BUILD_STAGE)/flac/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share/aclocal/libFLAC.m4 $(BUILD_DIST)/libflac-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share/aclocal
 	cp -a $(BUILD_STAGE)/flac/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/include/FLAC $(BUILD_DIST)/libflac-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/include
 
 	# flac.mk Prep libflac++6v5
@@ -72,7 +72,7 @@ flac-package: flac-stage
 	# flac.mk Prep libflac++-dev
 	cp -a $(BUILD_STAGE)/flac/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/libFLAC++.dylib $(BUILD_DIST)/libflac++-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib
 	cp -a $(BUILD_STAGE)/flac/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/pkgconfig/flac++.pc $(BUILD_DIST)/libflac++-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/pkgconfig
-	cp -a $(BUILD_STAGE)/flac/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share/aclocal/libFLAC++.m4 $(BUILD_DIST)/libflac++-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/pkgconfig
+	cp -a $(BUILD_STAGE)/flac/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share/aclocal/libFLAC++.m4 $(BUILD_DIST)/libflac++-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share/aclocal
 	cp -a $(BUILD_STAGE)/flac/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/include/FLAC++ $(BUILD_DIST)/libflac++-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/include
 
 	# flac.mk Sign

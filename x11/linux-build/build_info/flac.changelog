@@ -1,0 +1,7 @@
+flac (1.3.4+ios2) iphoneos-arm64-rootless; urgency=medium
+
+  * libflac-dev and libflac++-dev ship libFLAC.m4 and libFLAC++.m4 in
+    share/aclocal, where aclocal looks, instead of lib/pkgconfig (inherited
+    from Procursus's recipe). Repack only. Earlier versions have no entry here.
+
+ -- Xios <root@localhost>  Sat, 05 Dec 2026 19:00:00 +0100
