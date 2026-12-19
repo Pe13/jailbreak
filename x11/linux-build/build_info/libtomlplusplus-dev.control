@@ -1,0 +1,9 @@
+Package: libtomlplusplus-dev
+Version: @DEB_TOMLPLUSPLUS_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Section: Development
+Priority: optional
+Homepage: https://marzer.github.io/tomlplusplus/
+Description: TOML config parser for C++17 (header-only)
+ toml++ headers with pkg-config and CMake files. No runtime library.
