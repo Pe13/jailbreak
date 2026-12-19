@@ -30,7 +30,11 @@ rm -rf "$dest/src"
 find "$dest/v1" \( -name '*.in' -o -name CMakeLists.txt \) -delete
 
 # The ABI matches the system dylib (v1, __1). Mode 2 is hardening off, as in the system build.
-# There is no time zone database on iOS 16, and PSTL stays on the serial backend.
+# PSTL stays on the serial backend. The time zone database is on: its declarations stay behind
+# -fexperimental-library, which links Xios's libc++experimental1 (libcxx-experimental.mk, built
+# from LLVM 22.1.6, whose tzdb declarations match these but for ABI annotation wrappers), so
+# code without the flag is unaffected. No Apple libc++ has the database, so its availability is
+# made unconditional below (as ios-sdk patch 0004 does for the SDK's headers).
 cat > "$dest/v1/__config_site" <<'EOF'
 #ifndef _LIBCPP___CONFIG_SITE
 #define _LIBCPP___CONFIG_SITE
@@ -52,7 +56,7 @@ cat > "$dest/v1/__config_site" <<'EOF'
 #define _LIBCPP_HAS_LOCALIZATION 1
 #define _LIBCPP_HAS_UNICODE 1
 #define _LIBCPP_HAS_WIDE_CHARACTERS 1
-#define _LIBCPP_HAS_TIME_ZONE_DATABASE 0
+#define _LIBCPP_HAS_TIME_ZONE_DATABASE 1
 #define _LIBCPP_INSTRUMENTED_WITH_ASAN 0
 #define _LIBCPP_PSTL_BACKEND_SERIAL
 #define _LIBCPP_HARDENING_MODE_DEFAULT 2
@@ -63,6 +67,11 @@ cat > "$dest/v1/__config_site" <<'EOF'
 
 #endif // _LIBCPP___CONFIG_SITE
 EOF
+
+avail="$dest/v1/__configuration/availability.h"
+grep -q '^#define _LIBCPP_AVAILABILITY_HAS_TZDB _LIBCPP_INTRODUCED_IN_LLVM_19$' "$avail"
+sed -i -e 's/^#define _LIBCPP_AVAILABILITY_HAS_TZDB _LIBCPP_INTRODUCED_IN_LLVM_19$/#define _LIBCPP_AVAILABILITY_HAS_TZDB 1/' \
+	-e 's/^#define _LIBCPP_AVAILABILITY_TZDB _LIBCPP_INTRODUCED_IN_LLVM_19_ATTRIBUTE$/#define _LIBCPP_AVAILABILITY_TZDB/' "$avail"
 
 # Procursus's CXXFLAGS add -isystem for the SDK's libc++ 15 headers. Left in, they would win the
 # include order over the new headers and the two versions would mix, so the wrapper drops them.
