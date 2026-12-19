@@ -78,6 +78,20 @@ final class IOSCDClient {
         }
     }
 
+    /// Open a link in a desktop. `completion` gets nil when ioscd handed it over,
+    /// else the reason.
+    func openURL(_ link: String, slot: String?, completion: @escaping (String?) -> Void) {
+        request(IOSCDProtocol.openURLLine(link, slot: slot), maxBytes: 4096, stopAtNewline: true) {
+            switch $0 {
+            case .failure(let failure): completion(failure.description)
+            case .success(let reply):
+                let text = reply.trimmingCharacters(in: .whitespacesAndNewlines)
+                // An older ioscd answers "ERR unknown verb" here.
+                completion(text == "OPENING" ? nil : text)
+            }
+        }
+    }
+
     func appsList(completion: @escaping (IOSCDProtocol.AppsList) -> Void) {
         requestLines("APPS_LIST\n", timeout: 5.0) { result in
             switch result {

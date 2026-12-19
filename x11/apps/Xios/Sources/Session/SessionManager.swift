@@ -32,6 +32,8 @@ final class SessionManager {
 
     private var connections: [String: SessionConnection] = [:]
     private(set) var presented: SessionConnection?
+    /// The desktop that was on screen last, for a link that names none.
+    private var lastPresentedSlot: String?
     private var hasSnapshot = false
     /// The slots in the registry's latest snapshot. A presented desktop that left
     /// it is kept until we go home, then dropped.
@@ -255,6 +257,7 @@ final class SessionManager {
         endedWork?.cancel(); endedWork = nil
         presented?.detach(captureThumbnail: true)
         presented = target
+        lastPresentedSlot = target.slot
         presenter?.presenterDidPresent(target)
         if !isBackgrounded { target.attach() }
         syncAppearanceTargets()
@@ -515,6 +518,34 @@ final class SessionManager {
             case .failed(let why):
                 self?.onMessage?("Request failed: \(why)")
                 completion("Request failed: \(why)")
+            }
+        }
+    }
+
+    /// The running desktop to use when none is named: the one on screen, else the one
+    /// that was on screen last, else the first.
+    var currentDesktop: SessionConnection? {
+        let running = sessions.filter { $0.info.state == .running }
+        return running.first { $0 === presented }
+            ?? running.first { $0.slot == lastPresentedSlot } ?? running.first
+    }
+
+    /// Open a link (see LinkHandoff) with the current desktop's default app, and show
+    /// that desktop. `completion` gets nil when ioscd took it, else the reason.
+    func openLink(_ link: String, completion: @escaping (String?) -> Void = { _ in }) {
+        // A cold launch by the link has not read the desktops yet.
+        registry.readOnce { [weak self] in
+            guard let self else { return }
+            func fail(_ why: String) { self.onMessage?(why); completion(why) }
+            guard let target = self.currentDesktop else {
+                fail("No desktop is running. Start one, then open the link again.")
+                return
+            }
+            self.present(target)
+            IOSCDClient.shared.openURL(link, slot: target.info.ioscdSlot) { why in
+                if let why { fail("The link was not opened: \(why)"); return }
+                self.onMessage?("Opening the link...")
+                completion(nil)
             }
         }
     }

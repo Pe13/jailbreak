@@ -152,6 +152,25 @@ do {
 // MARK: ioscd protocol
 
 do {
+    // Links from the share sheet, other apps and Shortcuts.
+    func accepted(_ s: String) -> String? { URL(string: s).flatMap { LinkHandoff.link($0) } }
+    for good in ["https://a.example/p?q=1&r=%C3%A8#f", "HTTP://a.example", "mailto:a@b.example"] {
+        check(accepted(good) == good, "accepts \(good)")
+        check(LinkHandoff.appURL(for: good).flatMap { LinkHandoff.link(fromAppURL: $0) } == good, "round trip \(good)")
+    }
+    for bad in ["file:///etc/passwd", "javascript:alert(1)", "xios://open?url=x", "https://", "https:///x",
+                "mailto:", "https://a.example/" + String(repeating: "a", count: 2048)] {
+        check(accepted(bad) == nil, "refuses \(bad.prefix(40))")
+    }
+    for bad in ["xios://open", "xios://stop?url=https%3A%2F%2Fa.example", "https://open?url=https%3A%2F%2Fa.example",
+                "xios://open?url=file%3A%2F%2F%2Fetc%2Fpasswd", "xios://open?url=https%3A%2F%2Fa.example%09x"] {
+        check(URL(string: bad).flatMap { LinkHandoff.link(fromAppURL: $0) } == nil, "refuses \(bad)")
+    }
+    check(IOSCDProtocol.openURLLine("https://a.example", slot: "s") == "OPEN_URL\thttps://a.example\ts\n", "link line")
+    check(IOSCDProtocol.openURLLine("https://a.example", slot: nil) == "OPEN_URL\thttps://a.example\t\n", "link line, Main")
+}
+
+do {
     check(IOSCDProtocol.sessionLine(preset: "kde", display: .landscape, slot: "kde-3fa9")
           == "SESSION\tkde\t\t1440\t1080\t176\tkde-3fa9\n", "desktop start line")
     check(IOSCDProtocol.sessionLine(preset: "stop", slot: "kde-3fa9") == "SESSION\tstop\t\t\t\t\tkde-3fa9\n",

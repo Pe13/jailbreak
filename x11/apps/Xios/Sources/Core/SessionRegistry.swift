@@ -77,6 +77,22 @@ final class SessionRegistry {
     /// Ask for a scan soon (after an action the user just took).
     func refreshNow() { scheduleScan(after: 0.02) }
 
+    /// Read the desktops once, also while stopped (the app is in the background), and
+    /// complete on the main queue after any change went out through `onChange`.
+    func readOnce(completion: @escaping () -> Void) {
+        queue.async { [self] in
+            let wasRunning = running
+            running = true
+            scan()
+            running = wasRunning
+            if !wasRunning {
+                for w in watchers.values { w.cancel() }
+                watchers.removeAll()
+            }
+            DispatchQueue.main.async(execute: completion)
+        }
+    }
+
     /// Watch the status file a SESSION request for `slot` writes, and report a
     /// failure for `preset` written after `since` through `onStartFailed`. Ends on
     /// the first failure or after `startWatchSeconds`; a newer request for the same

@@ -8,7 +8,7 @@ endif
 # Editing Shaders.metal fails this build, because the pinned metallib would no longer match it.
 
 SUBPROJECTS          += com.max.xios
-DEB_COM_MAX_XIOS_V   ?= 0.2.2+ios39
+DEB_COM_MAX_XIOS_V   ?= 0.2.2+ios41
 COM_MAX_XIOS_DEB     := com.max.xios_0.2.2_iphoneos-arm64.deb
 COM_MAX_XIOS_SHA256  := 4d72517188873e2f55e4cd2772e84be06ba146a682619147b4560fe6e39d4f0d
 COM_MAX_XIOS_SHADERS := e742e49c565eca0cf3a77eb2140135ae2f0262973dc66e09b196fbfc6607ba1c
@@ -51,6 +51,16 @@ com.max.xios:
 		-Wl,-rpath,/usr/lib/swift -Wl,-rpath,@executable_path/Frameworks -dead_strip \
 		-weak_framework MetalFX -framework IOSurface -framework Foundation -framework Metal \
 		$(COM_MAX_XIOS_WORK)/obj/*.o -o $(COM_MAX_XIOS_WORK)/Xios
+	# The share sheet's "Open on Desktop".
+	mkdir -p $(COM_MAX_XIOS_WORK)/share
+	cd $(COM_MAX_XIOS_WORK)/share && $(COM_MAX_XIOS_TC)/bin/swiftc -module-name XiosShare -target $(COM_MAX_XIOS_TARGET) -sdk $(COM_MAX_XIOS_SDK) \
+		-swift-version 5 -resource-dir $(COM_MAX_XIOS_TC)/lib/swift -tools-directory $(COM_MAX_XIOS_TC)/bin \
+		-O -whole-module-optimization -parse-as-library -application-extension -c -o XiosShare.o \
+		$(COM_MAX_XIOS_SRC)/Share/ShareViewController.swift $(COM_MAX_XIOS_SRC)/Sources/Core/LinkHandoff.swift
+	$(COM_MAX_XIOS_TC)/bin/clang -target $(COM_MAX_XIOS_TARGET) -isysroot $(COM_MAX_XIOS_SDK) -fuse-ld=$(COM_MAX_XIOS_TC)/bin/ld \
+		-resource-dir $(COM_MAX_XIOS_TC)/lib/swift/clang -L$(COM_MAX_XIOS_SDK)/usr/lib/swift -L$(COM_MAX_XIOS_TC)/lib/swift/iphoneos \
+		-Wl,-rpath,/usr/lib/swift -dead_strip -fapplication-extension -Wl,-e,_NSExtensionMain \
+		-framework Foundation -framework UIKit $(COM_MAX_XIOS_WORK)/share/XiosShare.o -o $(COM_MAX_XIOS_WORK)/share/XiosShare
 	$(call BUILD_DONE,$(COM_MAX_XIOS_WORK))
 endif
 
@@ -67,6 +77,16 @@ com.max.xios-package: com.max.xios com.max.xioscmdq
 		-e 's/iosc (>= [^)]*)/iosc (>= 0.9.54-25)/' \
 		-e 's/^Depends: \(.*\)$$/Depends: \1, xios-launcher-tools (>= $(DEB_XIOS_LAUNCHER_TOOLS_V)), xios-session (>= $(DEB_XIOS_SESSION_V)), com.max.xioscmdq (>= $(DEB_COM_MAX_XIOSCMDQ_V))/' $(BUILD_DIST)/com.max.xios-repack/DEBIAN/control
 	install -m 0755 $(COM_MAX_XIOS_WORK)/Xios $(BUILD_DIST)/com.max.xios-repack$(MEMO_PREFIX)/Applications/Xios.app/Xios
+	# The published Info.plist has no URL scheme. xios://open?url=... opens a link on a desktop.
+	python3 -c 'import plistlib,sys; p=sys.argv[1]; d=plistlib.load(open(p,"rb")); \
+		d["CFBundleURLTypes"]=[{"CFBundleURLName":"com.max.xios.open","CFBundleTypeRole":"Viewer","CFBundleURLSchemes":["xios"]}]; \
+		plistlib.dump(d,open(p,"wb"),fmt=plistlib.FMT_BINARY)' $(BUILD_DIST)/com.max.xios-repack$(MEMO_PREFIX)/Applications/Xios.app/Info.plist
+	aarch64-apple-darwin-nm $(COM_MAX_XIOS_WORK)/Xios > $(COM_MAX_XIOS_WORK)/symbols.txt
+	$(COM_MAX_XIOS_SRC)/make-intents-metadata.py $(BUILD_DIST)/com.max.xios-repack$(MEMO_PREFIX)/Applications/Xios.app $(COM_MAX_XIOS_WORK)/symbols.txt
+	mkdir -p $(BUILD_DIST)/com.max.xios-repack$(MEMO_PREFIX)/Applications/Xios.app/PlugIns/XiosShare.appex
+	install -m 0755 $(COM_MAX_XIOS_WORK)/share/XiosShare $(BUILD_DIST)/com.max.xios-repack$(MEMO_PREFIX)/Applications/Xios.app/PlugIns/XiosShare.appex/XiosShare
+	install -m 0644 $(COM_MAX_XIOS_SRC)/Share/Info.plist $(BUILD_DIST)/com.max.xios-repack$(MEMO_PREFIX)/Applications/Xios.app/PlugIns/XiosShare.appex/Info.plist
+	ldid -S$(COM_MAX_XIOS_SRC)/Share/entitlements.plist $(BUILD_DIST)/com.max.xios-repack$(MEMO_PREFIX)/Applications/Xios.app/PlugIns/XiosShare.appex/XiosShare
 	ldid -S$(COM_MAX_XIOS_SRC)/entitlements.plist $(BUILD_DIST)/com.max.xios-repack$(MEMO_PREFIX)/Applications/Xios.app/Xios
 	$(call TOOLCHAIN_FIELD,$(COM_MAX_XIOS_WORK),$(BUILD_DIST)/com.max.xios-repack/DEBIAN/control)
 	dpkg-deb --root-owner-group -Zzstd -b $(BUILD_DIST)/com.max.xios-repack $(BUILD_DIST)/../com.max.xios/com.max.xios_$(DEB_COM_MAX_XIOS_V)_iphoneos-arm64.deb

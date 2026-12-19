@@ -18,6 +18,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         DesktopScale.screenPixelsPerPoint = Double(screenScale)
         XiosCameraBroker.shared.startIfDiagnosticEnabled()
         SessionManager.shared.start()
+        DesktopIntents.keep()
 
         let w = UIWindow(frame: UIScreen.main.bounds)
         let controller = RootViewController()
@@ -25,6 +26,15 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         w.makeKeyAndVisible()
         window = w
         root = controller
+        return true
+    }
+
+    /// `xios://open?url=...`. Also called after a cold launch by such a URL, so
+    /// didFinishLaunching must not handle launchOptions[.url] too.
+    func application(_ app: UIApplication, open url: URL,
+                     options: [UIApplication.OpenURLOptionsKey: Any] = [:]) -> Bool {
+        guard let link = LinkHandoff.link(fromAppURL: url) else { return false }
+        SessionManager.shared.openLink(link)
         return true
     }
 

@@ -15,6 +15,7 @@ swiftc -O -o "$OUT" \
   Sources/Core/PresetAvailability.swift \
   Sources/Core/SessionParsing.swift \
   Sources/Core/IOSCDProtocol.swift \
+  Sources/Core/LinkHandoff.swift \
   Sources/Core/FileWatcher.swift \
   Sources/Core/SessionRegistry.swift \
   Sources/Present/FitTransform.swift \

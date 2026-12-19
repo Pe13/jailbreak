@@ -18,6 +18,11 @@ enum IOSCDProtocol {
             .joined(separator: "\t") + "\n"
     }
 
+    /// OPEN_URL\t<url>\t<slot>\n, with a link LinkHandoff accepted.
+    static func openURLLine(_ link: String, slot: String?) -> String {
+        "OPEN_URL\t\(link)\t\(slot ?? "")\n"
+    }
+
     /// Why a request got no answer, worded for the status line. Every one of these
     /// used to read "ioscd timed out", including the common case where ioscd was
     /// never installed (GitHub issue #11).
