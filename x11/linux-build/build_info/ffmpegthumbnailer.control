@@ -1,0 +1,11 @@
+Package: ffmpegthumbnailer
+Version: @DEB_FFMPEGTHUMBNAILER_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Section: Graphics
+Priority: optional
+Homepage: https://github.com/dirkvdb/ffmpegthumbnailer
+Depends: libffmpegthumbnailer5 (= @DEB_FFMPEGTHUMBNAILER_V@)
+Description: fast and lightweight video thumbnailer
+ Creates thumbnails of video files with FFmpeg, optionally with a
+ film-strip border. Luciole uses it for its video thumbnails.

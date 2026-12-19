@@ -1,0 +1,11 @@
+Package: libffmpegthumbnailer-dev
+Version: @DEB_FFMPEGTHUMBNAILER_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Section: Development
+Priority: optional
+Homepage: https://github.com/dirkvdb/ffmpegthumbnailer
+Depends: libffmpegthumbnailer5 (= @DEB_FFMPEGTHUMBNAILER_V@)
+Description: fast and lightweight video thumbnailer - development files
+ Headers, the pkg-config file and the unversioned library link for
+ building against libffmpegthumbnailer.
