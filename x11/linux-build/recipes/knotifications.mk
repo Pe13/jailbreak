@@ -19,14 +19,13 @@ SUBPROJECTS += knotifications
 KNOTIFICATIONS_VERSION = $(KF6_VERSION)
 DEB_KNOTIFICATIONS_V ?= $(KNOTIFICATIONS_VERSION)+ios1
 
-knotifications-setup: setup
+knotifications-setup: setup host-qttools
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),$(call KF6_URL,knotifications))
 	$(call EXTRACT_TAR,knotifications-$(KF6_VERSION).tar.xz,knotifications-$(KF6_VERSION),knotifications)
 	sed -i 's/find_package(Canberra REQUIRED)/find_package(Canberra)/' $(BUILD_WORK)/knotifications/CMakeLists.txt
 	sed -i 's/if (NOT APPLE AND NOT ANDROID AND NOT WIN32 AND NOT HAIKU OR (WIN32 AND NOT WITH_SNORETOAST))/if (TRUE)/' $(BUILD_WORK)/knotifications/CMakeLists.txt
 	sed -i '/notifybymacosnotificationcenter.mm/d' $(BUILD_WORK)/knotifications/src/CMakeLists.txt
 	sed -i '/-framework AppKit/d' $(BUILD_WORK)/knotifications/src/CMakeLists.txt
-	sed -i '/^[[:space:]]*ecm_install_po_files_as_qm(/s/^/# ios-bringup-no-linguist: /' $(BUILD_WORK)/knotifications/CMakeLists.txt
 	$(call QT6_WRITE_IOSEXEC_FIXUP)
 	$(call QT6_RM_SHADOW_HEADERS)
 
