@@ -1,3 +1,14 @@
+libmutter-14-0 (46.0+ios26) iphoneos-arm64-rootless; urgency=medium
+
+  * Built with the shared compiler flags plus the port's own, which used to
+    replace them: the code was compiled for iOS 16.5 instead of 16.0, and
+    without optimisation (Meson's default build type, with no -Os to override it).
+  * Needs GLib 2.84 or newer: it is built against GLib 2.90 and uses functions
+    older versions lack.
+  * Declares every library it links, also those another dependency brings in.
+
+ -- Xios <root@localhost>  Sat, 19 Dec 2026 16:06:36 +0100
+
 libmutter-14-0 (46.0+ios25) iphoneos-arm64-rootless; urgency=medium
 
   * iOS backend (meta-monitor-manager-ios.c): the logical monitor's scale

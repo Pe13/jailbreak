@@ -14,7 +14,7 @@ MUTTER_MAJOR_V := 46
 # release number — the cogl/clutter/mtk dylibs + plugins install to lib/mutter-14/.
 MUTTER_API_V   := 14
 MUTTER_VERSION := $(MUTTER_MAJOR_V).0
-DEB_MUTTER_V   ?= $(MUTTER_VERSION)+ios25
+DEB_MUTTER_V   ?= $(MUTTER_VERSION)+ios26
 
 mutter-setup: setup xios-glue
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://download.gnome.org/sources/mutter/$(MUTTER_MAJOR_V)/mutter-$(MUTTER_VERSION).tar.xz)
@@ -35,7 +35,6 @@ mutter-setup: setup xios-glue
 	needs_exe_wrapper = true\n \
 	[built-in options]\n \
 	prefix ='$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)'\n \
-	c_args = ['-DSOCK_CLOEXEC=0', '-idirafter', '$(XIOS_X11_DIR)/apps/shared/root-path', '-DXIOS_PREFIX=$(MEMO_PREFIX)']\n \
 	[binaries]\n \
 	c = '$(CC)'\n \
 	cpp = '$(CXX)'\n \
@@ -54,7 +53,8 @@ mutter: mutter-setup glib2.0 gtk4 graphene gdk-pixbuf pango cairo fribidi harfbu
 		gsettings-desktop-schemas json-glib libxkbcommon lcms2 colord \
 		libpixman libxcomposite libdrm libei \
 		libx11 libxext libxi libxrandr libxcursor libxfixes libxdamage libxinerama
-	cd $(BUILD_WORK)/mutter/build && meson \
+	cd $(BUILD_WORK)/mutter/build && CFLAGS="$(CFLAGS) -DSOCK_CLOEXEC=0 -idirafter $(XIOS_X11_DIR)/apps/shared/root-path -DXIOS_PREFIX=$(MEMO_PREFIX)" \
+		meson \
 		--cross-file cross.txt \
 		-Dwayland=true \
 		-Dxwayland=true \
