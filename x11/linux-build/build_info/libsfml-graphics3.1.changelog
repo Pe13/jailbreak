@@ -1,3 +1,9 @@
+libsfml-graphics3.1 (3.1.0+ios4) iphoneos-arm64-rootless; urgency=medium
+
+  * Compiled for iOS 16.0: upstream's CMake file set 13.0.
+
+ -- Xios <root@localhost>  Sat, 19 Dec 2026 16:06:36 +0100
+
 libsfml-graphics3.1 (3.1.0+ios3) iphoneos-arm64-rootless; urgency=medium
 
   * Rebuilt with the other packages of sfml; no other change.

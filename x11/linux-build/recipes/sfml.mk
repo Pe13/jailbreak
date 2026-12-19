@@ -22,7 +22,7 @@ endif
 SUBPROJECTS    += sfml
 SFML_VERSION   := 3.1.0
 SFML_SOVERSION := 3.1
-DEB_SFML_V     ?= $(SFML_VERSION)+ios3
+DEB_SFML_V     ?= $(SFML_VERSION)+ios4
 SFML_PREFIX    := $(MEMO_PREFIX)$(MEMO_SUB_PREFIX)
 SFML_MODULES   := system window graphics audio network
 
@@ -39,6 +39,7 @@ sfml: sfml-setup libx11 libxrandr libxcursor libxi mesa freetype harfbuzz flac l
 	rm -rf $(BUILD_WORK)/sfml/build
 	cd $(BUILD_WORK)/sfml && cmake -B build -G Ninja \
 		$(DEFAULT_CMAKE_FLAGS) \
+		-DCMAKE_OSX_DEPLOYMENT_TARGET=$(IPHONEOS_DEPLOYMENT_TARGET) \
 		-DCMAKE_BUILD_TYPE=Release \
 		-DBUILD_SHARED_LIBS=ON \
 		-DCMAKE_CXX_FLAGS="$(CXXFLAGS) -DLIBIOSEXEC_INTERNAL" \
