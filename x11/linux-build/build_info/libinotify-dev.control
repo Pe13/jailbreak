@@ -1,0 +1,11 @@
+Package: libinotify-dev
+Version: @DEB_LIBINOTIFY_KQUEUE_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Depends: libinotify0 (= @DEB_LIBINOTIFY_KQUEUE_V@)
+Section: Development
+Priority: optional
+Homepage: https://github.com/libinotify-kqueue/libinotify-kqueue
+Description: inotify API on kqueue (development files)
+ Header (include/libinotify/sys/inotify.h; use pkg-config libinotify), linker
+ symlink and manual pages for libinotify-kqueue.

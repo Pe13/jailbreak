@@ -1,0 +1,85 @@
+From: Xios <root@localhost>
+Subject: configure: answer the run-time checks from cache variables when cross-compiling
+
+Symptom: cross-compiling for iOS, configure stops with "cannot run test program while
+cross compiling" at "checking for NOTE_EXTEND on moving of a file into the watched
+subdirectory" (and O_PATH, O_EMPTY_PATH, AT_EMPTY_PATH after it).
+Cause: those AC_RUN_IFELSE checks have no action for cross-compiling.
+Fix: when cross-compiling, take the answer from a cache variable (ik_cv_note_extend_on_move_to,
+ik_cv_note_extend_on_move_from, ik_cv_o_path, ik_cv_o_empty_path, ik_cv_at_empty_path;
+default "no"). The values for iOS 16.6 were measured on the iPad
+(x11/linux-build/probes-ios-platform/inotify-kqueue.c, results 2026-12-09): both NOTE_EXTEND
+checks are "no"; Darwin has no O_PATH, O_EMPTY_PATH or AT_EMPTY_PATH. Native builds are
+unchanged. Would be fine upstream; expires never (configure keeps its run checks).
+
+--- a/configure.ac	2024-07-23 23:55:05.000000000 +0200
++++ b/configure.ac	2026-12-09 10:13:22.248324475 +0100
+@@ -290,7 +290,13 @@
+     AC_DEFINE([HAVE_NOTE_EXTEND_ON_MOVE_TO],[1],[Define to 1 if move_to sets NODE_EXTEND flag])
+     AC_MSG_RESULT(yes)
+ ],
+-    AC_MSG_RESULT(no)
++    AC_MSG_RESULT(no),
++[
++    AS_IF([test "x$ik_cv_note_extend_on_move_to" = xyes],
++        [AC_DEFINE([HAVE_NOTE_EXTEND_ON_MOVE_TO],[1],[Define to 1 if this flag is set])
++         AC_MSG_RESULT([yes (cached, cross-compiling)])],
++        [AC_MSG_RESULT([no (cross-compiling; set ik_cv_note_extend_on_move_to=yes if it does)])])
++]
+ )
+ 
+ AC_MSG_CHECKING(for NOTE_EXTEND on moving of a file from the watched subdirectory)
+@@ -323,7 +329,13 @@
+     AC_DEFINE([HAVE_NOTE_EXTEND_ON_MOVE_FROM],[1],[Define to 1 if move_from sets NODE_EXTEND flag])
+     AC_MSG_RESULT(yes)
+ ],
+-    AC_MSG_RESULT(no)
++    AC_MSG_RESULT(no),
++[
++    AS_IF([test "x$ik_cv_note_extend_on_move_from" = xyes],
++        [AC_DEFINE([HAVE_NOTE_EXTEND_ON_MOVE_FROM],[1],[Define to 1 if this flag is set])
++         AC_MSG_RESULT([yes (cached, cross-compiling)])],
++        [AC_MSG_RESULT([no (cross-compiling; set ik_cv_note_extend_on_move_from=yes if it does)])])
++]
+ )
+ 
+ 
+@@ -346,8 +358,11 @@
+     AC_DEFINE([HAVE_O_PATH],[1],[Define to 1 if open supports O_PATH flag])
+     have_o_path=yes
+ ],
+-    have_o_path=no
++    have_o_path=no,
++    have_o_path=${ik_cv_o_path:-no}
+ )
++AS_IF([test "x$cross_compiling" = xyes && test "x$have_o_path" = xyes],
++    [AC_DEFINE([HAVE_O_PATH],[1],[Define to 1 if open supports O_PATH flag])])
+ AC_MSG_RESULT($have_o_path)
+ 
+ 
+@@ -362,7 +377,11 @@
+         AC_DEFINE([HAVE_O_EMPTY_PATH],[1],[Define to 1 if openat supports O_EMPTY_PATH flag])
+         AC_MSG_RESULT(yes)
+     ],
+-        AC_MSG_RESULT(no)
++        AC_MSG_RESULT(no),
++    [AS_IF([test "x$ik_cv_o_empty_path" = xyes],
++        [AC_DEFINE([HAVE_O_EMPTY_PATH],[1],[cached])
++         AC_MSG_RESULT([yes (cached)])],
++        [AC_MSG_RESULT([no (cross-compiling)])])]
+     )
+ fi
+ 
+@@ -385,7 +404,11 @@
+         AC_DEFINE([HAVE_AT_EMPTY_PATH],[1],[Define to 1 if faccessat supports AT_EMPTY_PATH flag])
+         AC_MSG_RESULT(yes)
+     ],
+-        AC_MSG_RESULT(no)
++        AC_MSG_RESULT(no),
++    [AS_IF([test "x$ik_cv_at_empty_path" = xyes],
++        [AC_DEFINE([HAVE_AT_EMPTY_PATH],[1],[cached])
++         AC_MSG_RESULT([yes (cached)])],
++        [AC_MSG_RESULT([no (cross-compiling)])])]
+     )
+ fi
+ rm -rf iktestdir

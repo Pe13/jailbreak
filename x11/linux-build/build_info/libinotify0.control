@@ -1,0 +1,11 @@
+Package: libinotify0
+Version: @DEB_LIBINOTIFY_KQUEUE_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Section: Libraries
+Priority: optional
+Homepage: https://github.com/libinotify-kqueue/libinotify-kqueue
+Description: inotify API on kqueue (libinotify-kqueue)
+ Linux's inotify file-watching API implemented on kqueue, as used by the BSDs.
+ On iOS kqueue reports no open or close events, so IN_OPEN, IN_CLOSE_WRITE and
+ IN_CLOSE_NOWRITE are never delivered; a write still gives IN_MODIFY.

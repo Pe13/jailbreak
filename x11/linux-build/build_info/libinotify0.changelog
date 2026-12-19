@@ -1,0 +1,8 @@
+libinotify0 (20240724+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * First packaging of libinotify-kqueue 20240724 for Xios (owner answer 10, for
+    noctalia). Patch 0001: configure's run-time checks answered from cache variables when
+    cross-compiling, values measured on the iPad (probe inotify-kqueue.c). Header installed
+    under include/libinotify so other packages' configure checks don't see it.
+
+ -- Xios <root@localhost>  Wed, 09 Dec 2026 10:30:00 +0100
