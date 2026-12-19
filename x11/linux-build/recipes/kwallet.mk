@@ -13,10 +13,9 @@ SUBPROJECTS += kwallet
 KWALLET_VERSION = $(KF6_VERSION)
 DEB_KWALLET_V ?= $(KWALLET_VERSION)+ios1
 
-kwallet-setup: setup
+kwallet-setup: setup host-qttools
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),$(call KF6_URL,kwallet))
 	$(call EXTRACT_TAR,kwallet-$(KF6_VERSION).tar.xz,kwallet-$(KF6_VERSION),kwallet)
-	sed -i '/^[[:space:]]*ecm_install_po_files_as_qm(/s/^/# ios-bringup-no-linguist: /' $(BUILD_WORK)/kwallet/CMakeLists.txt
 	$(call QT6_WRITE_IOSEXEC_FIXUP)
 	$(call QT6_RM_SHADOW_HEADERS)
 
