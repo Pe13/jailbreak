@@ -7,7 +7,7 @@
 #
 # Deliberately NOT touched:
 #   * waylandintegration.cpp's <linux/input-event-codes.h> include: staged
-#     into the volume sysroot by build-kwin.sh, not patched out, same as
+#     into build_base by procursus-common-edits.py, not patched out, same as
 #     elsewhere in this tree.
 #   * find_package(KIOFuse) and the two ecm_find_qmlmodule calls: both
 #     resolve to TYPE RUNTIME, so a miss is a warning, not a configure error.

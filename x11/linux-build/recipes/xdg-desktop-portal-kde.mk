@@ -15,9 +15,8 @@ endif
 # Build fixes (Qt6 Test component, autotests, cross-build hygiene): see
 # xdg-desktop-portal-kde-ios-fixes.sh.
 #
-# On a cold volume (not procursus-vol-kf6), build-kwin.sh's staging of
-# <linux/input-event-codes.h> into the sysroot must run first, or
-# waylandintegration.cpp fails to find it.
+# waylandintegration.cpp includes <linux/input-event-codes.h>; procursus-common-edits.py stages
+# it into build_base (from recipes/build_info/linux-input-event-codes.h).
 
 SUBPROJECTS += xdg-desktop-portal-kde
 XDGDESKTOPPORTALKDE_VERSION = $(PLASMA_VERSION)
