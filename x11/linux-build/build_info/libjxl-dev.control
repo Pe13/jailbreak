@@ -1,0 +1,10 @@
+Package: libjxl-dev
+Version: @DEB_LIBJXL_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Depends: libjxl0.13 (= @DEB_LIBJXL_V@), libhwy-dev, libbrotli-dev, liblcms2-dev
+Section: Development
+Priority: optional
+Homepage: https://github.com/libjxl/libjxl
+Description: JPEG XL image coding library - development files
+ Headers and pkg-config files for libjxl.

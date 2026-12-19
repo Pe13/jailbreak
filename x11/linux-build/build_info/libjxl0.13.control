@@ -1,0 +1,10 @@
+Package: libjxl0.13
+Version: @DEB_LIBJXL_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Depends: libhwy1, libbrotli1, liblcms2-2
+Section: Libraries
+Priority: optional
+Homepage: https://github.com/libjxl/libjxl
+Description: JPEG XL image coding library
+ libjxl, libjxl_threads and libjxl_cms (color management through Little CMS).
