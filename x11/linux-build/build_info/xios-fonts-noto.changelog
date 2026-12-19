@@ -1,0 +1,7 @@
+xios-fonts-noto (1.0.1-1) iphoneos-arm64-rootless; urgency=medium
+
+  * First build as a recipe, from the fonts of upstream's 1.0.1. Leaves out its
+    fontconfig file: our fontconfig already reads the packaged font directory.
+
+ -- Xios <root@localhost>  Sat, 19 Dec 2026 20:02:24 +0100
+

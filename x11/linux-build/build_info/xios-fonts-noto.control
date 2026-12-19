@@ -1,0 +1,14 @@
+Package: xios-fonts-noto
+Version: @DEB_XIOS_FONTS_NOTO_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Depends: fontconfig
+Section: Fonts
+Priority: optional
+Homepage: https://notofonts.github.io
+Description: Noto Sans, the font KDE asks for
+ KDE's default fonts are Noto Sans and Noto Sans Mono. iOS only has Noto faces
+ for single scripts, so without this package KDE gets Verdana instead.
+ .
+ Contains the variable fonts Noto Sans, Noto Sans Italic and Noto Sans Mono.
+ The generic sans-serif and monospace families stay San Francisco.
