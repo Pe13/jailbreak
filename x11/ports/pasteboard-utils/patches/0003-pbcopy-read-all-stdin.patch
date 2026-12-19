@@ -1,0 +1,20 @@
+pbcopy: read all of stdin
+
+availableData returns the bytes the pipe holds at that moment, so a large or slow
+producer was cut short: `cat 400kB-file | pbcopy` stored 16384 bytes, and
+`(printf abc; sleep 1; printf def) | pbcopy` stored "abc" (checked on the iPad,
++ios3). readDataToEndOfFile waits for EOF.
+
+--- a/pbcopy/pbcopy.m
++++ b/pbcopy/pbcopy.m
+@@ -27,7 +27,9 @@
+             return 1;
+         }
+ 
+-        NSData *data = [[NSFileHandle fileHandleWithStandardInput] availableData];
++        // xios: availableData returns only what the pipe holds right now: 16 KB of
++        // `cat big | pbcopy`, or the first chunk of a slow producer. Read to EOF.
++        NSData *data = [[NSFileHandle fileHandleWithStandardInput] readDataToEndOfFile];
+         NSString *dataString = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
+         UIPasteboard *pasteboard = [UIPasteboard generalPasteboard];
+         pasteboard.string = dataString;

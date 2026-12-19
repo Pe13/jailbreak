@@ -8,7 +8,7 @@ endif
 # pbpaste reads (null). Same source rebuilt here works (tested on the iPad).
 SUBPROJECTS                   += pasteboard-utils
 PASTEBOARD-UTILS_VERSION      := 1.0.0
-DEB_PASTEBOARD-UTILS_V        ?= $(PASTEBOARD-UTILS_VERSION)+ios3
+DEB_PASTEBOARD-UTILS_V        ?= $(PASTEBOARD-UTILS_VERSION)+ios4
 PASTEBOARD-UTILS_LIBS         := -framework Foundation -framework UIKit
 
 pasteboard-utils-setup: setup

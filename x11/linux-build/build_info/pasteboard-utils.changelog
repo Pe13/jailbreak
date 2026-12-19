@@ -1,0 +1,9 @@
+pasteboard-utils (1.0.0+ios4) iphoneos-arm64-rootless; urgency=medium
+
+  * pbcopy reads all of its input. It used availableData, which returns only
+    what the pipe holds at that moment: `cat` of a 400 kB file stored 16384
+    bytes, and a producer that paused for a second stored only its first chunk
+    (measured on the iPad with +ios3). It now waits for end of input (patch 0003).
+  * Earlier versions have no entry here.
+
+ -- Xios <root@localhost>  Sun, 06 Dec 2026 01:20:00 +0100

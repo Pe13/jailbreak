@@ -1,2 +1,3 @@
 0001-pbcopy-wait-for-pasted.patch
 0002-pbpaste-no-trailing-newline.patch
+0003-pbcopy-read-all-stdin.patch
