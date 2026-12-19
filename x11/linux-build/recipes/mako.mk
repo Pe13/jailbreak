@@ -7,7 +7,7 @@ endif
 
 SUBPROJECTS  += mako
 MAKO_VERSION := 1.9.0
-DEB_MAKO_V   ?= $(MAKO_VERSION)+ios2
+DEB_MAKO_V   ?= $(MAKO_VERSION)+ios3
 
 mako-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://github.com/emersion/mako/releases/download/v$(MAKO_VERSION)/mako-$(MAKO_VERSION).tar.gz)
@@ -25,7 +25,6 @@ mako-setup: setup
 	needs_exe_wrapper = true\n \
 	[built-in options]\n \
 	prefix ='$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)'\n \
-	c_args = ['-Wno-error']\n \
 	[binaries]\n \
 	c = '$(CC)'\n \
 	cpp = '$(CXX)'\n \
@@ -40,7 +39,8 @@ mako: mako-setup wayland wayland-protocols cairo pango gdk-pixbuf epoll-shim bas
 	# same trick as slurp/foot/imv.
 	cd $(BUILD_WORK)/mako/build && \
 		printf "[binaries]\npkgconfig = 'pkg-config'\n[built-in options]\npkg_config_path = ['$(WAYLAND_NATIVE_ROOT)/lib/pkgconfig']\n" > native.txt && \
-		PATH="$(WAYLAND_NATIVE_ROOT)/bin:$$PATH" meson \
+		PATH="$(WAYLAND_NATIVE_ROOT)/bin:$$PATH" CFLAGS="$(CFLAGS) -Wno-error" \
+		meson \
 		--cross-file cross.txt \
 		--native-file native.txt \
 		--buildtype=release \
