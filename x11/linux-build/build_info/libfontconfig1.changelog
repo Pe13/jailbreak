@@ -1,0 +1,17 @@
+libfontconfig1 (2.17.1+ios3) iphoneos-arm64-rootless; urgency=medium
+
+  * fonts.conf lists /var/jb/usr/share/fonts. On Darwin, configure's default
+    font directories are the macOS ones and leave out the prefix's share/fonts,
+    and the extra directory given was /var/jb/share/fonts, which does not exist,
+    so fonts installed there (Source Code Pro from xios-desktop-defaults) were
+    never indexed: fc-list showed none of them with +ios1 or +ios2. Port review O10.
+
+ -- Xios <root@localhost>  Mon, 07 Dec 2026 00:50:00 +0100
+
+libfontconfig1 (2.17.1+ios2) iphoneos-arm64-rootless; urgency=medium
+
+  * Dropped the nonexistent /var/jb/share/fonts from fonts.conf (port review O10).
+    Installed on the iPad: fc-list lists 1385 faces, as before.
+  * Earlier versions have no changelog entry.
+
+ -- Xios <root@localhost>  Mon, 07 Dec 2026 00:30:00 +0100

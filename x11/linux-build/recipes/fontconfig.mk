@@ -5,10 +5,12 @@ endif
 # Configure (not meson) stays: 2.17.1 still ships a pregenerated autotools configure, and
 # meson would pull in the new Rust fc-fontations backend. SYSTEM expat only — CFVER>=1700
 # ships libexpat and configure auto-detects -lexpat, so we don't build expat ourselves.
+# Font directories: on Darwin configure's default list is the macOS one (/System/Library/Fonts, /Library/Fonts,
+# ~/Library/Fonts, MobileAsset fonts), without $(datadir)/fonts, so --with-add-fonts names the prefix's font directory.
 
 SUBPROJECTS        += fontconfig
 FONTCONFIG_VERSION := 2.17.1
-DEB_FONTCONFIG_V   ?= $(FONTCONFIG_VERSION)+ios1
+DEB_FONTCONFIG_V   ?= $(FONTCONFIG_VERSION)+ios3
 
 fontconfig-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://gitlab.freedesktop.org/api/v4/projects/890/packages/generic/fontconfig/$(FONTCONFIG_VERSION)/fontconfig-$(FONTCONFIG_VERSION).tar.xz)
@@ -28,7 +30,7 @@ fontconfig: fontconfig-setup gettext freetype
 		$(DEFAULT_CONFIGURE_FLAGS) \
 		--disable-docs \
 		--disable-nls \
-		--with-add-fonts="/System/Library/Fonts,/var/jb/share/fonts,~/Library/Fonts"
+		--with-add-fonts="/System/Library/Fonts,$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share/fonts,~/Library/Fonts"
 	+$(MAKE) -C $(BUILD_WORK)/fontconfig
 	+$(MAKE) -C $(BUILD_WORK)/fontconfig install \
 		DESTDIR=$(BUILD_STAGE)/fontconfig
