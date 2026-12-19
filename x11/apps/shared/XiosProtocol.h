@@ -156,11 +156,19 @@ enum {
     XIOS_IN_GESTURE    = 0x10d,
     XIOS_IN_BRIGHTNESS = 0x10e,
     XIOS_IN_IMPROXY    = 0x10f,
+    XIOS_IN_VOLUME_QUERY = 0x110,
 };
 
 #define XIOS_VOLUME_STATE_TO_DEVICE 1u
 /* App -> sysintd: the iPad's system "full mute" (keyboard mute key) is on. */
 #define XIOS_VOLUME_STATE_MUTED     2u
+/* XIOS_IN_VOLUME_QUERY: a desktop's sound server -> its xios-sysintd, "what is the iPad's
+ * volume?" (c = 0, state = 0). sysintd answers that client only with an XIOS_IN_VOLUME_QUERY
+ * whose c is the volume 0..65535 as the app last reported it (XIOS_IN_VOLUME without
+ * TO_DEVICE) and whose state has KNOWN set if the app has reported one, MUTED as last
+ * reported. A sysintd that predates the type drops the asking client: read EOF as unknown. */
+#define XIOS_VOLUME_QUERY_KNOWN     1u
+#define XIOS_VOLUME_QUERY_MUTED     2u
 #define XIOS_BRIGHTNESS_STATE_TO_DEVICE 1u
 #define XIOS_GESTURE_SWIPE  1u
 #define XIOS_GESTURE_PINCH  2u

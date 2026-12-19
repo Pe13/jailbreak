@@ -9,6 +9,12 @@
  *                      iOS hardware volume. The app also reports the iPad's
  *                      system mute (XIOS_VOLUME_STATE_MUTED) and sysintd mirrors
  *                      changes of it to PulseAudio's sink mute.
+ *                      A TO_DEVICE request that repeats the percent sysintd
+ *                      applied in the last second is its own echo and dropped.
+ *   XIOS_IN_VOLUME_QUERY a sound server (PipeWire's module-xios) asks for the iPad
+ *                      volume the app last reported, so its sink can start at that
+ *                      level instead of a stored or default one; answered to that
+ *                      client only.
  *   XIOS_IN_APPEARANCE iOS light/dark -> org.gnome.desktop.interface color-scheme
  *                      (libadwaita/GTK4) plus a gtk-theme flip for GTK3 apps.
  *   XIOS_IN_BRIGHTNESS one-way relay, desktop -> app. xios-hwbridged sends the
@@ -120,9 +126,22 @@ static void reap_children(void)
         s_children--;
 }
 
+static int volume_pct(int v16) { return (v16 * 100 + 32767) / 65535; }
+
+/* What apply_volume last set on the sink, and when. The sound server reports every
+ * sink change back as a TO_DEVICE request, including the one we just made (an iPad
+ * button press comes back rounded to sysintd's whole percent). A request for that
+ * same percent within VOLUME_ECHO_MS is that echo and is dropped, so the rounding
+ * never moves the iPad. A real desktop change to another level passes. */
+#define VOLUME_ECHO_MS 1000
+static int      s_applied_pct = -1;
+static uint64_t s_applied_ms;
+
 static void apply_volume(int v16)
 {
-    int pct = (v16 * 100 + 32767) / 65535;
+    int pct = volume_pct(v16);
+    s_applied_pct = pct;
+    s_applied_ms = now_ms();
     char vol[16];
     snprintf(vol, sizeof(vol), "%d%%", pct);
     char *argv[] = { "pactl", "set-sink-volume", (char *)s_sink, vol, NULL };
@@ -135,6 +154,10 @@ static void apply_volume(int v16)
  * changes, so a mute set from the desktop is not undone by the next ordinary
  * volume message. */
 static int s_ios_muted = -1;
+
+/* The iPad volume as the app last reported it (0..65535), -1 before the first report.
+ * What XIOS_IN_VOLUME_QUERY answers. */
+static int s_device_volume = -1;
 
 static void apply_mute(int muted)
 {
@@ -177,10 +200,19 @@ static void on_record(const xios_msg *m, const char *text,
         uint32_t code = XIOS_INPUT_CODE(m);
         int v = (int)(code > 65535u ? 65535u : code);
         if (XIOS_INPUT_STATE(m) & XIOS_VOLUME_STATE_TO_DEVICE) {
+            uint64_t age = now_ms() - s_applied_ms;
+            if (s_applied_pct >= 0 && volume_pct(v) == s_applied_pct &&
+                age < VOLUME_ECHO_MS) {
+                fprintf(stderr, "xios-sysintd: desktop volume %u/65535 is the echo of "
+                        "%d%% applied %llu ms ago, dropped\n",
+                        (unsigned)v, s_applied_pct, (unsigned long long)age);
+                break;
+            }
             broadcast_device_volume((xios_input_socket *)user, v);
             break;
         }
         int muted = (XIOS_INPUT_STATE(m) & XIOS_VOLUME_STATE_MUTED) ? 1 : 0;
+        s_device_volume = v;
         if (muted != s_ios_muted) {
             /* First report after (re)start with the iPad unmuted: leave the
              * desktop's own mute alone. Any real change is applied. */
@@ -196,6 +228,22 @@ static void on_record(const xios_msg *m, const char *text,
         } else {
             s_pending_volume = v;   /* newest wins; flushed on the poll timeout */
         }
+        break;
+    }
+    case XIOS_IN_VOLUME_QUERY: {
+        uint32_t state = 0;
+        if (s_device_volume >= 0) state |= XIOS_VOLUME_QUERY_KNOWN;
+        if (s_ios_muted > 0) state |= XIOS_VOLUME_QUERY_MUTED;
+        xios_msg out = xios_input_message(
+            XIOS_IN_VOLUME_QUERY, 0, 0,
+            (uint32_t)(s_device_volume < 0 ? 0 : s_device_volume), state, 0);
+        int r = xios_input_socket_reply((xios_input_socket *)user, &out, sizeof(out));
+        if (s_device_volume >= 0)
+            fprintf(stderr, "xios-sysintd: volume query -> %d/65535%s\n",
+                    s_device_volume, r < 0 ? " (not delivered)" : "");
+        else
+            fprintf(stderr, "xios-sysintd: volume query -> unknown (no report from the app yet)%s\n",
+                    r < 0 ? " (not delivered)" : "");
         break;
     }
     case XIOS_IN_BRIGHTNESS: {

@@ -173,6 +173,7 @@ static int is_client_message(uint32_t type)
     case XIOS_IN_GESTURE:
     case XIOS_IN_IMPROXY:
     case XIOS_IN_VOLUME:
+    case XIOS_IN_VOLUME_QUERY:
     case XIOS_IN_APPEARANCE:
     case XIOS_IN_BRIGHTNESS:
         return 1;
@@ -520,6 +521,20 @@ int xios_input_socket_has_improxy(xios_input_socket *s)
     for (int i = 0; i < XIOS_MAX_INPUT_CLIENTS; i++)
         if (s->clients[i] && s->clients[i]->fd >= 0 && s->clients[i]->improxy) return 1;
     return 0;
+}
+
+int xios_input_socket_reply(xios_input_socket *s, const void *buf, size_t len)
+{
+    if (!s || !buf || len == 0 || s->current == 0) return -1;
+    for (int i = 0; i < XIOS_MAX_INPUT_CLIENTS; i++) {
+        struct xios_in_client *c = s->clients[i];
+        if (!c || c->id != s->current) continue;
+        if (c->fd < 0 || c->dead) return -1;
+        if (client_send(s, c, buf, len) == 0) return 0;
+        client_shut(s, c);   /* same lifetime rule as broadcast_to_clients() */
+        return -1;
+    }
+    return -1;
 }
 
 uint32_t xios_input_socket_current_client(xios_input_socket *s)

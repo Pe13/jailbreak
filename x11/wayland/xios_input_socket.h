@@ -80,6 +80,11 @@ int xios_input_socket_has_improxy(xios_input_socket *s);
  * across dispatch calls, e.g. to send initial state). */
 int xios_input_socket_client_count(xios_input_socket *s);
 
+/* Send a record to the client whose record is now in the callback (an answer to a
+ * request such as XIOS_IN_VOLUME_QUERY). 0 = queued, -1 = outside a callback or the
+ * client is gone. */
+int xios_input_socket_reply(xios_input_socket *s, const void *buf, size_t len);
+
 /* Which client sent the record now in the callback: a nonzero id, unique for
  * the socket's lifetime. 0 outside the callback. */
 uint32_t xios_input_socket_current_client(xios_input_socket *s);
