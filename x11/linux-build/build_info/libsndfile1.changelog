@@ -1,0 +1,8 @@
+libsndfile (1.2.2+ios2) iphoneos-arm64-rootless; urgency=medium
+
+  * MP3 support is on (it was configured with --disable-mpeg, Procursus
+    1.0.31's feature set): libmpg123 reads MP3, libmp3lame writes it, so
+    paplay and sndfile-info open .mp3 files. libsndfile1 now depends on
+    libmpg123-0 and libmp3lame0. Earlier versions have no entry here.
+
+ -- Xios <root@localhost>  Sun, 06 Dec 2026 12:00:00 +0100

@@ -9,8 +9,9 @@ SUBPROJECTS        += libsndfile
 # to libsndfile.1.0.37.dylib, so the old name ships as a compat symlink: it is a path
 # Procursus's package owns and the shadow gate's parity rule checks. Consumers link
 # @rpath/libsndfile.1.dylib, not that name.
+# MP3 read/write is on since +ios2 (owner, 2026-12-06): libmpg123 decodes, libmp3lame encodes.
 LIBSNDFILE_VERSION := 1.2.2
-DEB_LIBSNDFILE_V   ?= $(LIBSNDFILE_VERSION)+ios1
+DEB_LIBSNDFILE_V   ?= $(LIBSNDFILE_VERSION)+ios2
 
 libsndfile-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE), \
@@ -22,10 +23,9 @@ ifneq ($(wildcard $(BUILD_WORK)/libsndfile/.build_complete),)
 libsndfile:
 	@echo "Using previously built libsndfile."
 else
-libsndfile: libsndfile-setup flac libogg libvorbis libopus
+libsndfile: libsndfile-setup flac libogg libvorbis libopus lame mpg123
 	cd $(BUILD_WORK)/libsndfile && ./configure -C \
 		$(DEFAULT_CONFIGURE_FLAGS) \
-		--disable-mpeg \
 		--disable-sqlite \
 		--disable-alsa
 	+$(MAKE) -C $(BUILD_WORK)/libsndfile
