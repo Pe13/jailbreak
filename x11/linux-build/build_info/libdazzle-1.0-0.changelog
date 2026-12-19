@@ -1,0 +1,9 @@
+libdazzle-1.0-0 (3.44.0+ios2) iphoneos-arm64-rootless; urgency=medium
+
+  * The recipe's cross file no longer passes -Wl,-rpath to the build host's
+    build_base, so libdazzle-1.0.dylib loses one of its two host-path
+    LC_RPATHs. The other one comes from meson itself and stays until the
+    shared fix in port-review/RPATH.md is chosen.
+  * Earlier versions have no entry.
+
+ -- Xios <root@localhost>  Mon, 07 Dec 2026 18:10:00 +0100

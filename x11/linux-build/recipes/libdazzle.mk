@@ -7,7 +7,7 @@ endif
 SUBPROJECTS        += libdazzle
 LIBDAZZLE_MAJOR_V  := 3.44
 LIBDAZZLE_VERSION  := $(LIBDAZZLE_MAJOR_V).0
-DEB_LIBDAZZLE_V    ?= $(LIBDAZZLE_VERSION)+ios1
+DEB_LIBDAZZLE_V    ?= $(LIBDAZZLE_VERSION)+ios2
 
 libdazzle-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://download.gnome.org/sources/libdazzle/$(LIBDAZZLE_MAJOR_V)/libdazzle-$(LIBDAZZLE_VERSION).tar.xz)
@@ -25,7 +25,7 @@ libdazzle-setup: setup
 	needs_exe_wrapper = true\n \
 	[built-in options]\n \
 	prefix ='$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)'\n \
-	c_link_args = ['-lobjc', '-L$(BUILD_BASE)/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib', '-Wl,-rpath,$(BUILD_BASE)/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib']\n \
+	c_link_args = ['-lobjc', '-L$(BUILD_BASE)/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib']\n \
 	[binaries]\n \
 	c = '$(CC)'\n \
 	cpp = '$(CXX)'\n \
