@@ -1,48 +1,9 @@
 Take the macOS code paths on iOS: Mach ports and bootstrap, IOSurface, CoreText, thread QoS. Headers the iOS SDK lacks
 are declared (bootstrap.h, mach_vm.h). Helpers keep DYLD_LIBRARY_PATH and CFFIXED_USER_HOME. Rust: the same cfg gates.
 
-diff --git a/.build_complete b/.build_complete
-new file mode 100644
-index 0000000000..e69de29bb2
-diff --git a/AK/Rust/src/stack.rs b/AK/Rust/src/stack.rs
-index 7efc0192e2..851430d308 100644
---- a/AK/Rust/src/stack.rs
-+++ b/AK/Rust/src/stack.rs
-@@ -37,7 +37,7 @@ fn thread_stack_lowest_address() -> Option<usize> {
-     }
- }
- 
--#[cfg(target_os = "macos")]
-+#[cfg(target_vendor = "apple")]
- #[allow(clippy::unnecessary_wraps)] // The other platforms' versions can fail.
- fn thread_stack_lowest_address() -> Option<usize> {
-     // SAFETY: These only read the stack of the calling thread.
-@@ -67,7 +67,7 @@ fn thread_stack_lowest_address() -> Option<usize> {
-     Some(low_limit + stack_guarantee as usize)
- }
- 
--#[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
-+#[cfg(not(any(target_os = "linux", target_vendor = "apple", windows)))]
- fn thread_stack_lowest_address() -> Option<usize> {
-     None
- }
-diff --git a/AK/ThreadID.cpp b/AK/ThreadID.cpp
-index 505594cd9b..85ab192c54 100644
---- a/AK/ThreadID.cpp
-+++ b/AK/ThreadID.cpp
-@@ -24,7 +24,7 @@ static u64 query_current_thread_id()
-     return static_cast<u64>(gettid());
- #elif defined(AK_OS_WINDOWS)
-     return GetCurrentThreadId();
--#elif defined(AK_OS_MACOS)
-+#elif defined(AK_OS_MACOS) || defined(AK_OS_IOS)
-     u64 thread_id { 0 };
-     pthread_threadid_np(nullptr, &thread_id);
-     return thread_id;
-diff --git a/AK/kmalloc.cpp b/AK/kmalloc.cpp
-index f20d5c5d3c..8269f79c2f 100644
---- a/AK/kmalloc.cpp
-+++ b/AK/kmalloc.cpp
+diff -ruN A/AK/kmalloc.cpp B/AK/kmalloc.cpp
+--- A/AK/kmalloc.cpp	2026-11-25 08:05:41.000000000 +0100
++++ B/AK/kmalloc.cpp	2026-12-07 00:10:44.544829630 +0100
 @@ -20,14 +20,14 @@
  #    define AK_USE_SYSTEM_ALLOCATOR_INSTRUMENTED 1
  #else
@@ -60,7 +21,7 @@ index f20d5c5d3c..8269f79c2f 100644
  #        include <malloc/malloc.h>
  #    else
  #        include <malloc.h>
-@@ -73,7 +73,7 @@ void* ak_krealloc(HeapPartition, void* ptr, size_t size)
+@@ -73,7 +73,7 @@
  
  size_t ak_kmalloc_usable_size(void const* ptr)
  {
@@ -69,7 +30,7 @@ index f20d5c5d3c..8269f79c2f 100644
      return malloc_size(ptr);
  #    else
      return malloc_usable_size(const_cast<void*>(ptr));
-@@ -99,11 +99,11 @@ extern "C" void ladybird_did_end_short_lived_thread()
+@@ -99,11 +99,11 @@
  
  #else
  
@@ -83,10 +44,42 @@ index f20d5c5d3c..8269f79c2f 100644
          // Keep mimalloc allocations separate from IOAccelerator, which uses mimalloc's default tag of 100.
          mi_option_set_default(mi_option_os_tag, VM_MEMORY_APPLICATION_SPECIFIC_1);
  #        else
-diff --git a/Libraries/LibCore/AnonymousBuffer.cpp b/Libraries/LibCore/AnonymousBuffer.cpp
-index 5a62a34275..a1590e74a9 100644
---- a/Libraries/LibCore/AnonymousBuffer.cpp
-+++ b/Libraries/LibCore/AnonymousBuffer.cpp
+diff -ruN A/AK/Rust/src/stack.rs B/AK/Rust/src/stack.rs
+--- A/AK/Rust/src/stack.rs	2026-11-25 08:05:41.000000000 +0100
++++ B/AK/Rust/src/stack.rs	2026-12-07 00:10:44.544759081 +0100
+@@ -37,7 +37,7 @@
+     }
+ }
+ 
+-#[cfg(target_os = "macos")]
++#[cfg(target_vendor = "apple")]
+ #[allow(clippy::unnecessary_wraps)] // The other platforms' versions can fail.
+ fn thread_stack_lowest_address() -> Option<usize> {
+     // SAFETY: These only read the stack of the calling thread.
+@@ -67,7 +67,7 @@
+     Some(low_limit + stack_guarantee as usize)
+ }
+ 
+-#[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
++#[cfg(not(any(target_os = "linux", target_vendor = "apple", windows)))]
+ fn thread_stack_lowest_address() -> Option<usize> {
+     None
+ }
+diff -ruN A/AK/ThreadID.cpp B/AK/ThreadID.cpp
+--- A/AK/ThreadID.cpp	2026-11-25 08:05:41.000000000 +0100
++++ B/AK/ThreadID.cpp	2026-12-07 00:10:44.544789536 +0100
+@@ -24,7 +24,7 @@
+     return static_cast<u64>(gettid());
+ #elif defined(AK_OS_WINDOWS)
+     return GetCurrentThreadId();
+-#elif defined(AK_OS_MACOS)
++#elif defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+     u64 thread_id { 0 };
+     pthread_threadid_np(nullptr, &thread_id);
+     return thread_id;
+diff -ruN A/Libraries/LibCore/AnonymousBuffer.cpp B/Libraries/LibCore/AnonymousBuffer.cpp
+--- A/Libraries/LibCore/AnonymousBuffer.cpp	2026-11-25 08:05:41.000000000 +0100
++++ B/Libraries/LibCore/AnonymousBuffer.cpp	2026-12-07 00:10:44.544870616 +0100
 @@ -11,9 +11,9 @@
  #include <sys/mman.h>
  #include <unistd.h>
@@ -99,7 +92,7 @@ index 5a62a34275..a1590e74a9 100644
  #endif
  
  namespace Core {
-@@ -69,7 +69,7 @@ ErrorOr<AnonymousBuffer> AnonymousBuffer::snapshot(size_t offset, size_t size) c
+@@ -69,7 +69,7 @@
          return copy;
      }
  
@@ -108,10 +101,9 @@ index 5a62a34275..a1590e74a9 100644
      // POSIX shared memory descriptors reject pread() on macOS. Copy through Mach so a concurrent truncation is reported
      // as an error instead of raising SIGBUS while reading the mapping directly.
      mach_vm_size_t copied_size = 0;
-diff --git a/Libraries/LibCore/IOSurface.cpp b/Libraries/LibCore/IOSurface.cpp
-index bdcec0542f..a7be7402bf 100644
---- a/Libraries/LibCore/IOSurface.cpp
-+++ b/Libraries/LibCore/IOSurface.cpp
+diff -ruN A/Libraries/LibCore/IOSurface.cpp B/Libraries/LibCore/IOSurface.cpp
+--- A/Libraries/LibCore/IOSurface.cpp	2026-11-25 08:05:41.000000000 +0100
++++ B/Libraries/LibCore/IOSurface.cpp	2026-12-07 00:10:44.544912166 +0100
 @@ -7,12 +7,17 @@
  #include <AK/OwnPtr.h>
  #include <LibCore/IOSurface.h>
@@ -133,7 +125,7 @@ index bdcec0542f..a7be7402bf 100644
  
  namespace Core {
  
-@@ -237,7 +242,7 @@ void* IOSurfaceHandle::data_of_plane(size_t plane) const
+@@ -237,7 +242,7 @@
  
  bool IOSurfaceHandle::lock_read_only() const
  {
@@ -142,11 +134,10 @@ index bdcec0542f..a7be7402bf 100644
  }
  
  void IOSurfaceHandle::unlock_read_only() const
-diff --git a/Libraries/LibCore/MachPort.cpp b/Libraries/LibCore/MachPort.cpp
-index a9d4cf90fa..349540f87a 100644
---- a/Libraries/LibCore/MachPort.cpp
-+++ b/Libraries/LibCore/MachPort.cpp
-@@ -15,7 +15,17 @@ extern "C" {
+diff -ruN A/Libraries/LibCore/MachPort.cpp B/Libraries/LibCore/MachPort.cpp
+--- A/Libraries/LibCore/MachPort.cpp	2026-11-25 08:05:41.000000000 +0100
++++ B/Libraries/LibCore/MachPort.cpp	2026-12-07 00:10:44.544954896 +0100
+@@ -15,7 +15,17 @@
  // This is in <mach/mach_error.h> on Darwin, and doesn't seem to be required.
  #endif
  
@@ -165,7 +156,7 @@ index a9d4cf90fa..349540f87a 100644
  #    include <bootstrap.h>
  #endif
  
-@@ -34,7 +44,7 @@ static constexpr MachPort::PortRight associated_port_right(MachPort::MessageRigh
+@@ -34,7 +44,7 @@
      case MachPort::MessageRight::MakeSendOnce:
          return MachPort::PortRight::SendOnce;
  
@@ -174,7 +165,7 @@ index a9d4cf90fa..349540f87a 100644
      case MachPort::MessageRight::CopyReceive:
      case MachPort::MessageRight::DisposeReceive:
          return MachPort::PortRight::Receive;
-@@ -54,7 +64,7 @@ Error mach_error_to_error(kern_return_t error)
+@@ -54,7 +64,7 @@
      return Error::from_string_view(err_view);
  }
  
@@ -183,7 +174,7 @@ index a9d4cf90fa..349540f87a 100644
  static Error bootstrap_error_to_error(kern_return_t error)
  {
      char const* err_string = bootstrap_strerror(error);
-@@ -149,7 +159,7 @@ ErrorOr<MachPort> MachPort::copy_send_right() const
+@@ -149,7 +159,7 @@
      return MachPort(PortRight::Send, m_port);
  }
  
@@ -192,11 +183,10 @@ index a9d4cf90fa..349540f87a 100644
  
  #    pragma GCC diagnostic push
  #    pragma GCC diagnostic ignored "-Wdeprecated-declarations"
-diff --git a/Libraries/LibCore/MachPort.h b/Libraries/LibCore/MachPort.h
-index 7e83f6b666..e4cd0c058f 100644
---- a/Libraries/LibCore/MachPort.h
-+++ b/Libraries/LibCore/MachPort.h
-@@ -47,7 +47,7 @@ public:
+diff -ruN A/Libraries/LibCore/MachPort.h B/Libraries/LibCore/MachPort.h
+--- A/Libraries/LibCore/MachPort.h	2026-11-25 08:05:41.000000000 +0100
++++ B/Libraries/LibCore/MachPort.h	2026-12-07 00:10:44.544987706 +0100
+@@ -47,7 +47,7 @@
          CopySend = MACH_MSG_TYPE_COPY_SEND,
          MakeSend = MACH_MSG_TYPE_MAKE_SEND,
          MakeSendOnce = MACH_MSG_TYPE_MAKE_SEND_ONCE,
@@ -205,7 +195,7 @@ index 7e83f6b666..e4cd0c058f 100644
          CopyReceive = MACH_MSG_TYPE_COPY_RECEIVE,
          DisposeReceive = MACH_MSG_TYPE_DISPOSE_RECEIVE,
          DisposeSend = MACH_MSG_TYPE_DISPOSE_SEND,
-@@ -68,7 +68,7 @@ public:
+@@ -68,7 +68,7 @@
      ErrorOr<MachPort> insert_right(MessageRight);
      ErrorOr<MachPort> copy_send_right() const;
  
@@ -214,11 +204,9 @@ index 7e83f6b666..e4cd0c058f 100644
      // https://opensource.apple.com/source/launchd/launchd-842.92.1/liblaunch/bootstrap.h.auto.html
      static ErrorOr<MachPort> look_up_from_bootstrap_server(ByteString const& service_name);
      ErrorOr<void> register_with_bootstrap_server(ByteString const& service_name);
-diff --git a/Libraries/LibCore/MachVM.h b/Libraries/LibCore/MachVM.h
-new file mode 100644
-index 0000000000..6e1da8e23f
---- /dev/null
-+++ b/Libraries/LibCore/MachVM.h
+diff -ruN A/Libraries/LibCore/MachVM.h B/Libraries/LibCore/MachVM.h
+--- A/Libraries/LibCore/MachVM.h	1970-01-01 01:00:00.000000000 +0100
++++ B/Libraries/LibCore/MachVM.h	2026-12-07 00:10:44.545014461 +0100
 @@ -0,0 +1,21 @@
 +/*
 + * Copyright (c) 2026-present, the Ladybird developers.
@@ -241,10 +229,9 @@ index 0000000000..6e1da8e23f
 +#else
 +#    include <mach/mach_vm.h>
 +#endif
-diff --git a/Libraries/LibCore/Platform/ScopedAutoreleasePool.h b/Libraries/LibCore/Platform/ScopedAutoreleasePool.h
-index 591e030592..5fde01dc99 100644
---- a/Libraries/LibCore/Platform/ScopedAutoreleasePool.h
-+++ b/Libraries/LibCore/Platform/ScopedAutoreleasePool.h
+diff -ruN A/Libraries/LibCore/Platform/ScopedAutoreleasePool.h B/Libraries/LibCore/Platform/ScopedAutoreleasePool.h
+--- A/Libraries/LibCore/Platform/ScopedAutoreleasePool.h	2026-11-25 08:05:41.000000000 +0100
++++ B/Libraries/LibCore/Platform/ScopedAutoreleasePool.h	2026-12-07 00:10:44.545045544 +0100
 @@ -12,7 +12,7 @@
  
  namespace Core {
@@ -254,10 +241,9 @@ index 591e030592..5fde01dc99 100644
  
  class CORE_API ScopedAutoreleasePool {
      AK_MAKE_NONCOPYABLE(ScopedAutoreleasePool);
-diff --git a/Libraries/LibCore/Platform/ThreadQoS.h b/Libraries/LibCore/Platform/ThreadQoS.h
-index 6a468be4b6..27a309fe67 100644
---- a/Libraries/LibCore/Platform/ThreadQoS.h
-+++ b/Libraries/LibCore/Platform/ThreadQoS.h
+diff -ruN A/Libraries/LibCore/Platform/ThreadQoS.h B/Libraries/LibCore/Platform/ThreadQoS.h
+--- A/Libraries/LibCore/Platform/ThreadQoS.h	2026-11-25 08:05:41.000000000 +0100
++++ B/Libraries/LibCore/Platform/ThreadQoS.h	2026-12-07 00:10:44.545072012 +0100
 @@ -11,7 +11,7 @@
  #include <AK/Types.h>
  #include <LibCore/Export.h>
@@ -267,7 +253,7 @@ index 6a468be4b6..27a309fe67 100644
  #    include <pthread.h>
  #endif
  
-@@ -27,7 +27,7 @@ enum class ThreadQoS : u8 {
+@@ -27,7 +27,7 @@
      Background,
  };
  
@@ -276,10 +262,9 @@ index 6a468be4b6..27a309fe67 100644
  
  // relative_priority is 0 or negative, down to QOS_MIN_RELATIVE_PRIORITY. Threading::Thread::set_priority() goes
  // through pthread_setschedparam(), which resets the QoS class, so the two must not be combined on one thread.
-diff --git a/Libraries/LibCore/Platform/ThreadQoSMacOS.cpp b/Libraries/LibCore/Platform/ThreadQoSMacOS.cpp
-index 732c4b4b05..ff5c5e07af 100644
---- a/Libraries/LibCore/Platform/ThreadQoSMacOS.cpp
-+++ b/Libraries/LibCore/Platform/ThreadQoSMacOS.cpp
+diff -ruN A/Libraries/LibCore/Platform/ThreadQoSMacOS.cpp B/Libraries/LibCore/Platform/ThreadQoSMacOS.cpp
+--- A/Libraries/LibCore/Platform/ThreadQoSMacOS.cpp	2026-11-25 08:05:41.000000000 +0100
++++ B/Libraries/LibCore/Platform/ThreadQoSMacOS.cpp	2026-12-07 00:10:44.545095507 +0100
 @@ -6,7 +6,7 @@
  
  #include <AK/Platform.h>
@@ -289,11 +274,10 @@ index 732c4b4b05..ff5c5e07af 100644
  #    error "This file is only available on macOS"
  #endif
  
-diff --git a/Libraries/LibCore/Process.cpp b/Libraries/LibCore/Process.cpp
-index 2837801af6..c3c7f0bb32 100644
---- a/Libraries/LibCore/Process.cpp
-+++ b/Libraries/LibCore/Process.cpp
-@@ -444,7 +444,7 @@ ErrorOr<Process> Process::spawn(ProcessSpawnOptions const& options)
+diff -ruN A/Libraries/LibCore/Process.cpp B/Libraries/LibCore/Process.cpp
+--- A/Libraries/LibCore/Process.cpp	2026-11-25 08:05:41.000000000 +0100
++++ B/Libraries/LibCore/Process.cpp	2026-12-07 00:10:44.545154989 +0100
+@@ -444,7 +444,7 @@
          CHECK(posix_spawnattr_setsigmask(&spawn_attributes, &signal_mask));
      }
  
@@ -302,7 +286,7 @@ index 2837801af6..c3c7f0bb32 100644
      // A descriptor that is not close-on-exec at the moment of the spawn would otherwise reach the child, including one
      // that another thread has just received or duplicated. Only pass the standard streams and the descriptors that the
      // file actions name.
-@@ -476,7 +476,7 @@ ErrorOr<Process> Process::spawn(ProcessSpawnOptions const& options)
+@@ -476,7 +476,7 @@
                  return {};
              },
              [&](FileAction::DupFd const& action) -> ErrorOr<void> {
@@ -311,7 +295,7 @@ index 2837801af6..c3c7f0bb32 100644
                  // NB: macOS does not clear close-on-exec for a descriptor duplicated onto itself, so it is inherited
                  //     instead.
                  if (action.write_fd == action.fd) {
-@@ -612,7 +612,7 @@ ErrorOr<bool> Process::is_being_debugged()
+@@ -612,7 +612,7 @@
          (void)System::munmap(waits, waits_len);
  
      return traced;
@@ -320,7 +304,7 @@ index 2837801af6..c3c7f0bb32 100644
      // https://developer.apple.com/library/archive/qa/qa1361/_index.html
      int mib[4] = {};
      struct kinfo_proc info = {};
-@@ -629,7 +629,7 @@ ErrorOr<bool> Process::is_being_debugged()
+@@ -629,7 +629,7 @@
          return Error::from_syscall("sysctl"sv, errno);
  
      // We're being debugged if the P_TRACED flag is set.
@@ -329,11 +313,10 @@ index 2837801af6..c3c7f0bb32 100644
      return ((info.kp_proc.p_flag & P_TRACED) != 0);
  #    elif defined(AK_OS_FREEBSD)
      return ((info.ki_flag & P_TRACED) != 0);
-diff --git a/Libraries/LibCore/System.cpp b/Libraries/LibCore/System.cpp
-index f85dd0cf30..879b1936f7 100644
---- a/Libraries/LibCore/System.cpp
-+++ b/Libraries/LibCore/System.cpp
-@@ -47,10 +47,10 @@ static int memfd_create(char const* name, unsigned int flags)
+diff -ruN A/Libraries/LibCore/System.cpp B/Libraries/LibCore/System.cpp
+--- A/Libraries/LibCore/System.cpp	2026-11-25 08:05:41.000000000 +0100
++++ B/Libraries/LibCore/System.cpp	2026-12-07 00:10:44.545252011 +0100
+@@ -47,10 +47,10 @@
  extern char** environ;
  #endif
  
@@ -346,7 +329,7 @@ index f85dd0cf30..879b1936f7 100644
  #endif
  
  #if defined(AK_OS_BSD_GENERIC) && !defined(AK_OS_SOLARIS)
-@@ -109,7 +109,7 @@ ErrorOr<struct stat> fstat(int fd)
+@@ -109,7 +109,7 @@
      return st;
  }
  
@@ -355,7 +338,7 @@ index f85dd0cf30..879b1936f7 100644
  ErrorOr<struct statfs> statfs(StringView path)
  {
      if (!path.characters_without_null_termination())
-@@ -175,16 +175,16 @@ ErrorOr<void> munmap(void* address, size_t size)
+@@ -175,16 +175,16 @@
  
  static int mmap_anonymous_fd([[maybe_unused]] MemoryTag tag)
  {
@@ -375,7 +358,7 @@ index f85dd0cf30..879b1936f7 100644
      // On macOS, reserving address space that may later become accessible costs time in proportion to its size, while
      // a reservation that can never become accessible costs nothing. Committing memory maps over the reservation, which
      // replaces its protections, so the reservation itself never needs to become accessible.
-@@ -802,7 +802,7 @@ ErrorOr<Array<int, 2>> pipe2(int flags, PipeReadEnd)
+@@ -802,7 +802,7 @@
      if (::pipe2(fds.data(), flags) < 0)
          return Error::from_syscall("pipe2"sv, errno);
  #else
@@ -384,11 +367,10 @@ index f85dd0cf30..879b1936f7 100644
      if (__builtin_available(macOS 27.0, *)) {
          if (::pipe2(fds.data(), flags) < 0)
              return Error::from_syscall("pipe2"sv, errno);
-diff --git a/Libraries/LibCore/System.h b/Libraries/LibCore/System.h
-index 158f1b399a..c0b5dbf1ff 100644
---- a/Libraries/LibCore/System.h
-+++ b/Libraries/LibCore/System.h
-@@ -56,7 +56,7 @@ struct sockaddr;
+diff -ruN A/Libraries/LibCore/System.h B/Libraries/LibCore/System.h
+--- A/Libraries/LibCore/System.h	2026-11-25 08:05:41.000000000 +0100
++++ B/Libraries/LibCore/System.h	2026-12-07 00:10:44.545315607 +0100
+@@ -56,7 +56,7 @@
  
  #if defined(AK_OS_LINUX)
  #    include <sys/vfs.h>
@@ -397,7 +379,7 @@ index 158f1b399a..c0b5dbf1ff 100644
  #    include <sys/mount.h>
  #endif
  
-@@ -69,7 +69,7 @@ namespace Core::System {
+@@ -69,7 +69,7 @@
  
  #if !defined(AK_OS_WINDOWS)
  
@@ -406,7 +388,7 @@ index 158f1b399a..c0b5dbf1ff 100644
  ErrorOr<int> accept4(int sockfd, struct sockaddr*, socklen_t*, int flags);
  #    endif
  
-@@ -83,7 +83,7 @@ CORE_API ErrorOr<sighandler_t> signal(int signal, sighandler_t handler);
+@@ -83,7 +83,7 @@
  #    endif
  CORE_API ErrorOr<struct stat> fstat(int fd);
  CORE_API ErrorOr<struct stat> fstatat(int fd, StringView path, int flags);
@@ -415,11 +397,10 @@ index 158f1b399a..c0b5dbf1ff 100644
  CORE_API ErrorOr<struct statfs> statfs(StringView path);
  CORE_API ErrorOr<struct statfs> fstatfs(int fd);
  #    endif
-diff --git a/Libraries/LibGC/Rust/src/os.rs b/Libraries/LibGC/Rust/src/os.rs
-index 97b37ba39e..243975a1c5 100644
---- a/Libraries/LibGC/Rust/src/os.rs
-+++ b/Libraries/LibGC/Rust/src/os.rs
-@@ -15,9 +15,9 @@ mod platform {
+diff -ruN A/Libraries/LibGC/Rust/src/os.rs B/Libraries/LibGC/Rust/src/os.rs
+--- A/Libraries/LibGC/Rust/src/os.rs	2026-11-25 08:05:41.000000000 +0100
++++ B/Libraries/LibGC/Rust/src/os.rs	2026-12-07 00:10:44.545365404 +0100
+@@ -15,9 +15,9 @@
      use core::ptr::NonNull;
  
      // Tags the heap's memory on macOS, as Core::System does, so that tools like vmmap show it apart from malloc.
@@ -431,7 +412,7 @@ index 97b37ba39e..243975a1c5 100644
      const MEMORY_TAG: i32 = -1;
  
      pub fn reserve_zeroed(size: usize) -> Option<NonNull<u8>> {
-@@ -113,14 +113,14 @@ mod platform {
+@@ -113,14 +113,14 @@
              return;
          }
          // NB: macOS has a paired protocol for this, which its accounting of resident memory understands.
@@ -448,7 +429,7 @@ index 97b37ba39e..243975a1c5 100644
              target_os = "linux",
              target_os = "android",
              target_os = "freebsd"
-@@ -149,9 +149,9 @@ mod platform {
+@@ -149,9 +149,9 @@
      ///
      /// The range must be committed memory that was discarded, or that mark_reusable() was called on.
      pub unsafe fn reuse(address: NonNull<u8>, size: usize) {
@@ -460,7 +441,7 @@ index 97b37ba39e..243975a1c5 100644
          let _ = (address, size);
      }
  
-@@ -160,9 +160,9 @@ mod platform {
+@@ -160,9 +160,9 @@
      /// The range must be committed memory that holds nothing yet.
      pub unsafe fn mark_reusable(address: NonNull<u8>, size: usize) {
          // NB: So that reuse() pairs with this when the blocks of a new chunk are handed out.
@@ -472,10 +453,9 @@ index 97b37ba39e..243975a1c5 100644
          let _ = (address, size);
      }
  }
-diff --git a/Libraries/LibGfx/Bitmap.cpp b/Libraries/LibGfx/Bitmap.cpp
-index d8353b0759..46bb84c063 100644
---- a/Libraries/LibGfx/Bitmap.cpp
-+++ b/Libraries/LibGfx/Bitmap.cpp
+diff -ruN A/Libraries/LibGfx/Bitmap.cpp B/Libraries/LibGfx/Bitmap.cpp
+--- A/Libraries/LibGfx/Bitmap.cpp	2026-11-25 08:05:41.000000000 +0100
++++ B/Libraries/LibGfx/Bitmap.cpp	2026-12-07 00:10:44.545422807 +0100
 @@ -12,7 +12,7 @@
  
  #include <errno.h>
@@ -485,7 +465,7 @@ index d8353b0759..46bb84c063 100644
  #    include <Accelerate/Accelerate.h>
  #endif
  
-@@ -90,7 +90,7 @@ ErrorOr<NonnullRefPtr<Bitmap>> Bitmap::create_shareable(BitmapFormat format, Alp
+@@ -90,7 +90,7 @@
      return bitmap;
  }
  
@@ -494,7 +474,7 @@ index d8353b0759..46bb84c063 100644
  static u32 iosurface_pixel_format_of(BitmapFormat format)
  {
      switch (format) {
-@@ -163,7 +163,7 @@ static ErrorOr<NonnullRefPtr<Bitmap>> create_over_new_iosurface(BitmapFormat for
+@@ -163,7 +163,7 @@
  
  ErrorOr<NonnullRefPtr<Bitmap>> Bitmap::create_shareable_with_gpu_access(BitmapFormat format, AlphaType alpha_type, IntSize size)
  {
@@ -503,7 +483,7 @@ index d8353b0759..46bb84c063 100644
      if (auto bitmap = create_over_new_iosurface(format, alpha_type, size); !bitmap.is_error())
          return bitmap.release_value();
  #endif
-@@ -387,7 +387,7 @@ void Bitmap::set_alpha_type_destructive(AlphaType alpha_type)
+@@ -387,7 +387,7 @@
          return;
      }
  
@@ -512,10 +492,9 @@ index d8353b0759..46bb84c063 100644
      vImage_Buffer buf { .data = m_data, .height = vImagePixelCount(height()), .width = vImagePixelCount(width()), .rowBytes = pitch() };
      vImage_Error err;
      if (m_alpha_type == AlphaType::Unpremultiplied) {
-diff --git a/Libraries/LibGfx/Bitmap.h b/Libraries/LibGfx/Bitmap.h
-index 567461d356..0021b29902 100644
---- a/Libraries/LibGfx/Bitmap.h
-+++ b/Libraries/LibGfx/Bitmap.h
+diff -ruN A/Libraries/LibGfx/Bitmap.h B/Libraries/LibGfx/Bitmap.h
+--- A/Libraries/LibGfx/Bitmap.h	2026-11-25 08:05:41.000000000 +0100
++++ B/Libraries/LibGfx/Bitmap.h	2026-12-07 00:10:44.545478282 +0100
 @@ -15,7 +15,7 @@
  #include <LibGfx/Rect.h>
  #include <LibGfx/ScalingMode.h>
@@ -525,7 +504,7 @@ index 567461d356..0021b29902 100644
  #    include <AK/Optional.h>
  #    include <LibCore/IOSurface.h>
  #endif
-@@ -68,7 +68,7 @@ public:
+@@ -68,7 +68,7 @@
      // which is an IOSurface on macOS. Elsewhere, or when no such memory can be had, this is create_shareable().
      [[nodiscard]] static ErrorOr<NonnullRefPtr<Bitmap>> create_shareable_with_gpu_access(BitmapFormat, AlphaType, IntSize);
  
@@ -534,7 +513,7 @@ index 567461d356..0021b29902 100644
      [[nodiscard]] static ErrorOr<NonnullRefPtr<Bitmap>> create_with_iosurface(BitmapFormat, AlphaType, IntSize, Core::IOSurfaceHandle);
      [[nodiscard]] static ErrorOr<void> validate_iosurface_holds_pixels_of(Core::IOSurfaceHandle const&, BitmapFormat, IntSize);
  #endif
-@@ -122,13 +122,13 @@ public:
+@@ -122,13 +122,13 @@
      [[nodiscard]] Core::AnonymousBuffer& anonymous_buffer() { return m_buffer; }
      [[nodiscard]] Core::AnonymousBuffer const& anonymous_buffer() const { return m_buffer; }
  
@@ -550,7 +529,7 @@ index 567461d356..0021b29902 100644
          if (m_iosurface.has_value())
              return true;
  #endif
-@@ -165,7 +165,7 @@ private:
+@@ -165,7 +165,7 @@
      Bitmap(BitmapFormat, AlphaType, IntSize, BackingStore const&);
      Bitmap(BitmapFormat, AlphaType, IntSize, size_t pitch, void*, Function<void()>&& destruction_callback);
      Bitmap(BitmapFormat, AlphaType, Core::AnonymousBuffer, IntSize);
@@ -559,7 +538,7 @@ index 567461d356..0021b29902 100644
      Bitmap(BitmapFormat, AlphaType, IntSize, Core::IOSurfaceHandle);
  #endif
  
-@@ -182,7 +182,7 @@ private:
+@@ -182,7 +182,7 @@
      AlphaType m_alpha_type { AlphaType::Premultiplied };
      Core::AnonymousBuffer m_buffer;
      Function<void()> m_destruction_callback;
@@ -568,11 +547,10 @@ index 567461d356..0021b29902 100644
      Optional<Core::IOSurfaceHandle> m_iosurface;
  #endif
  };
-diff --git a/Libraries/LibGfx/BitmapSequence.cpp b/Libraries/LibGfx/BitmapSequence.cpp
-index 1b1bc6152d..bf6582b67b 100644
---- a/Libraries/LibGfx/BitmapSequence.cpp
-+++ b/Libraries/LibGfx/BitmapSequence.cpp
-@@ -76,7 +76,7 @@ ErrorOr<void> encode(Encoder& encoder, Gfx::BitmapSequence const& bitmap_sequenc
+diff -ruN A/Libraries/LibGfx/BitmapSequence.cpp B/Libraries/LibGfx/BitmapSequence.cpp
+--- A/Libraries/LibGfx/BitmapSequence.cpp	2026-11-25 08:05:41.000000000 +0100
++++ B/Libraries/LibGfx/BitmapSequence.cpp	2026-12-07 00:10:44.545527777 +0100
+@@ -76,7 +76,7 @@
      for (auto const& bitmap : bitmaps) {
          if (!bitmap)
              continue;
@@ -581,7 +559,7 @@ index 1b1bc6152d..bf6582b67b 100644
          if (auto const* iosurface = bitmap->iosurface()) {
              TRY(encoder.encode(to_underlying(Gfx::BitmapBacking::IOSurface)));
              TRY(encoder.append_attachment(Attachment::from_mach_port(iosurface->create_mach_port(), Core::MachPort::MessageRight::MoveSend)));
-@@ -98,7 +98,7 @@ static ErrorOr<NonnullRefPtr<Gfx::Bitmap>> decode_bitmap_of(Decoder& decoder, Gf
+@@ -98,7 +98,7 @@
  
      auto backing = TRY(decoder.decode<UnderlyingType<Gfx::BitmapBacking>>());
      if (backing == to_underlying(Gfx::BitmapBacking::IOSurface)) {
@@ -590,11 +568,10 @@ index 1b1bc6152d..bf6582b67b 100644
          auto attachment = TRY(decoder.attachments().try_dequeue());
          if (attachment.message_right() != Core::MachPort::MessageRight::MoveSend)
              return Error::from_string_literal("IPC: Gfx::BitmapSequence IOSurface attachment is not a moved send right");
-diff --git a/Libraries/LibGfx/DecodedImageFrame.cpp b/Libraries/LibGfx/DecodedImageFrame.cpp
-index 519bf010a3..39f318baa3 100644
---- a/Libraries/LibGfx/DecodedImageFrame.cpp
-+++ b/Libraries/LibGfx/DecodedImageFrame.cpp
-@@ -71,7 +71,7 @@ ErrorOr<DecodedImageFrame> DecodedImageFrame::create_over_shared_memory(Core::An
+diff -ruN A/Libraries/LibGfx/DecodedImageFrame.cpp B/Libraries/LibGfx/DecodedImageFrame.cpp
+--- A/Libraries/LibGfx/DecodedImageFrame.cpp	2026-11-25 08:05:41.000000000 +0100
++++ B/Libraries/LibGfx/DecodedImageFrame.cpp	2026-12-07 00:10:44.545568395 +0100
+@@ -71,7 +71,7 @@
      return DecodedImageFrame { move(shared_memory), offset_of_pixels, size, format, alpha_type, move(color_space) };
  }
  
@@ -603,7 +580,7 @@ index 519bf010a3..39f318baa3 100644
  ErrorOr<DecodedImageFrame> DecodedImageFrame::create_over_iosurface(Core::IOSurfaceHandle iosurface, IntSize size, BitmapFormat format, AlphaType alpha_type, ColorSpace color_space)
  {
      TRY(Bitmap::validate_iosurface_holds_pixels_of(iosurface, format, size));
-@@ -82,7 +82,7 @@ ErrorOr<DecodedImageFrame> DecodedImageFrame::create_over_iosurface(Core::IOSurf
+@@ -82,7 +82,7 @@
  
  ErrorOr<DecodedImageFrame> DecodedImageFrame::create(Bitmap const& bitmap, ColorSpace color_space)
  {
@@ -612,7 +589,7 @@ index 519bf010a3..39f318baa3 100644
      if (auto const* iosurface = bitmap.iosurface())
          return create_over_iosurface(Core::IOSurfaceHandle::from_ref(iosurface->core_foundation_pointer()), bitmap.size(), bitmap.format(), bitmap.alpha_type(), move(color_space));
  #endif
-@@ -105,7 +105,7 @@ ErrorOr<DecodedImageFrame> DecodedImageFrame::create_with_id(u64 id, Bitmap cons
+@@ -105,7 +105,7 @@
  
  NonnullRefPtr<Bitmap const> DecodedImageFrame::bitmap_sharing_pixels() const
  {
@@ -621,7 +598,7 @@ index 519bf010a3..39f318baa3 100644
      if (m_iosurface)
          return MUST(Bitmap::create_wrapper(m_format, m_alpha_type, m_size, m_pitch, const_cast<u8*>(m_pixels), [iosurface = m_iosurface] { }));
  #endif
-@@ -125,7 +125,7 @@ enum class DecodedImageFramePixelStorage : u8 {
+@@ -125,7 +125,7 @@
  
  static ErrorOr<void> encode_pixel_storage(Encoder& encoder, Gfx::DecodedImageFrame const& frame)
  {
@@ -630,7 +607,7 @@ index 519bf010a3..39f318baa3 100644
      if (auto const* iosurface = frame.iosurface()) {
          TRY(encoder.encode(to_underlying(DecodedImageFramePixelStorage::IOSurface)));
          TRY(encoder.append_attachment(Attachment::from_mach_port(iosurface->create_mach_port(), Core::MachPort::MessageRight::MoveSend)));
-@@ -154,12 +154,12 @@ ErrorOr<Gfx::DecodedImageFrame> decode(Decoder& decoder)
+@@ -154,12 +154,12 @@
  {
      Optional<IPC::File> shared_memory_file;
      u64 offset_of_pixels = 0;
@@ -645,7 +622,7 @@ index 519bf010a3..39f318baa3 100644
          auto attachment = TRY(decoder.attachments().try_dequeue());
          if (attachment.message_right() != Core::MachPort::MessageRight::MoveSend)
              return Error::from_string_literal("IPC: Gfx::DecodedImageFrame IOSurface attachment is not a moved send right");
-@@ -192,7 +192,7 @@ ErrorOr<Gfx::DecodedImageFrame> decode(Decoder& decoder)
+@@ -192,7 +192,7 @@
  
      auto color_space = TRY(decoder.decode<Gfx::ColorSpace>());
  
@@ -654,10 +631,9 @@ index 519bf010a3..39f318baa3 100644
      if (iosurface.has_value())
          return Gfx::DecodedImageFrame::create_over_iosurface(iosurface.release_value(), size, format, alpha_type, move(color_space));
  #endif
-diff --git a/Libraries/LibGfx/DecodedImageFrame.h b/Libraries/LibGfx/DecodedImageFrame.h
-index bac5eb2dc9..133bc4d48b 100644
---- a/Libraries/LibGfx/DecodedImageFrame.h
-+++ b/Libraries/LibGfx/DecodedImageFrame.h
+diff -ruN A/Libraries/LibGfx/DecodedImageFrame.h B/Libraries/LibGfx/DecodedImageFrame.h
+--- A/Libraries/LibGfx/DecodedImageFrame.h	2026-11-25 08:05:41.000000000 +0100
++++ B/Libraries/LibGfx/DecodedImageFrame.h	2026-12-07 00:10:44.545705606 +0100
 @@ -21,7 +21,7 @@
  #include <LibGfx/Rect.h>
  #include <LibIPC/Forward.h>
@@ -667,7 +643,7 @@ index bac5eb2dc9..133bc4d48b 100644
  #    include <LibCore/IOSurface.h>
  #endif
  
-@@ -58,7 +58,7 @@ public:
+@@ -58,7 +58,7 @@
  
      static ErrorOr<DecodedImageFrame> create(Bitmap const&, ColorSpace = {});
      static ErrorOr<DecodedImageFrame> create_over_shared_memory(Core::AnonymousBuffer shared_memory, size_t offset_of_pixels, IntSize, BitmapFormat, AlphaType, ColorSpace = {});
@@ -676,7 +652,7 @@ index bac5eb2dc9..133bc4d48b 100644
      static ErrorOr<DecodedImageFrame> create_over_iosurface(Core::IOSurfaceHandle, IntSize, BitmapFormat, AlphaType, ColorSpace = {});
  #endif
  
-@@ -99,14 +99,14 @@ public:
+@@ -99,14 +99,14 @@
      Core::AnonymousBuffer const& shared_memory() const { return m_shared_memory; }
      size_t offset_of_pixels() const { return m_offset_of_pixels; }
  
@@ -693,7 +669,7 @@ index bac5eb2dc9..133bc4d48b 100644
          if (m_iosurface)
              return m_iosurface->ref_count() > 1;
  #endif
-@@ -116,7 +116,7 @@ public:
+@@ -116,7 +116,7 @@
      NonnullRefPtr<Bitmap const> bitmap_sharing_pixels() const;
  
  private:
@@ -702,7 +678,7 @@ index bac5eb2dc9..133bc4d48b 100644
      // Copies of a frame share one of these, so that whether anything else holds the pixels is a matter of counting.
      struct SharedIOSurface : public AtomicRefCounted<SharedIOSurface> {
          explicit SharedIOSurface(Core::IOSurfaceHandle handle)
-@@ -141,7 +141,7 @@ private:
+@@ -141,7 +141,7 @@
      {
      }
  
@@ -711,7 +687,7 @@ index bac5eb2dc9..133bc4d48b 100644
      DecodedImageFrame(NonnullRefPtr<SharedIOSurface> iosurface, IntSize size, BitmapFormat format, AlphaType alpha_type, ColorSpace color_space)
          : m_identity(adopt_ref(*new SharedIdentity(next_id())))
          , m_iosurface(move(iosurface))
-@@ -164,7 +164,7 @@ private:
+@@ -164,7 +164,7 @@
      NonnullRefPtr<SharedIdentity> m_identity;
      Core::AnonymousBuffer m_shared_memory;
      size_t m_offset_of_pixels { 0 };
@@ -720,11 +696,10 @@ index bac5eb2dc9..133bc4d48b 100644
      RefPtr<SharedIOSurface> m_iosurface;
  #endif
      u8 const* m_pixels { nullptr };
-diff --git a/Libraries/LibGfx/Font/FontDatabase.cpp b/Libraries/LibGfx/Font/FontDatabase.cpp
-index 6117455f47..e956fc4f9a 100644
---- a/Libraries/LibGfx/Font/FontDatabase.cpp
-+++ b/Libraries/LibGfx/Font/FontDatabase.cpp
-@@ -151,6 +151,10 @@ ErrorOr<Vector<String>> FontDatabase::font_directories()
+diff -ruN A/Libraries/LibGfx/Font/FontDatabase.cpp B/Libraries/LibGfx/Font/FontDatabase.cpp
+--- A/Libraries/LibGfx/Font/FontDatabase.cpp	2026-11-25 08:05:41.000000000 +0100
++++ B/Libraries/LibGfx/Font/FontDatabase.cpp	2026-12-07 00:10:44.545742917 +0100
+@@ -151,6 +151,10 @@
  
  #    else
      Vector<String> paths;
@@ -735,10 +710,9 @@ index 6117455f47..e956fc4f9a 100644
  
      auto user_data_directory = Core::StandardPaths::user_data_directory();
      paths.append(TRY(String::formatted("{}/fonts", user_data_directory)));
-diff --git a/Libraries/LibGfx/Font/SharedFontProvider.cpp b/Libraries/LibGfx/Font/SharedFontProvider.cpp
-index 5a8ba4c292..efe6cef83d 100644
---- a/Libraries/LibGfx/Font/SharedFontProvider.cpp
-+++ b/Libraries/LibGfx/Font/SharedFontProvider.cpp
+diff -ruN A/Libraries/LibGfx/Font/SharedFontProvider.cpp B/Libraries/LibGfx/Font/SharedFontProvider.cpp
+--- A/Libraries/LibGfx/Font/SharedFontProvider.cpp	2026-11-25 08:05:41.000000000 +0100
++++ B/Libraries/LibGfx/Font/SharedFontProvider.cpp	2026-12-07 00:10:44.545783168 +0100
 @@ -8,7 +8,7 @@
  #include <LibCore/AnonymousBuffer.h>
  #include <LibGfx/Font/Font.h>
@@ -748,7 +722,7 @@ index 5a8ba4c292..efe6cef83d 100644
  #    include <LibGfx/Font/TypefaceCoreText.h>
  #endif
  #include <LibGfx/Font/WOFF/Loader.h>
-@@ -248,7 +248,7 @@ RefPtr<Typeface> SharedFontProvider::load_platform_font(u64 face_id, [[maybe_unu
+@@ -248,7 +248,7 @@
      if (m_failed_face_ids.contains(face_id))
          return nullptr;
  
@@ -757,10 +731,9 @@ index 5a8ba4c292..efe6cef83d 100644
      auto typeface_or_error = TypefaceCoreText::try_load_postscript_name(name.postscript_name);
      if (!typeface_or_error.is_error()) {
          auto typeface = typeface_or_error.release_value();
-diff --git a/Libraries/LibGfx/Font/SystemFontMatcher.cpp b/Libraries/LibGfx/Font/SystemFontMatcher.cpp
-index d85e7afecd..ebc51641a3 100644
---- a/Libraries/LibGfx/Font/SystemFontMatcher.cpp
-+++ b/Libraries/LibGfx/Font/SystemFontMatcher.cpp
+diff -ruN A/Libraries/LibGfx/Font/SystemFontMatcher.cpp B/Libraries/LibGfx/Font/SystemFontMatcher.cpp
+--- A/Libraries/LibGfx/Font/SystemFontMatcher.cpp	2026-11-25 08:05:41.000000000 +0100
++++ B/Libraries/LibGfx/Font/SystemFontMatcher.cpp	2026-12-07 00:10:44.545830965 +0100
 @@ -13,7 +13,7 @@
  #include <LibGfx/Font/SystemFontMatcher.h>
  #include <LibGfx/Font/WOFF/Loader.h>
@@ -770,7 +743,7 @@ index d85e7afecd..ebc51641a3 100644
  #    include <LibGfx/Font/TypefaceCoreText.h>
  #endif
  
-@@ -80,7 +80,7 @@ static Optional<SystemFontFile> find_loadable_file(StringView path, u32 ttc_inde
+@@ -80,7 +80,7 @@
      auto typeface = load_mapped_file(mapped_file.release_value(), ttc_index, format);
      if (typeface.is_error())
          return {};
@@ -779,7 +752,7 @@ index d85e7afecd..ebc51641a3 100644
      // The compositor draws the faces of installed fonts with CoreText, which does not load every face that HarfBuzz
      // reads, such as one with hvgl outlines.
      if (!core_text_accepts_font_data(*typeface.value()->font_data_backing(), ttc_index))
-@@ -124,7 +124,7 @@ ErrorOr<NonnullRefPtr<Typeface>> load(SystemFontMatch const& match)
+@@ -124,7 +124,7 @@
              return caches.typefaces.ensure(file, [&] { return move(typeface); });
          },
          [&](PlatformFontName const& name) -> ErrorOr<NonnullRefPtr<Typeface>> {
@@ -788,10 +761,9 @@ index d85e7afecd..ebc51641a3 100644
              {
                  MutexLocker locker { caches.mutex };
                  if (auto it = caches.platform_typefaces.find(name.postscript_name); it != caches.platform_typefaces.end())
-diff --git a/Libraries/LibGfx/Font/Typeface.cpp b/Libraries/LibGfx/Font/Typeface.cpp
-index 4ff73c3974..3013aec297 100644
---- a/Libraries/LibGfx/Font/Typeface.cpp
-+++ b/Libraries/LibGfx/Font/Typeface.cpp
+diff -ruN A/Libraries/LibGfx/Font/Typeface.cpp B/Libraries/LibGfx/Font/Typeface.cpp
+--- A/Libraries/LibGfx/Font/Typeface.cpp	2026-11-25 08:05:41.000000000 +0100
++++ B/Libraries/LibGfx/Font/Typeface.cpp	2026-12-07 00:10:44.545881318 +0100
 @@ -17,7 +17,7 @@
  #include <LibGfx/Font/FontTable.h>
  #include <LibGfx/Font/FontVariationSettings.h>
@@ -801,7 +773,7 @@ index 4ff73c3974..3013aec297 100644
  #    include <LibGfx/Font/TypefaceCoreText.h>
  #endif
  #include <LibIPC/Decoder.h>
-@@ -609,7 +609,7 @@ ErrorOr<NonnullRefPtr<Gfx::Typeface const>> decode(Decoder& decoder)
+@@ -609,7 +609,7 @@
      }
      case Gfx::Typeface::FontDataFormat::SystemUIFont: {
          auto style = TRY(decoder.decode<Gfx::SystemUIFontStyle>());
@@ -810,7 +782,7 @@ index 4ff73c3974..3013aec297 100644
          if (auto typeface = Gfx::TypefaceCoreText::system_ui(style))
              return typeface.release_nonnull();
  #else
-@@ -619,7 +619,7 @@ ErrorOr<NonnullRefPtr<Gfx::Typeface const>> decode(Decoder& decoder)
+@@ -619,7 +619,7 @@
      }
      case Gfx::Typeface::FontDataFormat::PlatformFontName: {
          auto postscript_name = TRY(decoder.decode<String>());
@@ -819,10 +791,9 @@ index 4ff73c3974..3013aec297 100644
          return TRY(Gfx::TypefaceCoreText::try_load_postscript_name(postscript_name));
  #else
          (void)postscript_name;
-diff --git a/Libraries/LibGfx/GlyphOutlines.cpp b/Libraries/LibGfx/GlyphOutlines.cpp
-index 0ae92a36d8..5d72f559b3 100644
---- a/Libraries/LibGfx/GlyphOutlines.cpp
-+++ b/Libraries/LibGfx/GlyphOutlines.cpp
+diff -ruN A/Libraries/LibGfx/GlyphOutlines.cpp B/Libraries/LibGfx/GlyphOutlines.cpp
+--- A/Libraries/LibGfx/GlyphOutlines.cpp	2026-11-25 08:05:41.000000000 +0100
++++ B/Libraries/LibGfx/GlyphOutlines.cpp	2026-12-07 00:10:44.545935544 +0100
 @@ -11,7 +11,7 @@
  
  #include <harfbuzz/hb.h>
@@ -832,7 +803,7 @@ index 0ae92a36d8..5d72f559b3 100644
  #    include <LibGfx/Font/TypefaceCoreText.h>
  #endif
  
-@@ -107,7 +107,7 @@ hb_draw_funcs_t* glyph_outline_draw_funcs()
+@@ -107,7 +107,7 @@
      return draw_funcs;
  }
  
@@ -841,7 +812,7 @@ index 0ae92a36d8..5d72f559b3 100644
  void append_core_text_glyph_outline(FFI::PathGeometry* outline, CTFontRef font, u32 glyph_id)
  {
      auto path = CTFontCreatePathForGlyph(font, static_cast<CGGlyph>(glyph_id), nullptr);
-@@ -150,7 +150,7 @@ public:
+@@ -150,7 +150,7 @@
      explicit GlyphOutliner(Font const& font)
          : m_font(font)
      {
@@ -850,7 +821,7 @@ index 0ae92a36d8..5d72f559b3 100644
          if (auto const* core_text_typeface = as_if<TypefaceCoreText>(font.typeface()); core_text_typeface && core_text_typeface->has_outlines_that_only_core_text_draws())
              m_core_text_font = create_core_text_font_with_variations(core_text_typeface->core_text_font(), font.pixel_size(), font.variation_settings().to_sorted_list());
  #endif
-@@ -158,7 +158,7 @@ public:
+@@ -158,7 +158,7 @@
  
      ~GlyphOutliner()
      {
@@ -859,7 +830,7 @@ index 0ae92a36d8..5d72f559b3 100644
          if (m_core_text_font)
              CFRelease(m_core_text_font);
  #endif
-@@ -166,7 +166,7 @@ public:
+@@ -166,7 +166,7 @@
  
      void draw_outline(u32 glyph_id, FFI::PathGeometry* outline) const
      {
@@ -868,7 +839,7 @@ index 0ae92a36d8..5d72f559b3 100644
          if (m_core_text_font) {
              append_core_text_glyph_outline(outline, m_core_text_font, glyph_id);
              return;
-@@ -189,7 +189,7 @@ public:
+@@ -189,7 +189,7 @@
      }
  
      Font const& m_font;
@@ -877,10 +848,9 @@ index 0ae92a36d8..5d72f559b3 100644
      // The font at its size and variations, for outlines that only CoreText draws.
      CTFontRef m_core_text_font { nullptr };
  #endif
-diff --git a/Libraries/LibGfx/MetalContext.h b/Libraries/LibGfx/MetalContext.h
-index 027a8e5980..3ac2a862f7 100644
---- a/Libraries/LibGfx/MetalContext.h
-+++ b/Libraries/LibGfx/MetalContext.h
+diff -ruN A/Libraries/LibGfx/MetalContext.h B/Libraries/LibGfx/MetalContext.h
+--- A/Libraries/LibGfx/MetalContext.h	2026-11-25 08:05:41.000000000 +0100
++++ B/Libraries/LibGfx/MetalContext.h	2026-12-07 00:10:44.545977011 +0100
 @@ -6,7 +6,7 @@
  
  #pragma once
@@ -890,99 +860,9 @@ index 027a8e5980..3ac2a862f7 100644
  static_assert(false, "This file must only be used for macOS");
  #endif
  
-diff --git a/Libraries/LibGfx/SharedImage.cpp b/Libraries/LibGfx/SharedImage.cpp
-index 923086b95d..c24b55d316 100644
---- a/Libraries/LibGfx/SharedImage.cpp
-+++ b/Libraries/LibGfx/SharedImage.cpp
-@@ -17,7 +17,7 @@
- 
- namespace Gfx {
- 
--#ifdef AK_OS_MACOS
-+#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
- SharedImage::SharedImage(Core::MachPort&& port)
-     : m_port(move(port))
- {
-@@ -79,7 +79,7 @@ WindowsD3DHandle duplicate_windows_d3d_handle(D3DSharedTexture const& texture)
- 
- namespace IPC {
- 
--#ifndef AK_OS_MACOS
-+#if !defined(AK_OS_MACOS) && !defined(AK_OS_IOS)
- enum class SharedImageBackingType : u8 {
-     ShareableBitmap,
-     LinuxDmaBuf,
-@@ -107,7 +107,7 @@ ErrorOr<Gfx::WindowsD3DHandle> decode(Decoder& decoder)
- template<>
- ErrorOr<void> encode(Encoder& encoder, Gfx::SharedImage const& shared_image)
- {
--#ifdef AK_OS_MACOS
-+#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
-     TRY(encoder.append_attachment(Attachment::from_mach_port(TRY(shared_image.m_port.copy_send_right()), Core::MachPort::MessageRight::MoveSend)));
- #else
-     return shared_image.m_data.visit(
-@@ -133,7 +133,7 @@ ErrorOr<void> encode(Encoder& encoder, Gfx::SharedImage const& shared_image)
- template<>
- ErrorOr<Gfx::SharedImage> decode(Decoder& decoder)
- {
--#ifdef AK_OS_MACOS
-+#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
-     auto attachment = decoder.attachments().dequeue();
-     VERIFY(attachment.message_right() == Core::MachPort::MessageRight::MoveSend);
-     return Gfx::SharedImage { attachment.release_mach_port() };
-diff --git a/Libraries/LibGfx/SharedImage.h b/Libraries/LibGfx/SharedImage.h
-index bead78452b..5f54597ff9 100644
---- a/Libraries/LibGfx/SharedImage.h
-+++ b/Libraries/LibGfx/SharedImage.h
-@@ -16,7 +16,7 @@
- #include <LibIPC/File.h>
- #include <LibIPC/Forward.h>
- 
--#ifdef AK_OS_MACOS
-+#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
- #    include <LibCore/MachPort.h>
- #endif
- 
-@@ -24,7 +24,7 @@ namespace Gfx {
- 
- class SharedImageBuffer;
- 
--#ifndef AK_OS_MACOS
-+#if !defined(AK_OS_MACOS) && !defined(AK_OS_IOS)
- // NOTE: The texture behind the handle is always DXGI_FORMAT_R8G8B8A8_UNORM with premultiplied alpha.
- struct WindowsD3DHandle {
-     IntSize size;
-@@ -52,7 +52,7 @@ public:
-     SharedImage& operator=(SharedImage&&) = default;
-     ~SharedImage() = default;
- 
--#ifdef AK_OS_MACOS
-+#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
-     explicit SharedImage(Core::MachPort&&);
- #else
-     explicit SharedImage(ShareableBitmap);
-@@ -61,7 +61,7 @@ public:
- #endif
- 
- private:
--#ifdef AK_OS_MACOS
-+#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
-     Core::MachPort m_port;
- #else
-     Variant<ShareableBitmap, LinuxDmaBufHandle, WindowsD3DHandle> m_data;
-@@ -80,7 +80,7 @@ private:
- 
- namespace IPC {
- 
--#ifndef AK_OS_MACOS
-+#if !defined(AK_OS_MACOS) && !defined(AK_OS_IOS)
- template<>
- ErrorOr<void> encode(Encoder&, Gfx::WindowsD3DHandle const&);
- 
-diff --git a/Libraries/LibGfx/SharedImageBuffer.cpp b/Libraries/LibGfx/SharedImageBuffer.cpp
-index fad7b6d1ff..0f839599be 100644
---- a/Libraries/LibGfx/SharedImageBuffer.cpp
-+++ b/Libraries/LibGfx/SharedImageBuffer.cpp
+diff -ruN A/Libraries/LibGfx/SharedImageBuffer.cpp B/Libraries/LibGfx/SharedImageBuffer.cpp
+--- A/Libraries/LibGfx/SharedImageBuffer.cpp	2026-11-25 08:05:41.000000000 +0100
++++ B/Libraries/LibGfx/SharedImageBuffer.cpp	2026-12-07 00:10:44.546096825 +0100
 @@ -14,7 +14,7 @@
  
  namespace Gfx {
@@ -992,7 +872,7 @@ index fad7b6d1ff..0f839599be 100644
  static constexpr auto shared_image_buffer_format = BitmapFormat::BGRA8888;
  static constexpr auto shared_image_buffer_alpha_type = AlphaType::Premultiplied;
  
-@@ -82,7 +82,7 @@ SharedImageBuffer SharedImageBuffer::create(IntSize size)
+@@ -82,7 +82,7 @@
  
  ErrorOr<SharedImageBuffer> SharedImageBuffer::try_create(IntSize size)
  {
@@ -1001,7 +881,7 @@ index fad7b6d1ff..0f839599be 100644
      auto iosurface_handle = TRY(Core::IOSurfaceHandle::try_create(size.width(), size.height()));
      auto bitmap = create_bitmap_from_iosurface(iosurface_handle);
      return SharedImageBuffer(move(iosurface_handle), move(bitmap));
-@@ -93,7 +93,7 @@ ErrorOr<SharedImageBuffer> SharedImageBuffer::try_create(IntSize size)
+@@ -93,7 +93,7 @@
  
  ErrorOr<void> SharedImageBuffer::check_can_import(SharedImage const& shared_image)
  {
@@ -1010,7 +890,7 @@ index fad7b6d1ff..0f839599be 100644
      TRY(Core::IOSurfaceHandle::from_mach_port(shared_image.m_port));
  #else
      (void)shared_image;
-@@ -103,7 +103,7 @@ ErrorOr<void> SharedImageBuffer::check_can_import(SharedImage const& shared_imag
+@@ -103,7 +103,7 @@
  
  ErrorOr<SharedImageBuffer> SharedImageBuffer::import_from_shared_image(SharedImage shared_image)
  {
@@ -1019,7 +899,7 @@ index fad7b6d1ff..0f839599be 100644
      auto iosurface_handle = TRY(Core::IOSurfaceHandle::from_mach_port(shared_image.m_port));
      auto bitmap = create_bitmap_from_iosurface(iosurface_handle);
      return SharedImageBuffer(move(iosurface_handle), move(bitmap));
-@@ -145,7 +145,7 @@ SharedImageBuffer::~SharedImageBuffer() = default;
+@@ -145,7 +145,7 @@
  
  SharedImage SharedImageBuffer::export_shared_image() const
  {
@@ -1028,10 +908,9 @@ index fad7b6d1ff..0f839599be 100644
      return SharedImage { m_iosurface_handle.create_mach_port() };
  #else
      return SharedImage { ShareableBitmap { bitmap(), ShareableBitmap::ConstructWithKnownGoodBitmap } };
-diff --git a/Libraries/LibGfx/SharedImageBuffer.h b/Libraries/LibGfx/SharedImageBuffer.h
-index b6415e0407..8db86b3817 100644
---- a/Libraries/LibGfx/SharedImageBuffer.h
-+++ b/Libraries/LibGfx/SharedImageBuffer.h
+diff -ruN A/Libraries/LibGfx/SharedImageBuffer.h B/Libraries/LibGfx/SharedImageBuffer.h
+--- A/Libraries/LibGfx/SharedImageBuffer.h	2026-11-25 08:05:41.000000000 +0100
++++ B/Libraries/LibGfx/SharedImageBuffer.h	2026-12-07 00:10:44.546131712 +0100
 @@ -12,7 +12,7 @@
  #include <LibGfx/Bitmap.h>
  #include <LibGfx/SharedImage.h>
@@ -1041,7 +920,7 @@ index b6415e0407..8db86b3817 100644
  #    include <LibCore/IOSurface.h>
  #endif
  
-@@ -43,7 +43,7 @@ public:
+@@ -43,7 +43,7 @@
      }
      RefPtr<Bitmap> bitmap_if_present() const { return m_bitmap; }
  
@@ -1050,7 +929,7 @@ index b6415e0407..8db86b3817 100644
      Core::IOSurfaceHandle const& iosurface_handle() const { return m_iosurface_handle; }
  #elif defined(USE_VULKAN_DMABUF_IMAGES)
      LinuxDmaBufHandle const* linux_dmabuf_handle() const { return m_linux_dmabuf_handle.has_value() ? &m_linux_dmabuf_handle.value() : nullptr; }
-@@ -52,7 +52,7 @@ public:
+@@ -52,7 +52,7 @@
  #endif
  
  private:
@@ -1059,10 +938,96 @@ index b6415e0407..8db86b3817 100644
      SharedImageBuffer(Core::IOSurfaceHandle&&, NonnullRefPtr<Bitmap>);
      Core::IOSurfaceHandle m_iosurface_handle;
  #else
-diff --git a/Libraries/LibGfx/VideoSurfaceImage.h b/Libraries/LibGfx/VideoSurfaceImage.h
-index 0f9faf1554..6616fa4e5c 100644
---- a/Libraries/LibGfx/VideoSurfaceImage.h
-+++ b/Libraries/LibGfx/VideoSurfaceImage.h
+diff -ruN A/Libraries/LibGfx/SharedImage.cpp B/Libraries/LibGfx/SharedImage.cpp
+--- A/Libraries/LibGfx/SharedImage.cpp	2026-11-25 08:05:41.000000000 +0100
++++ B/Libraries/LibGfx/SharedImage.cpp	2026-12-07 00:10:44.546017547 +0100
+@@ -17,7 +17,7 @@
+ 
+ namespace Gfx {
+ 
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+ SharedImage::SharedImage(Core::MachPort&& port)
+     : m_port(move(port))
+ {
+@@ -79,7 +79,7 @@
+ 
+ namespace IPC {
+ 
+-#ifndef AK_OS_MACOS
++#if !defined(AK_OS_MACOS) && !defined(AK_OS_IOS)
+ enum class SharedImageBackingType : u8 {
+     ShareableBitmap,
+     LinuxDmaBuf,
+@@ -107,7 +107,7 @@
+ template<>
+ ErrorOr<void> encode(Encoder& encoder, Gfx::SharedImage const& shared_image)
+ {
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+     TRY(encoder.append_attachment(Attachment::from_mach_port(TRY(shared_image.m_port.copy_send_right()), Core::MachPort::MessageRight::MoveSend)));
+ #else
+     return shared_image.m_data.visit(
+@@ -133,7 +133,7 @@
+ template<>
+ ErrorOr<Gfx::SharedImage> decode(Decoder& decoder)
+ {
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+     auto attachment = decoder.attachments().dequeue();
+     VERIFY(attachment.message_right() == Core::MachPort::MessageRight::MoveSend);
+     return Gfx::SharedImage { attachment.release_mach_port() };
+diff -ruN A/Libraries/LibGfx/SharedImage.h B/Libraries/LibGfx/SharedImage.h
+--- A/Libraries/LibGfx/SharedImage.h	2026-11-25 08:05:41.000000000 +0100
++++ B/Libraries/LibGfx/SharedImage.h	2026-12-07 00:10:44.546056985 +0100
+@@ -16,7 +16,7 @@
+ #include <LibIPC/File.h>
+ #include <LibIPC/Forward.h>
+ 
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+ #    include <LibCore/MachPort.h>
+ #endif
+ 
+@@ -24,7 +24,7 @@
+ 
+ class SharedImageBuffer;
+ 
+-#ifndef AK_OS_MACOS
++#if !defined(AK_OS_MACOS) && !defined(AK_OS_IOS)
+ // NOTE: The texture behind the handle is always DXGI_FORMAT_R8G8B8A8_UNORM with premultiplied alpha.
+ struct WindowsD3DHandle {
+     IntSize size;
+@@ -52,7 +52,7 @@
+     SharedImage& operator=(SharedImage&&) = default;
+     ~SharedImage() = default;
+ 
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+     explicit SharedImage(Core::MachPort&&);
+ #else
+     explicit SharedImage(ShareableBitmap);
+@@ -61,7 +61,7 @@
+ #endif
+ 
+ private:
+-#ifdef AK_OS_MACOS
++#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+     Core::MachPort m_port;
+ #else
+     Variant<ShareableBitmap, LinuxDmaBufHandle, WindowsD3DHandle> m_data;
+@@ -80,7 +80,7 @@
+ 
+ namespace IPC {
+ 
+-#ifndef AK_OS_MACOS
++#if !defined(AK_OS_MACOS) && !defined(AK_OS_IOS)
+ template<>
+ ErrorOr<void> encode(Encoder&, Gfx::WindowsD3DHandle const&);
+ 
+diff -ruN A/Libraries/LibGfx/VideoSurfaceImage.h B/Libraries/LibGfx/VideoSurfaceImage.h
+--- A/Libraries/LibGfx/VideoSurfaceImage.h	2026-11-25 08:05:41.000000000 +0100
++++ B/Libraries/LibGfx/VideoSurfaceImage.h	2026-12-07 00:10:44.546154578 +0100
 @@ -8,7 +8,7 @@
  
  #include <AK/Platform.h>
@@ -1072,11 +1037,10 @@ index 0f9faf1554..6616fa4e5c 100644
  
  #    include <AK/Optional.h>
  #    include <AK/Vector.h>
-diff --git a/Libraries/LibIPC/Rust/build.rs b/Libraries/LibIPC/Rust/build.rs
-index c0f4e2cc94..8ae4531c3b 100644
---- a/Libraries/LibIPC/Rust/build.rs
-+++ b/Libraries/LibIPC/Rust/build.rs
-@@ -36,7 +36,7 @@ fn main() -> Result<(), Box<dyn Error>> {
+diff -ruN A/Libraries/LibIPC/Rust/build.rs B/Libraries/LibIPC/Rust/build.rs
+--- A/Libraries/LibIPC/Rust/build.rs	2026-11-25 08:05:41.000000000 +0100
++++ B/Libraries/LibIPC/Rust/build.rs	2026-12-07 00:10:44.546183129 +0100
+@@ -36,7 +36,7 @@
  
      let mut sources = vec!["src/cpp_mach_transport.rs"];
      // NB: The bootstrap of a helper's transport only exists on macOS.
@@ -1085,11 +1049,10 @@ index c0f4e2cc94..8ae4531c3b 100644
          sources.push("src/cpp_mach_bootstrap.rs");
      }
      let mut builder = cbindgen::Builder::new().with_config(config);
-diff --git a/Libraries/LibIPC/Rust/src/lib.rs b/Libraries/LibIPC/Rust/src/lib.rs
-index c6e543f6e3..70749712aa 100644
---- a/Libraries/LibIPC/Rust/src/lib.rs
-+++ b/Libraries/LibIPC/Rust/src/lib.rs
-@@ -27,7 +27,7 @@ mod rust_panic;
+diff -ruN A/Libraries/LibIPC/Rust/src/lib.rs B/Libraries/LibIPC/Rust/src/lib.rs
+--- A/Libraries/LibIPC/Rust/src/lib.rs	2026-11-25 08:05:41.000000000 +0100
++++ B/Libraries/LibIPC/Rust/src/lib.rs	2026-12-07 00:10:44.546216803 +0100
+@@ -27,7 +27,7 @@
  
  pub mod attachment;
  pub mod cpp_connection;
@@ -1098,7 +1061,7 @@ index c6e543f6e3..70749712aa 100644
  pub mod cpp_mach_bootstrap;
  #[cfg(all(target_vendor = "apple", feature = "cpp_transport"))]
  pub mod cpp_mach_transport;
-@@ -59,7 +59,7 @@ fn validate_message_size(payload_size: usize, attachment_count: usize) -> std::i
+@@ -59,7 +59,7 @@
  
  #[cfg(target_vendor = "apple")]
  pub mod mach;
@@ -1107,10 +1070,9 @@ index c6e543f6e3..70749712aa 100644
  pub mod mach_bootstrap;
  
  pub use attachment::Attachment;
-diff --git a/Libraries/LibIPC/StartupTransport.cpp b/Libraries/LibIPC/StartupTransport.cpp
-index c0fddf7b64..263946389d 100644
---- a/Libraries/LibIPC/StartupTransport.cpp
-+++ b/Libraries/LibIPC/StartupTransport.cpp
+diff -ruN A/Libraries/LibIPC/StartupTransport.cpp B/Libraries/LibIPC/StartupTransport.cpp
+--- A/Libraries/LibIPC/StartupTransport.cpp	2026-11-25 08:05:41.000000000 +0100
++++ B/Libraries/LibIPC/StartupTransport.cpp	2026-12-07 00:10:44.546248486 +0100
 @@ -7,7 +7,7 @@
  #include <LibIPC/StartupTransport.h>
  #include <LibIPC/Transport.h>
@@ -1129,11 +1091,10 @@ index c0fddf7b64..263946389d 100644
  
  ErrorOr<NonnullOwnPtr<Transport>> take_over_startup_transport(StringView mach_server_name)
  {
-diff --git a/Libraries/LibThreading/Thread.cpp b/Libraries/LibThreading/Thread.cpp
-index 78549ad6ba..879eafff80 100644
---- a/Libraries/LibThreading/Thread.cpp
-+++ b/Libraries/LibThreading/Thread.cpp
-@@ -69,7 +69,7 @@ ErrorOr<void> Thread::try_start()
+diff -ruN A/Libraries/LibThreading/Thread.cpp B/Libraries/LibThreading/Thread.cpp
+--- A/Libraries/LibThreading/Thread.cpp	2026-11-25 08:05:41.000000000 +0100
++++ B/Libraries/LibThreading/Thread.cpp	2026-12-07 00:10:44.546281279 +0100
+@@ -69,7 +69,7 @@
      pthread_attr_init(&attr);
      if (m_stack_size > 0)
          pthread_attr_setstacksize(&attr, m_stack_size);
@@ -1142,7 +1103,7 @@ index 78549ad6ba..879eafff80 100644
      MUST(Core::Platform::apply_thread_qos_to_pthread_attributes(attr, m_qos));
  #endif
  
-@@ -82,7 +82,7 @@ ErrorOr<void> Thread::try_start()
+@@ -82,7 +82,7 @@
              {
                  // pthread_setname_np expects a 16-byte or shorter null-terminated C string.
                  auto thread_name = self->thread_name().substring(0, min(self->thread_name().length(), 15));
@@ -1151,11 +1112,10 @@ index 78549ad6ba..879eafff80 100644
                  pthread_setname_np(thread_name.characters());
  #elif defined(AK_OS_OPENBSD)
                  pthread_set_name_np(pthread_self(), thread_name.characters());
-diff --git a/Libraries/LibWasm/Engine/src/runtime/interpreter.rs b/Libraries/LibWasm/Engine/src/runtime/interpreter.rs
-index fcbccbe5cd..6a4bf6daee 100644
---- a/Libraries/LibWasm/Engine/src/runtime/interpreter.rs
-+++ b/Libraries/LibWasm/Engine/src/runtime/interpreter.rs
-@@ -184,7 +184,7 @@ fn thread_stack_lowest_address() -> Option<usize> {
+diff -ruN A/Libraries/LibWasm/Engine/src/runtime/interpreter.rs B/Libraries/LibWasm/Engine/src/runtime/interpreter.rs
+--- A/Libraries/LibWasm/Engine/src/runtime/interpreter.rs	2026-11-25 08:05:41.000000000 +0100
++++ B/Libraries/LibWasm/Engine/src/runtime/interpreter.rs	2026-12-07 00:10:44.546326359 +0100
+@@ -184,7 +184,7 @@
      }
  }
  
@@ -1164,7 +1124,7 @@ index fcbccbe5cd..6a4bf6daee 100644
  #[allow(clippy::unnecessary_wraps)] // The other platforms' versions can fail.
  fn thread_stack_lowest_address() -> Option<usize> {
      unsafe {
-@@ -205,7 +205,7 @@ fn thread_stack_lowest_address() -> Option<usize> {
+@@ -205,7 +205,7 @@
      Some(low)
  }
  
@@ -1173,7 +1133,7 @@ index fcbccbe5cd..6a4bf6daee 100644
  fn thread_stack_lowest_address() -> Option<usize> {
      None
  }
-@@ -236,7 +236,7 @@ mod fault {
+@@ -236,7 +236,7 @@
          }
      }
  
@@ -1182,7 +1142,7 @@ index fcbccbe5cd..6a4bf6daee 100644
      unsafe fn instruction_pointer(context: *mut libc::c_void) -> *mut usize {
          unsafe {
              let context = context.cast::<libc::ucontext_t>();
-@@ -244,7 +244,7 @@ mod fault {
+@@ -244,7 +244,7 @@
          }
      }
  
@@ -1191,10 +1151,9 @@ index fcbccbe5cd..6a4bf6daee 100644
      unsafe fn instruction_pointer(context: *mut libc::c_void) -> *mut usize {
          unsafe {
              let context = context.cast::<libc::ucontext_t>();
-diff --git a/Libraries/LibWeb/CSS/FontResolution.cpp b/Libraries/LibWeb/CSS/FontResolution.cpp
-index 5e178e21f0..65da58348c 100644
---- a/Libraries/LibWeb/CSS/FontResolution.cpp
-+++ b/Libraries/LibWeb/CSS/FontResolution.cpp
+diff -ruN A/Libraries/LibWeb/CSS/FontResolution.cpp B/Libraries/LibWeb/CSS/FontResolution.cpp
+--- A/Libraries/LibWeb/CSS/FontResolution.cpp	2026-11-25 08:05:41.000000000 +0100
++++ B/Libraries/LibWeb/CSS/FontResolution.cpp	2026-12-07 00:10:44.546420086 +0100
 @@ -10,7 +10,7 @@
  #include <LibGfx/Font/Font.h>
  #include <LibGfx/Font/FontDatabase.h>
@@ -1204,7 +1163,7 @@ index 5e178e21f0..65da58348c 100644
  #    include <LibGfx/Font/TypefaceCoreText.h>
  #endif
  #include <LibWeb/CSS/ComputedStyleWorkingSet.h>
-@@ -64,7 +64,7 @@ static FlyString font_family_name_for_platform(Utf16FlyString const& family_name
+@@ -64,7 +64,7 @@
      return FlyString::from_utf8_without_validation(family_name_utf8.bytes());
  }
  
@@ -1213,7 +1172,7 @@ index 5e178e21f0..65da58348c 100644
  static Optional<Gfx::SystemUIFontKind> macos_system_ui_font_kind_from_family_name(StringView family)
  {
      if (family.is_one_of("-apple-system"sv, "-apple-system-font"sv, "-webkit-system-font"sv, "system-ui"sv, "ui-sans-serif"sv))
-@@ -424,7 +424,7 @@ NonnullRefPtr<Gfx::FontCascadeList const> resolve_font_cascade(FontFaceSnapshot
+@@ -424,7 +424,7 @@
          return adjusted_font_list ? adjusted_font_list : found_font_list;
      };
  
@@ -1222,7 +1181,7 @@ index 5e178e21f0..65da58348c 100644
      auto find_macos_system_ui_font = [&](Gfx::SystemUIFontKind kind, Utf16FlyString const& family) -> RefPtr<Gfx::FontCascadeList const> {
          auto shape_features = shape_features_for(key, &font_feature_values_for_family(family));
          auto typeface = Gfx::TypefaceCoreText::system_ui({ kind, static_cast<u16>(weight), static_cast<u16>(font_width_bucket_from_percentage(font_width.value())), static_cast<u8>(slope) });
-@@ -459,7 +459,7 @@ NonnullRefPtr<Gfx::FontCascadeList const> resolve_font_cascade(FontFaceSnapshot
+@@ -459,7 +459,7 @@
                  return result;
          }
  
@@ -1231,7 +1190,7 @@ index 5e178e21f0..65da58348c 100644
          // Layout tests render system-ui with the test font, as every other platform does, so their dumps match.
          auto platform_family = font_family_name_for_platform(family);
          if (auto system_ui_font_kind = macos_system_ui_font_kind_from_family_name(platform_family.bytes_as_string_view()); system_ui_font_kind.has_value() && !Platform::FontPlugin::the().is_layout_test_mode()) {
-@@ -476,7 +476,7 @@ NonnullRefPtr<Gfx::FontCascadeList const> resolve_font_cascade(FontFaceSnapshot
+@@ -476,7 +476,7 @@
  
      auto find_generic_font = [&](GenericFontFamily family) -> RefPtr<Gfx::FontCascadeList const> {
          auto font_id = to_keyword(family);
@@ -1240,10 +1199,9 @@ index 5e178e21f0..65da58348c 100644
          if (auto system_ui_font_kind = macos_system_ui_font_kind_from_family_name(string_from_keyword(font_id)); system_ui_font_kind.has_value() && !Platform::FontPlugin::the().is_layout_test_mode()) {
              auto family = utf16_fly_string_from_keyword(font_id);
              if (auto system_font = find_macos_system_ui_font(system_ui_font_kind.value(), family))
-diff --git a/Libraries/LibWebCommon/Gamepad/GamepadStateBuffer.cpp b/Libraries/LibWebCommon/Gamepad/GamepadStateBuffer.cpp
-index 4c33ac6142..26a5e3bb7c 100644
---- a/Libraries/LibWebCommon/Gamepad/GamepadStateBuffer.cpp
-+++ b/Libraries/LibWebCommon/Gamepad/GamepadStateBuffer.cpp
+diff -ruN A/Libraries/LibWebCommon/Gamepad/GamepadStateBuffer.cpp B/Libraries/LibWebCommon/Gamepad/GamepadStateBuffer.cpp
+--- A/Libraries/LibWebCommon/Gamepad/GamepadStateBuffer.cpp	2026-11-25 08:05:41.000000000 +0100
++++ B/Libraries/LibWebCommon/Gamepad/GamepadStateBuffer.cpp	2026-12-07 00:10:44.546501888 +0100
 @@ -9,13 +9,13 @@
  #include <LibWebCommon/Gamepad/GamepadSharedState.h>
  #include <LibWebCommon/Gamepad/GamepadStateBuffer.h>
@@ -1261,7 +1219,7 @@ index 4c33ac6142..26a5e3bb7c 100644
  GamepadStateBuffer::GamepadStateBuffer(Core::MachPort memory_entry, SharedGamepadStateBuffer const* data)
      : m_memory_entry(move(memory_entry))
      , m_data(data)
-@@ -88,7 +88,7 @@ ErrorOr<GamepadStateBuffer> GamepadStateBuffer::create(Core::AnonymousBuffer con
+@@ -88,7 +88,7 @@
          return Error::from_string_literal("Invalid gamepad state buffer size");
      TRY(buffer.validate_backing_size());
  
@@ -1270,7 +1228,7 @@ index 4c33ac6142..26a5e3bb7c 100644
      memory_object_size_t size = sizeof(SharedGamepadStateBuffer);
      mach_port_t port = MACH_PORT_NULL;
      auto result = mach_make_memory_entry_64(mach_task_self(), &size,
-@@ -111,7 +111,7 @@ namespace IPC {
+@@ -111,7 +111,7 @@
  template<>
  ErrorOr<void> encode(Encoder& encoder, Web::Gamepad::GamepadStateBuffer const& buffer)
  {
@@ -1279,7 +1237,7 @@ index 4c33ac6142..26a5e3bb7c 100644
      TRY(encoder.encode(buffer.is_valid()));
      if (!buffer.is_valid())
          return {};
-@@ -125,7 +125,7 @@ template<>
+@@ -125,7 +125,7 @@
  ErrorOr<Web::Gamepad::GamepadStateBuffer> decode(Decoder& decoder)
  {
      using Web::Gamepad::GamepadStateBuffer;
@@ -1288,10 +1246,9 @@ index 4c33ac6142..26a5e3bb7c 100644
      using Web::Gamepad::SharedGamepadStateBuffer;
  
      if (!TRY(decoder.decode<bool>()))
-diff --git a/Libraries/LibWebCommon/Gamepad/GamepadStateBuffer.h b/Libraries/LibWebCommon/Gamepad/GamepadStateBuffer.h
-index 185b98f6b0..e68b882de0 100644
---- a/Libraries/LibWebCommon/Gamepad/GamepadStateBuffer.h
-+++ b/Libraries/LibWebCommon/Gamepad/GamepadStateBuffer.h
+diff -ruN A/Libraries/LibWebCommon/Gamepad/GamepadStateBuffer.h B/Libraries/LibWebCommon/Gamepad/GamepadStateBuffer.h
+--- A/Libraries/LibWebCommon/Gamepad/GamepadStateBuffer.h	2026-11-25 08:05:41.000000000 +0100
++++ B/Libraries/LibWebCommon/Gamepad/GamepadStateBuffer.h	2026-12-07 00:10:44.546534968 +0100
 @@ -11,7 +11,7 @@
  #include <LibIPC/Forward.h>
  #include <LibWebCommon/Export.h>
@@ -1301,7 +1258,7 @@ index 185b98f6b0..e68b882de0 100644
  #    include <LibCore/MachPort.h>
  #endif
  
-@@ -34,7 +34,7 @@ public:
+@@ -34,7 +34,7 @@
      SharedGamepadStateBuffer const* data() const;
  
  private:
@@ -1310,10 +1267,9 @@ index 185b98f6b0..e68b882de0 100644
      GamepadStateBuffer(Core::MachPort memory_entry, SharedGamepadStateBuffer const* data);
  
      void unmap();
-diff --git a/Libraries/LibWebView/Application.cpp b/Libraries/LibWebView/Application.cpp
-index 88290113da..dc68965417 100644
---- a/Libraries/LibWebView/Application.cpp
-+++ b/Libraries/LibWebView/Application.cpp
+diff -ruN A/Libraries/LibWebView/Application.cpp B/Libraries/LibWebView/Application.cpp
+--- A/Libraries/LibWebView/Application.cpp	2026-11-25 08:05:41.000000000 +0100
++++ B/Libraries/LibWebView/Application.cpp	2026-12-07 00:10:44.546796227 +0100
 @@ -91,7 +91,7 @@
  #    include <LibWebView/TerminalWebView.h>
  #endif
@@ -1323,7 +1279,7 @@ index 88290113da..dc68965417 100644
  #    include <LibIPC/MachBootstrapListener.h>
  #    include <LibIPC/Transport.h>
  #    include <LibIPC/TransportBootstrapMach.h>
-@@ -231,7 +231,7 @@ Application::~Application()
+@@ -231,7 +231,7 @@
          Core::EventLoop::unregister_signal(handler);
  #endif
  
@@ -1332,7 +1288,7 @@ index 88290113da..dc68965417 100644
      // Stop bootstrap callbacks before destroying the state they use.
      m_mach_port_server.clear();
  #endif
-@@ -463,7 +463,7 @@ ErrorOr<void> Application::initialize(Main::Arguments const& arguments)
+@@ -463,7 +463,7 @@
      args_parser.add_option(profile_process, "Profile the given process name (WebContent, RequestServer, etc.)", "profile-process", 0, "process-name");
      args_parser.add_option(profile_tool, "Select the profiler to use: 'callgrind' (default) or 'cpu'", "profile-tool", 0, "tool");
      args_parser.add_option(profile_output, "Write CPU profiler output to the given path", "profile-output", 0, "path");
@@ -1341,7 +1297,7 @@ index 88290113da..dc68965417 100644
      args_parser.add_option(webdriver_browser_endpoint, "Mach server name for the browser's WebDriver IPC", "webdriver-browser-mach-server-name", 0, "name", Core::ArgsParser::OptionHideMode::CommandLineAndMarkdown);
  #else
      args_parser.add_option(webdriver_browser_endpoint, "Path to WebDriver IPC for the browser", "webdriver-browser-path", 0, "path", Core::ArgsParser::OptionHideMode::CommandLineAndMarkdown);
-@@ -834,7 +834,7 @@ ErrorOr<void> Application::create_profile([[maybe_unused]] Optional<StringView>
+@@ -834,7 +834,7 @@
  
  void Application::create_mach_port_server([[maybe_unused]] ByteString const& profile_identity)
  {
@@ -1350,7 +1306,7 @@ index 88290113da..dc68965417 100644
      auto mach_process_name = ByteString::formatted("Ladybird-{}", profile_identity);
      m_mach_port_server = make<IPC::MachBootstrapListener>(mach_server_name_for_process(mach_process_name, Core::System::getpid()));
      set_mach_server_name(m_mach_port_server->server_port_name());
-@@ -2632,7 +2632,7 @@ void Application::set_process_task_name_port(pid_t pid, Core::MachPort&& port)
+@@ -2632,7 +2632,7 @@
  }
  #endif
  
@@ -1359,7 +1315,7 @@ index 88290113da..dc68965417 100644
  void Application::set_browser_process_transport_handler(Function<void(NonnullOwnPtr<IPC::Transport>)> handler)
  {
      m_on_browser_process_transport = move(handler);
-@@ -2646,7 +2646,7 @@ Optional<Process&> Application::find_process(pid_t pid)
+@@ -2646,7 +2646,7 @@
  
  void Application::process_did_exit(Process&& process, Optional<int>)
  {
@@ -1368,10 +1324,9 @@ index 88290113da..dc68965417 100644
      // A helper that exits before it fetches its transport leaves its ports registered. Holding them would keep the
      // other end of the transport from noticing that the helper is gone.
      m_transport_bootstrap_server.unregister_child_transport(process.pid());
-diff --git a/Libraries/LibWebView/Application.h b/Libraries/LibWebView/Application.h
-index c405b53486..0e3d72b9f6 100644
---- a/Libraries/LibWebView/Application.h
-+++ b/Libraries/LibWebView/Application.h
+diff -ruN A/Libraries/LibWebView/Application.h B/Libraries/LibWebView/Application.h
+--- A/Libraries/LibWebView/Application.h	2026-11-25 08:05:41.000000000 +0100
++++ B/Libraries/LibWebView/Application.h	2026-12-07 00:10:44.547031851 +0100
 @@ -65,7 +65,7 @@
  #include <LibWebView/WebDriverSessionConfig.h>
  #include <RequestServer/SiteBinding.h>
@@ -1381,7 +1336,7 @@ index c405b53486..0e3d72b9f6 100644
  #    include <LibIPC/TransportBootstrapMach.h>
  #endif
  
-@@ -235,7 +235,7 @@ public:
+@@ -235,7 +235,7 @@
      static IPC::HandleBrokerServer& handle_broker_server() { return *the().m_handle_broker_server; }
  #endif
  
@@ -1390,7 +1345,7 @@ index c405b53486..0e3d72b9f6 100644
      static IPC::TransportBootstrapMachServer& transport_bootstrap_server() { return the().m_transport_bootstrap_server; }
      void set_browser_process_transport_handler(Function<void(NonnullOwnPtr<IPC::Transport>)> handler);
  #endif
-@@ -752,7 +752,7 @@ private:
+@@ -752,7 +752,7 @@
  
      FileDownloader m_file_downloader;
  
@@ -1399,10 +1354,9 @@ index c405b53486..0e3d72b9f6 100644
      OwnPtr<IPC::MachBootstrapListener> m_mach_port_server;
      IPC::TransportBootstrapMachServer m_transport_bootstrap_server;
      Function<void(NonnullOwnPtr<IPC::Transport>)> m_on_browser_process_transport;
-diff --git a/Libraries/LibWebView/BrowserProcess.cpp b/Libraries/LibWebView/BrowserProcess.cpp
-index 9b371a0160..5b10a1a20d 100644
---- a/Libraries/LibWebView/BrowserProcess.cpp
-+++ b/Libraries/LibWebView/BrowserProcess.cpp
+diff -ruN A/Libraries/LibWebView/BrowserProcess.cpp B/Libraries/LibWebView/BrowserProcess.cpp
+--- A/Libraries/LibWebView/BrowserProcess.cpp	2026-11-25 08:05:41.000000000 +0100
++++ B/Libraries/LibWebView/BrowserProcess.cpp	2026-12-07 00:10:44.547117375 +0100
 @@ -13,7 +13,7 @@
  #include <LibFileSystem/FileSystem.h>
  #include <LibIPC/ConnectionToServer.h>
@@ -1421,7 +1375,7 @@ index 9b371a0160..5b10a1a20d 100644
  #    include <sys/proc.h>
  #    include <sys/sysctl.h>
  #endif
-@@ -58,7 +58,7 @@ static Optional<UnixDateTime> start_time_of_browser_with(StringView pid_path)
+@@ -58,7 +58,7 @@
      auto pid_file_status = Core::File::stat(pid_path);
      if (pid_file_status.is_error())
          return {};
@@ -1430,7 +1384,7 @@ index 9b371a0160..5b10a1a20d 100644
      return UnixDateTime::from_unix_timespec(pid_file_status.value().st_mtimespec);
  #elif !defined(AK_OS_WINDOWS)
      return UnixDateTime::from_unix_timespec(pid_file_status.value().st_mtim);
-@@ -103,7 +103,7 @@ static bool process_is_gone(pid_t pid)
+@@ -103,7 +103,7 @@
          return true;
  
      // NB: A process that has ended keeps its PID until its parent takes note, and a parent that is stuck never does.
@@ -1439,7 +1393,7 @@ index 9b371a0160..5b10a1a20d 100644
      struct kinfo_proc info {};
      size_t size = sizeof(info);
      int name[] = { CTL_KERN, KERN_PROC, KERN_PROC_PID, pid };
-@@ -122,7 +122,7 @@ static bool process_is_gone(pid_t pid)
+@@ -122,7 +122,7 @@
      return false;
  }
  
@@ -1448,7 +1402,7 @@ index 9b371a0160..5b10a1a20d 100644
  // Whether the process with this PID was there when the file was written. A browser writes its PID file after it
  // starts, so a process that started later only got the PID of a browser that is gone. We only say yes when we know.
  static bool process_may_have_written_file(pid_t pid, StringView path)
-@@ -141,7 +141,7 @@ static bool process_may_have_written_file(pid_t pid, StringView path)
+@@ -141,7 +141,7 @@
  }
  #    endif
  
@@ -1457,7 +1411,7 @@ index 9b371a0160..5b10a1a20d 100644
  // Whether the process with this PID can be a browser, as far as we can tell. A process that runs another program is
  // not, and only got the PID of a browser that is gone.
  static bool process_may_be_a_browser([[maybe_unused]] pid_t pid)
-@@ -285,7 +285,7 @@ ErrorOr<BrowserProcess::ProcessDisposition> BrowserProcess::connect(Vector<ByteS
+@@ -285,7 +285,7 @@
          auto timeout = user_wants_to_replace_browser
              ? replaced_browser_handover_timeout
              : max(handover_timeout, remaining_startup_time_of_browser(start_time));
@@ -1466,7 +1420,7 @@ index 9b371a0160..5b10a1a20d 100644
          auto result = TRY(connect_as_client(*pid, raw_urls, new_window, profile_identity, timeout));
  #else
          auto result_or_error = connect_as_client(socket_path, raw_urls, new_window, timeout);
-@@ -313,7 +313,7 @@ ErrorOr<BrowserProcess::ProcessDisposition> BrowserProcess::connect(Vector<ByteS
+@@ -313,7 +313,7 @@
          if (result.handover == Handover::Done)
              return ProcessDisposition::ExitProcess;
  
@@ -1475,7 +1429,7 @@ index 9b371a0160..5b10a1a20d 100644
          // NB: A browser that is ending lets go of its Mach server a while before it removes its PID file. So a process
          //     that is in the PID file without a server may be that browser, and it gets a moment to end. One that is
          //     still there after that has the profile and cannot be reached, like an unresponsive browser. A process
-@@ -365,7 +365,7 @@ ErrorOr<BrowserProcess::ProcessDisposition> BrowserProcess::connect(Vector<ByteS
+@@ -365,7 +365,7 @@
              return removal.release_error();
      }
  
@@ -1484,7 +1438,7 @@ index 9b371a0160..5b10a1a20d 100644
      TRY(connect_as_server());
  #else
      TRY(connect_as_server(socket_path));
-@@ -408,7 +408,7 @@ static BrowserProcess::Handover hand_over(UIProcessClient& client, Vector<ByteSt
+@@ -408,7 +408,7 @@
      return BrowserProcess::Handover::BrowserIsGone;
  }
  
@@ -1493,7 +1447,7 @@ index 9b371a0160..5b10a1a20d 100644
  ErrorOr<BrowserProcess::HandoverResult> BrowserProcess::connect_as_client(pid_t pid, Vector<ByteString> const& raw_urls, NewWindow new_window, StringView profile_identity, AK::Duration handover_timeout)
  {
      // NB: Only the browser of this profile with this PID has a server of this name. A PID file that an earlier browser
-@@ -457,7 +457,7 @@ ErrorOr<BrowserProcess::HandoverResult> BrowserProcess::connect_as_client(ByteSt
+@@ -457,7 +457,7 @@
  }
  #endif
  
@@ -1502,7 +1456,7 @@ index 9b371a0160..5b10a1a20d 100644
  ErrorOr<void> BrowserProcess::connect_as_server()
  {
      Application::the().set_browser_process_transport_handler([this](auto transport) {
-@@ -503,7 +503,7 @@ void BrowserProcess::accept_transport(NonnullOwnPtr<IPC::Transport> transport)
+@@ -503,7 +503,7 @@
  
  BrowserProcess::~BrowserProcess()
  {
@@ -1511,11 +1465,10 @@ index 9b371a0160..5b10a1a20d 100644
      Application::the().set_browser_process_transport_handler({});
  #endif
  
-diff --git a/Libraries/LibWebView/BrowserProcess.h b/Libraries/LibWebView/BrowserProcess.h
-index b52a09f39e..b903151859 100644
---- a/Libraries/LibWebView/BrowserProcess.h
-+++ b/Libraries/LibWebView/BrowserProcess.h
-@@ -84,7 +84,7 @@ private:
+diff -ruN A/Libraries/LibWebView/BrowserProcess.h B/Libraries/LibWebView/BrowserProcess.h
+--- A/Libraries/LibWebView/BrowserProcess.h	2026-11-25 08:05:41.000000000 +0100
++++ B/Libraries/LibWebView/BrowserProcess.h	2026-12-07 00:10:44.547185281 +0100
+@@ -84,7 +84,7 @@
          // The process that was found to be the browser, which is not taken from the PID file alone.
          Optional<pid_t> browser_pid {};
      };
@@ -1524,11 +1477,10 @@ index b52a09f39e..b903151859 100644
      ErrorOr<HandoverResult> connect_as_client(pid_t pid, Vector<ByteString> const& raw_urls, NewWindow new_window, StringView profile_identity, AK::Duration handover_timeout);
      ErrorOr<void> connect_as_server();
  #else
-diff --git a/Libraries/LibWebView/CrashReportStore.cpp b/Libraries/LibWebView/CrashReportStore.cpp
-index 99c06bbb3c..798d4bc188 100644
---- a/Libraries/LibWebView/CrashReportStore.cpp
-+++ b/Libraries/LibWebView/CrashReportStore.cpp
-@@ -189,7 +189,7 @@ static void remove_website(Core::Directory const& directory, StringView report_n
+diff -ruN A/Libraries/LibWebView/CrashReportStore.cpp B/Libraries/LibWebView/CrashReportStore.cpp
+--- A/Libraries/LibWebView/CrashReportStore.cpp	2026-11-25 08:05:41.000000000 +0100
++++ B/Libraries/LibWebView/CrashReportStore.cpp	2026-12-07 00:10:44.547229702 +0100
+@@ -189,7 +189,7 @@
  
  static timespec modified_time(struct stat const& status)
  {
@@ -1537,7 +1489,7 @@ index 99c06bbb3c..798d4bc188 100644
      return status.st_mtimespec;
  #    else
      return status.st_mtim;
-@@ -526,7 +526,7 @@ ErrorOr<void> CrashReportStore::initialize_browser_crash_handler()
+@@ -526,7 +526,7 @@
  static ErrorOr<void> open_with_system_handler(ByteString const& path)
  {
      Vector<ByteString> arguments { path };
@@ -1546,10 +1498,9 @@ index 99c06bbb3c..798d4bc188 100644
      TRY(Core::Process::spawn("/usr/bin/open"sv, arguments));
  #    else
      TRY(Core::Process::spawn({
-diff --git a/Libraries/LibWebView/FontService.cpp b/Libraries/LibWebView/FontService.cpp
-index e396d21c42..275542e2f9 100644
---- a/Libraries/LibWebView/FontService.cpp
-+++ b/Libraries/LibWebView/FontService.cpp
+diff -ruN A/Libraries/LibWebView/FontService.cpp B/Libraries/LibWebView/FontService.cpp
+--- A/Libraries/LibWebView/FontService.cpp	2026-11-25 08:05:41.000000000 +0100
++++ B/Libraries/LibWebView/FontService.cpp	2026-12-07 00:10:44.547289390 +0100
 @@ -13,7 +13,7 @@
  #include <LibGfx/Font/PathFontProvider.h>
  #include <LibWebView/FontService.h>
@@ -1559,7 +1510,7 @@ index e396d21c42..275542e2f9 100644
  #    include <LibGfx/Font/TypefaceCoreText.h>
  #endif
  
-@@ -106,7 +106,7 @@ ErrorOr<void> FontService::build_catalog()
+@@ -106,7 +106,7 @@
              // A face without a family name cannot be matched.
              if (typeface->family().is_empty())
                  return;
@@ -1568,10 +1519,9 @@ index e396d21c42..275542e2f9 100644
              // The compositor draws the faces of installed fonts with CoreText, which does not load every face that
              // HarfBuzz reads, such as one with hvgl outlines.
              if (!Gfx::core_text_accepts_font_data(*typeface->font_data_backing(), ttc_index))
-diff --git a/Libraries/LibWebView/Process.cpp b/Libraries/LibWebView/Process.cpp
-index 9d19a4fafa..d146a09daf 100644
---- a/Libraries/LibWebView/Process.cpp
-+++ b/Libraries/LibWebView/Process.cpp
+diff -ruN A/Libraries/LibWebView/Process.cpp B/Libraries/LibWebView/Process.cpp
+--- A/Libraries/LibWebView/Process.cpp	2026-11-25 08:05:41.000000000 +0100
++++ B/Libraries/LibWebView/Process.cpp	2026-12-07 00:10:44.547345017 +0100
 @@ -21,11 +21,13 @@
  
  #include <fcntl.h>
@@ -1588,7 +1538,7 @@ index 9d19a4fafa..d146a09daf 100644
  
  #if defined(AK_OS_WINDOWS)
  #    include <AK/Windows.h>
-@@ -75,7 +77,7 @@ Process::~Process()
+@@ -75,7 +77,7 @@
      // NB: A helper that never made it into the ProcessManager would run on untracked, so it is ended instead.
      if (m_process.has_value() && m_child_id == 0) {
          (void)Core::Process::terminate_process(m_pid, Core::Process::TerminationMode::Forceful);
@@ -1597,7 +1547,7 @@ index 9d19a4fafa..d146a09daf 100644
          Application::transport_bootstrap_server().unregister_child_transport(m_pid);
  #endif
      }
-@@ -106,6 +108,11 @@ Vector<ByteString> Process::helper_process_environment(ProcessType type)
+@@ -106,6 +108,11 @@
          "FONTCONFIG_FILE"sv,
          "FONTCONFIG_PATH"sv,
          "__CF_USER_TEXT_ENCODING"sv,
@@ -1609,7 +1559,7 @@ index 9d19a4fafa..d146a09daf 100644
      };
      static constexpr Array allowed_prefixes {
          "ASAN_"sv,
-@@ -207,7 +214,7 @@ static void apply_helper_spawn_options([[maybe_unused]] ProcessType type, Core::
+@@ -207,7 +214,7 @@
      // Ctrl+C in the terminal that the Browser was started from must reach only the Browser, which ends its helpers once
      // it has quit. A helper that died of it first would look like a crash to a Browser that is still running.
      spawn_options.new_process_group = true;
@@ -1618,7 +1568,7 @@ index 9d19a4fafa..d146a09daf 100644
      spawn_options.environment = Process::helper_process_environment(type);
  #endif
  
-@@ -260,12 +267,12 @@ ErrorOr<Process::ProcessAndIPCTransport> Process::spawn_and_connect_to_process(P
+@@ -260,12 +267,12 @@
          if (!process.has_value())
              return;
          (void)Core::Process::terminate_process(process->pid(), Core::Process::TerminationMode::Forceful);
@@ -1633,7 +1583,7 @@ index 9d19a4fafa..d146a09daf 100644
      auto port_a_recv = TRY(Core::MachPort::create_with_right(Core::MachPort::PortRight::Receive));
      auto port_a_send = TRY(port_a_recv.insert_right(Core::MachPort::MessageRight::MakeSend));
      auto port_b_recv = TRY(Core::MachPort::create_with_right(Core::MachPort::PortRight::Receive));
-@@ -276,7 +283,9 @@ ErrorOr<Process::ProcessAndIPCTransport> Process::spawn_and_connect_to_process(P
+@@ -276,7 +283,9 @@
  
      MutexLocker child_registration_locker(Application::transport_bootstrap_server().child_registration_lock());
      process = TRY(Core::Process::spawn(spawn_options));
@@ -1643,10 +1593,9 @@ index 9d19a4fafa..d146a09daf 100644
  
      Application::transport_bootstrap_server().register_child_transport(process->pid(), IPC::TransportBootstrapMachPorts { move(port_b_recv), move(port_a_send) });
  
-diff --git a/Libraries/LibWebView/WebDriverBrowserConnection.cpp b/Libraries/LibWebView/WebDriverBrowserConnection.cpp
-index 30067536f0..e402a94cee 100644
---- a/Libraries/LibWebView/WebDriverBrowserConnection.cpp
-+++ b/Libraries/LibWebView/WebDriverBrowserConnection.cpp
+diff -ruN A/Libraries/LibWebView/WebDriverBrowserConnection.cpp B/Libraries/LibWebView/WebDriverBrowserConnection.cpp
+--- A/Libraries/LibWebView/WebDriverBrowserConnection.cpp	2026-11-25 08:05:41.000000000 +0100
++++ B/Libraries/LibWebView/WebDriverBrowserConnection.cpp	2026-12-07 00:10:44.547404816 +0100
 @@ -10,7 +10,7 @@
  #include <LibWebView/PermissionManager.h>
  #include <LibWebView/ViewImplementation.h>
@@ -1656,7 +1605,7 @@ index 30067536f0..e402a94cee 100644
  #    include <LibIPC/TransportBootstrapMach.h>
  #else
  #    include <LibCore/Socket.h>
-@@ -20,7 +20,7 @@ namespace WebView {
+@@ -20,7 +20,7 @@
  
  ErrorOr<NonnullRefPtr<WebDriverBrowserConnection>> WebDriverBrowserConnection::connect(ByteString const& webdriver_endpoint)
  {
@@ -1665,10 +1614,9 @@ index 30067536f0..e402a94cee 100644
      auto transport_ports = TRY(IPC::bootstrap_transport_from_mach_server(webdriver_endpoint));
      auto transport = make<IPC::Transport>(move(transport_ports.receive_right), move(transport_ports.send_right));
  #else
-diff --git a/Services/WebContent/WebDriverConnection.cpp b/Services/WebContent/WebDriverConnection.cpp
-index 808654bf69..eb4fee05d4 100644
---- a/Services/WebContent/WebDriverConnection.cpp
-+++ b/Services/WebContent/WebDriverConnection.cpp
+diff -ruN A/Services/WebContent/WebDriverConnection.cpp B/Services/WebContent/WebDriverConnection.cpp
+--- A/Services/WebContent/WebDriverConnection.cpp	2026-11-25 08:05:41.000000000 +0100
++++ B/Services/WebContent/WebDriverConnection.cpp	2026-12-07 00:10:44.547617309 +0100
 @@ -19,7 +19,7 @@
  #include <AK/Vector.h>
  #include <LibCore/EventLoop.h>
