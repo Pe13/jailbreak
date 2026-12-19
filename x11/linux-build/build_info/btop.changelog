@@ -1,3 +1,13 @@
+btop (1.4.8+ios6) iphoneos-arm64-rootless; urgency=medium
+
+  * Built against the private libc++ 23 headers (cxx-modern-libcxx.mk) over
+    the system libc++, as kwin is. Upstream's std::expected, views::split and
+    ranges::to code is used as it is; the former patch 0001 that rewrote it
+    for the SDK's libc++ 15 headers is gone. Its sensor guard hunks stay, as
+    the new patch 0001.
+
+ -- Xios <root@localhost>  Sun, 06 Dec 2026 18:00:00 +0100
+
 btop (1.4.8+ios5) iphoneos-arm64-rootless; urgency=medium
 
   * Keys tapped quickly were lost: the drawing thread often starts later than

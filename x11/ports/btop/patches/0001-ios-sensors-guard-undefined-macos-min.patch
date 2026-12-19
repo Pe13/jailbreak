@@ -1,0 +1,79 @@
+Subject: build the IOHID thermal sensor code on iOS
+
+btop guards its sensor code with `__MAC_OS_X_VERSION_MIN_REQUIRED > 101504`. The iOS SDK leaves that macro
+undefined, so the guard was false and no temperatures were read. Treat undefined as new enough.
+Upstream code (1.4.8). Split from the former patch 0001, whose libc++ 15 rewrite is gone: btop now builds
+against the private libc++ 23 headers (cxx-modern-libcxx.mk).
+
+diff -ruN a/src/osx/btop_collect.cpp b/src/osx/btop_collect.cpp
+--- a/src/osx/btop_collect.cpp	2026-11-23 22:28:59.643950231 +0100
++++ b/src/osx/btop_collect.cpp	2026-11-23 22:32:38.447330940 +0100
+@@ -48,7 +48,7 @@
+ #include <stdexcept>
+ #include <utility>
+ 
+-#if __MAC_OS_X_VERSION_MIN_REQUIRED > 101504
++#if !defined(__MAC_OS_X_VERSION_MIN_REQUIRED) || __MAC_OS_X_VERSION_MIN_REQUIRED > 101504 // iOS leaves the macro undefined
+ #include "sensors.hpp"
+ #endif
+ #include "smc.hpp"
+@@ -345,7 +345,7 @@
+ 
+ 		//? Read GPU temperature via IOHIDEventSystem thermal sensors
+ 		static long long get_gpu_temp_iohid() {
+-			#if __MAC_OS_X_VERSION_MIN_REQUIRED > 101504
++			#if !defined(__MAC_OS_X_VERSION_MIN_REQUIRED) || __MAC_OS_X_VERSION_MIN_REQUIRED > 101504 // iOS leaves the macro undefined
+ 			constexpr int kHIDPage_AppleVendor = 0xff00;
+ 			constexpr int kHIDUsage_TemperatureSensor = 5;
+ 			constexpr int64_t kIOHIDEventTypeTemperature = 15;
+@@ -778,7 +778,7 @@
+ 		Logger::debug("get_sensors(): show_coretemp={} check_temp={}", Config::getB("show_coretemp"), Config::getB("check_temp"));
+ 		got_sensors = false;
+ 		if (Config::getB("show_coretemp") and Config::getB("check_temp")) {
+-#if __MAC_OS_X_VERSION_MIN_REQUIRED > 101504
++#if !defined(__MAC_OS_X_VERSION_MIN_REQUIRED) || __MAC_OS_X_VERSION_MIN_REQUIRED > 101504 // iOS leaves the macro undefined
+ 			ThermalSensors sensors;
+ 			std::vector<long long> core_temps;
+ 			if (sensors.getSensors(core_temps) > 0) {
+@@ -814,7 +814,7 @@
+ 					// ignore, we don't have temp (common in VMs)
+ 					got_sensors = false;
+ 				}
+-#if __MAC_OS_X_VERSION_MIN_REQUIRED > 101504
++#if !defined(__MAC_OS_X_VERSION_MIN_REQUIRED) || __MAC_OS_X_VERSION_MIN_REQUIRED > 101504 // iOS leaves the macro undefined
+ 			}
+ #endif
+ 		}
+@@ -831,7 +831,7 @@
+ 		SensorResult result;
+ 		try {
+ 			if (macM1) {
+-#if __MAC_OS_X_VERSION_MIN_REQUIRED > 101504
++#if !defined(__MAC_OS_X_VERSION_MIN_REQUIRED) || __MAC_OS_X_VERSION_MIN_REQUIRED > 101504 // iOS leaves the macro undefined
+ 				ThermalSensors sensors;
+ 				result.package_temp = sensors.getSensors(result.core_temps);
+ 				result.valid = true;
+diff -ruN a/src/osx/sensors.cpp b/src/osx/sensors.cpp
+--- a/src/osx/sensors.cpp	2026-11-23 22:28:59.643984533 +0100
++++ b/src/osx/sensors.cpp	2026-11-23 22:32:38.446852492 +0100
+@@ -17,7 +17,7 @@
+ */
+ 
+ #include <Availability.h>
+-#if __MAC_OS_X_VERSION_MIN_REQUIRED > 101504
++#if !defined(__MAC_OS_X_VERSION_MIN_REQUIRED) || __MAC_OS_X_VERSION_MIN_REQUIRED > 101504 // iOS leaves the macro undefined
+ #include "sensors.hpp"
+ 
+ #include <CoreFoundation/CoreFoundation.h>
+diff -ruN a/src/osx/sensors.hpp b/src/osx/sensors.hpp
+--- a/src/osx/sensors.hpp	2026-11-23 22:28:59.643996706 +0100
++++ b/src/osx/sensors.hpp	2026-11-23 22:32:38.446905746 +0100
+@@ -19,7 +19,7 @@
+ #include <vector>
+ 
+ #include <Availability.h>
+-#if __MAC_OS_X_VERSION_MIN_REQUIRED > 101504
++#if !defined(__MAC_OS_X_VERSION_MIN_REQUIRED) || __MAC_OS_X_VERSION_MIN_REQUIRED > 101504 // iOS leaves the macro undefined
+ 
+ namespace Cpu {
+ 	class ThermalSensors {
