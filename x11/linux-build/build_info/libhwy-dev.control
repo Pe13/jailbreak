@@ -1,0 +1,10 @@
+Package: libhwy-dev
+Version: @DEB_HIGHWAY_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Depends: libhwy1 (= @DEB_HIGHWAY_V@)
+Section: Development
+Priority: optional
+Homepage: https://github.com/google/highway
+Description: portable SIMD library (Highway) - development files
+ Headers, pkg-config and CMake files for Highway.

@@ -1,0 +1,5 @@
+libhwy1 (1.4.0+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * First packaging of Highway 1.4.0 for Xios (ROADMAP R29, dependency of libjxl).
+
+ -- Xios <root@localhost>  Tue, 08 Dec 2026 14:00:00 +0100
