@@ -1,0 +1,10 @@
+gnome-terminal (3.52.4+ios2) iphoneos-arm64-rootless; urgency=medium
+
+  * The package ships org.gnome.Terminal.gschema.xml but had no postinst, so the schema was only registered when some other
+    package happened to run glib-compile-schemas (a fresh install would fail with
+    "Settings schema ... is not installed"). A postinst now compiles the schema
+    directory (same script as papers).
+  * No earlier changelog entries exist for this package (+ios1).
+  * Not yet tested on the iPad.
+
+ -- Xios <root@localhost>  Sat, 05 Dec 2026 19:30:00 +0100
