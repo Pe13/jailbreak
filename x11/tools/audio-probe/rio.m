@@ -1,7 +1,8 @@
 /* rio: play a click train straight through RemoteIO from a plain process (no PulseAudio),
  * to find out what a desktop app could get by owning its own audio session.
  *
- *   rio <seconds> <click-spacing-s> [io-buffer-ms] [flags]    flags: after (ask after setActive), rec (PlayAndRecord), meas (Measurement mode), rate (ask 48000 Hz)
+ *   rio <seconds> <click-spacing-s> [io-buffer-ms] [flags]    flags: after (ask after setActive), rec (PlayAndRecord), meas (Measurement mode), rate (ask 48000 Hz),
+ *        mix (MixWithOthers: share the output with xios-audiod instead of interrupting it)
  *
  * Prints "click <monotonic-seconds>" when a click is handed to RemoteIO, and the IO buffer
  * iOS granted. Pair it with `audio-probe detect xios_mic <seconds>` (same monotonic clock).
@@ -33,7 +34,7 @@ int main(int argc,char**argv){
   @autoreleasepool {
     AVAudioSession*s=[AVAudioSession sharedInstance]; NSError*e=nil;
     BOOL rec=strstr(fl,"rec")!=NULL;
-    if(![s setCategory:rec?AVAudioSessionCategoryPlayAndRecord:AVAudioSessionCategoryPlayback mode:strstr(fl,"meas")?AVAudioSessionModeMeasurement:AVAudioSessionModeDefault options:0 error:&e]){ printf("setCategory: %s\n",e.localizedDescription.UTF8String); return 2; }
+    if(![s setCategory:rec?AVAudioSessionCategoryPlayAndRecord:AVAudioSessionCategoryPlayback mode:strstr(fl,"meas")?AVAudioSessionModeMeasurement:AVAudioSessionModeDefault options:strstr(fl,"mix")?AVAudioSessionCategoryOptionMixWithOthers:0 error:&e]){ printf("setCategory: %s\n",e.localizedDescription.UTF8String); return 2; }
     if(strstr(fl,"rate")) [s setPreferredSampleRate:48000 error:nil];
     if(!strstr(fl,"after")) [s setPreferredIOBufferDuration:iob error:nil];
     if(![s setActive:YES error:&e]){ printf("setActive: %s\n",e.localizedDescription.UTF8String); return 3; }

@@ -9,6 +9,9 @@
  *   audio-probe detect <in-dev> <seconds> <frames> <suggested-ms>      print onset times (pair with rio.m)
  *   audio-probe rec   <in-dev>  <seconds> <frames> <suggested-ms>      input only: frames delivered per wall second
  *   audio-probe ios [seconds]                                          play the tone through the iOS RemoteIO host
+ *   audio-probe once [buffers] [complete|abort] [runs]                 iOS host: the callback ends the stream after
+ *        <buffers> (default 188 = 1 s at 256); checks Pa_IsStreamActive drops, the finished callback fires
+ *        once and the callback is not called again; then Pa_StopStream, and again for <runs> (default 2)
  *
  * XIOS_PROBE_THR lowers the click detection floor (default 0.02, always at least 4x the noise peak).
  * rt writes to the "xios" sink unless XIOS_PROBE_OUT names another (for example xios.cue).
@@ -106,10 +109,19 @@ static int det_cb(const void*in,void*out,unsigned long n,const PaStreamCallbackT
   }
   s->pos+=n; return paContinue; }
 
+/* once: the tone, ending the stream after s->spacing buffers with paComplete or paAbort. */
+typedef struct { S s; unsigned long limit; int ret; volatile int finished; volatile double t_last, t_fin; volatile unsigned long after; } O;
+static int once_cb(const void*in,void*out,unsigned long n,const PaStreamCallbackTimeInfo*t,PaStreamCallbackFlags f,void*u){
+  O*o=u; if(o->s.cbs>=o->limit){ o->after++; }
+  play_cb(in,out,n,t,f,&o->s); o->t_last=now();
+  return o->s.cbs>=o->limit? o->ret : paContinue; }
+static void once_fin(void*u){ O*o=u; o->finished++; o->t_fin=now(); }
+
 static int cmp(const void*a,const void*b){ double x=*(double*)a,y=*(double*)b; return (x>y)-(x<y); }
 
 int main(int argc,char**argv){
   if(argc<2){ fprintf(stderr,"usage: see source\n"); return 1; }
+  setvbuf(stdout,NULL,_IOLBF,0); /* results reach a log file even if a later stop hangs */
   PaError e=Pa_Initialize(); if(e){ printf("init: %s\n",Pa_GetErrorText(e)); return 1; }
   const char*cmd=argv[1];
   if(!strcmp(cmd,"list")){
@@ -123,6 +135,29 @@ int main(int argc,char**argv){
     printf("iOS host open: %s\n",e?Pa_GetErrorText(e):"ok");
     if(!e){ e=Pa_StartStream(st); printf("iOS host start: %s\n",e?Pa_GetErrorText(e):"ok"); if(!e){ int ms=argc>2?atoi(argv[2])*1000:1500; Pa_Sleep(ms); printf("callbacks in %d ms: %lu\n",ms,s.cbs); Pa_StopStream(st);} Pa_CloseStream(st);} 
     return 0; }
+  if(!strcmp(cmd,"once")){
+    PaHostApiIndex h=Pa_HostApiTypeIdToHostApiIndex(paCoreAudio); if(h<0){ printf("no iOS host\n"); return 2; }
+    PaStreamParameters p={0}; p.device=Pa_GetHostApiInfo(h)->defaultOutputDevice; p.channelCount=2; p.sampleFormat=paFloat32; p.suggestedLatency=0.01;
+    O o={0}; o.limit=argc>2?strtoul(argv[2],0,10):188; o.ret=(argc>3&&!strcmp(argv[3],"abort"))?paAbort:paComplete;
+    int runs=argc>4?atoi(argv[4]):2, bad=0; PaStream*st;
+    e=Pa_OpenStream(&st,NULL,&p,48000,256,paNoFlag,once_cb,&o); if(e){ printf("open: %s\n",Pa_GetErrorText(e)); return 1; }
+    Pa_SetStreamFinishedCallback(st,once_fin);
+    for(int r=0;r<runs;r++){
+      memset(&o.s,0,sizeof o.s); o.finished=0; o.after=0; o.t_last=o.t_fin=0;
+      double t0=now(); e=Pa_StartStream(st); if(e){ printf("start: %s\n",Pa_GetErrorText(e)); return 1; }
+      double t_inactive=0; while(now()-t0 < o.limit*256/48000.0+3.0){ if(!Pa_IsStreamActive(st)){ t_inactive=now(); break; } Pa_Sleep(1); }
+      Pa_Sleep(300); /* would the callback run again? */
+      unsigned long cbs=o.s.cbs, after=o.after; int fin=o.finished, active=Pa_IsStreamActive(st), stopped=Pa_IsStreamStopped(st);
+      double ts=now(); PaError se=Pa_StopStream(st); double stop_ms=(now()-ts)*1000;
+      int fin2=o.finished;
+      printf("run %d (%s after %lu buffers): callbacks %lu (extra after the end %lu), inactive %s %.1f ms after the last callback, "
+             "finished %d (%.1f ms after it), active %d stopped %d before Pa_StopStream; Pa_StopStream %s %.1f ms, finished after it %d\n",
+             r, o.ret==paAbort?"paAbort":"paComplete", o.limit, cbs, after, t_inactive?"yes":"NO",
+             t_inactive?(t_inactive-o.t_last)*1000:0, fin, o.t_fin?(o.t_fin-o.t_last)*1000:0, active, stopped,
+             se?Pa_GetErrorText(se):"ok", stop_ms, fin2);
+      if(!t_inactive||fin!=1||fin2!=1||after>0||cbs!=o.limit) bad=1;
+    }
+    Pa_CloseStream(st); Pa_Terminate(); printf("%s\n",bad?"FAIL":"PASS"); return bad; }
   if(argc<6){ fprintf(stderr,"usage: see source\n"); return 1; }
   PaHostApiTypeId pul=paPulseAudio;
   S *s=calloc(1,sizeof(S)); s->lcg=12345; s->click_len=144; s->spacing= argc>6?atof(argv[6]):1.0;
