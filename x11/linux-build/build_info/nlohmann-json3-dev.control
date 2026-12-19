@@ -1,0 +1,9 @@
+Package: nlohmann-json3-dev
+Version: @DEB_NLOHMANN_JSON_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Section: Development
+Priority: optional
+Homepage: https://github.com/nlohmann/json
+Description: JSON for Modern C++ (header-only)
+ nlohmann/json headers with CMake config and pkg-config file. No runtime library.
