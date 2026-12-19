@@ -4,9 +4,13 @@ endif
 
 # Signed clients that prove SDL2/SDL3 can create Wayland GLES windows through
 # the Xios ANGLE shim before large game ports are attempted.
+# xios-sdl2 lives in a private directory (sdl2.mk), so the SDL2 client carries an
+# rpath to it ahead of the default /var/jb/usr/lib one that AFTER_BUILD appends.
+# EGL and GLES are linked by path: -lGLESv2 picked mesa's libGLESv2.2.dylib from
+# build_base's usr/lib, which mesa's deb does not install on the iPad.
 
 SUBPROJECTS            += xios-sdl-smoke
-XIOS_SDL_SMOKE_VERSION := 1.0.1
+XIOS_SDL_SMOKE_VERSION := 1.0.4
 DEB_XIOS_SDL_SMOKE_V   ?= $(XIOS_SDL_SMOKE_VERSION)
 
 xios-sdl-smoke-setup: setup
@@ -19,19 +23,22 @@ ifneq ($(wildcard $(BUILD_WORK)/xios-sdl-smoke/.build_complete),)
 xios-sdl-smoke:
 	@echo "Using previously built Xios SDL smoke clients."
 else
-xios-sdl-smoke: xios-sdl-smoke-setup sdl2 sdl3 mesa
+xios-sdl-smoke: xios-sdl-smoke-setup sdl2 sdl3 xios-egl-shim
 	$(CC) $(CFLAGS) \
 		-I$(BUILD_BASE)/var/jb/usr/include \
 		-L$(BUILD_BASE)/var/jb/usr/lib \
+		-Wl,-rpath,$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/xios-sdl2 \
 		-o $(BUILD_WORK)/xios-sdl-smoke/xios-sdl2-smoke \
 		$(BUILD_WORK)/xios-sdl-smoke/xios-sdl2-smoke.c \
-		-lSDL2 -L$(BUILD_BASE)/var/jb/lib/angle -lEGL -lGLESv2
+		-lSDL2 $(BUILD_BASE)$(MEMO_PREFIX)/lib/angle/libEGL.dylib \
+		$(BUILD_BASE)$(MEMO_PREFIX)/lib/angle/libGLESv2.dylib
 	$(CC) $(CFLAGS) \
 		-I$(BUILD_BASE)/var/jb/usr/include \
 		-L$(BUILD_BASE)/var/jb/usr/lib \
 		-o $(BUILD_WORK)/xios-sdl-smoke/xios-sdl3-smoke \
 		$(BUILD_WORK)/xios-sdl-smoke/xios-sdl3-smoke.c \
-		-lSDL3 -L$(BUILD_BASE)/var/jb/lib/angle -lEGL -lGLESv2
+		-lSDL3 $(BUILD_BASE)$(MEMO_PREFIX)/lib/angle/libEGL.dylib \
+		$(BUILD_BASE)$(MEMO_PREFIX)/lib/angle/libGLESv2.dylib
 	mkdir -p $(BUILD_STAGE)/xios-sdl-smoke/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/bin
 	cp $(BUILD_WORK)/xios-sdl-smoke/xios-sdl2-smoke \
 		$(BUILD_WORK)/xios-sdl-smoke/xios-sdl3-smoke \

@@ -1,0 +1,19 @@
+xios-sdl-smoke (1.0.4) iphoneos-arm64-rootless; urgency=medium
+
+  * Both clients no longer call SDL_SetMainReady(): xios-sdl2 2.32.10+ios6 and SDL3
+    do not require it. Depends on that xios-sdl2.
+
+ -- Xios <root@localhost>  Tue, 08 Dec 2026 12:33:53 +0100
+
+xios-sdl-smoke (1.0.3) iphoneos-arm64-rootless; urgency=medium
+
+  * xios-sdl2-smoke carries an rpath to /var/jb/usr/lib/xios-sdl2, where the
+    private SDL2 lives. 1.0.1 looked for libSDL2-2.0.0.dylib only in
+    /var/jb/usr/lib and died in dyld on the iPad (checked 2026-12-06).
+  * Both clients link ANGLE's libEGL and libGLESv2 by path. A rebuild with
+    -lGLESv2 picked mesa's libGLESv2.2.dylib from build_base, which is not
+    on the iPad (1.0.2, built and installed for an hour on 2026-12-06, had
+    that fault). The recipe depends on xios-egl-shim instead of mesa.
+  * Earlier versions have no changelog entries.
+
+ -- Xios <root@localhost>  Sun, 06 Dec 2026 16:00:00 +0100
