@@ -2,9 +2,10 @@ ifneq ($(PROCURSUS),1)
 $(error Use the main Makefile)
 endif
 
-# dunst instead of mako: mako hard-requires an sd-bus provider (libsystemd | basu), and basu
-# does not cross-compile to Darwin (see recipes/basu.mk). dunst speaks D-Bus via GDBus (part of
-# GLib) instead — no libdbus, no sd-bus at all; just needs a session bus at runtime.
+# dunst is the notification daemon that needs no sd-bus: mako hard-requires an sd-bus provider
+# (libsystemd | basu); basu builds now (recipes/basu.mk) and mako.mk uses it, but dunst speaks
+# D-Bus via GDBus (part of GLib) instead — no libdbus, no sd-bus at all; just needs a session
+# bus at runtime. Both claim org.freedesktop.Notifications, so run only one.
 #
 # Needs wayland-protocols >=1.32 for cursor-shape (our tree ships 1.38). Protocol headers are
 # generated at build time by the host wayland-scanner over the cross-staged protocol XML.
@@ -24,7 +25,7 @@ endif
 
 SUBPROJECTS   += dunst
 DUNST_VERSION := 1.13.2
-DEB_DUNST_V   ?= $(DUNST_VERSION)+ios2
+DEB_DUNST_V   ?= $(DUNST_VERSION)+ios4
 
 dunst-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://github.com/dunst-project/dunst/archive/refs/tags/v$(DUNST_VERSION).tar.gz)
@@ -50,6 +51,7 @@ dunst: dunst-setup wayland wayland-protocols cairo pango gdk-pixbuf libgtkintl
 		PATH="$(WAYLAND_NATIVE_ROOT)/bin:$$PATH" $(MAKE) dunst service-dbus \
 			WAYLAND=1 X11=0 DUNSTIFY=0 SYSTEMD=0 COMPLETIONS=0 \
 			VERSION=$(DUNST_VERSION) \
+			SYSCONFDIR=$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/etc/xdg \
 			CC="$(CC)" \
 			EXTRA_CFLAGS="-Wno-error" \
 			PKG_CONFIG=$(BUILD_TOOLS)/cross-pkg-config \
