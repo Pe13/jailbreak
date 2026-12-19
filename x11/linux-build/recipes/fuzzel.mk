@@ -22,7 +22,7 @@ endif
 
 SUBPROJECTS   += fuzzel
 FUZZEL_VERSION := 1.12.0
-DEB_FUZZEL_V   ?= $(FUZZEL_VERSION)+ios3
+DEB_FUZZEL_V   ?= $(FUZZEL_VERSION)+ios4
 
 fuzzel-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://codeberg.org/dnkl/fuzzel/releases/download/$(FUZZEL_VERSION)/fuzzel-$(FUZZEL_VERSION).tar.gz)
@@ -39,7 +39,6 @@ fuzzel-setup: setup
 	needs_exe_wrapper = true\n \
 	[built-in options]\n \
 	prefix ='$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)'\n \
-	c_args = ['-I$(XIOS_COMPAT_INC)/std', '-include', '$(XIOS_COMPAT_INC)/xios-stdlib.h', '-include', '$(XIOS_COMPAT_INC)/xios-pipe2.h', '-include', '$(XIOS_COMPAT_INC)/xios-timers.h', '-include', '$(XIOS_COMPAT_INC)/xios-semaphore.h', '-Wno-error']\n \
 	[binaries]\n \
 	c = '$(CC)'\n \
 	cpp = '$(CXX)'\n \
@@ -54,7 +53,8 @@ fuzzel: fuzzel-setup wayland wayland-protocols libxkbcommon fcft tllist libpixma
 	# trick as foot), and put its bin on PATH for find_program().
 	cd $(BUILD_WORK)/fuzzel/build && \
 		printf "[binaries]\npkgconfig = 'pkg-config'\n[built-in options]\npkg_config_path = ['$(WAYLAND_NATIVE_ROOT)/lib/pkgconfig']\n" > native.txt && \
-		PATH="$(WAYLAND_NATIVE_ROOT)/bin:$$PATH" meson \
+		PATH="$(WAYLAND_NATIVE_ROOT)/bin:$$PATH" CFLAGS="$(CFLAGS) -I$(XIOS_COMPAT_INC)/std -include $(XIOS_COMPAT_INC)/xios-stdlib.h -include $(XIOS_COMPAT_INC)/xios-pipe2.h -include $(XIOS_COMPAT_INC)/xios-timers.h -include $(XIOS_COMPAT_INC)/xios-semaphore.h -Wno-error" \
+		meson \
 		--cross-file cross.txt \
 		--native-file native.txt \
 		--buildtype=release \

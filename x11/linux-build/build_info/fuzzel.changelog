@@ -1,3 +1,10 @@
+fuzzel (1.12.0+ios4) iphoneos-arm64-rootless; urgency=medium
+
+  * Built with the shared compiler flags plus the port's own, which used to
+    replace them: the code was compiled for iOS 16.5 instead of 16.0.
+
+ -- Xios <root@localhost>  Sat, 19 Dec 2026 16:06:36 +0100
+
 fuzzel (1.12.0+ios3) iphoneos-arm64-rootless; urgency=medium
 
   * The iOS shims now come from the shared xios-compat headers instead of
