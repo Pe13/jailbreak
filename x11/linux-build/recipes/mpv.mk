@@ -3,12 +3,14 @@ $(error Use the main Makefile)
 endif
 
 # Pinned to 0.36.0: 0.37+ hard-requires libplacebo (not built here), so this uses the classic
-# vo=gpu OpenGL/EGL renderer instead. ObjC paths (cocoa/videotoolbox-gl/ios-gl) are disabled —
-# Foundation pulls in the jailbreak's broken xpc/session.h (same wall ffmpeg's videotoolbox probe hit).
+# vo=gpu OpenGL/EGL renderer instead. The macOS-only paths (cocoa, gl-cocoa, macos-*,
+# videotoolbox-gl, ios-gl) are disabled because they draw through AppKit/CGL or an EGL/IOSurface
+# interop we do not use; hardware decode goes through FFmpeg's VideoToolbox (--hwdec=videotoolbox-copy,
+# see mpv-iosc). Foundation itself compiles with the 16.x build SDK (ao_audiounit.m does).
 
 SUBPROJECTS  += mpv
 MPV_VERSION  := 0.36.0
-DEB_MPV_V    ?= $(MPV_VERSION)+ios6
+DEB_MPV_V    ?= $(MPV_VERSION)+ios7
 
 mpv-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://github.com/mpv-player/mpv/archive/refs/tags/v$(MPV_VERSION).tar.gz)
