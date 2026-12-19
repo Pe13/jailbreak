@@ -1,0 +1,30 @@
+KCoreAddons: unmap the KSharedDataCache segment once, so the real shared cache works on iOS.
+
+Symptom: with the POSIX cache (the upstream default) plasmashell and other KDE processes were
+killed with EXC_GUARD (DEALLOC_GAP) at exit, so the recipe switched iOS to the no-op cache
+(kshareddatacache_win.cpp) and every process lost the persistent icon/pixmap cache (.kcache).
+Cause: KSDCMapping::detachFromSharedMemory() calls ::munmap(m_mapped, m_mapSize) twice in a row,
+the first unchecked, the second checked for an error. On Linux the second returns EINVAL
+and logs nothing harmful; on iOS an munmap of a range that is already unmapped (or has a gap)
+is fatal (ios-wiki, probe linux-build/probes-ios-platform/munmap-gap.c).
+Fix: keep only the checked call. Every other munmap path was read and is single:
+  - detach, destructor: m_mapped/m_mapSize are cleared right after, so a later detach
+    (destructor after a failed setup) finds m_mapped == nullptr and unmaps nothing.
+  - resize in mapSharedMemory(): one munmap of the first mapping (size as mapped), then a
+    fresh mmap whose size is what m_mapSize and the final munmap use.
+  - failure paths that throw before m_mapped is set (wrong version) unmap nothing and leak
+    the mapping instead (not fatal; left alone). A throw from the KSDCMapping constructor
+    skips its destructor, so there is no second detach.
+  - a length that is not a page multiple is rounded the same way by mmap and munmap.
+Expires: drop when upstream removes the duplicate call.
+
+--- a/src/lib/caching/ksdcmapping_p.h
++++ b/src/lib/caching/ksdcmapping_p.h
+@@ -162,7 +162,6 @@
+                 ::msync(m_mapped, m_mapSize, MS_INVALIDATE | MS_ASYNC);
+             }
+ #endif
+-            ::munmap(m_mapped, m_mapSize);
+             if (0 != ::munmap(m_mapped, m_mapSize)) {
+                 qCCritical(KCOREADDONS_DEBUG) << "Unable to unmap shared memory segment" << static_cast<void *>(m_mapped) << ":" << ::strerror(errno);
+             }

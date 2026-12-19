@@ -1,0 +1,15 @@
+kf6-coreaddons (6.30.0+ios2) iphoneos-arm64-rootless; urgency=medium
+
+  * KSharedDataCache uses the real shared-memory cache again (patch 0001 removes upstream's
+    duplicate munmap in KSDCMapping::detachFromSharedMemory, the call iOS punished with
+    EXC_GUARD). +ios1 routed iOS to the no-op cache backend, so KImageCache users (KSvg, the
+    Plasma theme) had no persistent .kcache files.
+  * The recipe's sed for the backend switch is gone.
+
+ -- Xios <root@localhost>  Tue, 08 Dec 2026 12:10:00 +0100
+
+kf6-coreaddons (6.30.0+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * No changelog was kept for this or earlier versions.
+
+ -- Xios <root@localhost>  Tue, 08 Dec 2026 12:10:00 +0100
