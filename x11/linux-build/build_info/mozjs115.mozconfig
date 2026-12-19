@@ -42,8 +42,8 @@ ac_add_options --enable-shared-js
 
 # --- the cross toolchain (same cctools-port aarch64-apple-darwin we use everywhere) ---
 # -B@CCTOOLS_BIN@ makes clang find the cctools `ld` (for moz's hardcoded -fuse-ld=ld).
-CC="@CROSS_PREFIX@-clang -target arm64-apple-ios14.0 -isysroot @TARGET_SYSROOT@ -B@CCTOOLS_BIN@"
-CXX="@CROSS_PREFIX@-clang++ -target arm64-apple-ios14.0 -isysroot @TARGET_SYSROOT@ -stdlib=libc++ -B@CCTOOLS_BIN@"
+CC="@CROSS_PREFIX@-clang -target arm64-apple-ios@IPHONEOS_MIN@ -isysroot @TARGET_SYSROOT@ -B@CCTOOLS_BIN@"
+CXX="@CROSS_PREFIX@-clang++ -target arm64-apple-ios@IPHONEOS_MIN@ -isysroot @TARGET_SYSROOT@ -stdlib=libc++ -B@CCTOOLS_BIN@"
 AR="@CROSS_PREFIX@-ar"
 RANLIB="@CROSS_PREFIX@-ranlib"
 STRIP="@CROSS_PREFIX@-strip"
@@ -59,5 +59,5 @@ export RUSTFLAGS="-Clink-arg=-isysroot -Clink-arg=@TARGET_SYSROOT@"
 # CARGO_TARGET_AARCH64_APPLE_IOS_LINKER is set by the recipe to the cross clang.
 
 # Mach-O / iOS portability knobs:
-export IPHONEOS_DEPLOYMENT_TARGET=14.0
+export IPHONEOS_DEPLOYMENT_TARGET=@IPHONEOS_MIN@
 mk_add_options MOZ_OBJDIR=@MOZ_OBJDIR@

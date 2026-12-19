@@ -8,7 +8,7 @@ endif
 
 SUBPROJECTS   += mozjs
 MOZJS_VERSION := 115.47.0
-DEB_MOZJS_V   ?= $(MOZJS_VERSION)+ios1
+DEB_MOZJS_V   ?= $(MOZJS_VERSION)+ios2
 # mozjs ships inside the firefox-esr source tarball; the standalone "mozjs" tarball mirrors it.
 MOZJS_SRC     := mozjs-$(MOZJS_VERSION)
 
@@ -27,7 +27,8 @@ mozjs-setup: setup
 	ln -sf $$(command -v $(GNU_HOST_TRIPLE)-ld) $(BUILD_WORK)/mozjs/.bin/ld64
 	mkdir -p $(BUILD_WORK)/mozjs/build
 	RUST_HOST=$$(rustc -vV 2>/dev/null | sed -n 's/host: //p'); \
-	sed -e 's|@TARGET_SYSROOT@|$(TARGET_SYSROOT)|g' \
+	sed -e 's|@IPHONEOS_MIN@|$(IPHONEOS_DEPLOYMENT_TARGET)|g' \
+	    -e 's|@TARGET_SYSROOT@|$(TARGET_SYSROOT)|g' \
 	    -e 's|@CROSS_PREFIX@|$(GNU_HOST_TRIPLE)|g' \
 	    -e 's|@CCTOOLS_BIN@|$(BUILD_WORK)/mozjs/.bin/|g' \
 	    -e 's|@MOZ_OBJDIR@|$(BUILD_WORK)/mozjs/obj|g' \
@@ -52,6 +53,7 @@ mozjs: mozjs-setup readline zlib
 		export PATH="$(BUILD_WORK)/mozjs/.bin:$(BUILD_TOOLS):$$PATH"; \
 		export MOZCONFIG=$(BUILD_WORK)/mozjs/.mozconfig; \
 		export CRATE_CC_NO_DEFAULTS=1; \
+		export $(MEMO_DEPLOYMENT); \
 		export CARGO_TARGET_AARCH64_APPLE_IOS_LINKER=$(GNU_HOST_TRIPLE)-clang; \
 		export PKG_CONFIG_PATH=$(BUILD_BASE)$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/pkgconfig; \
 		python3 ./mach configure && \

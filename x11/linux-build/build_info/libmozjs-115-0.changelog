@@ -1,3 +1,9 @@
+libmozjs-115-0 (115.47.0+ios2) iphoneos-arm64-rootless; urgency=medium
+
+  * Compiled for iOS 16.0 instead of 14.0 (C++) and 10.0 (Rust).
+
+ -- Xios <root@localhost>  Sat, 19 Dec 2026 16:06:36 +0100
+
 libmozjs-115-0 (115.47.0+ios1) iphoneos-arm64-rootless; urgency=medium
 
   * Update from 115.12.0 to the current release of the 115 ESR series: 35
