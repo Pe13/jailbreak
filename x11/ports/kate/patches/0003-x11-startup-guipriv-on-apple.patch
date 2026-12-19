@@ -1,0 +1,21 @@
+apps/kate/main.cpp turns on its X11 startup handling with __has_include(<KX11Extras>)
+and then includes <private/qtx11extras_p.h>, but CMake adds Qt::GuiPrivate (the
+private include path) only on UNIX AND NOT APPLE. Xios builds KWindowSystem with X11
+(kwindowsystem +ios2, for Xwayland), so on iOS the header check passes and the
+include fails: "fatal error: 'private/qtx11extras_p.h' file not found". Link
+Qt::GuiPrivate on every UNIX target; it is always found (top-level CMakeLists, Qt >=
+6.10) and is unused where X11 is off. Would be right upstream for macOS with X11 too.
+
+--- a/apps/kate/CMakeLists.txt	2026-12-13 13:09:38.311141091 +0100
++++ b/apps/kate/CMakeLists.txt	2026-12-13 13:09:38.333677468 +0100
+@@ -16,7 +16,9 @@
+ target_link_libraries(kate-bin PRIVATE kateprivate)
+ 
+ # X11 startup handling
+-if (UNIX AND NOT APPLE)
++# main.cpp enables it whenever <KX11Extras> exists, Apple included (Xios builds
++# KWindowSystem with X11), and then needs <private/qtx11extras_p.h>.
++if (UNIX)
+     target_link_libraries(kate-bin PRIVATE Qt::GuiPrivate)
+ endif()
+ 

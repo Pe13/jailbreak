@@ -1,1 +1,3 @@
 0001-ios16-replace-pmr-with-std-allocator.patch
+0002-ios16-addons-replace-pmr-with-std-containers.patch
+0003-x11-startup-guipriv-on-apple.patch

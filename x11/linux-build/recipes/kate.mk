@@ -16,14 +16,11 @@ endif
 # identical 26.08.1 sources with the identical flags below - if kwrite.mk's flags ever
 # change, this recipe has to change with them.
 #
+# addons/ (the Kate plugin set: LSP client, Project, Search & Replace, Git, Terminal, ...)
+# is built since 26.08.1+ios4. Up to +ios3 it was cut, which left Settings > Plugins empty.
+# kwrite.mk still cuts it: the plugins install only into the kate package.
+#
 # Cuts, all inherited from kwrite.mk for exactly the same reasons:
-#   - addons/ (the whole Kate plugin set: Project, Search & Replace, LSP client,
-#     Terminal/Konsole panel, Git, ...). This is the real functional gap versus a Linux
-#     Kate; the editor, sessions, session-restore, split views, the file-system browser
-#     and the document list are all upstream. Building addons is the obvious follow-up
-#     and is a separate unit of work: the LSP/Project addons pull KF6TextEditor extras,
-#     Qt6Network and the KF6ThreadWeaver/KF6Sonnet surface, and the Terminal addon
-#     needs the konsolepart from konsole.mk.
 #   - doc/ (no docbook toolchain), appiumtests/ (no Qt6Test in this qtbase).
 #   - KUserFeedback (telemetry, upstream-optional, not published).
 #   - The missing <QApplication> include in apps/lib/diff/difflinenumarea.cpp, which
@@ -34,7 +31,7 @@ endif
 
 SUBPROJECTS += kate
 KATE_VERSION = 26.08.1
-DEB_KATE_V ?= $(KATE_VERSION)+ios3
+DEB_KATE_V ?= $(KATE_VERSION)+ios4
 
 kate-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://download.kde.org/stable/release-service/26.08.1/src/kate-$(KATE_VERSION).tar.xz)
@@ -42,7 +39,7 @@ kate-setup: setup
 	# x11/ports/kate/patches is shared with kwrite.mk so libkateprivate stays identical.
 	$(call DO_PATCH,kate,kate,-p1)
 	bash $(BUILD_FIXES)/kate-ios-fixes.sh $(BUILD_WORK)/kate
-	sed -i 's/ecm_optional_add_subdirectory(addons)/# ios-bringup-no-addons: ecm_optional_add_subdirectory(addons)/;s/ecm_optional_add_subdirectory(doc)/# ios-bringup-no-doc: ecm_optional_add_subdirectory(doc)/;s/add_subdirectory(appiumtests)/# ios-bringup-no-appiumtests: add_subdirectory(appiumtests)/' $(BUILD_WORK)/kate/CMakeLists.txt
+	sed -i 's/ecm_optional_add_subdirectory(doc)/# ios-bringup-no-doc: ecm_optional_add_subdirectory(doc)/;s/add_subdirectory(appiumtests)/# ios-bringup-no-appiumtests: add_subdirectory(appiumtests)/' $(BUILD_WORK)/kate/CMakeLists.txt
 	sed -i 's/ecm_optional_add_subdirectory(kwrite)/# ios-bringup-kate-only: ecm_optional_add_subdirectory(kwrite)/' $(BUILD_WORK)/kate/apps/CMakeLists.txt
 	grep -q 'QApplication' $(BUILD_WORK)/kate/apps/lib/diff/difflinenumarea.cpp || sed -i '1i #include <QApplication>' $(BUILD_WORK)/kate/apps/lib/diff/difflinenumarea.cpp
 	$(call QT6_WRITE_IOSEXEC_FIXUP)
@@ -52,7 +49,7 @@ ifneq ($(wildcard $(BUILD_WORK)/kate/.build_complete),)
 kate:
 	@echo "Using previously built kate."
 else
-kate: kate-setup ktexteditor kcolorscheme kcompletion kconfig kconfigwidgets kcoreaddons kcrash kguiaddons ki18n kiconthemes kio kjobwidgets kparts kservice ktextwidgets kwidgetsaddons kwindowsystem kxmlgui libgtkintl qtbase sonnet
+kate: kate-setup attica knewstuff ktexteditor kcolorscheme kcompletion kconfig kconfigwidgets kcoreaddons kcrash kguiaddons ki18n kiconthemes kio kjobwidgets kparts kservice ktextwidgets kwidgetsaddons kwindowsystem kxmlgui libgtkintl qtbase sonnet
 	rm -rf $(BUILD_WORK)/kate/build
 	mkdir -p $(BUILD_WORK)/kate/build
 	cd $(BUILD_WORK)/kate/build && cmake .. \
@@ -70,7 +67,7 @@ endif
 kate-package: kate-stage
 	rm -rf $(BUILD_DIST)/kate
 	mkdir -p $(BUILD_DIST)/kate/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)
-	for d in bin lib libexec share lib/qt6/plugins; do \
+	for d in bin lib libexec share; do \
 		if [ -e "$(BUILD_STAGE)/kate/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/$$d" ]; then \
 			mkdir -p "$(BUILD_DIST)/kate/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/$$(dirname $$d)"; \
 			cp -a "$(BUILD_STAGE)/kate/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/$$d" \
@@ -82,8 +79,9 @@ kate-package: kate-stage
 	# kio_kateexec (it links libkateprivate) and bin/exec_inspect.sh come out of the same shared apps/ install rules,
 	# so they are byte-for-byte kwrite's too: dpkg refused kwrite 26.08.1 with "trying to overwrite
 	# .../kf6/kio/kio_kateexec.so, which is also in package kate". kwrite owns them; kate Depends on kwrite
-	# (>= 26.08.1+ios2), the first one that Replaces kate for them. The install also lands the plugin a second time under
-	# lib/qt6/plugins/plugins/ (the KDE_INSTALL_PLUGINDIR double prefix every KDE app here has); drop that copy from kate too.
+	# (>= 26.08.1+ios2), the first one that Replaces kate for them. A second copy used to appear under
+	# lib/qt6/plugins/plugins/: not from the install but from this loop, which listed lib/qt6/plugins after lib and so copied it into itself.
+	# The loop no longer does that; the rm of the plugins/plugins path below is now a no-op kept as a guard.
 	rm -f $(BUILD_DIST)/kate/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/qt6/plugins/kf6/kio/kio_kateexec.so \
 		$(BUILD_DIST)/kate/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/qt6/plugins/plugins/kf6/kio/kio_kateexec.so \
 		$(BUILD_DIST)/kate/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/bin/exec_inspect.sh

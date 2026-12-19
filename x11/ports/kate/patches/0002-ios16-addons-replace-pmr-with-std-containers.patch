@@ -1,0 +1,109 @@
+iOS 16.6's libc++ exports none of the std::pmr symbols, and the 16.x SDK has no
+<memory_resource> (ios-wiki c-and-cxx-libraries.md, FIX_STRATEGIES 8.26). Three addons
+(gdb breakpoints, project discovery, git status) use a monotonic_buffer_resource over a
+stack buffer only to avoid heap allocations; use the plain containers instead, as 0001
+does for apps/lib. Lost: that allocation optimisation, nothing functional.
+Expiry: drop when the deployment target reaches an iOS whose libc++ has std::pmr (17+).
+
+--- a/addons/gdbplugin/breakpointview.cpp	2026-12-13 13:07:20.722238106 +0100
++++ b/addons/gdbplugin/breakpointview.cpp	2026-12-13 13:07:20.755049794 +0100
+@@ -25,7 +25,7 @@
+ 
+ #include <ktexteditor_utils.h>
+ 
+-#include <memory_resource>
++#include <vector>
+ #include <span>
+ 
+ namespace
+@@ -569,9 +569,6 @@
+     {
+         qCDebug(kateBreakpoint, "file breakpoints set");
+ 
+-        std::byte memory[sizeof(FileBreakpoint) * 30];
+-        std::pmr::monotonic_buffer_resource allocator(memory, sizeof(memory));
+-
+         std::span oldBreakpoints = getFileBreakpoints(url);
+ 
+         // ensure elements are sorted
+@@ -579,7 +576,7 @@
+             return l.line < r.line;
+         });
+ 
+-        std::pmr::vector<FileBreakpoint> newBreakpoints(&allocator);
++        std::vector<FileBreakpoint> newBreakpoints;
+         newBreakpoints.reserve(newDapBreakpoints.size());
+         for (auto &&b : newDapBreakpoints) {
+             newBreakpoints.push_back(FileBreakpoint{.url = url, .sourceBreakpoint = dap::SourceBreakpoint{INT_MAX}, .breakpoint = std::move(b)});
+@@ -604,8 +601,8 @@
+         const auto parent = index(LineBreakpointsItem, 0, QModelIndex());
+ 
+         if (oldBreakpoints.size() != static_cast<size_t>(newBreakpoints.size())) {
+-            auto setDifference = [&allocator](const auto &list1, const auto &list2) {
+-                std::pmr::vector<FileBreakpoint> ret(&allocator);
++            auto setDifference = [](const auto &list1, const auto &list2) {
++                std::vector<FileBreakpoint> ret;
+                 auto lessThanByLine = [](const FileBreakpoint &l, const FileBreakpoint &r) {
+                     return l.line() < r.line();
+                 };
+@@ -613,8 +610,8 @@
+                 return ret;
+             };
+ 
+-            std::pmr::vector<FileBreakpoint> newlyAddedBreakpoints = setDifference(newBreakpoints, oldBreakpoints);
+-            std::pmr::vector<FileBreakpoint> removedBreakpoints = setDifference(oldBreakpoints, newBreakpoints);
++            std::vector<FileBreakpoint> newlyAddedBreakpoints = setDifference(newBreakpoints, oldBreakpoints);
++            std::vector<FileBreakpoint> removedBreakpoints = setDifference(oldBreakpoints, newBreakpoints);
+ 
+             if (!removedBreakpoints.empty()) {
+                 const auto startIndex = oldBreakpoints.empty() ? m_lineBreakpoints.size() : static_cast<int>(oldBreakpoints.data() - m_lineBreakpoints.data());
+--- a/addons/project/git/gitstatus.cpp	2026-12-13 13:07:20.726734715 +0100
++++ b/addons/project/git/gitstatus.cpp	2026-12-13 13:07:20.755223126 +0100
+@@ -14,7 +14,7 @@
+ #include <QProcess>
+ 
+ #include <charconv>
+-#include <memory_resource>
++#include <unordered_set>
+ #include <optional>
+ #include <unordered_set>
+ 
+@@ -125,11 +125,9 @@
+         }
+     }
+ 
+-    std::byte buffer[60 * 1000];
+-    std::pmr::monotonic_buffer_resource memory(buffer, sizeof(buffer));
+ 
+     QSet<QString> nonUniqueFileNames;
+-    std::pmr::unordered_set<QByteArray> seen(&memory);
++    std::unordered_set<QByteArray> seen;
+     auto getNonUniqueFileNamesFor = [&nonUniqueFileNames, &seen](const QList<GitUtils::StatusItem> &items) {
+         for (const auto &c : items) {
+             const auto file = fileNameFromPath(c.file);
+--- a/addons/project/kateprojectplugin.cpp	2026-12-13 13:07:20.731008121 +0100
++++ b/addons/project/kateprojectplugin.cpp	2026-12-13 13:07:20.755386138 +0100
+@@ -33,7 +33,8 @@
+ #include <QTime>
+ #include <QTimer>
+ 
+-#include <memory_resource>
++#include <unordered_set>
++#include <vector>
+ #include <unordered_set>
+ #include <vector>
+ 
+@@ -197,11 +198,8 @@
+      * do this first for all level and only after this fails try to invent projects
+      * otherwise one e.g. invents projects for .kateproject tree structures with sub .git clones
+      */
+-    std::byte buffer[60 * 1000];
+-    std::pmr::monotonic_buffer_resource memory(buffer, sizeof(buffer));
+-
+-    std::pmr::unordered_set<QString> seenDirectories(&memory);
+-    std::pmr::vector<QString> directoryStack(&memory);
++    std::unordered_set<QString> seenDirectories;
++    std::vector<QString> directoryStack;
+     while (!seenDirectories.contains(dir.absolutePath())) {
+         // update guard
+         seenDirectories.insert(dir.absolutePath());

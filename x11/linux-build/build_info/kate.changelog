@@ -1,0 +1,13 @@
+kate (26.08.1+ios4) iphoneos-arm64-rootless; urgency=medium
+
+  * Build the addons/ tree: the Kate plugins (LSP client, Project, Search and
+    Replace, Git, Terminal and the rest) are now packaged. Up to +ios3 the
+    recipe cut addons/, so Settings > Configure Kate > Plugins was empty.
+  * Patch 0002: std::pmr (absent from the iPad's libc++) replaced with plain
+    containers in the gdb, project and git addons.
+  * Patch 0003: link Qt::GuiPrivate on Apple too, so main.cpp's X11 startup
+    code builds now that kwindowsystem ships KX11Extras.
+  * Depends on kf6-newstuff and kf6-attica (the snippets plugin links them).
+  * Earlier versions have no changelog entries.
+
+ -- Xios <root@localhost>  Sun, 13 Dec 2026 12:00:00 +0100
