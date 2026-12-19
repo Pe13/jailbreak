@@ -7,7 +7,7 @@ endif
 SUBPROJECTS       += pangomm
 PANGOMM_MAJOR_V   := 2.46
 PANGOMM_VERSION   := $(PANGOMM_MAJOR_V).4
-DEB_LIBPANGOMM_V  ?= $(PANGOMM_VERSION)+ios1
+DEB_LIBPANGOMM_V  ?= $(PANGOMM_VERSION)+ios2
 
 pangomm-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://download.gnome.org/sources/pangomm/$(PANGOMM_MAJOR_V)/pangomm-$(PANGOMM_VERSION).tar.xz)
@@ -24,8 +24,6 @@ pangomm-setup: setup
 	needs_exe_wrapper = true\n \
 	[built-in options]\n \
 	prefix ='$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)'\n \
-	cpp_args = ['-D_DARWIN_C_SOURCE', '-Wno-error', '-stdlib=libc++', '-isysroot', '$(TARGET_SYSROOT)', '$(PLATFORM_VERSION_MIN)', '-arch', '$(MEMO_ARCH)', '-isystem$(TARGET_SYSROOT)/usr/include/c++/v1', '-isystem$(BUILD_BASE)$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/include/c++/v1', '-isystem$(BUILD_BASE)$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/include']\n \
-	cpp_link_args = ['-stdlib=libc++', '-isysroot', '$(TARGET_SYSROOT)', '$(PLATFORM_VERSION_MIN)', '-arch', '$(MEMO_ARCH)', '-L$(BUILD_BASE)$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib', '-Wl,-not_for_dyld_shared_cache', '-liosexec']\n \
 	[binaries]\n \
 	c = '$(CC)'\n \
 	cpp = '$(CXX)'\n \
@@ -36,7 +34,8 @@ pangomm:
 	@echo "Using previously built pangomm."
 else
 pangomm: pangomm-setup pango cairomm glibmm
-	cd $(BUILD_WORK)/pangomm/build && meson \
+	cd $(BUILD_WORK)/pangomm/build && CXXFLAGS="$(CXXFLAGS) -Wno-error" \
+		meson \
 		--cross-file cross.txt \
 		-Dmaintainer-mode=false \
 		-Dwarnings=min \
