@@ -12,10 +12,9 @@ SUBPROJECTS += krunner
 KRUNNER_VERSION = $(KF6_VERSION)
 DEB_KRUNNER_V ?= $(KRUNNER_VERSION)+ios2
 
-krunner-setup: setup
+krunner-setup: setup host-qttools
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),$(call KF6_URL,krunner))
 	$(call EXTRACT_TAR,krunner-$(KF6_VERSION).tar.xz,krunner-$(KF6_VERSION),krunner)
-	sed -i '/^[[:space:]]*ecm_install_po_files_as_qm(/s/^/# ios-bringup-no-linguist: /' $(BUILD_WORK)/krunner/CMakeLists.txt
 	$(call QT6_WRITE_IOSEXEC_FIXUP)
 	$(call QT6_RM_SHADOW_HEADERS)
 
