@@ -3,10 +3,11 @@ $(error Use the main Makefile)
 endif
 
 # exiv2.mk - image metadata library for Gwenview.
+# XMP uses the SDK's system libexpat (as exempi and dbus do), Brotli is the packaged libbrotli1.
 
 SUBPROJECTS += exiv2
 EXIV2_VERSION = 0.28.9
-DEB_EXIV2_V ?= $(EXIV2_VERSION)+ios1
+DEB_EXIV2_V ?= $(EXIV2_VERSION)+ios3
 
 exiv2-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://github.com/Exiv2/exiv2/archive/refs/tags/v$(EXIV2_VERSION).tar.gz)
@@ -16,7 +17,7 @@ ifneq ($(wildcard $(BUILD_WORK)/exiv2/.build_complete),)
 exiv2:
 	@echo "Using previously built exiv2."
 else
-exiv2: exiv2-setup zlib
+exiv2: exiv2-setup zlib brotli
 	mkdir -p $(BUILD_WORK)/exiv2/build
 	cd $(BUILD_WORK)/exiv2/build && cmake .. \
 		-G Ninja \
@@ -28,11 +29,11 @@ exiv2: exiv2-setup zlib
 		-DEXIV2_BUILD_FUZZ_TESTS=OFF \
 		-DEXIV2_BUILD_DOC=OFF \
 		-DEXIV2_ENABLE_NLS=OFF \
-		-DEXIV2_ENABLE_XMP=OFF \
+		-DEXIV2_ENABLE_XMP=ON \
 		-DEXIV2_ENABLE_EXTERNAL_XMP=OFF \
 		-DEXIV2_ENABLE_PNG=ON \
 		-DEXIV2_ENABLE_BMFF=ON \
-		-DEXIV2_ENABLE_BROTLI=OFF \
+		-DEXIV2_ENABLE_BROTLI=ON \
 		-DEXIV2_ENABLE_VIDEO=OFF \
 		-DEXIV2_ENABLE_INIH=OFF \
 		-DEXIV2_ENABLE_WEBREADY=OFF
