@@ -1,0 +1,11 @@
+basu (0.2.1+ios2) iphoneos-arm64-rootless; urgency=medium
+
+  * Patch 0002: sd-bus error names now map to errnos from both built-in tables
+    (bus_standard_errors and bus_common_errors). Mach-O has no __start_/__stop_
+    section bounds, and the port searched only the first table, so names from the
+    second mapped to EIO.
+  * Patch 0002: the peer credentials carry the peer's pid from LOCAL_PEERPID
+    instead of -1.
+  * Earlier versions have no changelog entry.
+
+ -- Xios <root@localhost>  Tue, 08 Dec 2026 12:38:38 +0100
