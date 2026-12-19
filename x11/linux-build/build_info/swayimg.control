@@ -5,7 +5,7 @@ Maintainer: @DEB_MAINTAINER@
 Section: X11/Wayland Apps
 Priority: optional
 Homepage: https://github.com/artemsen/swayimg
-Depends: libwayland0, libepoll-shim0, libxkbcommon0, libfontconfig1, libfreetype6, luajit, libpng16-16, libjpeg62-turbo, libgif7, libtiff6, libwebp7, libwebpdemux2, librsvg2-2, libexiv2-28, libinotify0
+Depends: libwayland0, libepoll-shim0, libxkbcommon0, libfontconfig1, libfreetype6, luajit, libpng16-16, libjpeg62-turbo, libgif7, libtiff6, libwebp7, libwebpdemux2, librsvg2-2, libexiv2-28, libinotify0, libcairo2, libglib2.0-0
 Description: Lightweight Wayland image viewer
  swayimg is a configurable image viewer for Wayland. This iOS build enables
  the Wayland UI, Lua configuration, the built-in formats, PNG, JPEG, GIF, SVG,

@@ -8,7 +8,7 @@ endif
 
 SUBPROJECTS    += swayimg
 SWAYIMG_VERSION := 5.4
-DEB_SWAYIMG_V   ?= $(SWAYIMG_VERSION)+ios4
+DEB_SWAYIMG_V   ?= $(SWAYIMG_VERSION)+ios5
 
 swayimg-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://github.com/artemsen/swayimg/archive/refs/tags/v$(SWAYIMG_VERSION).tar.gz)
@@ -25,9 +25,6 @@ swayimg-setup: setup
 	needs_exe_wrapper = true\n \
 	[built-in options]\n \
 	prefix ='$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)'\n \
-	c_args = ['-Wno-error']\n \
-	cpp_args = ['-Wno-error', '-stdlib=libc++', '-isysroot', '$(TARGET_SYSROOT)', '$(PLATFORM_VERSION_MIN)', '-arch', '$(MEMO_ARCH)', '-isystem$(TARGET_SYSROOT)/usr/include/c++/v1', '-isystem$(BUILD_BASE)$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/include/c++/v1', '-isystem$(BUILD_BASE)$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/include']\n \
-	cpp_link_args = ['-stdlib=libc++', '-isysroot', '$(TARGET_SYSROOT)', '$(PLATFORM_VERSION_MIN)', '-arch', '$(MEMO_ARCH)', '-L$(BUILD_BASE)$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib', '-Wl,-not_for_dyld_shared_cache', '-liosexec']\n \
 	[binaries]\n \
 	c = '$(CC)'\n \
 	cpp = '$(CXX)'\n \
@@ -41,7 +38,9 @@ else
 swayimg: swayimg-setup wayland wayland-protocols libxkbcommon fontconfig freetype luajit epoll-shim libfmt libpng16 libjpeg-turbo libgif libtiff libwebp librsvg exiv2 libinotify-kqueue
 	cd $(BUILD_WORK)/swayimg/build && \
 		printf "[binaries]\npkg-config = 'pkg-config'\npkgconfig = 'pkg-config'\n[built-in options]\npkg_config_path = ['$(WAYLAND_NATIVE_ROOT)/lib/pkgconfig']\n" > native.txt && \
-		PATH="$(WAYLAND_NATIVE_ROOT)/bin:$$PATH" meson \
+		PATH="$(WAYLAND_NATIVE_ROOT)/bin:$$PATH" CFLAGS="$(CFLAGS) -Wno-error" \
+		CXXFLAGS="$(CXXFLAGS) -Wno-error" \
+		meson \
 		--cross-file cross.txt \
 		--native-file native.txt \
 		--buildtype=release \
