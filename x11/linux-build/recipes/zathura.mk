@@ -11,7 +11,7 @@ endif
 #      an X11 GTK3 build, not GtkOSX, even though cross.txt sets
 #      system='darwin' for Mach-O.
 #   2. Magic-ectomy: 0.5.12 made `dependency('libmagic')` unconditional.
-#      libmagic isn't in the tree, so the patch drops it from meson.build
+#      libmagic comes from Procursus's `file` recipe but is not in build_base, so the patch drops it from meson.build
 #      and swaps content-type.c for a libmagic-free version using GLib's
 #      g_content_type_guess.
 
