@@ -1,0 +1,225 @@
+From: Xios <root@localhost>
+Subject: lib/: Noctalia's Darwin fixes for the shared UI library
+
+Luciole carries Noctalia's UI library in lib/. These are the lib/ parts of the Noctalia port
+patches (x11/ports/noctalia/patches), applied unchanged:
+- 0001: lib/meson.build takes inotify from libinotify (libinotify-kqueue) and epoll/eventfd
+  from epoll-shim outside Linux.
+- 0002: float std::from_chars (iOS 26 in Apple's libc++) through lib/util/float_from_chars.h.
+- 0004: thumbnail_service.cpp per-file fix.
+- 0005: the Inotify class takes IN_MODIFY as IN_CLOSE_WRITE where kqueue has no close events.
+- 0006: the EGL display through eglGetPlatformDisplayEXT(EGL_PLATFORM_WAYLAND_KHR) (the iosc
+  EGL shim refuses eglGetDisplay with a Wayland pointer).
+Keep in step with the Noctalia series; drop with it.
+
+diff --git a/lib/core/inotify/inotify.cpp b/lib/core/inotify/inotify.cpp
+index d88ee75..17634aa 100644
+--- a/lib/core/inotify/inotify.cpp
++++ b/lib/core/inotify/inotify.cpp
+@@ -34,12 +34,31 @@ std::optional<int> Inotify::watch(const std::filesystem::path& path, Inotify::Wa
+ 
+   auto dir = path.string();
+ 
++#if !defined(__linux__)
++  // libinotify-kqueue never delivers IN_CLOSE_WRITE (kqueue has no close event outside
++  // FreeBSD), so watch IN_MODIFY too and report it as IN_CLOSE_WRITE in drain(). Callers that
++  // wait for IN_CLOSE_WRITE then see each write instead of the final close, so a file may be
++  // read mid-write; the config, theme and desktop-entry users already debounce.
++  const bool wantsCloseWrite = (mask & IN_CLOSE_WRITE) != 0;
++  const bool wantsModify = (mask & IN_MODIFY) != 0;
++  if (wantsCloseWrite) {
++    mask |= IN_MODIFY;
++  }
++#endif
++
+   int wd = inotify_add_watch(m_inotifyFd, dir.c_str(), mask);
+   if (wd < 0) {
+     kLog.warn("failed to watch directory '{}'", dir);
+     return std::nullopt;
+   }
+   m_watchDescriptors.insert(wd);
++#if !defined(__linux__)
++  if (wantsCloseWrite) {
++    m_closeWriteFromModify[wd] = wantsModify;
++  } else {
++    m_closeWriteFromModify.erase(wd);
++  }
++#endif
+ 
+   return wd;
+ }
+@@ -49,6 +68,9 @@ void Inotify::unwatch(int wd) {
+     inotify_rm_watch(m_inotifyFd, wd);
+   }
+   m_watchDescriptors.erase(wd);
++#if !defined(__linux__)
++  m_closeWriteFromModify.erase(wd);
++#endif
+ }
+ 
+ void Inotify::drain(std::optional<Callback> global_callback) noexcept {
+@@ -66,11 +88,24 @@ void Inotify::drain(std::optional<Callback> global_callback) noexcept {
+ 
+     std::size_t offset = 0;
+     while (offset < static_cast<std::size_t>(n)) {
+-      const auto* event = reinterpret_cast<inotify_event*>(buf + offset);
++      auto* event = reinterpret_cast<inotify_event*>(buf + offset);
++#if !defined(__linux__)
++      if ((event->mask & IN_MODIFY) != 0) {
++        if (const auto it = m_closeWriteFromModify.find(event->wd); it != m_closeWriteFromModify.end()) {
++          event->mask |= IN_CLOSE_WRITE;
++          if (!it->second) {
++            event->mask &= ~static_cast<std::uint32_t>(IN_MODIFY);
++          }
++        }
++      }
++#endif
+ 
+       if ((event->mask & IN_IGNORED) != 0) {
+         // watch was removed somehow => remove watch id
+         m_watchDescriptors.erase(event->wd);
++#if !defined(__linux__)
++        m_closeWriteFromModify.erase(event->wd);
++#endif
+       } else if (
+           global_callback.has_value() && ((event->mask & IN_Q_OVERFLOW) != 0 || m_watchDescriptors.contains(event->wd))
+       ) {
+diff --git a/lib/core/inotify/inotify.h b/lib/core/inotify/inotify.h
+index d75d257..efc404b 100644
+--- a/lib/core/inotify/inotify.h
++++ b/lib/core/inotify/inotify.h
+@@ -3,6 +3,7 @@
+ #include <cstdint>
+ #include <filesystem>
+ #include <functional>
++#include <map>
+ #include <optional>
+ #include <set>
+ #include <sys/inotify.h>
+@@ -35,4 +36,9 @@ public:
+ private:
+   int m_inotifyFd = -1;
+   std::set<int> m_watchDescriptors;
++#if !defined(__linux__)
++  // Watches that asked for IN_CLOSE_WRITE, with whether they also asked for IN_MODIFY. kqueue
++  // (libinotify-kqueue) reports no close events, so IN_MODIFY stands in for IN_CLOSE_WRITE.
++  std::map<int, bool> m_closeWriteFromModify;
++#endif
+ };
+diff --git a/lib/meson.build b/lib/meson.build
+index 423da2b..2100e77 100644
+--- a/lib/meson.build
++++ b/lib/meson.build
+@@ -60,6 +60,8 @@ _noctalia_ui_system_dependencies = [
+   dependency('glib-2.0'),
+   dependency('gio-2.0'),
+   dependency('nlohmann_json'),
++  host_machine.system() == 'linux' ? declare_dependency() : dependency('libinotify'),
++  host_machine.system() == 'linux' ? declare_dependency() : dependency('epoll-shim'),
+ ]
+ 
+ # ── Compile arguments ─────────────────────────────────────────────────────────
+diff --git a/lib/render/codecs/thumbnail_service.cpp b/lib/render/codecs/thumbnail_service.cpp
+index 4a4d38c..7fc83f5 100644
+--- a/lib/render/codecs/thumbnail_service.cpp
++++ b/lib/render/codecs/thumbnail_service.cpp
+@@ -96,7 +96,8 @@ namespace {
+     if (!file) {
+       return false;
+     }
+-    file.write(reinterpret_cast<const char*>(data), static_cast<std::streamsize>(size));
++    // Parenthesized: epoll-shim's <sys/eventfd.h> defines write(...) as a macro on Darwin.
++    (file.write)(reinterpret_cast<const char*>(data), static_cast<std::streamsize>(size));
+     return static_cast<bool>(file);
+   }
+ 
+diff --git a/lib/render/core/color.cpp b/lib/render/core/color.cpp
+index ce376e4..f18688a 100644
+--- a/lib/render/core/color.cpp
++++ b/lib/render/core/color.cpp
+@@ -1,4 +1,5 @@
+ #include "render/core/color.h"
++#include "util/float_from_chars.h"
+ 
+ #include <algorithm>
+ #include <cctype>
+@@ -298,7 +299,7 @@ static bool parseCssColor(std::string_view text, Color& out, bool allowNamedColo
+   auto parseAlpha = [&](std::string_view& sv, float& result) -> bool {
+     skipSpaces(sv);
+     float v = 0.0F;
+-    const auto [ptr, ec] = std::from_chars(sv.data(), sv.data() + sv.size(), v);
++    const auto [ptr, ec] = noctalia_compat::fromCharsFloat(sv.data(), sv.data() + sv.size(), v);
+     if (ec != std::errc{}) {
+       return false;
+     }
+@@ -322,7 +323,7 @@ static bool parseCssColor(std::string_view text, Color& out, bool allowNamedColo
+     auto parseChannel = [&](std::string_view& sv, float& result) -> bool {
+       skipSpaces(sv);
+       float v = 0.0F;
+-      const auto [ptr, ec] = std::from_chars(sv.data(), sv.data() + sv.size(), v);
++      const auto [ptr, ec] = noctalia_compat::fromCharsFloat(sv.data(), sv.data() + sv.size(), v);
+       if (ec != std::errc{}) {
+         return false;
+       }
+@@ -374,7 +375,7 @@ static bool parseCssColor(std::string_view text, Color& out, bool allowNamedColo
+     auto parseHue = [&](std::string_view& sv, float& result) -> bool {
+       skipSpaces(sv);
+       float v = 0.0F;
+-      const auto [ptr, ec] = std::from_chars(sv.data(), sv.data() + sv.size(), v);
++      const auto [ptr, ec] = noctalia_compat::fromCharsFloat(sv.data(), sv.data() + sv.size(), v);
+       if (ec != std::errc{}) {
+         return false;
+       }
+@@ -399,7 +400,7 @@ static bool parseCssColor(std::string_view text, Color& out, bool allowNamedColo
+     auto parsePercent = [&](std::string_view& sv, float& result) -> bool {
+       skipSpaces(sv);
+       float v = 0.0F;
+-      const auto [ptr, ec] = std::from_chars(sv.data(), sv.data() + sv.size(), v);
++      const auto [ptr, ec] = noctalia_compat::fromCharsFloat(sv.data(), sv.data() + sv.size(), v);
+       if (ec != std::errc{}) {
+         return false;
+       }
+diff --git a/lib/render/gl_shared_context.cpp b/lib/render/gl_shared_context.cpp
+index dcaeb21..9791aaa 100644
+--- a/lib/render/gl_shared_context.cpp
++++ b/lib/render/gl_shared_context.cpp
+@@ -177,7 +177,18 @@ void GlSharedContext::initialize(wl_display* display, bool createSharedContext)
+   }
+ 
+   dlerror();
+-  m_display = eglGetDisplay(reinterpret_cast<EGLNativeDisplayType>(display));
++  // Ask for the Wayland platform explicitly (EGL_EXT_platform_wayland). eglGetDisplay has to
++  // guess what a native display pointer is, and some EGL implementations (the iOS ANGLE shim)
++  // refuse to; the platform call is the documented way for Wayland clients.
++  m_display = EGL_NO_DISPLAY;
++  if (auto getPlatformDisplay = reinterpret_cast<PFNEGLGETPLATFORMDISPLAYEXTPROC>(
++          eglGetProcAddress("eglGetPlatformDisplayEXT"));
++      getPlatformDisplay != nullptr) {
++    m_display = getPlatformDisplay(EGL_PLATFORM_WAYLAND_KHR, display, nullptr);
++  }
++  if (m_display == EGL_NO_DISPLAY) {
++    m_display = eglGetDisplay(reinterpret_cast<EGLNativeDisplayType>(display));
++  }
+   if (m_display == EGL_NO_DISPLAY) {
+     const char* loaderError = dlerror();
+     const std::string loaderDetail = loaderError != nullptr ? loaderError : "";
+diff --git a/lib/util/string_utils.h b/lib/util/string_utils.h
+index 7284ef5..b77f7c7 100644
+--- a/lib/util/string_utils.h
++++ b/lib/util/string_utils.h
+@@ -1,5 +1,6 @@
+ #pragma once
+ 
++#include "util/float_from_chars.h"
+ #include <algorithm>
+ #include <array>
+ #include <cctype>
+@@ -70,7 +71,7 @@ namespace StringUtils {
+     T value{};
+     const char* begin = trimmed.data();
+     const char* end = begin + trimmed.size();
+-    const auto [ptr, ec] = std::from_chars(begin, end, value, std::chars_format::general);
++    const auto [ptr, ec] = noctalia_compat::fromCharsFloat(begin, end, value, std::chars_format::general);
+     if (ec != std::errc{} || ptr != end || !std::isfinite(value)) {
+       return std::nullopt;
+     }

@@ -1,0 +1,13 @@
+Package: luciole
+Version: @DEB_LUCIOLE_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Depends: firmware (>= 16.3), libinotify0, libepoll-shim0, libglib2.0-0, libcurl4, libxml2, libgdk-pixbuf-2.0-0, libpng16-16, libarchive13, liblzma5, librsvg2-2, libwebp7, libwebpdemux2, libjxl0.13, libhwy1, libxkbcommon0, libcairo2, libpango-1.0-0, fontconfig, angle
+Recommends: shared-mime-info, hicolor-icon-theme, adwaita-icon-theme, desktop-file-utils, poppler-utils, ffmpeg, ffmpegthumbnailer
+Section: X11
+Priority: optional
+Homepage: https://github.com/noctalia-dev/luciole
+Description: Luciole file manager (Noctalia project)
+ Wayland file manager on Noctalia's UI toolkit: tabs, Miller columns,
+ trash, archives, bookmarks. Used by the niri desktop of Xios. Built for
+ iOS 16.3 and later. Not on iOS: the POSIX ACL editor and UDisks2.

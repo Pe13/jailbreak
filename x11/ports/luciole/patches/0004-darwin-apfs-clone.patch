@@ -1,0 +1,83 @@
+From: Xios <root@localhost>
+Subject: Darwin: copies are APFS clones (owner answer 28)
+
+Linux Luciole clones with ioctl(FICLONE) into the output it already opened; Darwin clones only
+into a new name. So on Darwin copyFile first tries fclonefileat() of the pinned source at the
+staging name itself (the name the copy would have created with O_CREAT|O_EXCL), makes it 0600
+like a created file, opens it for preserveMetadata and the close checks, and counts its size as
+copied. Anything clonefile refuses as "does not apply" (EXDEV across volumes, ENOTSUP off APFS,
+which also stops further attempts in the job) falls back to creating the file and Luciole's
+chunked copy, as before. Tested on the iPad 2026-12-09: a 1 GiB file cloned at once with free
+space unchanged; across volumes (/var/jb to /private/var/tmp) the chunked copy ran.
+
+diff --git a/src/operations/transfer_copy.cpp b/src/operations/transfer_copy.cpp
+index 95b2209..fa907f0 100644
+--- a/src/operations/transfer_copy.cpp
++++ b/src/operations/transfer_copy.cpp
+@@ -22,6 +22,9 @@
+ #include <thread>
+ #include <unistd.h>
+ #include <utility>
++#ifdef __APPLE__
++#include <sys/clonefile.h>
++#endif
+ #include <vector>
+ 
+ namespace luciole::transfer {
+@@ -201,6 +204,28 @@ namespace luciole::transfer {
+       }
+     }
+ 
++#ifdef __APPLE__
++    // Darwin: copy-on-write clone (APFS) of the pinned source, made at the staging name itself, because Darwin clones
++    // only into a new name, never into an open descriptor (FICLONE). Instant and takes no space until either copy is
++    // changed. False sends the caller to the create-and-copy path: across volumes (EXDEV), off APFS (ENOTSUP, then
++    // not retried in this job) and for the other "does not apply here" errors.
++    bool cloneInto(int input, int to, const std::string& target, CopyWork& work) {
++      if (work.cloneUnsupported || (work.writebackOps && !work.writebackOps->allowClone)) {
++        return false;
++      }
++      if (::fclonefileat(input, to, target.c_str(), CLONE_NOFOLLOW) == 0) {
++        return true;
++      }
++      if (!unsupported(errno)) {
++        fail("transfer.copy.clone-failed");
++      }
++      if (errno == EOPNOTSUPP || errno == ENOTSUP || errno == ENOSYS) {
++        work.cloneUnsupported = true;
++      }
++      return false;
++    }
++#endif
++
+     void copyFile(
+         int from, const std::string& name, int to, const std::string& target, const struct stat& source, CopyWork& work,
+         std::vector<char>& buffer
+@@ -210,8 +235,25 @@ namespace luciole::transfer {
+       }
+       auto input = opened(::openat(from, name.c_str(), O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC));
+       requireUnchanged(source, statFd(input.get()));
+-      auto output = opened(::openat(to, target.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600));
+-      copyData(input.get(), output, work, buffer);
++      Fd output;
++#ifdef __APPLE__
++      const bool cloned = cloneInto(input.get(), to, target, work);
++      if (cloned) {
++        // The clone carries the source's mode, which may forbid writing; the copy path's 0600 until
++        // preserveMetadata sets the final mode below.
++        if (::fchmodat(to, target.c_str(), 0600, AT_SYMLINK_NOFOLLOW) != 0) {
++          fail("transfer.copy.metadata-failed");
++        }
++        output = opened(::openat(to, target.c_str(), O_WRONLY | O_NOFOLLOW | O_CLOEXEC));
++        work.bytes.fetch_add(static_cast<std::uint64_t>(statFd(output.get()).st_size));
++      }
++#else
++      const bool cloned = false;
++#endif
++      if (!cloned) {
++        output = opened(::openat(to, target.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600));
++        copyData(input.get(), output, work, buffer);
++      }
+       requireUnchanged(source, statFd(input.get()));
+       preserveMetadata(input.get(), output.get(), source, work);
+       if (closeOutput(output, work.writebackOps) != 0) {

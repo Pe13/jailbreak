@@ -1,0 +1,259 @@
+From: Xios <root@localhost>
+Subject: meson: Darwin link flags; options for the POSIX ACL editor and UDisks2
+
+Symptoms on an iOS cross build: the link fails on -lc++experimental (not shipped with the OS
+libc++) and on GNU ld's --gc-sections/--as-needed (ld64); libacl does not exist (Darwin's ACL
+model is not POSIX.1e) and UDisks2 does not exist on iOS.
+Fix: no -fexperimental-library/-lc++experimental on Darwin; -Wl,-dead_strip there instead of the
+GNU ld flags. Two options, default on so Linux builds are unchanged:
+- posix_acl=false: no libacl; inspectAcl() reports every item as unsupported (the ACL editors
+  already show that state) and writeAcl() refuses. Lost: the ACL editor.
+- udisks=false: a busy local unmount goes straight to the existing pkexec fallback instead of
+  asking UDisks2 first. Lost: nothing on iOS (no UDisks2, no removable drives).
+Upstreamable as options.
+
+diff --git a/lib/util/float_from_chars.h b/lib/util/float_from_chars.h
+new file mode 100644
+index 0000000..73484df
+--- /dev/null
++++ b/lib/util/float_from_chars.h
+@@ -0,0 +1,65 @@
++#pragma once
++
++// Floating-point std::from_chars for libc++ versions that lack it.
++//
++// Apple's libc++ marks the floating-point overloads of std::from_chars as introduced in
++// iOS 26 / macOS 26, so a build for an older OS cannot call them. On Apple platforms this
++// parses with strtof_l/strtod_l/strtold_l in the "C" locale and follows from_chars' rules:
++// no leading whitespace or '+', no "0x" prefix, value left untouched on error,
++// result_out_of_range on overflow/underflow. Elsewhere it is std::from_chars itself.
++
++#include <charconv>
++#include <system_error>
++
++#if defined(__APPLE__)
++#include <cctype>
++#include <cerrno>
++#include <cstdlib>
++#include <string>
++#include <type_traits>
++#include <xlocale.h>
++#endif
++
++namespace noctalia_compat {
++
++  template <typename T>
++  inline std::from_chars_result fromCharsFloat(const char* first, const char* last, T& value,
++                                               std::chars_format fmt = std::chars_format::general) {
++    static_assert(std::is_floating_point_v<T>);
++#if defined(__APPLE__)
++    (void)fmt;
++    if (first == last || *first == '+' || std::isspace(static_cast<unsigned char>(*first)) != 0) {
++      return {first, std::errc::invalid_argument};
++    }
++    std::string text(first, last);
++    // from_chars never reads a hex prefix: "0x1" parses as "0".
++    const std::size_t digits = text[0] == '-' ? 1 : 0;
++    if (text.size() > digits + 1 && text[digits] == '0' && (text[digits + 1] == 'x' || text[digits + 1] == 'X')) {
++      text.resize(digits + 1);
++    }
++    static const locale_t cLocale = newlocale(LC_ALL_MASK, "C", nullptr);
++    char* end = nullptr;
++    errno = 0;
++    T parsed{};
++    if constexpr (std::is_same_v<T, float>) {
++      parsed = strtof_l(text.c_str(), &end, cLocale);
++    } else if constexpr (std::is_same_v<T, double>) {
++      parsed = strtod_l(text.c_str(), &end, cLocale);
++    } else {
++      parsed = strtold_l(text.c_str(), &end, cLocale);
++    }
++    if (end == text.c_str()) {
++      return {first, std::errc::invalid_argument};
++    }
++    const char* ptr = first + (end - text.c_str());
++    if (errno == ERANGE) {
++      return {ptr, std::errc::result_out_of_range};
++    }
++    value = parsed;
++    return {ptr, std::errc{}};
++#else
++    return std::from_chars(first, last, value, fmt);
++#endif
++  }
++
++} // namespace noctalia_compat
+diff --git a/meson.build b/meson.build
+index 17db0ce..88e9e49 100644
+--- a/meson.build
++++ b/meson.build
+@@ -12,6 +12,15 @@ project('luciole', ['c', 'cpp'],
+ 
+ cpp = meson.get_compiler('cpp')
+ 
++# POSIX.1e ACLs (libacl). Off where the system has another ACL model (Darwin): the editors
++# then report every item as unsupported and no ACL is read or written.
++posix_acl = get_option('posix_acl')
++libacl = posix_acl ? dependency('libacl') : declare_dependency()
++add_project_arguments('-DLUCIOLE_POSIX_ACL=' + (posix_acl ? '1' : '0'), language: 'cpp')
++# UDisks2 unmounts a busy local drive with polkit before pkexec is tried. Off where there is
++# no UDisks2 (iOS): the pkexec fallback is used directly.
++add_project_arguments('-DLUCIOLE_UDISKS=' + (get_option('udisks') ? '1' : '0'), language: 'cpp')
++
+ wayland_protocols = dependency('wayland-protocols', version: '>=1.49')
+ scanner = find_program('wayland-scanner')
+ protocol_root = wayland_protocols.get_variable('pkgdatadir')
+@@ -49,7 +58,9 @@ endif
+ tomlplusplus = dependency('tomlplusplus', version: '>=3.4')
+ xkbcommon = dependency('xkbcommon')
+ 
+-if cpp.get_define('_LIBCPP_VERSION', prefix: '#include <version>') != ''
++is_darwin = host_machine.system() == 'darwin'
++# Darwin: the OS libc++ ships no libc++experimental, and nothing Luciole uses needs it there.
++if cpp.get_define('_LIBCPP_VERSION', prefix: '#include <version>') != '' and not is_darwin
+   add_project_arguments('-fexperimental-library', language: 'cpp')
+   add_project_link_arguments('-lc++experimental', language: 'cpp')
+ endif
+@@ -65,7 +76,7 @@ endif
+ 
+ if get_option('buildtype') == 'release'
+   add_project_arguments('-ffunction-sections', '-fdata-sections', language: 'cpp')
+-  add_project_link_arguments('-Wl,--gc-sections', '-Wl,--as-needed', language: 'cpp')
++  add_project_link_arguments(is_darwin ? ['-Wl,-dead_strip'] : ['-Wl,--gc-sections', '-Wl,--as-needed'], language: 'cpp')
+ else
+   add_project_arguments('-D_GLIBCXX_ASSERTIONS', language: 'cpp')
+ endif
+@@ -236,7 +247,6 @@ browser_dep = declare_dependency(link_with: browser_lib, include_directories: sr
+   dependencies: [model_dep, fs_dep, config_dep, noctalia_ui_dep],
+ )
+ 
+-libacl = dependency('libacl')
+ operations_lib = static_library('luciole-operations',
+   files(
+     'src/operations/archive_icons.cpp',
+diff --git a/meson_options.txt b/meson_options.txt
+index a110b76..3d52bbc 100644
+--- a/meson_options.txt
++++ b/meson_options.txt
+@@ -2,3 +2,5 @@ option('tests', type: 'feature', value: 'auto', description: 'Build tests (auto:
+ option('native_optimizations', type: 'boolean', value: false, description: 'Optimize for the build machine CPU')
+ option('build_revision', type: 'string', value: 'unknown', description: 'Build revision (unknown: git describe of the checkout)')
+ option('benchmarks', type: 'boolean', value: false, description: 'Build the headless benchmark drivers in tools/bench')
++option('posix_acl', type: 'boolean', value: true, description: 'POSIX.1e ACL editor (libacl)')
++option('udisks', type: 'boolean', value: true, description: 'Unmount through UDisks2 before pkexec')
+diff --git a/src/fs/drive_monitor.cpp b/src/fs/drive_monitor.cpp
+index 41f3385..0c0a958 100644
+--- a/src/fs/drive_monitor.cpp
++++ b/src/fs/drive_monitor.cpp
+@@ -887,6 +887,11 @@ struct luciole::DriveMonitor::State::RemoveRequest {
+   }
+ 
+   static void startPrivileged(std::unique_ptr<RemoveRequest> request) {
++#if !LUCIOLE_UDISKS
++    // Built without UDisks2 (no such service on the system): straight to the pkexec fallback.
++    startPkexec(std::move(request));
++    return;
++#endif
+     auto* cancellable = request->cancellable.get();
+     g_bus_get(G_BUS_TYPE_SYSTEM, cancellable, onSystemBusReady, request.release());
+   }
+diff --git a/src/operations/posix_acl.cpp b/src/operations/posix_acl.cpp
+index 6ef39cb..c21f055 100644
+--- a/src/operations/posix_acl.cpp
++++ b/src/operations/posix_acl.cpp
+@@ -4,7 +4,9 @@
+ #include "fs/posix_fd.h"
+ #include "i18n/i18n.h"
+ 
++#if LUCIOLE_POSIX_ACL
+ #include <acl/libacl.h>
++#endif
+ #include <algorithm>
+ #include <array>
+ #include <cerrno>
+@@ -12,12 +14,15 @@
+ #include <limits>
+ #include <memory>
+ #include <set>
++#if LUCIOLE_POSIX_ACL
+ #include <sys/acl.h>
++#endif
+ #include <sys/stat.h>
+ #include <tuple>
+ #include <type_traits>
+ 
+ namespace {
++#if LUCIOLE_POSIX_ACL
+   struct FreeAcl {
+     void operator()(void* value) const { ::acl_free(value); }
+   };
+@@ -35,6 +40,7 @@ namespace {
+       luciole::throwErrno(errno);
+     }
+   }
++#endif
+   [[noreturn]] void invalid(std::string message) {
+     luciole::throwFileError(luciole::FileErrorKind::InvalidArgument, std::move(message));
+   }
+@@ -55,6 +61,7 @@ namespace {
+       return std::tuple{left.tag, id(left)} < std::tuple{right.tag, id(right)};
+     });
+   }
++#if LUCIOLE_POSIX_ACL
+   Acl build(const std::vector<luciole::AclEntry>& entries) {
+     if (entries.size() > luciole::maxAclEntries) {
+       invalid(i18n::tr("permissions.acl.editor-entry-limit"));
+@@ -152,9 +159,17 @@ namespace {
+     sort(entries);
+     return entries;
+   }
++#endif
+ } // namespace
+ luciole::AclInfo luciole::inspectAcl(int descriptor) {
+   AclInfo info;
++#if !LUCIOLE_POSIX_ACL
++  // Built without POSIX.1e ACLs (Darwin has its own ACL model): report the item as
++  // unsupported, which the editors already show as such.
++  (void)descriptor;
++  info.message = i18n::tr("permissions.acl.unavailable", "error", "not supported on this system");
++  return info;
++#else
+   try {
+     const auto file = path(descriptor);
+     info.directory = S_ISDIR(statFd(descriptor).st_mode);
+@@ -167,6 +182,7 @@ luciole::AclInfo luciole::inspectAcl(int descriptor) {
+     info.message = i18n::tr("permissions.acl.unavailable", "error", error.what());
+   }
+   return info;
++#endif
+ }
+ std::vector<luciole::AclEntry>
+ luciole::normalizeAcl(std::vector<AclEntry> entries, bool allowEmpty, const AclResolver& resolve) {
+@@ -182,7 +198,9 @@ luciole::normalizeAcl(std::vector<AclEntry> entries, bool allowEmpty, const AclR
+     }
+   }
+   sort(entries);
++#if LUCIOLE_POSIX_ACL
+   const auto checked = build(entries);
++#endif
+   return entries;
+ }
+ luciole::AclEdit luciole::normalizeAclEdit(AclEdit edit, const AclResolver& resolve) {
+@@ -195,12 +213,17 @@ luciole::AclEdit luciole::normalizeAclEdit(AclEdit edit, const AclResolver& reso
+   return edit;
+ }
+ void luciole::writeAcl(int descriptor, bool defaults, const std::vector<AclEntry>& entries) {
++#if !LUCIOLE_POSIX_ACL
++  (void)descriptor; (void)defaults; (void)entries;
++  luciole::throwFileError(luciole::FileErrorKind::Unsupported, i18n::tr("permissions.acl.unsupported-target"));
++#else
+   const auto file = path(descriptor);
+   if (!defaults && entries.empty()) {
+     invalid(i18n::tr("permissions.acl.access-empty"));
+   }
+   const auto acl = build(entries);
+   check(::acl_set_file(file.c_str(), defaults ? ACL_TYPE_DEFAULT : ACL_TYPE_ACCESS, acl.get()));
++#endif
+ }
+ bool luciole::sameAcl(const AclInfo& left, const AclInfo& right) {
+   return left.supported && right.supported && left.access == right.access && left.defaults == right.defaults;

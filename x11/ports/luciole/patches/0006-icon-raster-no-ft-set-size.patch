@@ -1,0 +1,19 @@
+Subject: Icon glyphs: don't resize the FT_Face cairo-ft owns
+
+The same fix as Noctalia port patch 0009 (Luciole carries Noctalia's lib/): some Tabler icons
+rasterized empty with cairo 1.16, because lookupOrRasterize called FT_Set_Pixel_Sizes on the
+FT_Face handed to cairo_ft_font_face_create_for_ft_face, behind cairo-ft's cached scale.
+The size was not needed for the glyph index lookup; cairo sets the size it renders at.
+
+diff --git a/lib/render/text/cairo_glyph_renderer.cpp b/lib/render/text/cairo_glyph_renderer.cpp
+index 2fffb87..47401be 100644
+--- a/lib/render/text/cairo_glyph_renderer.cpp
++++ b/lib/render/text/cairo_glyph_renderer.cpp
+@@ -211,7 +211,6 @@ CairoGlyphRenderer::lookupOrRasterize(float contentScale, char32_t codepoint, fl
+   }
+ 
+   const float rasterSize = std::max(1.0F, fontSize * contentScale);
+-  FT_Set_Pixel_Sizes(m_face, 0, static_cast<FT_UInt>(std::round(rasterSize)));
+ 
+   const FT_UInt glyphIndex = FT_Get_Char_Index(m_face, codepoint);
+   if (glyphIndex == 0) {

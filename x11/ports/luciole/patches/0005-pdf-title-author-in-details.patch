@@ -1,0 +1,25 @@
+Subject: Show a PDF's title and author in the preview pane's Details
+
+Symptom: the Details of a PDF in the preview pane list pages and page size only, although
+pdfinfo reports a title and an author (owner, 2026-12-10); they appear only in the Properties
+dialog.
+Cause: upstream marks them preview = false, the flag for "extended technical facts", the same
+as the PDF version and the encryption flag.
+Fix: Title and Author are document identity rather than technical facts, so they go to the
+preview pane too (preview = true); PDF version and Encrypted stay in Properties. A UI choice,
+not a port fix; drop it if upstream decides otherwise.
+
+diff --git a/src/thumbnails/metadata_parse.cpp b/src/thumbnails/metadata_parse.cpp
+index 6a0dd9c..51aa982 100644
+--- a/src/thumbnails/metadata_parse.cpp
++++ b/src/thumbnails/metadata_parse.cpp
+@@ -247,7 +247,8 @@ luciole::MetadataFields luciole::parsePdfMetadata(std::string_view data) {
+   for (const auto& [key, labelKey] : pdfFields) {
+     const auto found = values.find(std::string(key));
+     if (found != values.end()) {
+-      add(fields, i18n::tr(labelKey), found->second, key == "Pages" || key == "Page size"); // check-i18n:ignore-line
++      add(fields, i18n::tr(labelKey), found->second,
++          key == "Pages" || key == "Page size" || key == "Title" || key == "Author"); // check-i18n:ignore-line
+     }
+   }
+   return fields;

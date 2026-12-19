@@ -1,0 +1,1532 @@
+From: Xios <root@localhost>
+Subject: Darwin port: compat header, O_PATH, /proc/self/fd, renameat2, getdents64
+
+Luciole is written for Linux with GCC/libstdc++ (upstream PACKAGING.md). On iOS (Darwin,
+libc++ 23 headers) it stops on missing Linux calls and two missing libc++ features.
+
+compat/luciole-compat.h (force-included everywhere by meson):
+- LUCIOLE_O_PATH_DIR / LUCIOLE_O_PATH_NOFOLLOW replace O_PATH at every "pin an item" open.
+  Linux keeps O_PATH. Darwin has none: O_RDONLY for directories, O_RDONLY|O_SYMLINK for items
+  (pins a symlink itself; O_SYMLINK with O_NOFOLLOW fails ELOOP; an O_EVTONLY directory handle
+  cannot be used to create inside it). Measured: probes-ios-platform/darwin-fd-handles.c,
+  2026-12-09. Lost on Darwin: items without read permission cannot be pinned (EACCES).
+- Darwin only: statx() on fstatat (stx_mnt_id = st_dev, one per mount; btime from
+  st_birthtimespec); st_atim/st_mtim/st_ctim names; explicit_bzero; getrandom on getentropy;
+  syncfs = sync(); fdatasync and sync_file_range = fsync (whole file); copy_file_range fails
+  ENOSYS so the copy uses its own chunked loop (progress, pacing and cancel kept); zero-timeout
+  sigtimedwait; xattr calls with the Linux arity; std::move_only_function and
+  std::atomic<std::shared_ptr> stand-ins (libc++ 23 has neither; both inert once libc++ defines
+  __cpp_lib_move_only_function / __cpp_lib_atomic_shared_ptr).
+compat/darwin/ (on the include path on Darwin only): sys/statfs.h and sys/vfs.h (<sys/mount.h>),
+sys/sysmacros.h, linux/magic.h (Linux f_type magics, which never match Darwin's f_type: network
+filesystems are not recognised, iOS mounts none), linux/fs.h (no FICLONE on Darwin, so
+transfer_copy skips the clone step: Darwin's _IOW is IOC_IN, and passing Linux's number made
+XNU copy in from the address "input fd" and fail EFAULT, "Could not clone source: Bad
+address", so every copy failed; a real APFS clone needs clonefile into a new name, see
+niri-noctalia.md),
+sys/prctl.h (PR_SET_PDEATHSIG does nothing: a helper outlives a crashed Luciole), mntent.h (no
+fstab entries; iOS's fstab has no bind or x-gvfs-hide entries).
+Per file:
+- fs/posix_fd: renameat2 RENAME_NOREPLACE/RENAME_EXCHANGE -> renameatx_np RENAME_EXCL/
+  RENAME_SWAP (both work on APFS, probe above; ENOTSUP joins the "flags rejected" fallback);
+  procFdPath()/readProcFdLink(): /proc/self/fd/N on Linux, fcntl(F_GETPATH) on Darwin (iOS has
+  neither /proc nor /dev/fd), used at the ten sites that built /proc/self/fd paths.
+- operations/transfer_copy: the FICLONE clone step only where FICLONE is defined.
+- fs/parallel_tree_walk: __getdirentries64 instead of getdents64 (Darwin dirent layout).
+- operations/permission_target: fstatvfs; a narrowing cast (Darwin's 16-bit st_mode).
+- fs/ws_discovery: the local socket() helper is renamed (xios-compat's socket() macro);
+  IP_MULTICAST_ALL only where it exists.
+- thumbnails/provider_process: no CPU affinity on Darwin (helpers' thread pools not narrowed).
+- thumbnails: float from_chars through lib/util/float_from_chars.h.
+- fs/posix_fd childProcPaths(), used by both helper launchers (thumbnails/provider_process,
+  operations/archive_provider_process): on Darwin the argument "/proc/self/exe" becomes this
+  program's path (_NSGetExecutablePath) and "/proc/self/fd/3" the source's path (F_GETPATH); the
+  metadata worker names its own descriptor 3 the same way. Without it every thumbnail, preview
+  metadata, highlight and 7z helper failed.
+- thumbnails/provider_process: no RLIMIT_DATA cap on Darwin. iOS answers EINVAL for every
+  finite value (measured 2026-12-09, soft and hard), so the cap made every helper exit 1 before
+  it started. Lost: helpers are not memory-capped; jetsam is the backstop.
+- luciole_file_memfd() (compat header) for the three descriptors used like files (7z output, the
+  highlighter's output): xios-compat's memfd is POSIX shm, which Darwin cannot read(), write() or
+  ftruncate twice. On Darwin an unlinked file in $XDG_RUNTIME_DIR (else $TMPDIR, else
+  @MEMO_PREFIX@/tmp). The highlighter's input is a named private file there while bat runs (it
+  opens its input by path). Wayland pixel buffers keep memfd_create.
+- operations/archive_support, archive_provider_process: Darwin's UTF-8 ctype locale is "UTF-8"
+  (iOS has no C.UTF-8 or en_US.UTF-8, measured), used when C.UTF-8 is missing and as the 7z
+  child's LC_ALL. Without it every archive said "A UTF-8 archive locale is unavailable".
+- config/settings: libc++'s std::filesystem::equivalent reports a missing file as
+  errc::not_supported (libstdc++: no_such_file_or_directory), which made every settings save
+  fail ("cannot inspect base configuration") while config.toml does not exist.
+Not done: installed .thumbnailer entries still need bubblewrap (absent on iOS; Luciole reports
+it); mount info from /proc/self/mountinfo is absent.
+
+diff --git a/compat/darwin/linux/fs.h b/compat/darwin/linux/fs.h
+new file mode 100644
+index 0000000..f100785
+--- /dev/null
++++ b/compat/darwin/linux/fs.h
+@@ -0,0 +1,7 @@
++/* Darwin: no FICLONE. Linux's reflink ioctl clones into an open descriptor; Darwin clones only
++ * into a new name (clonefile/fclonefileat). The number must not be passed to Darwin's ioctl:
++ * _IOW means IOC_IN there, so the kernel copies the argument in from the address given, the
++ * input descriptor's number, and fails EFAULT before any driver sees the request. Leaving
++ * FICLONE undefined makes transfer_copy.cpp skip the clone step and use its chunked loop. */
++#pragma once
++#include <sys/ioctl.h>
+diff --git a/compat/darwin/linux/magic.h b/compat/darwin/linux/magic.h
+new file mode 100644
+index 0000000..b5d256e
+--- /dev/null
++++ b/compat/darwin/linux/magic.h
+@@ -0,0 +1,14 @@
++/* Darwin: the Linux statfs f_type magic numbers Luciole compares against. Darwin's f_type is a
++ * small per-filesystem index, so none of these ever matches: network filesystems are simply not
++ * recognised by f_type (iOS mounts none). */
++#pragma once
++#define AFS_SUPER_MAGIC   0x5346414F
++#define CEPH_SUPER_MAGIC  0x00c36400
++#define CIFS_SUPER_MAGIC  0xFF534D42
++#define CODA_SUPER_MAGIC  0x73757245
++#define FUSE_SUPER_MAGIC  0x65735546
++#define NCP_SUPER_MAGIC   0x564c
++#define NFS_SUPER_MAGIC   0x6969
++#define SMB2_SUPER_MAGIC  0xFE534D42
++#define SMB_SUPER_MAGIC   0x517B
++#define V9FS_MAGIC        0x01021997
+diff --git a/compat/darwin/mntent.h b/compat/darwin/mntent.h
+new file mode 100644
+index 0000000..f455429
+--- /dev/null
++++ b/compat/darwin/mntent.h
+@@ -0,0 +1,10 @@
++/* Darwin has no <mntent.h>. Luciole reads /etc/fstab only for bind and x-gvfs-hide entries to
++ * hide from its places; iOS's fstab has none, so this reports no file and no entries. */
++#pragma once
++#include <stdio.h>
++struct mntent { char *mnt_fsname, *mnt_dir, *mnt_type, *mnt_opts; int mnt_freq, mnt_passno; };
++static inline FILE *setmntent(const char *path, const char *mode) { (void)path; (void)mode; return NULL; }
++static inline int endmntent(FILE *f) { if (f) fclose(f); return 1; }
++static inline struct mntent *getmntent_r(FILE *f, struct mntent *m, char *buf, int len)
++{ (void)f; (void)m; (void)buf; (void)len; return NULL; }
++static inline char *hasmntopt(const struct mntent *m, const char *opt) { (void)m; (void)opt; return NULL; }
+diff --git a/compat/darwin/sys/prctl.h b/compat/darwin/sys/prctl.h
+new file mode 100644
+index 0000000..50aa0c6
+--- /dev/null
++++ b/compat/darwin/sys/prctl.h
+@@ -0,0 +1,6 @@
++/* Darwin has no prctl(). Luciole only asks for PR_SET_PDEATHSIG, so that its helper processes
++ * (archive tool, thumbnailers) die with it; Darwin has no such signal, so the call succeeds and
++ * does nothing: a helper outlives a crashed Luciole until its own limits end it. */
++#pragma once
++#define PR_SET_PDEATHSIG 1
++static inline int prctl(int option, ...) { (void)option; return 0; }
+diff --git a/compat/darwin/sys/statfs.h b/compat/darwin/sys/statfs.h
+new file mode 100644
+index 0000000..1853520
+--- /dev/null
++++ b/compat/darwin/sys/statfs.h
+@@ -0,0 +1,4 @@
++/* Darwin: statfs()/fstatfs() and struct statfs live in <sys/mount.h>. */
++#pragma once
++#include <sys/param.h>
++#include <sys/mount.h>
+diff --git a/compat/darwin/sys/sysmacros.h b/compat/darwin/sys/sysmacros.h
+new file mode 100644
+index 0000000..ee8ceb5
+--- /dev/null
++++ b/compat/darwin/sys/sysmacros.h
+@@ -0,0 +1,3 @@
++/* Darwin: major()/minor()/makedev() come from <sys/types.h>. */
++#pragma once
++#include <sys/types.h>
+diff --git a/compat/darwin/sys/vfs.h b/compat/darwin/sys/vfs.h
+new file mode 100644
+index 0000000..5884493
+--- /dev/null
++++ b/compat/darwin/sys/vfs.h
+@@ -0,0 +1,4 @@
++/* Darwin: statfs()/fstatfs() and struct statfs live in <sys/mount.h> (Linux <sys/vfs.h>). */
++#pragma once
++#include <sys/param.h>
++#include <sys/mount.h>
+diff --git a/compat/luciole-compat.h b/compat/luciole-compat.h
+new file mode 100644
+index 0000000..f1c9c31
+--- /dev/null
++++ b/compat/luciole-compat.h
+@@ -0,0 +1,299 @@
++/* Force-included everywhere (meson.build). On Linux it only defines the two pin flags below.
++ * On Darwin it adds stand-ins for the Linux calls Luciole uses that Darwin has under another
++ * name or not at all; each is inert where the real thing exists (macros only when the name is
++ * undefined). Behaviour lost on Darwin is said next to each one. */
++#pragma once
++#include <fcntl.h>
++
++/* Pinning an item without reading it. Linux: O_PATH handles (O_NOFOLLOW pins a symlink itself).
++ * Darwin has no O_PATH: a read-only handle, with O_SYMLINK to pin a symlink itself (O_SYMLINK
++ * plus O_NOFOLLOW fails ELOOP); O_EVTONLY is not used because such a directory handle cannot
++ * be used to create inside it (probe darwin-fd-handles, 2026-12-09). Lost on Darwin: items
++ * without read permission cannot be pinned (EACCES). */
++#ifdef O_PATH
++#define LUCIOLE_O_PATH_DIR O_PATH
++#define LUCIOLE_O_PATH_NOFOLLOW (O_PATH | O_NOFOLLOW)
++#else
++#define LUCIOLE_O_PATH_DIR O_RDONLY
++#define LUCIOLE_O_PATH_NOFOLLOW (O_RDONLY | O_SYMLINK)
++#endif
++
++/* luciole_file_memfd: an anonymous descriptor used like a file (pwrite/pread, ftruncate more than once, a child's
++ * stdout). Linux: memfd_create. Darwin: xios-compat's memfd_create is POSIX shm, which Darwin cannot read(), write()
++ * or resize twice (ENXIO/EINVAL), so there it is an unlinked regular file in $XDG_RUNTIME_DIR (else $TMPDIR, else
++ * @MEMO_PREFIX@/tmp). That is flash-backed: only for small outputs. Mapped pixel buffers keep memfd_create. */
++#ifdef __APPLE__
++#include <errno.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <unistd.h>
++static inline int luciole_file_memfd(const char *name, unsigned int flags)
++{
++    (void)name;
++    const char *dir = getenv("XDG_RUNTIME_DIR");
++    if (!dir || !*dir) dir = getenv("TMPDIR");
++    if (!dir || !*dir) dir = "@MEMO_PREFIX@/tmp";
++    char path[1024];
++    if (snprintf(path, sizeof path, "%s/luciole-file-XXXXXX", dir) >= (int)sizeof path) { errno = ENAMETOOLONG; return -1; }
++    int fd = mkostemp(path, (flags & 0x0001U) ? O_CLOEXEC : 0);
++    if (fd < 0) return -1;
++    unlink(path);
++    return fd;
++}
++#else
++#define luciole_file_memfd(name, flags) memfd_create((name), (flags))
++#endif
++
++#ifdef __APPLE__
++
++#include <errno.h>
++#include <fcntl.h>
++#include <signal.h>
++#include <stdint.h>
++#include <string.h>
++#include <sys/random.h>
++#include <sys/stat.h>
++#include <sys/types.h>
++#include <unistd.h>
++
++/* struct stat: Darwin names the timespec members st_*timespec. */
++#ifndef st_mtim
++#define st_atim st_atimespec
++#define st_mtim st_mtimespec
++#define st_ctim st_ctimespec
++#endif
++
++/* Darwin has no automount trigger to suppress. */
++#ifndef AT_NO_AUTOMOUNT
++#define AT_NO_AUTOMOUNT 0
++#endif
++/* Understood only by statx() below (fstat of the descriptor itself). Darwin's own *at calls
++ * would reject the bit (EINVAL). */
++#ifndef AT_EMPTY_PATH
++#define AT_EMPTY_PATH 0x10000000
++#endif
++
++/* ---- statx on fstatat: no mount id on Darwin, so stx_mnt_id is st_dev (one per mount). ---- */
++#ifndef STATX_TYPE
++#define STATX_TYPE        0x0001U
++#define STATX_MODE        0x0002U
++#define STATX_NLINK       0x0004U
++#define STATX_UID         0x0008U
++#define STATX_GID         0x0010U
++#define STATX_ATIME       0x0020U
++#define STATX_MTIME       0x0040U
++#define STATX_CTIME       0x0080U
++#define STATX_INO         0x0100U
++#define STATX_SIZE        0x0200U
++#define STATX_BLOCKS      0x0400U
++#define STATX_BASIC_STATS 0x07ffU
++#define STATX_BTIME       0x0800U
++#define STATX_MNT_ID      0x1000U
++#define AT_STATX_SYNC_AS_STAT 0x0000
++#define AT_STATX_FORCE_SYNC   0x2000
++#define AT_STATX_DONT_SYNC    0x4000
++
++struct statx_timestamp { int64_t tv_sec; uint32_t tv_nsec; int32_t __reserved; };
++struct statx {
++    uint32_t stx_mask, stx_blksize;
++    uint64_t stx_attributes;
++    uint32_t stx_nlink, stx_uid, stx_gid;
++    uint16_t stx_mode, __pad0;
++    uint64_t stx_ino, stx_size, stx_blocks, stx_attributes_mask;
++    struct statx_timestamp stx_atime, stx_btime, stx_ctime, stx_mtime;
++    uint32_t stx_rdev_major, stx_rdev_minor, stx_dev_major, stx_dev_minor;
++    uint64_t stx_mnt_id;
++};
++
++static inline int statx(int dirfd, const char *path, int flags, unsigned int mask, struct statx *out)
++{
++    (void)mask;
++    struct stat st;
++    int r = (flags & AT_EMPTY_PATH) && (!path || !*path)
++        ? fstat(dirfd, &st)
++        : fstatat(dirfd, path, &st, flags & AT_SYMLINK_NOFOLLOW);
++    if (r != 0) return -1;
++    memset(out, 0, sizeof(*out));
++    out->stx_mask = STATX_BASIC_STATS | STATX_BTIME | STATX_MNT_ID;
++    out->stx_blksize = (uint32_t)st.st_blksize;
++    out->stx_nlink = (uint32_t)st.st_nlink;
++    out->stx_uid = st.st_uid;
++    out->stx_gid = st.st_gid;
++    out->stx_mode = st.st_mode;
++    out->stx_ino = st.st_ino;
++    out->stx_size = (uint64_t)st.st_size;
++    out->stx_blocks = (uint64_t)st.st_blocks;
++    out->stx_atime = (struct statx_timestamp){ st.st_atimespec.tv_sec, (uint32_t)st.st_atimespec.tv_nsec, 0 };
++    out->stx_btime = (struct statx_timestamp){ st.st_birthtimespec.tv_sec, (uint32_t)st.st_birthtimespec.tv_nsec, 0 };
++    out->stx_ctime = (struct statx_timestamp){ st.st_ctimespec.tv_sec, (uint32_t)st.st_ctimespec.tv_nsec, 0 };
++    out->stx_mtime = (struct statx_timestamp){ st.st_mtimespec.tv_sec, (uint32_t)st.st_mtimespec.tv_nsec, 0 };
++    out->stx_rdev_major = (uint32_t)major(st.st_rdev);
++    out->stx_rdev_minor = (uint32_t)minor(st.st_rdev);
++    out->stx_dev_major = (uint32_t)major(st.st_dev);
++    out->stx_dev_minor = (uint32_t)minor(st.st_dev);
++    out->stx_mnt_id = (uint64_t)(uint32_t)st.st_dev;
++    return 0;
++}
++#endif
++
++/* explicit_bzero: memset plus a compiler barrier on the buffer, so the store is not dropped. */
++#ifndef explicit_bzero
++static inline void luciole_explicit_bzero(void *p, size_t n) { memset(p, 0, n); __asm__ __volatile__("" : : "r"(p) : "memory"); }
++#define explicit_bzero luciole_explicit_bzero
++#endif
++
++/* fdatasync: in Darwin's libSystem but not declared in the iOS SDK; fsync writes the same data
++ * plus the metadata. sync_file_range (write out and wait for a range): fsync of the whole file,
++ * the same durability at a higher cost on large files. */
++static inline int luciole_fdatasync(int fd) { return fsync(fd); }
++#define fdatasync luciole_fdatasync
++#ifndef SYNC_FILE_RANGE_WRITE
++#define SYNC_FILE_RANGE_WAIT_BEFORE 1
++#define SYNC_FILE_RANGE_WRITE       2
++#define SYNC_FILE_RANGE_WAIT_AFTER  4
++static inline int sync_file_range(int fd, off_t offset, off_t nbytes, unsigned int flags)
++{ (void)offset; (void)nbytes; (void)flags; return fsync(fd); }
++#endif
++
++/* getrandom: getentropy, which takes at most 256 bytes per call and never blocks once the
++ * system is up. */
++#ifndef GRND_NONBLOCK
++#define GRND_NONBLOCK 0x0001
++#define GRND_RANDOM   0x0002
++static inline ssize_t getrandom(void *buf, size_t len, unsigned int flags)
++{
++    (void)flags;
++    size_t done = 0;
++    while (done < len) {
++        size_t n = len - done > 256 ? 256 : len - done;
++        if (getentropy((char *)buf + done, n) != 0) return done ? (ssize_t)done : -1;
++        done += n;
++    }
++    return (ssize_t)len;
++}
++#endif
++
++/* syncfs: Darwin has no per-filesystem sync; sync() schedules every filesystem's writes. */
++static inline int syncfs(int fd) { (void)fd; sync(); return 0; }
++
++/* copy_file_range: none on Darwin. ENOSYS makes Luciole's copy fall back to its own chunked
++ * read/write loop, which keeps progress, pacing and cancellation. */
++static inline ssize_t copy_file_range(int in, off_t *in_off, int out, off_t *out_off, size_t len, unsigned int flags)
++{
++    (void)in; (void)in_off; (void)out; (void)out_off; (void)len; (void)flags;
++    errno = ENOSYS;
++    return -1;
++}
++
++/* sigtimedwait: only the zero timeout Luciole uses (take one pending signal of the set without
++ * waiting): sigpending, then sigwait on that one signal, which then returns at once. */
++static inline int sigtimedwait(const sigset_t *set, siginfo_t *info, const struct timespec *timeout)
++{
++    if (!timeout || timeout->tv_sec != 0 || timeout->tv_nsec != 0) { errno = ENOSYS; return -1; }
++    sigset_t pending;
++    if (sigpending(&pending) != 0) return -1;
++    for (int s = 1; s < NSIG; s++) {
++        if (sigismember(set, s) && sigismember(&pending, s)) {
++            sigset_t one;
++            int got = 0;
++            sigemptyset(&one);
++            sigaddset(&one, s);
++            if (sigwait(&one, &got) != 0) return -1;
++            if (info) { memset(info, 0, sizeof(*info)); info->si_signo = got; }
++            return got;
++        }
++    }
++    errno = EAGAIN;
++    return -1;
++}
++
++#ifdef __cplusplus
++/* xattrs: Darwin's calls take a position and an options argument (XATTR_NOFOLLOW instead of
++ * the l* variants). Overloads with the Linux arity; the XATTR_CREATE/REPLACE flag names are
++ * Darwin's own once <sys/xattr.h> is included, so flags pass through. */
++#include <sys/xattr.h>
++static inline ssize_t flistxattr(int fd, char *list, size_t size) { return ::flistxattr(fd, list, size, 0); }
++static inline ssize_t fgetxattr(int fd, const char *name, void *value, size_t size)
++{ return ::fgetxattr(fd, name, value, size, 0, 0); }
++static inline int fsetxattr(int fd, const char *name, const void *value, size_t size, int flags)
++{ return ::fsetxattr(fd, name, value, size, 0, flags); }
++static inline int fremovexattr(int fd, const char *name) { return ::fremovexattr(fd, name, 0); }
++
++/* std::atomic<std::shared_ptr<T>> (C++20): libc++ 23 does not implement it. A stand-in on the
++ * shared_ptr atomic free functions (a lock pool inside libc++), inert once libc++ defines
++ * __cpp_lib_atomic_shared_ptr. */
++#include <atomic>
++#include <memory>
++#ifndef __cpp_lib_atomic_shared_ptr
++namespace std {
++template <class T> struct atomic<shared_ptr<T>> {
++    atomic() noexcept = default;
++    atomic(shared_ptr<T> v) noexcept : p(std::move(v)) {}
++    atomic(const atomic&) = delete;
++    atomic& operator=(const atomic&) = delete;
++    shared_ptr<T> load(memory_order o = memory_order_seq_cst) const noexcept { return std::atomic_load_explicit(&p, o); }
++    void store(shared_ptr<T> v, memory_order o = memory_order_seq_cst) noexcept { std::atomic_store_explicit(&p, std::move(v), o); }
++    shared_ptr<T> exchange(shared_ptr<T> v, memory_order o = memory_order_seq_cst) noexcept
++    { return std::atomic_exchange_explicit(&p, std::move(v), o); }
++    void operator=(shared_ptr<T> v) noexcept { store(std::move(v)); }
++    operator shared_ptr<T>() const noexcept { return load(); }
++    bool is_lock_free() const noexcept { return false; }
++private:
++    shared_ptr<T> p;
++};
++} // namespace std
++#endif
++
++/* std::move_only_function (C++23): libc++ 23 does not implement it (libstdc++ does; upstream
++ * builds with GCC only). A minimal stand-in for the plain R(Args...) signatures Luciole uses,
++ * inert once libc++ defines __cpp_lib_move_only_function. */
++#include <version>
++#include <functional>
++#ifndef __cpp_lib_move_only_function
++#include <cstddef>
++#include <memory>
++#include <type_traits>
++#include <utility>
++namespace std {
++template <class> class move_only_function;
++template <class R, class... A> class move_only_function<R(A...)> {
++    struct Base { virtual ~Base() = default; virtual R call(A&&...) = 0; };
++    template <class F> struct Impl final : Base {
++        F f;
++        template <class G> explicit Impl(G&& g) : f(std::forward<G>(g)) {}
++        R call(A&&... a) override { return std::invoke(f, std::forward<A>(a)...); }
++    };
++    std::unique_ptr<Base> m;
++    template <class F> static bool null(const F& f) {
++        if constexpr (std::is_pointer_v<F> || std::is_member_pointer_v<F>) return f == nullptr;
++        else if constexpr (requires { static_cast<bool>(f); } && requires { f == nullptr; }) return f == nullptr;
++        else return false;
++    }
++public:
++    using result_type = R;
++    move_only_function() noexcept = default;
++    move_only_function(nullptr_t) noexcept {}
++    move_only_function(move_only_function&&) noexcept = default;
++    move_only_function& operator=(move_only_function&&) noexcept = default;
++    move_only_function(const move_only_function&) = delete;
++    move_only_function& operator=(const move_only_function&) = delete;
++    move_only_function& operator=(nullptr_t) noexcept { m.reset(); return *this; }
++    template <class F, class D = decay_t<F>>
++        requires(!is_same_v<D, move_only_function> && is_invocable_r_v<R, D&, A...>)
++    move_only_function(F&& f) {
++        if (!null(f)) m = std::make_unique<Impl<D>>(std::forward<F>(f));
++    }
++    template <class F, class D = decay_t<F>>
++        requires(!is_same_v<D, move_only_function> && is_invocable_r_v<R, D&, A...>)
++    move_only_function& operator=(F&& f) { move_only_function(std::forward<F>(f)).swap(*this); return *this; }
++    R operator()(A... a) { return m->call(std::forward<A>(a)...); }
++    explicit operator bool() const noexcept { return m != nullptr; }
++    void swap(move_only_function& o) noexcept { m.swap(o.m); }
++    friend void swap(move_only_function& a, move_only_function& b) noexcept { a.swap(b); }
++    friend bool operator==(const move_only_function& f, nullptr_t) noexcept { return !f; }
++};
++} // namespace std
++#endif
++#endif /* __cplusplus */
++
++#endif /* __APPLE__ */
+diff --git a/meson.build b/meson.build
+index 88e9e49..02d84f0 100644
+--- a/meson.build
++++ b/meson.build
+@@ -59,6 +59,12 @@ tomlplusplus = dependency('tomlplusplus', version: '>=3.4')
+ xkbcommon = dependency('xkbcommon')
+ 
+ is_darwin = host_machine.system() == 'darwin'
++# Darwin: stand-ins for the Linux headers and calls Luciole uses (compat/darwin/README in the
++# port patch header); force-included so the sources keep their Linux spelling.
++add_project_arguments('-include', meson.current_source_dir() / 'compat/luciole-compat.h', language: ['c', 'cpp'])
++if is_darwin
++  add_project_arguments('-I' + (meson.current_source_dir() / 'compat/darwin'), language: ['c', 'cpp'])
++endif
+ # Darwin: the OS libc++ ships no libc++experimental, and nothing Luciole uses needs it there.
+ if cpp.get_define('_LIBCPP_VERSION', prefix: '#include <version>') != '' and not is_darwin
+   add_project_arguments('-fexperimental-library', language: 'cpp')
+diff --git a/src/config/settings.cpp b/src/config/settings.cpp
+index 951f17f..45a266d 100644
+--- a/src/config/settings.cpp
++++ b/src/config/settings.cpp
+@@ -997,7 +997,9 @@ luciole::AtomicWriteState luciole::ConfigService::saveOverrides(std::span<const
+         if (std::filesystem::equivalent(m_paths.base, m_paths.overrides, aliasError)) {
+           return std::unexpected("base configuration and GUI overrides refer to the same file");
+         }
+-        if (aliasError && aliasError != std::errc::no_such_file_or_directory) {
++        // A missing file aliases nothing. libstdc++ reports it as no_such_file_or_directory, libc++ as not_supported
++        // (its __equivalent: "if (!exists(s1)) return err.report(errc::not_supported)").
++        if (aliasError && aliasError != std::errc::no_such_file_or_directory && aliasError != std::errc::not_supported) {
+           return std::unexpected(std::format("cannot inspect base configuration: {}", aliasError.message()));
+         }
+         const auto base = readFile(m_paths.base, true);
+diff --git a/src/fs/folder_totals_walk.cpp b/src/fs/folder_totals_walk.cpp
+index 68b88a4..046ff61 100644
+--- a/src/fs/folder_totals_walk.cpp
++++ b/src/fs/folder_totals_walk.cpp
+@@ -114,7 +114,7 @@ namespace {
+         if (seenRoot(path)) {
+           return;
+         }
+-        auto pinned = luciole::checkedFd(::open(path.c_str(), O_PATH | O_NOFOLLOW | O_CLOEXEC));
++        auto pinned = luciole::checkedFd(::open(path.c_str(), LUCIOLE_O_PATH_NOFOLLOW | O_CLOEXEC));
+         const auto value = luciole::statFd(pinned.get());
+         auto fd = std::make_shared<const luciole::OpenFolder>(std::move(pinned), value, nullptr);
+         m_scopeDevice = value.st_dev;
+diff --git a/src/fs/parallel_tree_walk.cpp b/src/fs/parallel_tree_walk.cpp
+index 574c677..aa0b454 100644
+--- a/src/fs/parallel_tree_walk.cpp
++++ b/src/fs/parallel_tree_walk.cpp
+@@ -9,6 +9,10 @@
+ #include <system_error>
+ #include <unistd.h>
+ 
++#ifdef __APPLE__
++extern "C" ssize_t __getdirentries64(int, void*, size_t, off_t*);
++#endif
++
+ namespace {
+   // Small folders finish before a helper thread could start, so only trees past this size are shared.
+   constexpr std::size_t kParallelAfterItems = 4096;
+@@ -21,8 +25,14 @@ namespace {
+   constexpr unsigned kMaxOverlapThreads = 32;
+   // Same size glibc's readdir() uses, but reused per depth instead of allocated per folder.
+   constexpr std::size_t kListingBufferBytes = 32 * 1024;
++#ifdef __APPLE__
++  // Darwin: __getdirentries64 (what libSystem's readdir is built on) fills the buffer with
++  // Darwin's 64-bit-inode struct dirent records; the loop below only reads d_reclen and d_name.
++  static_assert(offsetof(dirent, d_reclen) == 16 && offsetof(dirent, d_name) == 21);
++#else
+   // With 64-bit file offsets, both supported libcs use the Linux getdents64 record layout.
+   static_assert(offsetof(dirent, d_reclen) == 16 && offsetof(dirent, d_name) == 19);
++#endif
+ 
+   unsigned walkThreads(luciole::WalkThreads threads) {
+     const auto logical = std::max(std::thread::hardware_concurrency(), 1U);
+@@ -180,7 +190,12 @@ void luciole::ParallelTreeWalk::listChildren(WalkThread& thread, const FolderTas
+     ~LevelGuard() { --level; }
+   } guard{thread.m_level};
+   while (!interrupted()) {
++#ifdef __APPLE__
++    off_t base = 0;
++    const auto filled = ::__getdirentries64(folder->get(), buffer, kListingBufferBytes, &base);
++#else
+     const auto filled = ::syscall(SYS_getdents64, folder->get(), buffer, kListingBufferBytes);
++#endif
+     if (filled <= 0) {
+       if (filled < 0) {
+         m_visitor.failed(thread, &task, errnoError(errno));
+diff --git a/src/fs/posix_fd.cpp b/src/fs/posix_fd.cpp
+index ab60931..19714de 100644
+--- a/src/fs/posix_fd.cpp
++++ b/src/fs/posix_fd.cpp
+@@ -5,20 +5,29 @@
+ #include "i18n/i18n.h"
+ 
+ #include <cerrno>
++#include <sys/param.h>
++#include <cstring>
++#include <algorithm>
+ #include <fcntl.h>
+ #include <glib.h>
+ #include <linux/fs.h>
++#ifdef __APPLE__
++#include <mach-o/dyld.h>
++#endif
+ #include <linux/magic.h>
+ #include <string>
+ #include <sys/resource.h>
+ #include <sys/statfs.h>
+ #include <sys/syscall.h>
++#ifdef __APPLE__
++#include <stdio.h>
++#endif
+ #include <unistd.h>
+ #include <utility>
+ 
+ namespace {
+   // NFS and FUSE filesystems without rename flag support report EINVAL; ENOSYS covers kernels without renameat2.
+-  bool flagsRejected(int error) { return error == EINVAL || error == ENOSYS; }
++  bool flagsRejected(int error) { return error == EINVAL || error == ENOSYS || error == ENOTSUP; }
+ 
+   int renameVacant(int fromDir, const char* from, int toDir, const char* to) {
+     struct stat existing{};
+@@ -127,7 +136,12 @@ struct stat luciole::statUnlinked(int parent, int pinned, const struct stat& bef
+ }
+ 
+ int luciole::renameNoReplace(int fromDir, const char* from, int toDir, const char* to) {
++#ifdef __APPLE__
++  // Darwin: renameatx_np with RENAME_EXCL (APFS and HFS+ support it; others answer ENOTSUP).
++  if (::renameatx_np(fromDir, from, toDir, to, RENAME_EXCL) == 0) {
++#else
+   if (::syscall(SYS_renameat2, fromDir, from, toDir, to, RENAME_NOREPLACE) == 0) {
++#endif
+     return 0;
+   }
+   if (!flagsRejected(errno)) {
+@@ -137,7 +151,12 @@ int luciole::renameNoReplace(int fromDir, const char* from, int toDir, const cha
+ }
+ 
+ int luciole::renameExchange(int fromDir, const char* from, int toDir, const char* to) {
++#ifdef __APPLE__
++  // Darwin: renameatx_np with RENAME_SWAP (APFS and HFS+ support it; others answer ENOTSUP).
++  if (::renameatx_np(fromDir, from, toDir, to, RENAME_SWAP) == 0) {
++#else
+   if (::syscall(SYS_renameat2, fromDir, from, toDir, to, RENAME_EXCHANGE) == 0) {
++#endif
+     return 0;
+   }
+   if (!flagsRejected(errno)) {
+@@ -190,3 +209,54 @@ void luciole::raiseFileDescriptorLimit() {
+     (void)::setrlimit(RLIMIT_NOFILE, &limit);
+   }
+ }
++
++std::string luciole::procFdPath(int fd) {
++#ifdef __APPLE__
++  char path[MAXPATHLEN] = "";
++  if (::fcntl(fd, F_GETPATH, path) != 0) {
++    throwErrno(errno);
++  }
++  return path;
++#else
++  return "/proc/self/fd/" + std::to_string(fd);
++#endif
++}
++
++void luciole::childProcPaths(std::vector<std::string>& args, int fd3) {
++#ifdef __APPLE__
++  for (auto& argument : args) {
++    if (argument == "/proc/self/exe") {
++      std::uint32_t size = MAXPATHLEN;
++      std::string path(size, '\0');
++      if (::_NSGetExecutablePath(path.data(), &size) != 0) {
++        path.resize(size);
++        if (::_NSGetExecutablePath(path.data(), &size) != 0) {
++          throwErrno(ENAMETOOLONG);
++        }
++      }
++      path.resize(std::strlen(path.c_str()));
++      char resolved[MAXPATHLEN];
++      argument = ::realpath(path.c_str(), resolved) ? resolved : path;
++    } else if (argument == "/proc/self/fd/3") {
++      argument = procFdPath(fd3);
++    }
++  }
++#else
++  (void)args;
++  (void)fd3;
++#endif
++}
++
++ssize_t luciole::readProcFdLink(int fd, char* buffer, std::size_t size) {
++#ifdef __APPLE__
++  char path[MAXPATHLEN] = "";
++  if (::fcntl(fd, F_GETPATH, path) != 0) {
++    return -1;
++  }
++  const std::size_t length = std::min(std::strlen(path), size);
++  std::memcpy(buffer, path, length);
++  return static_cast<ssize_t>(length);
++#else
++  return ::readlink(("/proc/self/fd/" + std::to_string(fd)).c_str(), buffer, size);
++#endif
++}
+diff --git a/src/fs/posix_fd.h b/src/fs/posix_fd.h
+index eab166a..49cd054 100644
+--- a/src/fs/posix_fd.h
++++ b/src/fs/posix_fd.h
+@@ -1,5 +1,9 @@
+ #pragma once
+ 
++#include <string>
++#include <vector>
++#include <sys/types.h>
++
+ #include <sys/stat.h>
+ 
+ namespace luciole {
+@@ -54,4 +58,15 @@ namespace luciole {
+   // Raises the soft open-file limit to the hard limit at startup. The 1024 default exists for select(), which
+   // Luciole never uses; undo history for large transfers needs several descriptors per item.
+   void raiseFileDescriptorLimit();
++  // The path of an open descriptor for calls that take a path. Linux: the /proc/self/fd magic
++  // link, which follows the inode even after a rename. Darwin has no /proc and no /dev/fd on iOS:
++  // the descriptor's current path from fcntl(F_GETPATH), which a concurrent rename can outdate.
++  std::string procFdPath(int fd);
++  // readlink of procFdPath(fd): the descriptor's current path, without a terminating NUL.
++  ssize_t readProcFdLink(int fd, char* buffer, std::size_t size);
++  // Helper launchers hand children Linux /proc paths: "/proc/self/exe" (Luciole re-running itself as a worker) and
++  // "/proc/self/fd/3" (the source, passed as descriptor 3). Darwin has neither, and iOS has no /dev/fd either, so
++  // there those arguments become this program's own path and the path of `fd3` (fcntl F_GETPATH: a rename between
++  // this call and the child's open makes the child fail to open it). Elsewhere it changes nothing.
++  void childProcPaths(std::vector<std::string>& args, int fd3);
+ } // namespace luciole
+diff --git a/src/fs/system_mounts.cpp b/src/fs/system_mounts.cpp
+index ae43a71..daff783 100644
+--- a/src/fs/system_mounts.cpp
++++ b/src/fs/system_mounts.cpp
+@@ -332,7 +332,7 @@ namespace {
+           luciole::FileErrorKind::NotMounted, i18n::tr("mounts.system.automount-unavailable", "path", config.path)
+       );
+     }
+-    auto directory = luciole::checkedFd(::open((config.path + "/.").c_str(), O_PATH | O_DIRECTORY | O_CLOEXEC));
++    auto directory = luciole::checkedFd(::open((config.path + "/.").c_str(), LUCIOLE_O_PATH_DIR | O_DIRECTORY | O_CLOEXEC));
+     struct statfs filesystem{};
+     if (::fstatfs(directory.get(), &filesystem) != 0) {
+       luciole::throwErrno(errno);
+diff --git a/src/fs/ws_discovery.cpp b/src/fs/ws_discovery.cpp
+index 9fb45c2..a1aa24b 100644
+--- a/src/fs/ws_discovery.cpp
++++ b/src/fs/ws_discovery.cpp
+@@ -98,7 +98,7 @@ namespace {
+     }
+     return result;
+   }
+-  std::optional<Socket> socket(const Interface& interface, bool listener) {
++  std::optional<Socket> openSocket(const Interface& interface, bool listener) {
+     const auto family = interface.family == AF_INET ? G_SOCKET_FAMILY_IPV4 : G_SOCKET_FAMILY_IPV6;
+     luciole::GioPtr<GSocket> sock(g_socket_new(family, G_SOCKET_TYPE_DATAGRAM, G_SOCKET_PROTOCOL_UDP, nullptr));
+     if (!sock) {
+@@ -127,7 +127,9 @@ namespace {
+       if (setsockopt(g_socket_get_fd(sock.get()), IPPROTO_IP, IP_MULTICAST_IF, &route, sizeof(route)) != 0) {
+         return {};
+       }
++#ifdef IP_MULTICAST_ALL // Linux only; elsewhere a socket gets only the groups it joined
+       (void)g_socket_set_option(sock.get(), IPPROTO_IP, IP_MULTICAST_ALL, 0, nullptr);
++#endif
+     }
+     if (!g_socket_bind(sock.get(), bind.get(), listener, nullptr)) {
+       return {};
+@@ -181,9 +183,9 @@ namespace {
+     } disconnect{G_OBJECT(network.get()), handler};
+     std::vector<Socket> sockets;
+     for (const auto& interface : interfaces()) {
+-      if (auto outgoing = socket(interface, false)) {
++      if (auto outgoing = openSocket(interface, false)) {
+         sockets.push_back(std::move(*outgoing));
+-        if (auto listener = socket(interface, true)) {
++        if (auto listener = openSocket(interface, true)) {
+           sockets.push_back(std::move(*listener));
+         }
+       }
+diff --git a/src/operations/archive_input.cpp b/src/operations/archive_input.cpp
+index 4ef9574..78fa983 100644
+--- a/src/operations/archive_input.cpp
++++ b/src/operations/archive_input.cpp
+@@ -74,7 +74,7 @@ std::vector<std::string> luciole::archive_work::Input::discover() const {
+ 
+ luciole::archive_work::Input::Input(const Location& source, Work& work)
+     : m_work(work), m_parentPath(std::filesystem::path(native(source)).parent_path().native()),
+-      m_parent(opened(::open(m_parentPath.c_str(), O_PATH | O_DIRECTORY | O_CLOEXEC))),
++      m_parent(opened(::open(m_parentPath.c_str(), LUCIOLE_O_PATH_DIR | O_DIRECTORY | O_CLOEXEC))),
+       m_parentIdentity(statFd(m_parent.get())) {
+   m_work.check();
+   const auto name = std::filesystem::path(native(source)).filename().native();
+diff --git a/src/operations/archive_provider_process.cpp b/src/operations/archive_provider_process.cpp
+index c0eb380..71f448c 100644
+--- a/src/operations/archive_provider_process.cpp
++++ b/src/operations/archive_provider_process.cpp
+@@ -1,6 +1,7 @@
+ #include "operations/archive_provider_process.h"
+ 
+ #include "fs/gio_interop.h"
++#include "fs/posix_fd.h"
+ #include "i18n/i18n.h"
+ 
+ #include <algorithm>
+@@ -173,7 +174,12 @@ int luciole::archive_work::runArchiveProvider(
+       static_cast<GSubprocessFlags>(G_SUBPROCESS_FLAGS_STDERR_SILENCE | G_SUBPROCESS_FLAGS_STDOUT_PIPE)
+   ));
+   g_subprocess_launcher_set_cwd(launcher.get(), scratch.path.c_str());
++#ifdef __APPLE__
++  // Darwin's UTF-8 locale is "UTF-8" (iOS has no C.UTF-8).
++  g_subprocess_launcher_setenv(launcher.get(), "LC_ALL", "UTF-8", true);
++#else
+   g_subprocess_launcher_setenv(launcher.get(), "LC_ALL", "C.UTF-8", true);
++#endif
+   g_subprocess_launcher_setenv(launcher.get(), "TMPDIR", scratch.path.c_str(), true);
+   int sockets[2]{};
+   if (::socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, sockets) != 0) {
+@@ -194,7 +200,19 @@ int luciole::archive_work::runArchiveProvider(
+   }
+   Limits limits{::getpid(), static_cast<rlim_t>(fileLimit), seconds};
+   g_subprocess_launcher_set_child_setup(launcher.get(), childSetup, &limits, nullptr);
+-  Child child{GioPtr<GSubprocess>(g_subprocess_launcher_spawnv(launcher.get(), argv.data(), nullptr))};
++  std::vector<std::string> arguments;
++  for (const auto* argument : argv) {
++    if (argument) {
++      arguments.emplace_back(argument);
++    }
++  }
++  childProcPaths(arguments, source.get());
++  std::vector<const char*> childArgv;
++  for (const auto& argument : arguments) {
++    childArgv.push_back(argument.c_str());
++  }
++  childArgv.push_back(nullptr);
++  Child child{GioPtr<GSubprocess>(g_subprocess_launcher_spawnv(launcher.get(), childArgv.data(), nullptr))};
+   if (!child.process) {
+     throwFileError(FileErrorKind::Unavailable, i18n::tr("archive.provider.start-failed"));
+   }
+diff --git a/src/operations/archive_reader.cpp b/src/operations/archive_reader.cpp
+index 38ed500..0845bb0 100644
+--- a/src/operations/archive_reader.cpp
++++ b/src/operations/archive_reader.cpp
+@@ -748,7 +748,7 @@ luciole::archive_work::Prepared luciole::archive_work::extract(
+   publishExtractionTotals(work, *contents, entries, wanted, bodies, reader.nativeSevenZip());
+   requireSpace(data.get(), stagingBytes);
+   if (mode == ExtractMode::Publish) {
+-    const auto parent = opened(::open(destinationParent.c_str(), O_PATH | O_DIRECTORY | O_CLOEXEC));
++    const auto parent = opened(::open(destinationParent.c_str(), LUCIOLE_O_PATH_DIR | O_DIRECTORY | O_CLOEXEC));
+     auto destinationBytes = stagingBytes;
+     if (statFd(parent.get()).st_dev != statFd(data.get()).st_dev) {
+       // Cross-filesystem copies may expand holes and copy hard-link aliases independently.
+diff --git a/src/operations/archive_sevenzip.cpp b/src/operations/archive_sevenzip.cpp
+index 26515d7..e719e98 100644
+--- a/src/operations/archive_sevenzip.cpp
++++ b/src/operations/archive_sevenzip.cpp
+@@ -57,7 +57,7 @@ namespace {
+       argv.push_back(argument.c_str());
+     }
+     argv.push_back(nullptr);
+-    const auto output = opened(::memfd_create("luciole-7z-output", MFD_CLOEXEC));
++    const auto output = opened(luciole_file_memfd("luciole-7z-output", MFD_CLOEXEC));
+     const auto status = runArchiveProvider(input, work, password, argv, output.get(), outputLimit, fileLimit);
+     std::string text(static_cast<std::size_t>(statFd(output.get()).st_size), '\0');
+     std::size_t offset = 0;
+diff --git a/src/operations/archive_support.h b/src/operations/archive_support.h
+index b71dfac..a5b8064 100644
+--- a/src/operations/archive_support.h
++++ b/src/operations/archive_support.h
+@@ -25,6 +25,11 @@ namespace luciole::archive_work {
+   public:
+     ArchiveLocale() {
+       m_locale = ::newlocale(LC_CTYPE_MASK, "C.UTF-8", nullptr);
++      if (!m_locale) {
++        // Darwin names its UTF-8 ctype locale "UTF-8"; iOS has no other (C.UTF-8 and en_US.UTF-8 fail, measured
++        // 2026-12-09).
++        m_locale = ::newlocale(LC_CTYPE_MASK, "UTF-8", nullptr);
++      }
+       if (!m_locale) {
+         throwFileError(FileErrorKind::Unavailable, i18n::tr("archive.error.utf8-locale-missing"));
+       }
+diff --git a/src/operations/batch_rename_service.cpp b/src/operations/batch_rename_service.cpp
+index 51c97d8..0dc88f6 100644
+--- a/src/operations/batch_rename_service.cpp
++++ b/src/operations/batch_rename_service.cpp
+@@ -30,7 +30,7 @@ namespace {
+   using luciole::FileErrorKind;
+   std::string fdPath(int fd) {
+     std::vector<char> buffer(8192);
+-    const auto count = ::readlink(("/proc/self/fd/" + std::to_string(fd)).c_str(), buffer.data(), buffer.size());
++    const auto count = luciole::readProcFdLink(fd, buffer.data(), buffer.size());
+     if (count <= 0 || static_cast<std::size_t>(count) == buffer.size()) {
+       luciole::throwFileError(FileErrorKind::Unavailable, i18n::tr("rename.service.path-unavailable"));
+     }
+@@ -45,7 +45,7 @@ namespace {
+     std::shared_ptr<struct stat> revision;
+     Item(luciole::DirectoryEntry entry, int parent, std::string name)
+         : entry(std::move(entry)), name(std::move(name)),
+-          fd(luciole::checkedFd(::openat(parent, this->name.c_str(), O_PATH | O_NOFOLLOW | O_CLOEXEC))),
++          fd(luciole::checkedFd(::openat(parent, this->name.c_str(), LUCIOLE_O_PATH_NOFOLLOW | O_CLOEXEC))),
+           identity(luciole::statFd(fd.get())) {}
+     bool at(int parent, const std::string& name) const {
+       struct stat value{};
+diff --git a/src/operations/copy_receipt.cpp b/src/operations/copy_receipt.cpp
+index 507d46c..8145c94 100644
+--- a/src/operations/copy_receipt.cpp
++++ b/src/operations/copy_receipt.cpp
+@@ -225,7 +225,7 @@ std::shared_ptr<const luciole::CopyEffect> luciole::CopyEffect::prepareAt(
+ ) {
+   const auto guard = revisions->lock();
+   (void)currentParent(destination, parent, parents);
+-  auto item = checkedFd(::openat(from, name.c_str(), O_PATH | O_NOFOLLOW | O_CLOEXEC));
++  auto item = checkedFd(::openat(from, name.c_str(), LUCIOLE_O_PATH_NOFOLLOW | O_CLOEXEC));
+   auto tree = std::make_shared<transfer::Tree>(captureTree(from, name, remaining, token, statFd(item.get()).st_dev, 0));
+   tree->name = "item";
+   revisions->validate(tree->metadata, statFd(item.get()));
+diff --git a/src/operations/create_receipt.cpp b/src/operations/create_receipt.cpp
+index 081b4a0..62cfb4c 100644
+--- a/src/operations/create_receipt.cpp
++++ b/src/operations/create_receipt.cpp
+@@ -108,7 +108,7 @@ namespace {
+       bool restored = false;
+       try {
+         // Restore even an intervening entry, without deleting it or replacing a new occupant.
+-        stage.adopt(luciole::checkedFd(::openat(stage.fd(), "item", O_PATH | O_NOFOLLOW | O_CLOEXEC)));
++        stage.adopt(luciole::checkedFd(::openat(stage.fd(), "item", LUCIOLE_O_PATH_NOFOLLOW | O_CLOEXEC)));
+         (void)currentParent(destination, parent.get());
+         stage.publish(name);
+         restored = true;
+@@ -161,8 +161,8 @@ namespace {
+       }
+       try {
+         const auto item =
+-            luciole::checkedFd(::openat(parent.get(), name.c_str(), O_PATH | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC));
+-        if (::chmod(("/proc/self/fd/" + std::to_string(item.get())).c_str(), proof.stamp.st_mode & 07777) != 0) {
++            luciole::checkedFd(::openat(parent.get(), name.c_str(), LUCIOLE_O_PATH_DIR | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC));
++        if (::chmod(luciole::procFdPath(item.get()).c_str(), proof.stamp.st_mode & 07777) != 0) {
+           luciole::throwErrno(errno);
+         }
+         return {
+@@ -185,14 +185,14 @@ namespace {
+         if (::symlinkat(symlinkText(proof.item.get()).c_str(), stage.fd(), "item") != 0) {
+           luciole::throwErrno(errno);
+         }
+-        stage.adopt(luciole::checkedFd(::openat(stage.fd(), "item", O_PATH | O_NOFOLLOW | O_CLOEXEC)));
++        stage.adopt(luciole::checkedFd(::openat(stage.fd(), "item", LUCIOLE_O_PATH_NOFOLLOW | O_CLOEXEC)));
+       } else if (kind == K::HardLink) {
+-        const auto held = "/proc/self/fd/" + std::to_string(proof.item.get());
++        const auto held = luciole::procFdPath(proof.item.get());
+         if (::linkat(AT_FDCWD, held.c_str(), stage.fd(), "item", AT_SYMLINK_FOLLOW) != 0) {
+           luciole::throwErrno(errno);
+         }
+         linked = true;
+-        stage.adopt(luciole::checkedFd(::openat(stage.fd(), "item", O_PATH | O_NOFOLLOW | O_CLOEXEC)));
++        stage.adopt(luciole::checkedFd(::openat(stage.fd(), "item", LUCIOLE_O_PATH_NOFOLLOW | O_CLOEXEC)));
+       } else {
+         stage.adopt(
+             luciole::checkedFd(::openat(stage.fd(), "item", O_RDWR | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600))
+diff --git a/src/operations/create_service.cpp b/src/operations/create_service.cpp
+index 4fc9cd2..7c960ef 100644
+--- a/src/operations/create_service.cpp
++++ b/src/operations/create_service.cpp
+@@ -67,7 +67,7 @@ namespace {
+     explicit LinkSource(const luciole::DirectoryEntry& source)
+         : path(source.location().nativePath().value_or("")), name(std::filesystem::path(path).filename().native()),
+           parent(std::filesystem::path(path).parent_path().native()),
+-          item(luciole::checkedFd(::openat(parent.directory.get(), name.c_str(), O_PATH | O_NOFOLLOW | O_CLOEXEC))) {
++          item(luciole::checkedFd(::openat(parent.directory.get(), name.c_str(), LUCIOLE_O_PATH_NOFOLLOW | O_CLOEXEC))) {
+       const luciole::GioPtr<GFileInfo> info(g_file_query_info(
+           luciole::gioFile(source.location()).get(), "id::file,id::filesystem,standard::type,standard::is-symlink",
+           G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS, nullptr, nullptr
+@@ -290,7 +290,7 @@ bool luciole::CreateService::createLink(const Location& parent, std::string name
+         if (token.cancelled()) {
+           return Reply{};
+         }
+-        const auto held = "/proc/self/fd/" + std::to_string(source->item.get());
++        const auto held = luciole::procFdPath(source->item.get());
+         const int result = kind == CreateKind::HardLink
+             ? ::linkat(AT_FDCWD, held.c_str(), stage.fd(), "item", AT_SYMLINK_FOLLOW)
+             : ::symlinkat(source->path.c_str(), stage.fd(), "item");
+@@ -300,7 +300,7 @@ bool luciole::CreateService::createLink(const Location& parent, std::string name
+           }
+           throwErrno(errno);
+         }
+-        stage.adopt(checkedFd(::openat(stage.fd(), "item", O_PATH | O_NOFOLLOW | O_CLOEXEC)));
++        stage.adopt(checkedFd(::openat(stage.fd(), "item", LUCIOLE_O_PATH_NOFOLLOW | O_CLOEXEC)));
+         return publish(stage, destination, name, kind, token);
+       }
+   );
+@@ -424,7 +424,7 @@ bool luciole::CreateService::create(std::string name) {
+           };
+           try {
+             const auto item = checkedFd(
+-                ::openat(target->directory.get(), name.c_str(), O_PATH | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
++                ::openat(target->directory.get(), name.c_str(), LUCIOLE_O_PATH_DIR | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+             );
+             reply.receipt = CreateReceipt::capture(kind, *reply.destination, target->directory.get(), item.get());
+           } catch (const FileErrorException&) {
+diff --git a/src/operations/creation_stage.cpp b/src/operations/creation_stage.cpp
+index d18bd63..ee1e42a 100644
+--- a/src/operations/creation_stage.cpp
++++ b/src/operations/creation_stage.cpp
+@@ -1,3 +1,4 @@
++#include "fs/posix_fd.h"
+ #include "operations/creation_stage.h"
+ 
+ #include "fs/file_error.h"
+@@ -15,12 +16,12 @@
+ namespace {
+   std::string namedDirectory(int fd) {
+     std::array<char, 8192> buffer{};
+-    const auto count = ::readlink(("/proc/self/fd/" + std::to_string(fd)).c_str(), buffer.data(), buffer.size());
++    const auto count = luciole::readProcFdLink(fd, buffer.data(), buffer.size());
+     if (count <= 0 || static_cast<std::size_t>(count) == buffer.size() || buffer[0] != '/') {
+       return {};
+     }
+     std::string path(buffer.data(), static_cast<std::size_t>(count));
+-    const luciole::Fd current(::open(path.c_str(), O_PATH | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC));
++    const luciole::Fd current(::open(path.c_str(), LUCIOLE_O_PATH_DIR | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC));
+     struct stat named{}, held{};
+     if (!current.valid()
+         || ::fstat(current.get(), &named) != 0
+@@ -39,14 +40,14 @@ luciole::CreationStage::CreationStage(int parent, bool discardOnClose)
+   if (::mkdirat(m_parent.get(), m_name.c_str(), 0700) != 0) {
+     throwErrno(errno);
+   }
+-  const Fd created(::openat(m_parent.get(), m_name.c_str(), O_PATH | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC));
++  const Fd created(::openat(m_parent.get(), m_name.c_str(), LUCIOLE_O_PATH_DIR | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC));
+   if (!created.valid()) {
+     const int code = errno;
+     (void)::unlinkat(m_parent.get(), m_name.c_str(), AT_REMOVEDIR);
+     throwErrno(code);
+   }
+   // Private staging must remain usable even when the process umask denies owner access.
+-  const auto held = "/proc/self/fd/" + std::to_string(created.get());
++  const auto held = luciole::procFdPath(created.get());
+   const auto mode = statFd(created.get()).st_mode;
+   if ((mode & 0777) != 0700 && ::chmod(held.c_str(), 0700 | (mode & S_ISGID)) != 0) {
+     throwErrno(errno);
+@@ -131,7 +132,7 @@ std::string luciole::CreationStage::recoveryPath() const {
+   }
+   // Detached mounts can produce root-relative procfs names. Keep the last verified creation path instead.
+   return !m_originalPath.empty() ? m_originalPath + "/item"
+-                                 : "/proc/" + std::to_string(::getpid()) + "/fd/" + std::to_string(fd()) + "/item";
++                                 : luciole::procFdPath(fd()) + "/item";
+ }
+ 
+ namespace {
+diff --git a/src/operations/empty_trash_service.cpp b/src/operations/empty_trash_service.cpp
+index 3df2491..068284f 100644
+--- a/src/operations/empty_trash_service.cpp
++++ b/src/operations/empty_trash_service.cpp
+@@ -1,3 +1,4 @@
++#include "fs/posix_fd.h"
+ #include "operations/empty_trash_service.h"
+ 
+ #include "fs/background_job.h"
+@@ -160,7 +161,7 @@ namespace {
+   // Pinned parent path, so the automount check sees the directory actually being deleted.
+   std::string descriptorPath(int fd) {
+     std::array<char, 8192> buffer{};
+-    const auto count = ::readlink(("/proc/self/fd/" + std::to_string(fd)).c_str(), buffer.data(), buffer.size());
++    const auto count = luciole::readProcFdLink(fd, buffer.data(), buffer.size());
+     if (count <= 0 || static_cast<std::size_t>(count) == buffer.size()) {
+       luciole::throwFileError(luciole::FileErrorKind::NotMounted, i18n::tr("trash.delete.automount-unverified"));
+     }
+@@ -173,7 +174,7 @@ namespace {
+     const auto metadata = info(parent, name);
+     const bool folder = S_ISDIR(metadata.st_mode);
+     if (folder) {
+-      const auto pinned = opened(::openat(parent, name.c_str(), O_PATH | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC));
++      const auto pinned = opened(::openat(parent, name.c_str(), LUCIOLE_O_PATH_DIR | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC));
+       const auto verifyBinding = [&] {
+         if (!luciole::sameIdentity(metadata, luciole::statFd(pinned.get()))
+             || !luciole::sameIdentity(metadata, info(parent, name))) {
+diff --git a/src/operations/history_mount.cpp b/src/operations/history_mount.cpp
+index d78c26e..4b07ad0 100644
+--- a/src/operations/history_mount.cpp
++++ b/src/operations/history_mount.cpp
+@@ -5,7 +5,7 @@
+ 
+ luciole::HistoryMount::HistoryMount(Location root) : m_root(std::move(root)) {
+   if (m_root.isNative()) {
+-    m_directory = checkedFd(::open(m_root.nativePath()->c_str(), O_PATH | O_DIRECTORY | O_CLOEXEC));
++    m_directory = checkedFd(::open(m_root.nativePath()->c_str(), LUCIOLE_O_PATH_DIR | O_DIRECTORY | O_CLOEXEC));
+     // Refuse an unverifiable boundary even when the current history has no native descriptors.
+     (void)sameMount(m_directory.get(), m_directory.get());
+   }
+diff --git a/src/operations/move_receipt.cpp b/src/operations/move_receipt.cpp
+index 59f4972..cf23a20 100644
+--- a/src/operations/move_receipt.cpp
++++ b/src/operations/move_receipt.cpp
+@@ -257,7 +257,7 @@ std::shared_ptr<const luciole::MoveEffect> luciole::MoveEffect::prepareReplaceme
+     revisions = std::make_shared<HistoryRevisions>();
+   }
+   const auto guard = revisions->lock();
+-  auto item = checkedFd(::openat(from, source.basename()->c_str(), O_PATH | O_NOFOLLOW | O_CLOEXEC));
++  auto item = checkedFd(::openat(from, source.basename()->c_str(), LUCIOLE_O_PATH_NOFOLLOW | O_CLOEXEC));
+   if (statFd(item.get()).st_dev != statFd(to).st_dev) {
+     return {};
+   }
+@@ -364,7 +364,7 @@ std::vector<std::shared_ptr<const luciole::MoveEffect>> luciole::MoveReceipt::co
+     trees->changed = draft.changedFolders();
+     auto directory = checkedFd(
+         ::open(
+-            ("/proc/self/fd/" + std::to_string(effect->m_identity->item.get())).c_str(),
++            luciole::procFdPath(effect->m_identity->item.get()).c_str(),
+             O_RDONLY | O_DIRECTORY | O_CLOEXEC
+         )
+     );
+diff --git a/src/operations/move_sequence.cpp b/src/operations/move_sequence.cpp
+index 5bb384d..18c8b3c 100644
+--- a/src/operations/move_sequence.cpp
++++ b/src/operations/move_sequence.cpp
+@@ -1,3 +1,4 @@
++#include "fs/posix_fd.h"
+ #include "i18n/i18n.h"
+ #include "operations/copy_receipt.h"
+ #include "operations/history_revisions.h"
+@@ -47,7 +48,7 @@ namespace {
+   }
+   luciole::Fd directory(int item) {
+     return luciole::checkedFd(
+-        ::open(("/proc/self/fd/" + std::to_string(item)).c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC)
++        ::open(luciole::procFdPath(item).c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC)
+     );
+   }
+ } // namespace
+diff --git a/src/operations/operation_history.cpp b/src/operations/operation_history.cpp
+index 83a8cd9..dfe22e3 100644
+--- a/src/operations/operation_history.cpp
++++ b/src/operations/operation_history.cpp
+@@ -200,7 +200,7 @@ namespace {
+   void validate(const Binding& binding, const CancelToken& token) {
+     ph::check(token);
+     if (binding.native.valid()) {
+-      const auto current = checkedFd(::open(binding.location.nativePath()->c_str(), O_PATH | O_DIRECTORY | O_CLOEXEC));
++      const auto current = checkedFd(::open(binding.location.nativePath()->c_str(), LUCIOLE_O_PATH_DIR | O_DIRECTORY | O_CLOEXEC));
+       if (!sameIdentity(statFd(current.get()), statFd(binding.native.get()))) {
+         throwFileError(FileErrorKind::Changed, i18n::tr("jobs.history.parent-replaced"));
+       }
+@@ -329,7 +329,7 @@ struct luciole::OperationHistory::State {
+     }
+     Binding result{location, {}, {}, {}};
+     if (location.isNative()) {
+-      result.native = checkedFd(::open(location.nativePath()->c_str(), O_PATH | O_DIRECTORY | O_CLOEXEC));
++      result.native = checkedFd(::open(location.nativePath()->c_str(), LUCIOLE_O_PATH_DIR | O_DIRECTORY | O_CLOEXEC));
+     } else {
+       result.lease = gioFile(location);
+       result.attributes = directoryAttributes(location, token);
+@@ -347,7 +347,7 @@ struct luciole::OperationHistory::State {
+       verify(found->location, found->proof, token, revisions);
+       if (!found->proof.recursive && found->location != location) {
+         const auto parent =
+-            checkedFd(::open(found->location.parent()->nativePath()->c_str(), O_PATH | O_DIRECTORY | O_CLOEXEC));
++            checkedFd(::open(found->location.parent()->nativePath()->c_str(), LUCIOLE_O_PATH_DIR | O_DIRECTORY | O_CLOEXEC));
+         found->proof = nativeProof(parent.get(), *found->location.basename(), budget.entries, 0, token);
+         remember(found->proof, *revisions);
+       }
+@@ -426,12 +426,12 @@ luciole::OperationHistory::replayLink(const Location& source, const Location& de
+     }
+     if (destination.isNative()) {
+       const auto parent =
+-          checkedFd(::open(destination.parent()->nativePath()->c_str(), O_PATH | O_DIRECTORY | O_CLOEXEC));
++          checkedFd(::open(destination.parent()->nativePath()->c_str(), LUCIOLE_O_PATH_DIR | O_DIRECTORY | O_CLOEXEC));
+       CreationStage stage(parent.get());
+       if (::symlinkat(literal->c_str(), stage.fd(), "item") != 0) {
+         throwErrno(errno);
+       }
+-      stage.adopt(checkedFd(::openat(stage.fd(), "item", O_PATH | O_NOFOLLOW | O_CLOEXEC)));
++      stage.adopt(checkedFd(::openat(stage.fd(), "item", LUCIOLE_O_PATH_NOFOLLOW | O_CLOEXEC)));
+       const auto publication = prepareNative(source, destination, stage.fd(), "item");
+       ph::check(m_state->token);
+       stage.publish(*destination.basename());
+@@ -503,7 +503,7 @@ std::shared_ptr<luciole::OperationHistory::Publication> luciole::OperationHistor
+     m_state->bind(*destination.parent());
+     Proof proof;
+     if (destination.isNative()) {
+-      const auto parent = checkedFd(::open(staged.parent()->nativePath()->c_str(), O_PATH | O_DIRECTORY | O_CLOEXEC));
++      const auto parent = checkedFd(::open(staged.parent()->nativePath()->c_str(), LUCIOLE_O_PATH_DIR | O_DIRECTORY | O_CLOEXEC));
+       proof = nativeProof(parent.get(), *staged.basename(), m_state->budget.entries, 0, m_state->token);
+       remember(proof, *m_state->revisions);
+     } else {
+@@ -525,7 +525,7 @@ void luciole::OperationHistory::published(const std::shared_ptr<Publication>& pu
+     proof.name = *publication->destination.basename();
+     if (auto* native = std::get_if<struct stat>(&proof.facts)) {
+       auto parent =
+-          checkedFd(::open(publication->destination.parent()->nativePath()->c_str(), O_PATH | O_DIRECTORY | O_CLOEXEC));
++          checkedFd(::open(publication->destination.parent()->nativePath()->c_str(), LUCIOLE_O_PATH_DIR | O_DIRECTORY | O_CLOEXEC));
+       const auto current = transfer::info(parent.get(), proof.name);
+       if (S_ISDIR(native->st_mode)) {
+         if (!sameRenamedRevision(*native, current, exchanged)) {
+@@ -1150,7 +1150,7 @@ luciole::OperationHistory::State::Reply luciole::OperationHistory::State::revers
+               Proof proof;
+               if (task.to.isNative()) {
+                 const auto parent =
+-                    checkedFd(::open(task.to.parent()->nativePath()->c_str(), O_PATH | O_DIRECTORY | O_CLOEXEC));
++                    checkedFd(::open(task.to.parent()->nativePath()->c_str(), LUCIOLE_O_PATH_DIR | O_DIRECTORY | O_CLOEXEC));
+                 proof = nativeProof(parent.get(), *task.to.basename(), next.m_state->budget.entries, 0, cancel);
+               } else {
+                 proof = remoteProof(ph::capture(task.to, next.m_state->budget, cancel));
+diff --git a/src/operations/permission_jobs.cpp b/src/operations/permission_jobs.cpp
+index 0c7052c..626a12c 100644
+--- a/src/operations/permission_jobs.cpp
++++ b/src/operations/permission_jobs.cpp
+@@ -1,3 +1,4 @@
++#include "fs/posix_fd.h"
+ #include "operations/permission_jobs.h"
+ 
+ #include "i18n/i18n.h"
+@@ -101,7 +102,7 @@ luciole::PermissionReply luciole::applyPermissionEdit(
+       target->validate();
+       const auto desired = (statFd(target->fd.get()).st_mode & 07777 & ~edit.mask) | (*edit.mode & edit.mask);
+       // The procfs magic link addresses the held non-link inode, never a replacement pathname.
+-      if (::chmod(("/proc/self/fd/" + std::to_string(target->fd.get())).c_str(), desired) != 0) {
++      if (::chmod(luciole::procFdPath(target->fd.get()).c_str(), desired) != 0) {
+         throwErrno(errno);
+       }
+       mutated = true;
+diff --git a/src/operations/permission_target.cpp b/src/operations/permission_target.cpp
+index eeacaf6..11938bb 100644
+--- a/src/operations/permission_target.cpp
++++ b/src/operations/permission_target.cpp
+@@ -1,3 +1,4 @@
++#include "fs/posix_fd.h"
+ #include "operations/permission_target.h"
+ 
+ #include "fs/gio_interop.h"
+@@ -26,7 +27,7 @@ bool luciole::samePermissions(const struct stat& a, const struct stat& b) {
+ 
+ luciole::PermissionTarget::PermissionTarget(DirectoryEntry entry)
+     : entry(std::move(entry)), path(*this->entry.location().nativePath()),
+-      fd(checkedFd(::open(path.c_str(), O_PATH | O_NOFOLLOW | O_CLOEXEC))), baseline(statFd(fd.get())) {}
++      fd(checkedFd(::open(path.c_str(), LUCIOLE_O_PATH_NOFOLLOW | O_CLOEXEC))), baseline(statFd(fd.get())) {}
+ 
+ luciole::PermissionTarget::PermissionTarget(
+     DirectoryEntry entry, int descriptor, std::vector<std::shared_ptr<PermissionTarget>> ancestors
+@@ -67,11 +68,15 @@ luciole::PermissionInfo luciole::PermissionTarget::inspect(bool names) const {
+   const auto value = statFd(fd.get());
+   const bool root = ::geteuid() == 0, owned = value.st_uid == ::geteuid();
+   struct statvfs filesystem{};
+-  const bool readOnly = ::statvfs(("/proc/self/fd/" + std::to_string(fd.get())).c_str(), &filesystem) == 0
++#ifdef __APPLE__
++  const bool readOnly = ::fstatvfs(fd.get(), &filesystem) == 0
++#else
++  const bool readOnly = ::statvfs(luciole::procFdPath(fd.get()).c_str(), &filesystem) == 0
++#endif
+       && (filesystem.f_flag & ST_RDONLY) != 0;
+   const bool valid = current(), editable = identified && valid && !readOnly;
+   PermissionInfo info{
+-      .mode = value.st_mode & 07777,
++      .mode = static_cast<std::uint32_t>(value.st_mode & 07777),
+       .owner = value.st_uid,
+       .group = value.st_gid,
+       .ownerName = {},
+diff --git a/src/operations/permission_walk.cpp b/src/operations/permission_walk.cpp
+index 05a8936..1b9e192 100644
+--- a/src/operations/permission_walk.cpp
++++ b/src/operations/permission_walk.cpp
+@@ -223,7 +223,7 @@ namespace {
+         if (m_seen.contains(uri)) {
+           continue;
+         }
+-        const int fd = ::openat(::dirfd(directory.get()), name.c_str(), O_PATH | O_NOFOLLOW | O_CLOEXEC);
++        const int fd = ::openat(::dirfd(directory.get()), name.c_str(), LUCIOLE_O_PATH_NOFOLLOW | O_CLOEXEC);
+         if (fd < 0) {
+           if (errno == EMFILE || errno == ENFILE) {
+             descriptorLimit(errno);
+diff --git a/src/operations/provider_transfer.cpp b/src/operations/provider_transfer.cpp
+index 2ebee73..f56aeb2 100644
+--- a/src/operations/provider_transfer.cpp
++++ b/src/operations/provider_transfer.cpp
+@@ -955,7 +955,7 @@ struct luciole::ProviderTransfer::State {
+       return;
+     }
+     const auto& target = *node.result.destination;
+-    const auto parent = checkedFd(::open(node.parent.nativePath()->c_str(), O_PATH | O_DIRECTORY | O_CLOEXEC));
++    const auto parent = checkedFd(::open(node.parent.nativePath()->c_str(), LUCIOLE_O_PATH_DIR | O_DIRECTORY | O_CLOEXEC));
+     operationHistory->published(operationHistory->prepareNative(node.source, target, parent.get(), *target.basename()));
+   }
+   // Cut from a device copies every item first, flushes the destination once and only then deletes the sources, so a
+diff --git a/src/operations/rename_service.cpp b/src/operations/rename_service.cpp
+index 236699b..4da7ffb 100644
+--- a/src/operations/rename_service.cpp
++++ b/src/operations/rename_service.cpp
+@@ -23,7 +23,7 @@ namespace {
+         : parentPath(std::filesystem::path(path).parent_path().native()),
+           name(std::filesystem::path(path).filename().native()),
+           parent(luciole::checkedFd(::open(parentPath.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC))),
+-          item(luciole::checkedFd(::openat(parent.get(), name.c_str(), O_PATH | O_NOFOLLOW | O_CLOEXEC))) {}
++          item(luciole::checkedFd(::openat(parent.get(), name.c_str(), LUCIOLE_O_PATH_NOFOLLOW | O_CLOEXEC))) {}
+     Target(const luciole::Location& source, const luciole::CancelToken& token)
+         : provider(std::in_place, source, token), providerParent(std::in_place, *source.parent(), token, true) {}
+   };
+diff --git a/src/operations/transfer_copy.cpp b/src/operations/transfer_copy.cpp
+index 78d1bbf..95b2209 100644
+--- a/src/operations/transfer_copy.cpp
++++ b/src/operations/transfer_copy.cpp
+@@ -111,6 +111,7 @@ namespace luciole::transfer {
+     // Copies the contents of `input` into the empty `output`: a copy-on-write clone (btrfs, XFS, bcachefs), then an
+     // in-kernel copy, then a userspace loop. Each step resumes where the previous one stopped.
+     void copyData(int input, Fd& output, CopyWork& work, std::vector<char>& buffer) {
++#ifdef FICLONE
+       if (!work.cloneUnsupported && (!work.writebackOps || work.writebackOps->allowClone)) {
+         if (::ioctl(output.get(), FICLONE, input) == 0) {
+           work.bytes.fetch_add(static_cast<std::uint64_t>(statFd(output.get()).st_size));
+@@ -123,6 +124,7 @@ namespace luciole::transfer {
+           work.cloneUnsupported = true;
+         }
+       }
++#endif
+       // Chunks keep progress and cancellation responsive on large files.
+       constexpr std::size_t kChunk = 8 * 1024 * 1024;
+       std::optional<PacedWriter> pacer;
+@@ -374,7 +376,7 @@ namespace luciole::transfer {
+       if (sameIdentity(here, ancestor)) {
+         return true;
+       }
+-      auto parent = opened(::openat(current.get(), "..", O_PATH | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC));
++      auto parent = opened(::openat(current.get(), "..", LUCIOLE_O_PATH_DIR | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC));
+       if (sameIdentity(here, statFd(parent.get()))) {
+         return false;
+       }
+@@ -712,7 +714,7 @@ namespace luciole::transfer {
+ 
+   void removeSource(int parent, const Tree& tree, CopyWork& work) {
+     work.check();
+-    auto pinned = opened(::openat(parent, tree.name.c_str(), O_PATH | O_NOFOLLOW | O_CLOEXEC));
++    auto pinned = opened(::openat(parent, tree.name.c_str(), LUCIOLE_O_PATH_NOFOLLOW | O_CLOEXEC));
+     requireUnchanged(work.expected(tree.metadata), statFd(pinned.get()));
+     requireUnchanged(work.expected(tree.metadata), info(parent, tree.name));
+     const bool folder = S_ISDIR(tree.metadata.st_mode);
+@@ -735,7 +737,7 @@ namespace luciole::transfer {
+ 
+   void removeTemporary(int parent, const std::string& name, CopyWork& work) {
+     const auto value = info(parent, name);
+-    auto pinned = opened(::openat(parent, name.c_str(), O_PATH | O_NOFOLLOW | O_CLOEXEC));
++    auto pinned = opened(::openat(parent, name.c_str(), LUCIOLE_O_PATH_NOFOLLOW | O_CLOEXEC));
+     const bool folder = S_ISDIR(value.st_mode);
+     if (folder) {
+       auto fd = directory(parent, name);
+diff --git a/src/operations/transfer_service.cpp b/src/operations/transfer_service.cpp
+index a8f9c78..01ffa08 100644
+--- a/src/operations/transfer_service.cpp
++++ b/src/operations/transfer_service.cpp
+@@ -450,7 +450,7 @@ namespace {
+       return found->second;
+     }
+     bool same = true;
+-    const luciole::Fd parentFd(::open(source.parentPath.c_str(), O_PATH | O_DIRECTORY | O_CLOEXEC));
++    const luciole::Fd parentFd(::open(source.parentPath.c_str(), LUCIOLE_O_PATH_DIR | O_DIRECTORY | O_CLOEXEC));
+     if (parentFd.valid()) {
+       try {
+         same = luciole::sameMount(parentFd.get(), destFd);
+@@ -649,7 +649,7 @@ namespace {
+               included[i] = true;
+               break;
+             }
+-            auto parent = opened(::openat(current.get(), "..", O_PATH | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC));
++            auto parent = opened(::openat(current.get(), "..", LUCIOLE_O_PATH_DIR | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC));
+             if (luciole::sameIdentity(here, luciole::statFd(parent.get()))) {
+               break;
+             }
+diff --git a/src/operations/transfer_staging.cpp b/src/operations/transfer_staging.cpp
+index 9115176..515bb56 100644
+--- a/src/operations/transfer_staging.cpp
++++ b/src/operations/transfer_staging.cpp
+@@ -243,7 +243,7 @@ namespace luciole::transfer {
+       requireUnchanged(source.metadata, info(source.parent.get(), source.name));
+       Fd historyItem;
+       if (work.recordMove) {
+-        historyItem = Fd(::openat(source.parent.get(), source.name.c_str(), O_PATH | O_NOFOLLOW | O_CLOEXEC));
++        historyItem = Fd(::openat(source.parent.get(), source.name.c_str(), LUCIOLE_O_PATH_NOFOLLOW | O_CLOEXEC));
+       }
+       auto operation = prepareRenameHistory(work, source, binding.location.child(target));
+       if (renameNoReplace(source.parent.get(), source.name.c_str(), destination, target.c_str()) == 0) {
+diff --git a/src/operations/trash_receipt.cpp b/src/operations/trash_receipt.cpp
+index aedb907..36b6b4d 100644
+--- a/src/operations/trash_receipt.cpp
++++ b/src/operations/trash_receipt.cpp
+@@ -88,7 +88,7 @@ namespace {
+   }
+   std::string descriptorTarget(int fd) {
+     std::array<char, PATH_MAX> target{};
+-    const auto length = ::readlink(std::format("/proc/self/fd/{}", fd).c_str(), target.data(), target.size());
++    const auto length = luciole::readProcFdLink(fd, target.data(), target.size());
+     if (length < 0) {
+       luciole::throwErrno(errno);
+     }
+diff --git a/src/operations/trash_service.cpp b/src/operations/trash_service.cpp
+index 7bc4d44..a466270 100644
+--- a/src/operations/trash_service.cpp
++++ b/src/operations/trash_service.cpp
+@@ -37,7 +37,7 @@ namespace {
+     Target(luciole::Location location, std::string name, std::shared_ptr<Parent> parent)
+         : location(std::move(location)), name(std::move(name)),
+           item(
+-              luciole::checkedFd(::openat(parent->directory.get(), this->name.c_str(), O_PATH | O_NOFOLLOW | O_CLOEXEC))
++              luciole::checkedFd(::openat(parent->directory.get(), this->name.c_str(), LUCIOLE_O_PATH_NOFOLLOW | O_CLOEXEC))
+           ),
+           parent(std::move(parent)) {}
+ 
+diff --git a/src/thumbnails/metadata_parse.cpp b/src/thumbnails/metadata_parse.cpp
+index d3bbd73..6a0dd9c 100644
+--- a/src/thumbnails/metadata_parse.cpp
++++ b/src/thumbnails/metadata_parse.cpp
+@@ -1,3 +1,4 @@
++#include "util/float_from_chars.h"
+ #include "fs/gio_ptr.h"
+ #include "i18n/i18n.h"
+ #include "thumbnails/metadata_probe.h"
+@@ -54,7 +55,7 @@ namespace {
+       result = found->get<double>();
+     } else if (found->is_string()) {
+       const auto& value = found->get_ref<const std::string&>();
+-      const auto parsed = std::from_chars(value.data(), value.data() + value.size(), result);
++      const auto parsed = noctalia_compat::fromCharsFloat(value.data(), value.data() + value.size(), result);
+       if (parsed.ec != std::errc{} || parsed.ptr != value.data() + value.size()) {
+         return {};
+       }
+diff --git a/src/thumbnails/metadata_worker.cpp b/src/thumbnails/metadata_worker.cpp
+index 78b25a1..1820e0d 100644
+--- a/src/thumbnails/metadata_worker.cpp
++++ b/src/thumbnails/metadata_worker.cpp
+@@ -1,4 +1,6 @@
+ #include "fs/gio_ptr.h"
++#include "fs/file_error.h"
++#include "fs/posix_fd.h"
+ #include "imaging/image_limits.h"
+ #include "imaging/svg_rasterizer.h"
+ #include "render/core/image_orientation.h"
+@@ -28,7 +30,13 @@ namespace {
+       height = image->sourceHeight;
+       format = "SVG";
+     } else {
+-      auto* info = gdk_pixbuf_get_file_info("/proc/self/fd/3", &width, &height);
++      std::string input;
++      try {
++        input = luciole::procFdPath(3);
++      } catch (const luciole::FileErrorException&) {
++        return {};
++      }
++      auto* info = gdk_pixbuf_get_file_info(input.c_str(), &width, &height);
+       if (!info || width <= 0 || height <= 0) {
+         return {};
+       }
+diff --git a/src/thumbnails/preview_highlight.cpp b/src/thumbnails/preview_highlight.cpp
+index 13657e7..090df96 100644
+--- a/src/thumbnails/preview_highlight.cpp
++++ b/src/thumbnails/preview_highlight.cpp
+@@ -4,6 +4,9 @@
+ #include "thumbnails/provider_process.h"
+ 
+ #include <charconv>
++#include <fcntl.h>
++#include <glib.h>
++#include <string>
+ #include <chrono>
+ #include <optional>
+ #include <sys/mman.h>
+@@ -85,7 +88,7 @@ namespace {
+     return spans;
+   }
+   std::string batOutput(std::vector<std::string> args, int input, GCancellable* cancellable) {
+-    const luciole::Fd output(::memfd_create("luciole-bat-output", MFD_CLOEXEC));
++    const luciole::Fd output(luciole_file_memfd("luciole-bat-output", MFD_CLOEXEC));
+     if (!output.valid()
+         || !luciole::runProviderProcess(
+             std::move(args), input, cancellable, kOutputLimit, 0, output.get(), kHighlightTimeout
+@@ -110,7 +113,29 @@ luciole::highlightPreview(std::string_view text, const std::string& filename, GC
+   if (text.empty() || g_cancellable_is_cancelled(cancellable)) {
+     return {};
+   }
++#ifdef __APPLE__
++  // Darwin: bat opens its input by path (childProcPaths names descriptor 3 by F_GETPATH), and an unlinked file has
++  // none, so the text lives in a named private file until bat has read it.
++  std::string name;
++  if (const char* dir = g_getenv("XDG_RUNTIME_DIR"); dir && *dir) {
++    name = dir;
++  } else {
++    name = g_get_tmp_dir();
++  }
++  name += "/luciole-preview-XXXXXX";
++  const Fd input(::mkostemp(name.data(), O_CLOEXEC));
++  const struct Unlink {
++    const std::string& path;
++    bool armed;
++    ~Unlink() {
++      if (armed) {
++        ::unlink(path.c_str());
++      }
++    }
++  } unlinkInput{name, input.valid()};
++#else
+   const Fd input(::memfd_create("luciole-preview-text", MFD_CLOEXEC));
++#endif
+   if (!input.valid() || ::pwrite(input.get(), text.data(), text.size(), 0) != static_cast<ssize_t>(text.size())) {
+     return {};
+   }
+diff --git a/src/thumbnails/provider_process.cpp b/src/thumbnails/provider_process.cpp
+index e427a5a..66dd747 100644
+--- a/src/thumbnails/provider_process.cpp
++++ b/src/thumbnails/provider_process.cpp
+@@ -1,6 +1,8 @@
+ #include "thumbnails/provider_process.h"
+ 
+ #include "fs/gio_ptr.h"
++#include "fs/file_error.h"
++#include "fs/posix_fd.h"
+ 
+ #include <algorithm>
+ #include <array>
+@@ -39,6 +41,8 @@ namespace {
+       ::_exit(1);
+     }
+     // Keep nested decoder thread pools, and so their stacks and arenas, within the image worker's memory budget.
++    // Darwin has no CPU affinity: there the helper's thread pools are not narrowed.
++#ifdef __linux__
+     if (limits.maxCpus) {
+       cpu_set_t available, selected;
+       if (::sched_getaffinity(0, sizeof(available), &available) < 0) {
+@@ -63,12 +67,15 @@ namespace {
+         ::_exit(1);
+       }
+     }
++#endif
+     const rlimit cpu{5, 5}, memory{luciole::kProviderMemoryBytes, luciole::kProviderMemoryBytes},
+         file{limits.fileBytes, limits.fileBytes};
+     if (::setrlimit(RLIMIT_CPU, &cpu) < 0) {
+       ::_exit(1);
+     }
+-#ifndef __SANITIZE_ADDRESS__
++#if !defined(__SANITIZE_ADDRESS__) && !defined(__APPLE__)
++    // Darwin (iOS 16.6, measured 2026-12-09): setrlimit(RLIMIT_DATA) answers EINVAL for every finite value, so the
++    // cap would kill each helper before it starts. There helpers are not memory-capped; jetsam is the backstop.
+     // Cap private writable memory, not address space: glycin's thread pools and malloc arenas reserve far more than
+     // they touch (VmPeak around 850 MiB for a 20 MP JPEG), so RLIMIT_AS failed large images at random with
+     // "mmap() failed". ASan maps its shadow region before the helper enters main.
+@@ -91,6 +98,11 @@ std::expected<void, std::string> luciole::runProviderProcess(
+   if (g_cancellable_is_cancelled(cancellable)) {
+     return std::unexpected("thumbnail request cancelled");
+   }
++  try {
++    luciole::childProcPaths(args, input);
++  } catch (const luciole::FileErrorException&) {
++    return std::unexpected("cannot name the source for the thumbnail provider");
++  }
+   const luciole::GString executable(g_find_program_in_path(args.front().c_str()));
+   if (!executable) {
+     return std::unexpected("thumbnail provider executable unavailable");
+diff --git a/src/thumbnails/thumbnail_provider.cpp b/src/thumbnails/thumbnail_provider.cpp
+index 8b11a18..8052019 100644
+--- a/src/thumbnails/thumbnail_provider.cpp
++++ b/src/thumbnails/thumbnail_provider.cpp
+@@ -1,3 +1,4 @@
++#include "util/float_from_chars.h"
+ #include "thumbnails/thumbnail_provider.h"
+ 
+ #include "core/log.h"
+@@ -89,7 +90,12 @@ namespace {
+   };
+   template <typename T> std::optional<T> parseNumber(std::string_view text) {
+     T value{};
+-    const auto parsed = std::from_chars(text.data(), text.data() + text.size(), value);
++    std::from_chars_result parsed;
++    if constexpr (std::is_floating_point_v<T>) {
++      parsed = noctalia_compat::fromCharsFloat(text.data(), text.data() + text.size(), value);
++    } else {
++      parsed = std::from_chars(text.data(), text.data() + text.size(), value);
++    }
+     return parsed.ec == std::errc{} ? std::optional(value) : std::nullopt;
+   }
+   VideoProbe probeVideo(int source, const std::filesystem::path& directory, GCancellable* cancel) {

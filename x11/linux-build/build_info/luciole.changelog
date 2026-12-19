@@ -1,0 +1,51 @@
+luciole (1.1.0+ios4) iphoneos-arm64-rootless; urgency=medium
+
+  * Port patch 0005: a PDF's title and author show in the preview pane's
+    Details, not only in Properties.
+  * Port patch 0006: icons no longer rasterize empty (same fix as Noctalia
+    5.6.0+ios4: the icon renderer no longer resizes the FreeType face cairo
+    owns).
+
+ -- Xios <root@localhost>  Thu, 10 Dec 2026 09:04:28 +0100
+
+luciole (1.1.0+ios3) iphoneos-arm64-rootless; urgency=medium
+
+  * Recommends poppler-utils (pdftoppm, pdfinfo: PDF thumbnails and
+    details), ffmpeg (ffmpeg, ffprobe: video thumbnails and media details)
+    and ffmpegthumbnailer (film strip on video thumbnails). Control only;
+    the binary is the one of +ios2.
+
+ -- Xios <root@localhost>  Thu, 10 Dec 2026 08:17:19 +0100
+
+luciole (1.1.0+ios2) iphoneos-arm64-rootless; urgency=medium
+
+  * Copy and paste work: the FICLONE stand-in made Darwin's ioctl() fail
+    EFAULT ("Could not clone source: Bad address"), so every copy failed.
+    The clone step is now skipped where FICLONE does not exist (patch 0003).
+  * Copies are APFS clones (owner answer 28, patch 0004): fclonefileat() at
+    the staging name, falling back to the chunked copy across volumes or off
+    APFS. Tested: 1 GiB cloned at once with free space unchanged; a 1 GiB
+    copy to another volume took about 2 s; copies byte-identical.
+  * Thumbnails, image metadata, syntax-highlighted previews and 7z archives
+    work: helper arguments /proc/self/exe and /proc/self/fd/3 are named for
+    Darwin, the helpers' RLIMIT_DATA cap (EINVAL on iOS) is skipped, file-like
+    scratch descriptors are unlinked files instead of POSIX shm, and the
+    UTF-8 locale is "UTF-8" on Darwin. Settings saves no longer fail while
+    config.toml is missing (libc++ std::filesystem::equivalent).
+  * Folder totals ("Partial result") were fixed in GLib (libglib2.0-0
+    2.78.0+ios3); opening files needs desktop-file-utils (mimeinfo.cache).
+  * Tested on the iPad in a niri slot: copy/paste of a file, a folder tree
+    and a 1 GiB file, drag and drop (copy), Open (micro in foot), JPEG/PNG
+    thumbnails, text and C previews, a 7z listing and Extract Here.
+
+ -- Xios <root@localhost>  Thu, 10 Dec 2026 00:10:00 +0100
+
+luciole (1.1.0+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * First iOS build (owner request 2026-12-09, Noctalia's default file
+    manager). Deployment target 16.3 like Noctalia, with Noctalia's lib/
+    fixes (patch 0001); the POSIX ACL editor and UDisks2 are built out
+    (0002); Darwin stand-ins for O_PATH, /proc/self/fd, renameat2, statx,
+    getdents64, std::move_only_function and the rest (0003).
+
+ -- Xios <root@localhost>  Wed, 09 Dec 2026 19:00:00 +0100
