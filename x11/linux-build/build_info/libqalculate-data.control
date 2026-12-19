@@ -1,0 +1,9 @@
+Package: libqalculate-data
+Version: @DEB_LIBQALCULATE_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Section: Libraries
+Priority: optional
+Homepage: https://qalculate.github.io/
+Description: multi-purpose calculator library - definitions
+ Unit, function, variable and currency definitions used by libqalculate.

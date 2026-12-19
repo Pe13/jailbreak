@@ -1,0 +1,10 @@
+Package: libqalculate-dev
+Version: @DEB_LIBQALCULATE_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Depends: libqalculate23 (= @DEB_LIBQALCULATE_V@), libgmp-dev, libmpfr-dev, libxml2-dev
+Section: Development
+Priority: optional
+Homepage: https://qalculate.github.io/
+Description: multi-purpose calculator library - development files
+ Headers and pkg-config file for libqalculate.

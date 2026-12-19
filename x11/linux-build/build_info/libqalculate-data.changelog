@@ -1,0 +1,6 @@
+libqalculate-data (5.13.2+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * First packaging of libqalculate 5.13.2 for Xios (ROADMAP R29, dependency of noctalia):
+    library and definitions only, no qalc CLI, no translations.
+
+ -- Xios <root@localhost>  Tue, 08 Dec 2026 14:20:00 +0100

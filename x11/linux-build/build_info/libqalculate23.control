@@ -1,0 +1,10 @@
+Package: libqalculate23
+Version: @DEB_LIBQALCULATE_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Depends: libqalculate-data (= @DEB_LIBQALCULATE_V@), libgmp10, libmpfr6, libxml2, libcurl4, libicu78
+Section: Libraries
+Priority: optional
+Homepage: https://qalculate.github.io/
+Description: multi-purpose calculator library (libqalculate)
+ Math engine of Qalculate!: expressions, units, currencies, functions.
