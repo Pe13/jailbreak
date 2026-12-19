@@ -1,3 +1,10 @@
+ladybird (0.1.0~git20261125.492ad9f1+ios10) iphoneos-arm64-rootless; urgency=medium
+
+  * The Rust code is compiled for iOS 16.0, like the rest, instead of
+    Rust's default of 10.0.
+
+ -- Xios <root@localhost>  Sat, 19 Dec 2026 16:06:36 +0100
+
 ladybird (0.1.0~git20261125.492ad9f1+ios9) iphoneos-arm64-rootless; urgency=medium
 
   * Rebuilt against libwoff2 1.0.3: its shared libraries are now versioned

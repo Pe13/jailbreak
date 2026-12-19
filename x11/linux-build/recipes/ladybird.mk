@@ -11,7 +11,7 @@ endif
 SUBPROJECTS      += ladybird
 LADYBIRD_COMMIT  := 492ad9f11cd1a53c61cfb76aac9104a37843c5f3
 LADYBIRD_VERSION := 0.1.0~git20261125.492ad9f1
-DEB_LADYBIRD_V   ?= $(LADYBIRD_VERSION)+ios9
+DEB_LADYBIRD_V   ?= $(LADYBIRD_VERSION)+ios10
 
 # The PDF viewer: the version and patch of upstream's vcpkg port (Meta/CMake/vcpkg/overlay-ports/pdfjs), laid out as it does.
 # It is JavaScript, with nothing to compile.
@@ -23,7 +23,7 @@ LADYBIRD_PDFJS_DIR    = $(BUILD_WORK)/ladybird/xios-pdfjs
 # linked by ld64 with libLTO (x11/tools/install-cctools-lto.sh), which also honours WebContent's -stack_size (patch 0010;
 # ld64.lld accepts it but writes 0). LAGOM_USE_LINKER=SYSTEM: left empty, Lagom picks lld itself (use_linker.cmake). Rust gets one codegen unit but no LTO: that puts a copy of std in every staticlib.
 LADYBIRD_CPU   ?= apple-m1
-LADYBIRD_CARGO  = CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1 RUSTFLAGS="-Ctarget-cpu=$(LADYBIRD_CPU)"
+LADYBIRD_CARGO  = $(MEMO_DEPLOYMENT) CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1 RUSTFLAGS="-Ctarget-cpu=$(LADYBIRD_CPU)"
 
 ladybird-setup: setup
 	@$(GNU_HOST_TRIPLE)-ld -v 2>&1 | grep -q 'LTO support' || { echo "$(GNU_HOST_TRIPLE)-ld has no LTO support: run x11/tools/install-cctools-lto.sh"; exit 1; }
