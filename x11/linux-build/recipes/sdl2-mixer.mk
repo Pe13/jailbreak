@@ -3,8 +3,11 @@ $(error Use the main Makefile)
 endif
 
 SUBPROJECTS        += sdl2-mixer
+# MP3 (dr_mp3) and FLAC (dr_flac) are built into SDL_mixer; Opus and WavPack use the packaged opusfile and
+# wavpack, loaded at run time like Vorbis. MOD (libxmp, not packaged), GME and MIDI stay off. MIDI music
+# in crispy-doom comes from its own OPL emulator.
 SDL2_MIXER_VERSION := 2.8.2
-DEB_SDL2_MIXER_V   ?= $(SDL2_MIXER_VERSION)+ios2
+DEB_SDL2_MIXER_V   ?= $(SDL2_MIXER_VERSION)+ios3
 
 sdl2-mixer-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://github.com/libsdl-org/SDL_mixer/releases/download/release-$(SDL2_MIXER_VERSION)/SDL2_mixer-$(SDL2_MIXER_VERSION).tar.gz)
@@ -16,7 +19,7 @@ ifneq ($(wildcard $(BUILD_WORK)/sdl2-mixer/.build_complete),)
 sdl2-mixer:
 	@echo "Using previously built SDL2_mixer."
 else
-sdl2-mixer: sdl2-mixer-setup sdl2
+sdl2-mixer: sdl2-mixer-setup sdl2 opusfile wavpack
 	cd $(BUILD_WORK)/sdl2-mixer/build && cmake .. -G Ninja \
 		$(DEFAULT_CMAKE_FLAGS) \
 		-DCMAKE_BUILD_TYPE=Release \
@@ -26,15 +29,15 @@ sdl2-mixer: sdl2-mixer-setup sdl2
 		-DSDL2MIXER_DEPS_SHARED=ON \
 		-DSDL2MIXER_VENDORED=OFF \
 		-DSDL2MIXER_CMD=OFF \
-		-DSDL2MIXER_FLAC=OFF \
+		-DSDL2MIXER_FLAC=ON \
 		-DSDL2MIXER_GME=OFF \
 		-DSDL2MIXER_MOD=OFF \
-		-DSDL2MIXER_MP3=OFF \
+		-DSDL2MIXER_MP3=ON \
 		-DSDL2MIXER_MIDI=OFF \
-		-DSDL2MIXER_OPUS=OFF \
+		-DSDL2MIXER_OPUS=ON \
 		-DSDL2MIXER_VORBIS=VORBISFILE \
 		-DSDL2MIXER_WAVE=ON \
-		-DSDL2MIXER_WAVPACK=OFF
+		-DSDL2MIXER_WAVPACK=ON
 	+ninja -C $(BUILD_WORK)/sdl2-mixer/build
 	+DESTDIR="$(BUILD_STAGE)/sdl2-mixer" ninja -C $(BUILD_WORK)/sdl2-mixer/build install
 	$(call AFTER_BUILD,copy)

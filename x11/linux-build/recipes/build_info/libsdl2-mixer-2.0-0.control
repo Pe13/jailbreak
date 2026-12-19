@@ -5,6 +5,7 @@ Maintainer: @DEB_MAINTAINER@
 Section: Libraries
 Priority: optional
 Homepage: https://github.com/libsdl-org/SDL_mixer
-Depends: xios-sdl2, libogg0, libvorbis0a, libvorbisfile3
+Depends: xios-sdl2, libogg0, libvorbis0a, libvorbisfile3, libopusfile0, libwavpack1
 Description: SDL2 audio mixer library for Xios games
- SDL2_mixer with WAV and Ogg Vorbis decoding over Xios SDL2 and PulseAudio.
+ SDL2_mixer with WAV, Ogg Vorbis, Opus, FLAC, MP3 and WavPack decoding over Xios SDL2
+ and PulseAudio.

@@ -1,0 +1,9 @@
+libsdl2-mixer-2.0-0 (2.8.2+ios3) iphoneos-arm64-rootless; urgency=medium
+
+  * MP3, FLAC, Opus and WavPack decoders on. MP3 and FLAC are SDL_mixer's built-in decoders;
+    Opus (opusfile) and WavPack (wavpack) are loaded at run time like Vorbis, so the package
+    now depends on libopusfile0 and libwavpack1. Before, only WAV and Ogg Vorbis loaded.
+  * Tested on the iPad: Mix_Init reports Ogg, MP3, FLAC, Opus and WavPack.
+  * Earlier versions have no changelog entry.
+
+ -- Xios <root@localhost>  Mon, 07 Dec 2026 12:00:00 +0100
