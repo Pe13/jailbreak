@@ -6,8 +6,11 @@ endif
 # built afterward, with freetype enabled.
 
 SUBPROJECTS      += freetype
-FREETYPE_VERSION := 2.14.3
-DEB_FREETYPE_V   ?= $(FREETYPE_VERSION)+ios2
+# 2.15.0: tt_done_blend no longer reads blend->mmvar (NULL when opening a variable font fails
+# after the blend is allocated), which crashed Firefox content processes in FT_New_Face
+# (upstream a69e39ad; also 032c3c5c, a dangling blend after a failed 'gvar' setup).
+FREETYPE_VERSION := 2.15.0
+DEB_FREETYPE_V   ?= $(FREETYPE_VERSION)+ios1
 
 freetype-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://download.savannah.gnu.org/releases/freetype/freetype-$(FREETYPE_VERSION).tar.xz)

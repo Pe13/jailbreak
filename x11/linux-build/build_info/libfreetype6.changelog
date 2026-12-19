@@ -1,0 +1,8 @@
+libfreetype6 (2.15.0+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * FreeType 2.15.0. Its tt_done_blend no longer reads blend->mmvar, which is
+    NULL when opening a variable font fails after the variation record is
+    allocated: Firefox content processes crashed there inside FT_New_Face
+    (Google sign-in). Upstream commits a69e39ad and 032c3c5c.
+
+ -- Xios <root@localhost>  Thu, 03 Dec 2026 12:00:00 +0100
