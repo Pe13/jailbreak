@@ -2,3 +2,4 @@
 0002-xwayland-sockets-on-darwin.patch
 0003-x11-frames-client-launch-failure.patch
 0004-publish-x11-env-on-darwin.patch
+0005-xwayland-x11-unix-dir-mode.patch

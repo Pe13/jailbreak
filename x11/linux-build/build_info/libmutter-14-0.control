@@ -14,4 +14,4 @@ Description: window manager library from the Mutter window manager
  libmutter-cogl-14, libmutter-cogl-pango-14 and libmutter-mtk-14, plus Mutter's
  plugin and typelib data directory. This build targets iOS as a Wayland
  compositor over ANGLE/EGL (no native KMS/DRM/logind backend), with Xwayland
- for X11 programs; the IOSurface display backend is provided separately.
+ for X11 programs. The IOSurface display backend (MetaBackendIOS) is built in.

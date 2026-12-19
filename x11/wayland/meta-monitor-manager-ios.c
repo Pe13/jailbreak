@@ -18,6 +18,8 @@
 
 #include "config.h"
 
+#include <math.h>
+
 #include "backends/ios/meta-monitor-manager-ios.h"
 
 #include "backends/ios/xios-glue-stub.h"
@@ -412,6 +414,47 @@ meta_monitor_manager_ios_is_transform_handled (MetaMonitorManager  *manager,
   return TRUE;
 }
 
+/* The Xios app's Settings > Desktop Scale, passed by launch-gnome-session.sh as
+ * XIOS_DESKTOP_SCALE (1 to 4, the same setting KDE and niri read). Only the logical
+ * monitor's scale follows it: the mode (the IOSurface) stays at the screen's pixels. The
+ * value is snapped to the closest scale Mutter supports for the mode and layout mode, so
+ * in the default physical layout mode a fractional choice becomes a whole one (1.5 -> 2;
+ * ties go up). Returns 0 when unset or invalid. */
+static float
+xios_desktop_scale_for_mode (MetaLogicalMonitorLayoutMode  layout_mode,
+                             MetaMonitor                  *monitor,
+                             MetaMonitorMode              *monitor_mode)
+{
+  const char *env = g_getenv ("XIOS_DESKTOP_SCALE");
+  MetaMonitorScalesConstraint constraints = META_MONITOR_SCALES_CONSTRAINT_NONE;
+  g_autofree float *scales = NULL;
+  int n_scales = 0;
+  float want, best = 0.f;
+  char *end = NULL;
+  int i;
+
+  if (!env || !*env)
+    return 0.f;
+  want = (float) g_ascii_strtod (env, &end);
+  if (end == env || (end && *end) || want < 1.f || want > 4.f)
+    {
+      g_warning ("MetaMonitorManagerIOS: ignoring XIOS_DESKTOP_SCALE=%s", env);
+      return 0.f;
+    }
+
+  if (layout_mode == META_LOGICAL_MONITOR_LAYOUT_MODE_PHYSICAL)
+    constraints |= META_MONITOR_SCALES_CONSTRAINT_NO_FRAC;
+  scales = meta_monitor_calculate_supported_scales (monitor, monitor_mode, constraints,
+                                                    &n_scales);
+  for (i = 0; i < n_scales; i++)
+    {
+      if (best == 0.f || fabsf (scales[i] - want) < fabsf (best - want) - 0.001f ||
+          (fabsf (fabsf (scales[i] - want) - fabsf (best - want)) <= 0.001f && scales[i] > best))
+        best = scales[i];
+    }
+  return best;
+}
+
 static float
 meta_monitor_manager_ios_calculate_monitor_mode_scale (MetaMonitorManager           *manager,
                                                        MetaLogicalMonitorLayoutMode  layout_mode,
@@ -420,6 +463,11 @@ meta_monitor_manager_ios_calculate_monitor_mode_scale (MetaMonitorManager       
 {
   MetaOutput *output;
   MetaOutputIOS *output_ios;
+  float desktop_scale;
+
+  desktop_scale = xios_desktop_scale_for_mode (layout_mode, monitor, monitor_mode);
+  if (desktop_scale > 0.f)
+    return desktop_scale;
 
   output = meta_monitor_get_main_output (monitor);
   output_ios = META_OUTPUT_IOS (output);

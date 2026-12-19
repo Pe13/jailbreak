@@ -14,7 +14,7 @@ MUTTER_MAJOR_V := 46
 # release number — the cogl/clutter/mtk dylibs + plugins install to lib/mutter-14/.
 MUTTER_API_V   := 14
 MUTTER_VERSION := $(MUTTER_MAJOR_V).0
-DEB_MUTTER_V   ?= $(MUTTER_VERSION)+ios22
+DEB_MUTTER_V   ?= $(MUTTER_VERSION)+ios25
 
 mutter-setup: setup xios-glue
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://download.gnome.org/sources/mutter/$(MUTTER_MAJOR_V)/mutter-$(MUTTER_VERSION).tar.xz)

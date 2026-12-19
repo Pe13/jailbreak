@@ -1,10 +1,7 @@
 # Create MetaBackendIOS for META_COMPOSITOR_TYPE_WAYLAND in meta-context-main.c.
 # The recipe builds native_backend=false, so the Wayland compositor-type branch had no
-# backend; mutter.mk's perl -0pi patch of this file inserted g_assert_not_reached() there
-# just to make the dangling else compile. This SUPERSEDES that perl patch: REMOVE the
-# perl -0pi that inserts the g_assert_not_reached()/return NULL from mutter.mk in favour of
-# this .patch. (The separate perl -0pi that HAVE_LIBSYSTEMD-guards sd_pid_get_user_unit in
-# meta_context_main_get_x11_display_policy() is a different concern and STAYS.)
+# backend. (An early mutter.mk inserted g_assert_not_reached() there with perl; that is gone,
+# and the sd_pid_get_user_unit guard it also carried is now ports/mutter/patches/0001.)
 #
 # It adds a static create_ios_backend() -> meta_backend_ios_new(), placed in the #else of
 # the HAVE_NATIVE_BACKEND guard so it exists exactly when HAVE_WAYLAND is set but

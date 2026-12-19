@@ -1,3 +1,35 @@
+libmutter-14-0 (46.0+ios25) iphoneos-arm64-rootless; urgency=medium
+
+  * iOS backend (meta-monitor-manager-ios.c): the logical monitor's scale
+    follows XIOS_DESKTOP_SCALE when set (1 to 4), the Xios app's Settings >
+    Desktop Scale that launch-gnome-session.sh passes (owner answer 34; KDE
+    and niri read the same setting). It is snapped to the closest scale
+    Mutter supports: in the default physical layout mode only whole scales
+    exist, so 1.5 becomes 2 (ties go up). The IOSurface and the mode stay at
+    the screen's pixels. Unset, the glue's scale (2) applies as before.
+
+ -- Xios <root@localhost>  Thu, 10 Dec 2026 02:00:00 +0100
+
+libmutter-14-0 (46.0+ios24) iphoneos-arm64-rootless; urgency=medium
+
+  * Patch 0005: a /tmp/.X11-unix that Mutter makes itself gets mode 1777 with chmod.
+    mkdir() applied the umask, so the directory was 0700, and the check for the second
+    display socket refused it ("Directory is not writable"). GNOME Shell aborted at every
+    start (exit 139) once nothing else had made the directory since boot. Seen on the
+    iPad 2026-12-06.
+
+ -- Xios <root@localhost>  Sun, 06 Dec 2026 01:05:00 +0100
+
+libmutter-14-0 (46.0+ios23) iphoneos-arm64-rootless; urgency=medium
+
+  * The Xios input socket is watched as a file descriptor instead of being
+    polled every 8 ms, so an idle GNOME Shell no longer wakes 125 times a
+    second. A kqueue descriptor is readable to select() while it has a
+    pending event (probe kqueue-select.c on the iPad).
+  * Corrected the package description and two stale patch comments.
+
+ -- Xios <root@localhost>  Sat, 05 Dec 2026 12:00:00 +0100
+
 libmutter-14-0 (46.0+ios22) iphoneos-arm64-rootless; urgency=medium
 
   * A client IOSurface that can't be imported is no longer a protocol error,

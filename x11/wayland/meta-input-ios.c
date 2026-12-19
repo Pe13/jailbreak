@@ -231,7 +231,7 @@ track_held (GArray   *held,
  * of its last snapshot. Otherwise every later motion is a drag, a touch grab pins its
  * surface, a key autorepeats or Ctrl stays held until the user happens to press it again.
  * Caps and Num Lock are latched state, not held keys, and stay; the last client leaving
- * still clears them in on_poll_tick(). */
+ * still clears them in on_input_ready(). */
 static void
 on_client_dropped (uint32_t  client,
                    void     *user)
@@ -544,19 +544,27 @@ on_input_msg (const xios_msg           *m,
     }
 }
 
-/* Poll the input socket on a timer instead of watching its fd. xios_input_socket_fd() returns
- * a KQUEUE descriptor, and adding a kqueue fd to GLib's main loop (g_unix_fd_add -> g_poll) did
- * NOT wake on iOS — so the earlier fd-watch never fired and no input was ever drained.
- * xios_input_socket_dispatch is a non-blocking kevent(timeout=0) drain (accept + read + decode),
- * so calling it every ~8ms reliably pumps connections + records regardless of kqueue pollability.
- * ~120Hz is imperceptible latency; making this event-driven again needs the glue to expose a
- * pollable listen fd or a GSource (future optimization, not correctness). */
+/* Pump the input socket when its descriptor becomes readable. xios_input_socket_fd() is a
+ * kqueue that multiplexes the listen socket and every client socket (reads, and writes queued
+ * by broadcasts), and a kqueue descriptor is readable to select()/poll() exactly while it has
+ * a pending event (probe kqueue-select.c on the iPad, 2026-12-06). GLib on Darwin emulates
+ * g_poll with select() (BROKEN_POLL), the same path Mutter's Wayland source (an epoll-shim
+ * kqueue) already takes, so a plain fd watch wakes for input. xios_input_socket_dispatch is a
+ * non-blocking kevent(timeout=0) drain of at most 8 events; the kqueue stays readable while
+ * more are pending, so GLib calls back again. Until +ios22 this was an 8 ms timer, which woke
+ * the compositor 125 times a second even with nothing to read. */
 static gboolean
-on_poll_tick (gpointer user_data)
+on_input_ready (int          fd,
+                GIOCondition condition,
+                gpointer     user_data)
 {
   MetaInputIOS *input = user_data;
   int clients, n;
 
+  n = xios_input_socket_dispatch (input->socket, on_input_msg, input);
+
+  /* After the drain: accepts and drops happen inside it, and with an fd watch there may be
+   * no later wakeup to notice the last client leaving. */
   clients = xios_input_socket_client_count (input->socket);
   if (clients != input->last_client_count)
     {
@@ -568,7 +576,6 @@ on_poll_tick (gpointer user_data)
       input->last_client_count = clients;
     }
 
-  n = xios_input_socket_dispatch (input->socket, on_input_msg, input);
   if (n < 0)
     {
       g_warning ("MetaInputIOS: fatal input socket error, stopping the input pump");
@@ -606,9 +613,10 @@ meta_input_ios_new (MetaBackend *backend,
   if (input->msg_log_budget > 0)
     g_message ("MetaInputIOS: logging first %d input records", input->msg_log_budget);
 
-  /* ~8ms poll of the (kqueue-backed) input socket; see on_poll_tick for why not fd-watched. */
-  input->source_id = g_timeout_add (8, on_poll_tick, input);
-  g_message ("MetaInputIOS: input pump polling %s (8ms)", socket_path);
+  /* Watch the (kqueue-backed) input socket; see on_input_ready. */
+  input->source_id = g_unix_fd_add (xios_input_socket_fd (socket), G_IO_IN,
+                                    on_input_ready, input);
+  g_message ("MetaInputIOS: input pump watching %s", socket_path);
 
   return input;
 }

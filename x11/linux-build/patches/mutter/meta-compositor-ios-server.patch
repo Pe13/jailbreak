@@ -3,8 +3,8 @@
 # create_compositor() dispatches by BACKEND TYPE: MetaBackendNative -> MetaCompositorNative,
 # MetaBackendX11Nested -> MetaCompositorServer, else (HAVE_X11) -> MetaCompositorX11. Our
 # MetaBackendIOS matches neither of the first two, so it fell through to MetaCompositorX11 ->
-# meta_compositor_x11_manage -> meta_x11_display_get_xdisplay (NULL on our Wayland-only,
-# xwayland=false build) -> SIGSEGV. MetaBackendIOS is a Wayland compositor with no X11 display,
+# meta_compositor_x11_manage -> meta_x11_display_get_xdisplay (NULL: the X11 display, when
+# there is one, comes from Xwayland later) -> SIGSEGV. MetaBackendIOS is a Wayland compositor with no X11 display,
 # so it must use MetaCompositorServer (same as the nested backend). meta-compositor-server.c is
 # built under `if have_wayland` (not have_xwayland), and display.c already includes its header,
 # so this needs no new build inputs. Generated from a real diff (validated apply). GPL-2.0+.

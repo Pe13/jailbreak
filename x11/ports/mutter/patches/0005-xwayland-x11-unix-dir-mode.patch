@@ -1,0 +1,37 @@
+Xwayland in Mutter on Darwin: give a newly made /tmp/.X11-unix mode 1777.
+
+mkdir(X11_TMP_UNIX_DIR, 01777) applies the umask, and Darwin also drops the
+sticky bit, so the directory came out 0700. Mutter opens two display sockets;
+the second found the directory already there and its own permission check
+refused it ("Directory \"/tmp/.X11-unix\" is not writable"). GNOME Shell then
+aborted, and gjs's abort handler recursed until it crashed (exit 139).
+Linux gets the directory from systemd-tmpfiles at boot; iOS empties /tmp at
+boot and has nothing like it. The X server's xtrans sets the mode with chmod
+after mkdir; this does the same.
+
+Seen on the iPad 2026-12-06: /tmp/.X11-unix drwx------ mobile, created at the
+same millisecond as the error, and gnome-shell crash reports at each start.
+
+diff -ruN a/src/wayland/meta-xwayland.c b/src/wayland/meta-xwayland.c
+--- a/src/wayland/meta-xwayland.c	2026-12-06 00:59:20.937937239 +0100
++++ b/src/wayland/meta-xwayland.c	2026-12-06 00:59:20.950291296 +0100
+@@ -586,6 +586,19 @@
+       return FALSE;
+     }
+ 
++  /* mkdir() applies the umask and, on Darwin, also drops the sticky bit, so a
++   * directory made here was 0700 and the next display socket's check above
++   * refused it ("Directory is not writable"). On Linux systemd-tmpfiles makes
++   * it 1777 at boot; iOS empties /tmp at boot and has no such step. Set the
++   * mode explicitly, as the X server's xtrans does. */
++  if (chmod (X11_TMP_UNIX_DIR, 01777) != 0)
++    {
++      g_set_error (error, G_IO_ERROR, g_io_error_from_errno (errno),
++                   "Failed to set permissions on directory \"%s\": %s",
++                   X11_TMP_UNIX_DIR, g_strerror (errno));
++      return FALSE;
++    }
++
+   return TRUE;
+ }
+ 
