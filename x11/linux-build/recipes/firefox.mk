@@ -11,7 +11,7 @@ endif
 
 SUBPROJECTS      += firefox
 FIREFOX_VERSION  := 162.0.1
-DEB_FIREFOX_V    ?= $(FIREFOX_VERSION)+ios1
+DEB_FIREFOX_V    ?= $(FIREFOX_VERSION)+ios2
 FIREFOX_WORK     := $(BUILD_WORK)/firefox
 FIREFOX_OBJ      := $(FIREFOX_WORK)/obj
 FIREFOX_IOS_SDK  ?= $(HOME)/xios-toolchains/swift-6.4.3/sdk/iPhoneOS27.2.sdk
@@ -62,6 +62,7 @@ firefox: firefox-setup gtk+3.0 wayland libxkbcommon fontconfig freetype pango gl
 		export PKG_CONFIG=$(FIREFOX_WORK)/.bin/pkg-config-firefox XIOS_CROSS_PKG_CONFIG=$(BUILD_TOOLS)/cross-pkg-config; \
 		export BUILD_BASE MEMO_PREFIX MEMO_SUB_PREFIX MEMO_ALT_PREFIX; \
 		export CRATE_CC_NO_DEFAULTS=1; \
+		export $(MEMO_DEPLOYMENT); \
 		unset CC CXX CPP OBJC OBJCXX LD AR RANLIB STRIP NM LIPO OTOOL INSTALL \
 			CFLAGS CXXFLAGS CPPFLAGS ASFLAGS LDFLAGS ACLOCAL_PATH PKG_CONFIG_PATH \
 			CC_FOR_BUILD CPP_FOR_BUILD CXX_FOR_BUILD AR_FOR_BUILD \
