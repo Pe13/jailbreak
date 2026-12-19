@@ -7,7 +7,7 @@ endif
 
 SUBPROJECTS        += libstemmer
 LIBSTEMMER_VERSION := 2.2.0
-DEB_LIBSTEMMER_V   ?= $(LIBSTEMMER_VERSION)+ios1
+DEB_LIBSTEMMER_V   ?= $(LIBSTEMMER_VERSION)+ios2
 
 libstemmer-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://snowballstem.org/dist/libstemmer_c-$(LIBSTEMMER_VERSION).tar.gz)
@@ -18,9 +18,9 @@ libstemmer:
 	@echo "Using previously built libstemmer."
 else
 libstemmer: libstemmer-setup
-	+$(MAKE) -C $(BUILD_WORK)/libstemmer libstemmer.a CC="$(CC)" AR="$(AR)" CFLAGS="-O2 -fPIC"
+	+$(MAKE) -C $(BUILD_WORK)/libstemmer libstemmer.a CC="$(CC)" AR="$(AR)" CFLAGS="$(CFLAGS) -fPIC"
 	mkdir -p $(BUILD_STAGE)/libstemmer/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/{include,lib/pkgconfig}
-	$(CC) -dynamiclib -install_name @rpath/libstemmer.0.dylib \
+	$(CC) $(LDFLAGS) -dynamiclib -install_name @rpath/libstemmer.0.dylib \
 		-compatibility_version 1.0.0 -current_version $(LIBSTEMMER_VERSION) \
 		-o $(BUILD_STAGE)/libstemmer/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/libstemmer.0.dylib \
 		$$(find $(BUILD_WORK)/libstemmer/src_c $(BUILD_WORK)/libstemmer/runtime $(BUILD_WORK)/libstemmer/libstemmer -name '*.o' -print)
