@@ -617,3 +617,8 @@ numbers are unchanged, so a reference like "guide 8.45" in a recipe, patch or do
 - **Strategy**:
   1. Read the `ld: warning:` lines above the error and fix their cause. `built for newer iOS version` is 8.81.
   2. Use `-Dwerror=false` only when the warning is known to be harmless and can't be avoided, with a comment that says which warning it is.
+
+### 8.83 A Program Crashes When a Child Exits: `epoll_pwait()` Returns Events Together With a Signal
+- **Symptoms**: a program with its own epoll loop crashes now and then, mostly when a child process ends. The crash log shows a jump to address 0, or to garbage, from the event loop.
+- **Root Cause**: on Linux, `epoll_pwait()` with a signal mask returns either `EINTR` or events. `epoll-shim` can run the signal handler and return events in the same call. A program that handles the signal first may free objects that the returned events still point to. In foot, SIGCHLD and the terminal's hang-up arrive together when the shell exits (36 crashes in 60 runs, none in 60 after the fix).
+- **Strategy**: in the program, after running its signal handlers, return to the loop without using the events of that call. This is safe only if every descriptor is level-triggered (no `EPOLLET` or `EPOLLONESHOT`), because only those are reported again. Model: foot patch `0006-epoll-shim-signal-with-events.patch`. Look for `epoll_pwait` with a non-NULL mask in new ports.
