@@ -1,0 +1,42 @@
+xios-niri (0.1.4) iphoneos-arm64-rootless; urgency=medium
+
+  * Recommends papers (>= 46.2+ios2), the niri default for PDFs (owner
+    answer 35). Tested on the iPad: Papers opened a test PDF in a niri slot.
+  * Depends on niri (>= 26.04+ios7) and xios-session (>= 1.0.86-48): the
+    Xios app's Desktop Scale reaches niri, and its "Restart niri to Apply"
+    works (owner answer 34).
+
+ -- Xios <root@localhost>  Thu, 10 Dec 2026 02:20:00 +0100
+
+xios-niri (0.1.3) iphoneos-arm64-rootless; urgency=medium
+
+  * Recommends luciole (>= 1.1.0+ios2), Noctalia's file manager, now that
+    copy and paste work (owner answer 29). Recommends, not Depends: the
+    desktop runs without it, and apt installs it by default.
+  * Requires xios-session 1.0.86-46: a niri slot no longer takes the shared
+    volume link from a running KDE or GNOME (owner answer 25).
+
+ -- Xios <root@localhost>  Thu, 10 Dec 2026 00:12:00 +0100
+
+xios-niri (0.1.2) iphoneos-arm64-rootless; urgency=medium
+
+  * Requires niri 26.04+ios5 (the calloop crash fix) and xios-session 1.0.86-45.
+
+ -- Xios <root@localhost>  Wed, 09 Dec 2026 15:40:00 +0100
+
+xios-niri (0.1.1) iphoneos-arm64-rootless; urgency=medium
+
+  * Requires the session-6 fixes: niri 26.04+ios4 (redraw on client commits, Super
+    as Mod, Xios default config), noctalia 5.6.0+ios3 (power menu ends the
+    desktop), pipewire 1.6.12+ios8 (sink starts at the iPad volume),
+    xios-session 1.0.86-44, xios-session-stubs 0.2.14+ios9.
+
+ -- Xios <root@localhost>  Wed, 09 Dec 2026 20:00:00 +0100
+
+xios-niri (0.1.0) iphoneos-arm64-rootless; urgency=medium
+
+  * New meta package for the `niri` preset of xios-session (niri, Noctalia,
+    PipeWire, WirePlumber, pipewire-pulse), so the Xios app's Install button
+    for niri opens one package, like xios-kde and xios-gnome.
+
+ -- Xios <root@localhost>  Wed, 09 Dec 2026 18:00:00 +0100

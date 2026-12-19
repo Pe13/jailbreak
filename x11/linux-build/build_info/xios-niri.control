@@ -1,0 +1,17 @@
+Package: xios-niri
+Name: Xios Desktop (niri + Noctalia)
+Version: @DEB_XIOS_NIRI_V@
+Architecture: @DEB_ARCH@
+Maintainer: Xios <root@localhost>
+Author: Xios <root@localhost>
+Section: Desktop
+Priority: optional
+Depends: firmware (>= 16.5), xios-core (>= 0.1.14), iosc (>= 0.9.52), xios-session (>= 1.0.86-48), xios-session-stubs (>= 0.2.14+ios9), niri (>= 26.04+ios7), noctalia (>= 5.6.0+ios3), pipewire (>= 1.6.12+ios8), pipewire-pulse (>= 1.6.12+ios8), wireplumber (>= 0.5.20+ios2)
+Recommends: luciole (>= 1.1.0+ios2), papers (>= 46.2+ios2)
+MinimumOSVersion: 16.5.0
+Description: the niri desktop flavor for Xios (experimental)
+ The niri scrolling tiling compositor, nested in the iosc compositor, with
+ the Noctalia shell and PipeWire audio (WirePlumber and pipewire-pulse).
+ .
+ Installing this package is the whole setup: open the Xios app afterwards
+ and pick niri in New Desktop.
