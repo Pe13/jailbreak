@@ -178,6 +178,29 @@ def apply_all(
         return s.replace(wipe, wipe + changelog_block, 1) if wipe in s else s
     edit("Makefile", patch_changelog)
 
+    # A shipped Mach-O must not carry an LC_RPATH that only exists on the build host
+    # (build_base, build_work) or a relative one: on the iPad each is a dead directory that
+    # dyld tries for every @rpath library (gdbus: 18 failed probes per start), and it leaks
+    # the host's layout. Meson's own macOS rpath cleanup never runs here, because it looks for
+    # an unprefixed install_name_tool (x11/docs/handoff/port-review/RPATH.md). PACK only
+    # warns for now: ~95 meson packages still carry such rpaths until the fix there is chosen.
+    rpath_check = (
+        "\tfind $(BUILD_DIST)/$(1) -type f -print0 | xargs -0r file -i | grep 'x-mach-binary' | sed 's/: .*//' | while read -r file; do \\\n"
+        "\t\t$(OTOOL) -l \"$$file\" | awk '/cmd LC_RPATH/{r=1} r&&/^ *path /{print $$2; r=0}' | while read -r rp; do \\\n"
+        "\t\t\tcase \"$$rp\" in @*|$(MEMO_PREFIX)/*|/usr/lib/*|/System/*) ;; \\\n"
+        "\t\t\t*) echo \"WARNING: $(1): $${file\\#$(BUILD_DIST)/$(1)} has LC_RPATH $$rp, a path that is not on the device (port-review/RPATH.md)\";; esac; \\\n"
+        "\t\tdone; \\\n"
+        "\tdone; \\\n"
+    )
+
+    def patch_rpath_check(s):
+        if "a path that is not on the device (port-review/RPATH.md)" in s:
+            return s
+        anchor = "\tSIZE=$$(du -sk $(BUILD_DIST)/$(1) | cut -f 1); \\\n"
+        if s.count(anchor) != 1:
+            raise SystemExit("procursus-common-edits: PACK's SIZE line not found once; rpath check not added")
+        return s.replace(anchor, rpath_check + anchor, 1)
+    edit("Makefile", patch_rpath_check)
     edit("Makefile", patch_toolchain_stamp)
 
     # DO_PATCH was a loop whose status is the last patch's, so a patch that failed in the
@@ -203,6 +226,43 @@ def apply_all(
         assert len(pat.findall(s)) == 1, "DO_PATCH not found exactly once"
         return pat.sub(lambda m: new, s, count=1)
     edit("Makefile", patch_do_patch)
+
+    # EXTRACT_TAR did nothing when $(BUILD_WORK)/<tree> already existed, so after a version
+    # bump a plain `make <pkg>` built the old tree and shipped it under the new version
+    # (nghttp2 1.70.0+ios1 was 1.61.0; exiv2, gmime, libpng16 and sqlite3 were also older than
+    # their recipes, found 2026-12-06). The tree now records the tarball it came from in
+    # .xios-source, and a different tarball wipes and extracts it again. A tree from before
+    # this change has no record and is left as it is. The line keeps its leading `-` (make
+    # ignores its status), so a mismatch can't simply fail: it re-extracts, and says so.
+    def patch_extract_tar(s):
+        if ".xios-source" in s:
+            return s
+        old = (
+            "EXTRACT_TAR = -if [ ! -d $(BUILD_WORK)/$(3) ] || [ \"$(4)\" = \"1\" ]; then \\\n"
+            "\t\tcd $(BUILD_WORK) && \\\n"
+            "\t\ttar -xf $(BUILD_SOURCE)/$(1) && \\\n"
+            "\t\tmkdir -p $(3); \\\n"
+            "\t\tcp -a $(2)/. $(3); \\\n"
+            "\t\trm -rf $(2); \\\n"
+            "\tfi\n"
+        )
+        new = (
+            "EXTRACT_TAR = -if [ -f $(BUILD_WORK)/$(3)/.xios-source ] && [ \"$$(cat $(BUILD_WORK)/$(3)/.xios-source)\" != \"$(1)\" ]; then \\\n"
+            "\t\techo \"EXTRACT_TAR: $(3) was extracted from $$(cat $(BUILD_WORK)/$(3)/.xios-source), the recipe wants $(1): extracting it again\" >&2; \\\n"
+            "\t\trm -rf $(BUILD_WORK)/$(3); \\\n"
+            "\tfi; \\\n"
+            "\tif [ ! -d $(BUILD_WORK)/$(3) ] || [ \"$(4)\" = \"1\" ]; then \\\n"
+            "\t\tcd $(BUILD_WORK) && \\\n"
+            "\t\ttar -xf $(BUILD_SOURCE)/$(1) && \\\n"
+            "\t\tmkdir -p $(3); \\\n"
+            "\t\tcp -a $(2)/. $(3); \\\n"
+            "\t\trm -rf $(2); \\\n"
+            "\t\techo \"$(1)\" > $(BUILD_WORK)/$(3)/.xios-source; \\\n"
+            "\tfi\n"
+        )
+        assert s.count(old) == 1, "EXTRACT_TAR not found exactly once"
+        return s.replace(old, new, 1)
+    edit("Makefile", patch_extract_tar)
 
     # The `setup` target copies macOS-SDK framework headers (FSEvents, Kernel,
     # IOKit, Security, sys/ttydev.h, ...). We provide a real MacOSX.sdk in the
