@@ -8,7 +8,7 @@ SUBPROJECTS += libkscreen
 LIBKSCREEN_VERSION = $(PLASMA_VERSION)
 DEB_LIBKSCREEN_V ?= $(LIBKSCREEN_VERSION)+ios2
 
-libkscreen-setup: setup
+libkscreen-setup: setup host-qttools
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),$(call PLASMA_URL,libkscreen))
 	$(call EXTRACT_TAR,libkscreen-$(PLASMA_VERSION).tar.xz,libkscreen-$(PLASMA_VERSION),libkscreen)
 	bash $(BUILD_FIXES)/run-fixes.sh libkscreen-ios-fixes.sh $(BUILD_WORK)/libkscreen

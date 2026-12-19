@@ -218,7 +218,6 @@ text = text.replace(
     "find_package(Qt6 ${QT_MIN_VERSION} CONFIG REQUIRED Core DBus Gui Test WaylandClient)",
     "find_package(Qt6 ${QT_MIN_VERSION} CONFIG REQUIRED Core DBus Gui WaylandClient)",
 )
-text = text.replace("ecm_install_po_files_as_qm(poqm)", "# ios-bringup-no-linguist: ecm_install_po_files_as_qm(poqm)")
 path.write_text(text)
 PY
 
