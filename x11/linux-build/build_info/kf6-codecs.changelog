@@ -1,0 +1,10 @@
+kf6-codecs (6.30.0+ios2) iphoneos-arm64-rootless; urgency=medium
+
+  * Ships its Qt translations (share/locale/*/LC_MESSAGES/kcodecs6_qt.qm):
+    the host Qt now has the Linguist tools (lrelease, lconvert), so the
+    recipe no longer comments out ecm_install_po_files_as_qm (PORT_REVIEW
+    question 65). Also built against qt6-base 6.10.3-2+ios7 (GLES from
+    ANGLE, not OpenGLES.framework).
+  * Earlier versions have no changelog entries.
+
+ -- Xios <root@localhost>  Mon, 07 Dec 2026 21:00:00 +0100
