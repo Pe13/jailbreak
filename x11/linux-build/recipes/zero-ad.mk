@@ -8,7 +8,7 @@ endif
 
 SUBPROJECTS       += zero-ad
 ZERO_AD_VERSION    := 0.27.1
-DEB_ZERO_AD_V     ?= $(ZERO_AD_VERSION)+ios1
+DEB_ZERO_AD_V     ?= $(ZERO_AD_VERSION)+ios2
 # Bump when the patch series changes, so an existing source tree is
 # re-extracted and re-patched. Same mechanism as OPENTTD_PATCH_REV.
 ZERO_AD_PATCH_REV := 7
@@ -122,7 +122,8 @@ zero-ad: zero-ad-setup sdl2 boost-games enet openal-soft mozjs curl freetype lib
 	+$(MAKE) -C $(BUILD_WORK)/zero-ad/build/workspaces/gcc \
 		config=release \
 		CC="$(CC)" CXX="$(CXX)" AR="$(AR)" \
-		CFLAGS="$(CFLAGS)" CXXFLAGS="$(CXXFLAGS)" LDFLAGS="$(LDFLAGS)"
+		CFLAGS="$(CFLAGS)" CXXFLAGS="$(CXXFLAGS)" \
+		LDFLAGS="$(LDFLAGS) -Wl,-rpath,$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/xios-sdl2"
 	rm -rf $(BUILD_STAGE)/zero-ad
 	mkdir -p \
 		$(BUILD_STAGE)/zero-ad/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/libexec/games \
@@ -156,9 +157,6 @@ zero-ad-package: zero-ad-stage
 		'export SDL_AUDIODRIVER="$${SDL_AUDIODRIVER:-pulseaudio}"' \
 		'export ALSOFT_DRIVERS="$${ALSOFT_DRIVERS:-pulse}"' \
 		'export ANGLE_REAL_LIBEGL="$${ANGLE_REAL_LIBEGL:-/var/jb/lib/angle/libEGL.angle.dylib}"' \
-		'# xios-sdl2 is vendored in a private directory so it never stands in for' \
-		'# Procursus SDL2. This is the only thing that puts it on the search path.' \
-		'export DYLD_LIBRARY_PATH="$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/xios-sdl2$${DYLD_LIBRARY_PATH:+:$$DYLD_LIBRARY_PATH}"' \
 		'exec $(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/libexec/games/0ad.real "$$@"' \
 		> $(BUILD_DIST)/0ad/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/bin/0ad
 	chmod 0755 $(BUILD_DIST)/0ad/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/bin/0ad

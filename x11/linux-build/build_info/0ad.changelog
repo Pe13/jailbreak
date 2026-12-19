@@ -1,0 +1,9 @@
+0ad (0.27.1+ios2) iphoneos-arm64-rootless; urgency=medium
+
+  * The launcher no longer sets DYLD_LIBRARY_PATH, which leaked xios-sdl2 into every
+    child process. The binary now carries LC_RPATH /var/jb/usr/lib/xios-sdl2 ahead of
+    /var/jb/usr/lib/0ad and /var/jb/usr/lib, so libSDL2 is xios-sdl2's and not
+    Procursus's. Same change as openttd 15.3+ios4 and wesnoth 1.18.5+ios3.
+  * Earlier versions have no changelog entry.
+
+ -- Xios <root@localhost>  Mon, 07 Dec 2026 01:00:00 +0100
