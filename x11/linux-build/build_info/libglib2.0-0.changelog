@@ -1,3 +1,15 @@
+libglib2.0-0 (2.90.3+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * Update to 2.90.3, a fix release of the 2.90 series. Security fixes:
+    CVE-2026-86469 (time-of-check/time-of-use in g_file_replace() with
+    G_FILE_CREATE_REPLACE_DESTINATION: arbitrary file overwrite) and
+    CVE-2026-140063 (GDBusWorker allocated up to 128 MiB from an
+    authenticated peer's message header).
+  * Also fixed upstream: a data race in GVariant serialisation, the
+    Europe/Dublin time zone with slim tzdata files, a NULL unref in
+    GMemoryMonitorDBus. No documented behaviour change.
+  * Port patches unchanged. No soname change: dependents need no rebuild.
+
 libglib2.0-0 (2.90.2+ios1) iphoneos-arm64-rootless; urgency=medium
 
   * Update from 2.78.0, because poppler 26.05 and later need glib 2.80.
