@@ -1,0 +1,21 @@
+Subject: [PATCH] vncPresent: get_ust_msc takes uint64_t, not CARD64
+
+present_get_ust_msc_ptr is int (*)(RRCrtcPtr, uint64_t *, uint64_t *)
+(xorg-server present/present.h). vncPresentGetUstMsc declared CARD64,
+which is unsigned long on LP64, while uint64_t is unsigned long long on
+Darwin, so clang stops with -Wincompatible-function-pointer-types (an
+error by default). On Linux both are unsigned long and it compiles. Same
+width and signedness, so nothing changes at run time. Upstream master
+still has CARD64 (checked 2026-12-08); this would be right upstream.
+
+--- a/unix/xserver/hw/vnc/vncPresent.c	2026-12-08 13:46:07.743606842 +0100
++++ b/unix/xserver/hw/vnc/vncPresent.c	2026-12-08 13:46:07.747508868 +0100
+@@ -44,7 +44,7 @@
+   return NULL;
+ }
+ 
+-static int vncPresentGetUstMsc(RRCrtcPtr crtc, CARD64 *ust, CARD64 *msc)
++static int vncPresentGetUstMsc(RRCrtcPtr crtc, uint64_t *ust, uint64_t *msc)
+ {
+   *ust = GetTimeInMicros();
+   *msc = vncGetMsc(crtc->pScreen->myNum);

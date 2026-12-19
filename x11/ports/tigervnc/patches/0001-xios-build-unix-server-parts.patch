@@ -1,0 +1,71 @@
+Subject: [PATCH] cmake: build the Unix X11 server parts on iOS (XIOS option)
+
+CMake sees an iOS target as APPLE, and upstream builds only the viewer on
+Apple ("No interest in building x related parts on Apple"). The XIOS option
+lets the X11 find, PAM, the unix/ subdirectory (Xvnc's libraries,
+x0vncserver, vncconfig, vncpasswd, vncsession) and UnixPasswordValidator
+build as on other Unix systems. SELinux, systemd, pwquality and the Wayland
+server (w0vncserver) stay Linux-only. The recipe passes -DXIOS=ON.
+
+UnixPasswordValidator is compiled because Xvnc and x0vncserver call its
+setDisplayName() unconditionally (link error without it). The sources
+still keep it out of Plain and RA2 user/password checks on __APPLE__
+(SSecurityPlain.cxx, SSecurityRSAAES.cxx), which then refuse with "No
+password validator configured", as the 1.11 build did.
+
+Re-derived for 1.16.2 from the 1.11 patch, which turned every
+"UNIX AND NOT APPLE" into "APPLE" (breaking non-Apple builds), deleted
+find_package(FLTK) and the tests; the viewer is now a trioption that the
+recipe turns off, and the recipe keeps GTest out so tests/unit is skipped.
+
+--- a/CMakeLists.txt	2026-12-08 13:39:03.089090241 +0100
++++ b/CMakeLists.txt	2026-12-08 13:39:03.119772203 +0100
+@@ -131,13 +131,18 @@
+ 
+ #### Check for required and optional libraries ####
+ 
++# iOS is APPLE to CMake, where upstream builds only the viewer. Xios builds
++# the X11 server side there (Xvnc's libraries, x0vncserver, vncconfig,
++# vncpasswd) as on other Unix systems.
++option(XIOS "Build the Unix X11 server parts on an Apple (iOS) target" OFF)
++
+ macro(trioption VAR DESC)
+   set(${VAR} AUTO CACHE STRING "${DESC}")
+   set_property(CACHE ${VAR} PROPERTY STRINGS AUTO ON OFF)
+ endmacro()
+ 
+ # X11 stuff. It's in a if() so that we can say REQUIRED
+-if(UNIX AND NOT APPLE)
++if(UNIX AND (NOT APPLE OR XIOS))
+   find_package(X11 REQUIRED)
+   if(X11_Xdamage_LIB)
+     add_definitions(-DHAVE_XDAMAGE)
+@@ -341,7 +346,7 @@
+ endif()
+ 
+ # Check for PAM library
+-if(UNIX AND NOT APPLE)
++if(UNIX AND (NOT APPLE OR XIOS))
+   find_package(PAM REQUIRED)
+ endif()
+ 
+@@ -442,7 +447,7 @@
+   add_subdirectory(win)
+ else()
+   # No interest in building x related parts on Apple
+-  if(NOT APPLE)
++  if(NOT APPLE OR XIOS)
+     add_subdirectory(unix)
+   endif()
+ endif()
+--- a/common/rfb/CMakeLists.txt	2026-12-08 13:44:36.846075945 +0100
++++ b/common/rfb/CMakeLists.txt	2026-12-08 13:44:36.860233936 +0100
+@@ -76,7 +76,7 @@
+   target_sources(rfb PRIVATE WinPasswdValidator.cxx)
+ endif(WIN32)
+ 
+-if(UNIX AND NOT APPLE)
++if(UNIX AND (NOT APPLE OR XIOS))
+   target_sources(rfb PRIVATE UnixPasswordValidator.cxx)
+   target_include_directories(rfb SYSTEM PRIVATE ${PAM_INCLUDE_DIRS})
+   target_link_libraries(rfb ${PAM_LIBRARIES})

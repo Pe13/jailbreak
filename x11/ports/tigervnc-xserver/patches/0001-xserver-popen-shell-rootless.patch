@@ -1,6 +1,11 @@
---- a/os/utils.c
-+++ b/os/utils.c
-@@ -1388,7 +1388,7 @@
+Subject: [PATCH] os: exec the rootless @MEMO_PREFIX@/bin/sh for System and Popen
+
+iOS has no /bin/sh in the rootless layout. DO_PATCH substitutes the prefix.
+The same change is xwayland patch 0001. Rebased on xorg-server 21.1.26.
+
+--- a/os/utils.c	2026-12-08 13:39:11.771142840 +0100
++++ b/os/utils.c	2026-12-08 13:39:11.785142925 +0100
+@@ -1398,7 +1398,7 @@
              _exit(127);
          if (setuid(getuid()) == -1)
              _exit(127);
@@ -9,7 +14,7 @@
          _exit(127);
      default:                   /* parent */
          do {
-@@ -1474,7 +1474,7 @@
+@@ -1484,7 +1484,7 @@
              }
              close(pdes[1]);
          }

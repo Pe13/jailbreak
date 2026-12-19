@@ -1,0 +1,9 @@
+tigervnc-scraping-server (1.16.2+ios2) iphoneos-arm64-rootless; urgency=medium
+
+  * Update to TigerVNC 1.16.2 (was 1.11.0); see tigervnc-standalone-server.
+  * vncserver and vncsession-start are installed in usr/libexec (until
+    1.11.0+rootless5 they landed in usr/libexec/libexec).
+  * Depends: libgl1 and libgeneral0 dropped (not linked).
+  * Earlier versions have no changelog entries.
+
+ -- Xios <root@localhost>  Tue, 08 Dec 2026 14:30:00 +0100

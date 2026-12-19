@@ -1,0 +1,7 @@
+tigervnc-xorg-extension (1.16.2+ios2) iphoneos-arm64-rootless; urgency=medium
+
+  * Update to TigerVNC 1.16.2 (was 1.11.0), built against the
+    xorg-server 21.1.26 module ABI. Earlier versions have no changelog
+    entries.
+
+ -- Xios <root@localhost>  Tue, 08 Dec 2026 14:30:00 +0100

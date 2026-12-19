@@ -1,0 +1,18 @@
+Subject: [PATCH] miext: build rootless only for XQuartz
+
+miext/rootless is XQuartz's layer: with __APPLE__ defined (any Apple
+target, iOS too) rootlessWindow.c includes <Xplugin.h>, which iOS does not
+have, so the build stops. The autotools build compiles it for every DDX;
+xorg-server's meson build already builds it only with XQuartz
+(build_rootless). Do the same here. Nothing but hw/xquartz links
+librootless.la. Replaces the recipe's unchecked
+"sed __APPLE__ -> __PEAR__" on rootlessWindow.c.
+
+--- a/miext/Makefile.am	2026-12-08 13:39:11.772142846 +0100
++++ b/miext/Makefile.am	2026-12-08 13:39:11.788142943 +0100
+@@ -1 +1,4 @@
+-SUBDIRS = sync damage shadow rootless
++SUBDIRS = sync damage shadow
++if XQUARTZ
++SUBDIRS += rootless
++endif

@@ -1,0 +1,18 @@
+Subject: [PATCH] libvnc: drop -Wl,-z,now (ld64 has no -z)
+
+Apple's ld64 rejects the ELF-only "-z now" option, so libvnc.so does not
+link. Darwin has no lazy-binding equivalent worth forcing here (chained
+fixups bind at load on iOS 15 and later). Expiry: when upstream guards the
+flag for non-ELF linkers.
+
+--- a/unix/xserver/hw/vnc/Makefile.am	2026-12-08 13:39:03.090090247 +0100
++++ b/unix/xserver/hw/vnc/Makefile.am	2026-12-08 13:39:03.120140028 +0100
+@@ -82,7 +82,7 @@
+ 	-I$(top_srcdir)/hw/xfree86/os-support \
+ 	-I$(top_srcdir)/hw/xfree86/os-support/bus
+ 
+-libvnc_la_LDFLAGS = -module -avoid-version -Wl,-z,now
++libvnc_la_LDFLAGS = -module -avoid-version
+ 
+ libvnc_la_LIBADD = libvnccommon.la $(COMMON_LIBS)
+ 

@@ -1,0 +1,27 @@
+tigervnc-standalone-server (1.16.2+ios2) iphoneos-arm64-rootless; urgency=medium
+
+  * Update to TigerVNC 1.16.2 (was 1.11.0), with Xvnc built in an
+    xorg-server 21.1.26 tree (was 1.20.11), so the X server carries the
+    security fixes of 21.1.x up to 2026-11 (port review question 59).
+  * Patches re-derived: an XIOS CMake option builds the Unix server parts
+    on iOS; libvnc drops -Wl,-z,now; new: vncPresent's get_ust_msc uses
+    uint64_t (clang rejects CARD64 there on Darwin). The HOST_NAME_MAX and
+    CMake 4 patches are dropped (1.16 uses sysconf(_SC_HOST_NAME_MAX) and
+    cmake_minimum_required 3.10).
+  * Server tree: popen shell patch rebased; miext/rootless is built only
+    for XQuartz (as xorg-server's meson build does) instead of a sed.
+  * RSA-AES security types are built (Nettle 3.10). The viewer, H.264 and
+    the Wayland server (w0vncserver) are not.
+  * Depends: libxcvt0 added; libgl1 and libgeneral0 dropped (not linked).
+  * 1.16.2+ios1 was built with a Nettle 4 backport that the 3.10 sysroot
+    does not need; it was never installed.
+
+ -- Xios <root@localhost>  Tue, 08 Dec 2026 14:30:00 +0100
+
+tigervnc-standalone-server (1.11.0+rootless5) iphoneos-arm64-rootless; urgency=medium
+
+  * The CMake half of the build no longer runs make with -i, which ignored
+    every compile and install error, so a broken build could ship
+    (port review O11). Earlier versions have no changelog entries.
+
+ -- Xios <root@localhost>  Sun, 06 Dec 2026 16:20:00 +0100

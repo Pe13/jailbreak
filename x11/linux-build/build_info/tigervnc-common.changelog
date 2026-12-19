@@ -1,0 +1,9 @@
+tigervnc-common (1.16.2+ios2) iphoneos-arm64-rootless; urgency=medium
+
+  * Update to TigerVNC 1.16.2 (was 1.11.0); see tigervnc-standalone-server.
+  * The configuration files are installed in etc/pam.d and etc/tigervnc
+    (until 1.11.0+rootless5 they landed in etc/etc).
+  * Depends: libpam2 added (vncconfig and vncpasswd link it).
+  * Earlier versions have no changelog entries.
+
+ -- Xios <root@localhost>  Tue, 08 Dec 2026 14:30:00 +0100
