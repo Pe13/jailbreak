@@ -1,0 +1,15 @@
+kf6-texteditor (6.30.0+ios2) iphoneos-arm64-rootless; urgency=medium
+
+  * Fix a leak: ~KateLineLayoutMap relied on the std::pmr pool freeing its
+    blocks, but the iOS build replaces the pool with plain new/delete, so every
+    cached line layout of a closed view leaked. Each block is now deallocated.
+  * The ktexteditor.mk seds and perl edits are now patches 0001 (no speech, no
+    print dialogs) and 0002 (no std::pmr, no views::keys).
+
+ -- Xios <root@localhost>  Sun, 06 Dec 2026 16:45:00 +0100
+
+kf6-texteditor (6.30.0+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * No changelog was kept for this version.
+
+ -- Xios <root@localhost>  Sun, 06 Dec 2026 16:45:00 +0100

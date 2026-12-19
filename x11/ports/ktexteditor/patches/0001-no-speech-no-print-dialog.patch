@@ -1,0 +1,268 @@
+KTextEditor: build without Qt TextToSpeech and without the print dialogs.
+
+There is no qtspeech recipe, and qtbase is built with printdialog and printpreviewdialog off
+(no CUPS, no AppKit), so KatePrinter cannot link. print() returns false, printPreview() does
+nothing, and the speech actions and menu are gone. Was a set of seds and perl edits in
+ktexteditor.mk until +ios1.
+
+diff -ruN a/CMakeLists.txt b/CMakeLists.txt
+--- a/CMakeLists.txt	2026-09-04 13:40:58.000000000 +0200
++++ b/CMakeLists.txt	2026-12-06 16:22:24.588797664 +0100
+@@ -54,7 +54,7 @@
+ set(REQUIRED_QT_VERSION 6.9.0)
+ 
+ # Required Qt components to build this framework
+-find_package(Qt6 ${REQUIRED_QT_VERSION} NO_MODULE REQUIRED Core Widgets Qml PrintSupport TextToSpeech)
++find_package(Qt6 ${REQUIRED_QT_VERSION} NO_MODULE REQUIRED Core Widgets Qml)
+ 
+ # Required Frameworks
+ find_package(KF6Archive ${KF_DEP_VERSION} REQUIRED)
+diff -ruN a/src/CMakeLists.txt b/src/CMakeLists.txt
+--- a/src/CMakeLists.txt	2026-09-04 13:40:58.000000000 +0200
++++ b/src/CMakeLists.txt	2026-12-06 16:22:24.640560762 +0100
+@@ -107,9 +107,6 @@
+ variableeditor/variableitem.cpp
+ 
+ # printing classes
+-printing/kateprinter.cpp
+-printing/printpainter.cpp
+-printing/printconfigwidgets.cpp
+ 
+ # rendering stuff (katerenderer  and helpers)
+ render/katerenderer.cpp
+@@ -309,8 +306,6 @@
+   KF6::SyntaxHighlighting
+ PRIVATE
+   Qt6::Qml
+-  Qt6::PrintSupport
+-  Qt6::TextToSpeech
+   KF6::I18n
+   KF6::Archive
+   KF6::GuiAddons
+diff -ruN a/src/data/katepart5ui.rc b/src/data/katepart5ui.rc
+--- a/src/data/katepart5ui.rc	2026-09-04 13:40:58.000000000 +0200
++++ b/src/data/katepart5ui.rc	2026-12-06 16:22:25.032470935 +0100
+@@ -149,14 +149,7 @@
+       <Action name="tools_change_dictionary" group="tools_spelling" />
+       <Action name="tools_clear_dictionary_ranges" group="tools_spelling" />
+     </Menu>
+-    <Separator group="tools_operations2" />
+-    <Menu name="speech" group="tools_speech"><text>Text to Speech</text>
+-      <Action name="tools_speech_say" group="tools_speech" />
+-      <Action name="tools_speech_stop" group="tools_speech" />
+-      <Action name="tools_speech_pause" group="tools_speech" />
+-      <Action name="tools_speech_resume" group="tools_speech" />
+-    </Menu>
+-  </Menu>
++    <Separator group="tools_operations2" />  </Menu>
+ 
+   <Menu name="settings" noMerge="1"><text>&amp;Settings</text>
+     <Action name="view_schemas" group="color" />
+diff -ruN a/src/document/katedocument.cpp b/src/document/katedocument.cpp
+--- a/src/document/katedocument.cpp	2026-09-04 13:40:58.000000000 +0200
++++ b/src/document/katedocument.cpp	2026-12-06 16:22:24.916941806 +0100
+@@ -36,7 +36,6 @@
+ #include "kateundomanager.h"
+ #include "katevariableexpansionmanager.h"
+ #include "kateview.h"
+-#include "printing/kateprinter.h"
+ #include "spellcheck/ontheflycheck.h"
+ #include "spellcheck/prefixstore.h"
+ #include "spellcheck/spellcheck.h"
+@@ -2258,12 +2257,11 @@
+ // BEGIN KTextEditor::PrintInterface stuff
+ bool KTextEditor::DocumentPrivate::print()
+ {
+-    return KatePrinter::print(this);
++    return false;
+ }
+ 
+ void KTextEditor::DocumentPrivate::printPreview()
+ {
+-    KatePrinter::printPreview(this);
+ }
+ // END KTextEditor::PrintInterface stuff
+ 
+diff -ruN a/src/utils/kateglobal.cpp b/src/utils/kateglobal.cpp
+--- a/src/utils/kateglobal.cpp	2026-09-04 13:40:58.000000000 +0200
++++ b/src/utils/kateglobal.cpp	2026-12-06 16:22:24.758836589 +0100
+@@ -51,7 +51,6 @@
+ #include <QScrollArea>
+ #include <QScrollBar>
+ #include <QStringListModel>
+-#include <QTextToSpeech>
+ #include <QTimer>
+ 
+ KTextEditor::EditorPrivate::EditorPrivate(QPointer<KTextEditor::EditorPrivate> &staticInstance)
+@@ -563,48 +562,6 @@
+     }
+ }
+ 
+-QTextToSpeech *KTextEditor::EditorPrivate::speechEngine(KTextEditor::ViewPrivate *view)
+-{
+-    Q_ASSERT(view);
+-    if (!m_speechEngine) {
+-        m_speechEngine = new QTextToSpeech(this);
+-
+-        // error handler for errors happening during speech output
+-        connect(m_speechEngine, &QTextToSpeech::errorOccurred, this, [this](QTextToSpeech::ErrorReason, const QString &errorString) {
+-            if (m_speechEngineLastUser) {
+-                speechError(m_speechEngineLastUser, errorString);
+-            }
+-        });
+-
+-        // handle init errors, that will not emit errorOccurred later
+-        if (m_speechEngine->errorReason() != QTextToSpeech::ErrorReason::NoError) {
+-            speechError(view, m_speechEngine->errorString());
+-        }
+-    }
+-
+-    // register current view, handle error output and stopping of the speaking
+-    if (view != m_speechEngineLastUser) {
+-        if (m_speechEngineLastUser) {
+-            disconnect(m_speechEngineLastUser, &QObject::destroyed, this, &KTextEditor::EditorPrivate::speechEngineUserDestoyed);
+-        }
+-        m_speechEngineLastUser = view;
+-        connect(m_speechEngineLastUser, &QObject::destroyed, this, &KTextEditor::EditorPrivate::speechEngineUserDestoyed);
+-    }
+-
+-    return m_speechEngine;
+-}
+-
+-void KTextEditor::EditorPrivate::speechEngineUserDestoyed()
+-{
+-    Q_ASSERT(m_speechEngine);
+-
+-    // clear m_speechEngineLastUser early to avoid that it is used in error handling for speechError
+-    // that crashes, see bug 514375
+-    m_speechEngineLastUser.clear();
+-
+-    m_speechEngine->stop();
+-}
+-
+ void KTextEditor::EditorPrivate::speechError(KTextEditor::ViewPrivate *view, const QString &errorString)
+ {
+     Q_ASSERT(view);
+diff -ruN a/src/utils/kateglobal.h b/src/utils/kateglobal.h
+--- a/src/utils/kateglobal.h	2026-09-04 13:40:58.000000000 +0200
++++ b/src/utils/kateglobal.h	2026-12-06 16:22:25.006863755 +0100
+@@ -26,7 +26,6 @@
+ #include <memory>
+ 
+ class QStringListModel;
+-class QTextToSpeech;
+ 
+ class KateCmd;
+ class KateModeManager;
+@@ -415,12 +414,6 @@
+      */
+     void triggerConfigChanged();
+ 
+-    /**
+-     * text to speech engine to be use by the view actions, constructed on demand.
+-     * @param view the view that want to use it
+-     */
+-    QTextToSpeech *speechEngine(KTextEditor::ViewPrivate *view);
+-
+ private Q_SLOTS:
+     /**
+      * Emit configChanged if needed.
+@@ -429,11 +422,6 @@
+     void emitConfigChanged();
+ 
+     /**
+-     * Was the view that started the current speak output destroyed?
+-     */
+-    void speechEngineUserDestoyed();
+-
+-    /**
+      * Speech error occurred.
+      * @param view view to signal error to
+      * @param errorString error to show
+@@ -578,17 +566,6 @@
+      */
+     bool m_configWasChanged = false;
+ 
+-    /**
+-     * text to speech engine to be use by the view actions, constructed on demand
+-     */
+-    QTextToSpeech *m_speechEngine = nullptr;
+-
+-    /**
+-     * view that triggered last speech action
+-     * used to show error messages and to stop output on view destruction
+-     */
+-    QPointer<KTextEditor::ViewPrivate> m_speechEngineLastUser;
+-
+     KateModelineCompletionModel *m_modelineCompletion;
+ };
+ 
+diff -ruN a/src/view/kateview.cpp b/src/view/kateview.cpp
+--- a/src/view/kateview.cpp	2026-09-04 13:40:58.000000000 +0200
++++ b/src/view/kateview.cpp	2026-12-06 16:22:24.852830100 +0100
+@@ -42,7 +42,6 @@
+ #include "kateviewhelpers.h"
+ #include "kateviewinternal.h"
+ #include "katewordcompletion.h"
+-#include "printing/kateprinter.h"
+ #include "screenshotdialog.h"
+ #include "script/katescriptaction.h"
+ #include "script/katescriptmanager.h"
+@@ -78,7 +77,6 @@
+ #include <QMimeData>
+ #include <QPainter>
+ #include <QRegularExpression>
+-#include <QTextToSpeech>
+ #include <QToolTip>
+ 
+ // #define VIEW_RANGE_DEBUG
+@@ -1441,35 +1439,6 @@
+ 
+ void KTextEditor::ViewPrivate::setupSpeechActions()
+ {
+-    KActionCollection *ac = actionCollection();
+-
+-    QAction *a = ac->addAction(QStringLiteral("tools_speech_say"));
+-    a->setText(i18n("Say current selection or document"));
+-    connect(a, &QAction::triggered, this, [this]() {
+-        if (selection()) {
+-            KTextEditor::EditorPrivate::self()->speechEngine(this)->say(selectionText());
+-        } else {
+-            KTextEditor::EditorPrivate::self()->speechEngine(this)->say(document()->text());
+-        }
+-    });
+-
+-    a = ac->addAction(QStringLiteral("tools_speech_stop"));
+-    a->setText(i18n("Stop current output"));
+-    connect(a, &QAction::triggered, this, [this]() {
+-        KTextEditor::EditorPrivate::self()->speechEngine(this)->stop();
+-    });
+-
+-    a = ac->addAction(QStringLiteral("tools_speech_pause"));
+-    a->setText(i18n("Pause current output"));
+-    connect(a, &QAction::triggered, this, [this]() {
+-        KTextEditor::EditorPrivate::self()->speechEngine(this)->pause();
+-    });
+-
+-    a = ac->addAction(QStringLiteral("tools_speech_resume"));
+-    a->setText(i18n("Resume current output"));
+-    connect(a, &QAction::triggered, this, [this]() {
+-        KTextEditor::EditorPrivate::self()->speechEngine(this)->resume();
+-    });
+ }
+ 
+ void KTextEditor::ViewPrivate::slotFoldToplevelNodes()
+@@ -5197,12 +5166,11 @@
+ // BEGIN KTextEditor::PrintInterface stuff
+ bool KTextEditor::ViewPrivate::print()
+ {
+-    return KatePrinter::print(m_doc, this);
++    return false;
+ }
+ 
+ void KTextEditor::ViewPrivate::printPreview()
+ {
+-    KatePrinter::printPreview(m_doc, this);
+ }
+ 
+ // END

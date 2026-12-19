@@ -1,0 +1,126 @@
+KTextEditor: no std::pmr and no std::views::keys with the iOS 16 libc++.
+
+iOS 16.6's libc++.1.dylib exports none of the std::pmr symbols (ios-wiki c-and-cxx-libraries),
+so the layout cache's unsynchronized_pool_resource becomes plain aligned new/delete
+(KateFallbackPool), and the libc++ 15 headers have no views::keys.
+
+The pmr pool freed all its blocks when it was destroyed, and ~KateLineLayoutMap relies on that:
+it runs the destructors but deallocates nothing. With KateFallbackPool that leaked every cached
+line layout of each closed view (+ios1); the destructor now deallocates each block.
+Was a set of seds and perl edits in ktexteditor.mk until +ios1.
+
+diff -ruN a/src/render/katelayoutcache.cpp b/src/render/katelayoutcache.cpp
+--- a/src/render/katelayoutcache.cpp	2026-09-04 13:40:58.000000000 +0200
++++ b/src/render/katelayoutcache.cpp	2026-12-06 16:30:26.708300908 +0100
+@@ -31,7 +31,7 @@
+ 
+ // BEGIN KateLineLayoutMap
+ 
+-KateLineLayoutMap::KateLineLayoutMap(std::pmr::unsynchronized_pool_resource &allocator)
++KateLineLayoutMap::KateLineLayoutMap(KateFallbackPool &allocator)
+     : m_allocator(allocator)
+ {
+ }
+@@ -43,6 +43,9 @@
+     // and we leak stuff that got internally allocated
+     for (auto l : m_lineLayouts) {
+         l->~KateLineLayout();
++        // xios: KateFallbackPool frees nothing by itself (the pmr pool freed every block
++        // when it died), so give each block back here or every closed view leaks them.
++        m_allocator.deallocate(l, sizeof(KateLineLayout), alignof(KateLineLayout));
+     }
+ }
+ 
+@@ -119,7 +122,7 @@
+ KateLayoutCache::KateLayoutCache(KateRenderer *renderer, QObject *parent)
+     : QObject(parent)
+     , m_renderer(renderer)
+-    , m_allocator(std::pmr::pool_options{.largest_required_pool_block = sizeof(KateLineLayout)})
++    , m_allocator()
+     , m_lineLayouts(m_allocator)
+ {
+     Q_ASSERT(m_renderer);
+diff -ruN a/src/render/katelayoutcache.h b/src/render/katelayoutcache.h
+--- a/src/render/katelayoutcache.h	2026-09-04 13:40:58.000000000 +0200
++++ b/src/render/katelayoutcache.h	2026-12-06 16:30:26.708378164 +0100
+@@ -12,14 +12,24 @@
+ 
+ #include "katetextlayout.h"
+ 
+-#include <memory_resource>
++#include <cstddef>
++#include <new>
++
++// xios: iOS 16's libc++.1.dylib exports no std::pmr symbols, so the layout cache uses plain
++// aligned new/delete with the same allocate/deallocate/release surface. Unlike the pmr pool,
++// release() and the destructor free nothing: every block must be deallocated explicitly.
++struct KateFallbackPool {
++    void *allocate(std::size_t size, std::size_t align) { return ::operator new(size, std::align_val_t(align)); }
++    void deallocate(void *p, std::size_t size, std::size_t align) { ::operator delete(p, size, std::align_val_t(align)); }
++    void release() {}
++};
+ 
+ class KateRenderer;
+ 
+ class KateLineLayoutMap
+ {
+ public:
+-    KateLineLayoutMap(std::pmr::unsynchronized_pool_resource &allocator);
++    KateLineLayoutMap(KateFallbackPool &allocator);
+     ~KateLineLayoutMap();
+ 
+     void clear();
+@@ -34,7 +44,7 @@
+ 
+ private:
+     std::vector<KateLineLayout *> m_lineLayouts;
+-    std::pmr::unsynchronized_pool_resource &m_allocator;
++    KateFallbackPool &m_allocator;
+ };
+ 
+ /**
+@@ -137,7 +147,7 @@
+ private:
+     KateRenderer *m_renderer;
+ 
+-    std::pmr::unsynchronized_pool_resource m_allocator;
++    KateFallbackPool m_allocator;
+ 
+     /**
+      * The master cache of all line layouts.
+diff -ruN a/src/completion/katecompletionwidget.cpp b/src/completion/katecompletionwidget.cpp
+--- a/src/completion/katecompletionwidget.cpp	2026-09-04 13:40:58.000000000 +0200
++++ b/src/completion/katecompletionwidget.cpp	2026-12-06 16:22:25.161920624 +0100
+@@ -697,8 +697,7 @@
+ 
+     // Check the models and eventually abort some
+     // we modify m_completionRanges inside
+-    auto ks = std::views::keys(m_completionRanges);
+-    const std::vector<KTextEditor::CodeCompletionModel *> checkCompletionRanges{ks.begin(), ks.end()};
++    std::vector<KTextEditor::CodeCompletionModel *> checkCompletionRanges; for (const auto &p : m_completionRanges) checkCompletionRanges.push_back(p.first);
+     for (auto model : checkCompletionRanges) {
+         if (!m_completionRanges.contains(model)) {
+             continue;
+@@ -814,8 +813,7 @@
+     m_docTip->clearWidgets();
+ 
+     // we modify m_completionRanges inside
+-    auto ks = std::views::keys(m_completionRanges);
+-    const std::vector<KTextEditor::CodeCompletionModel *> checkCompletionRanges{ks.begin(), ks.end()};
++    std::vector<KTextEditor::CodeCompletionModel *> checkCompletionRanges; for (const auto &p : m_completionRanges) checkCompletionRanges.push_back(p.first);
+     for (auto model : checkCompletionRanges) {
+         _aborted(model, view());
+     }
+diff -ruN a/src/vimode/marks.cpp b/src/vimode/marks.cpp
+--- a/src/vimode/marks.cpp	2026-09-04 13:40:58.000000000 +0200
++++ b/src/vimode/marks.cpp	2026-12-06 16:22:25.188795116 +0100
+@@ -192,8 +192,7 @@
+ 
+     // For showable vi mark a line should be bookmarked.
+     // we modify m_marks inside indirectly, as we add stuff!
+-    auto ks = std::views::keys(m_marks);
+-    const std::vector<QChar> keys{ks.begin(), ks.end()};
++    std::vector<QChar> keys; for (const auto &p : m_marks) keys.push_back(p.first);
+     for (QChar markChar : keys) {
+         if (!isUserMark(markChar)) {
+             continue;
