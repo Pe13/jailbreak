@@ -12,7 +12,7 @@ endif
 
 SUBPROJECTS          += xios-egl-shim
 XIOS_EGL_SHIM_BASE_V := 2.1.0+git20260630.a32d31d+es3-16
-DEB_XIOS_EGL_SHIM_V  ?= $(XIOS_EGL_SHIM_BASE_V)+xios5
+DEB_XIOS_EGL_SHIM_V  ?= $(XIOS_EGL_SHIM_BASE_V)+xios6
 XIOS_EGL_SHIM_SRC    := $(BUILD_FIXES)/xios-egl-shim
 XIOS_EGL_SHIM_DEB    := $(BUILD_SOURCE)/angle_$(XIOS_EGL_SHIM_BASE_V)_iphoneos-arm64.deb
 

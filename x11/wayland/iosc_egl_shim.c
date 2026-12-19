@@ -857,6 +857,11 @@ EGLContext eglCreateContext(EGLDisplay d, EGLConfig c, EGLContext share, const E
 /* eglGetProcAddress: hand out our intercepts; forward the rest to ANGLE. */
 __eglMustCastToProperFunctionPointerType eglGetProcAddress(const char *name)
 {
+    /* A loader that re-resolves everything through eglGetProcAddress (Smithay does, after a
+     * first pass with dlsym) asks for eglGetProcAddress itself first. ANGLE's answer would
+     * route every later lookup past the shim (niri got ANGLE's client extension string and
+     * found no Wayland platform, 2026-12-08). */
+    if (!strcmp(name, "eglGetProcAddress"))                return (void *)eglGetProcAddress;
     if (!strcmp(name, "eglGetPlatformDisplay"))            return (void *)eglGetPlatformDisplay;
     if (!strcmp(name, "eglGetPlatformDisplayEXT"))         return (void *)eglGetPlatformDisplayEXT;
     if (!strcmp(name, "eglCreateWindowSurface"))           return (void *)eglCreateWindowSurface;
