@@ -11,11 +11,10 @@ SUBPROJECTS += libplasma
 LIBPLASMA_VERSION = $(PLASMA_VERSION)
 DEB_LIBPLASMA_V ?= $(LIBPLASMA_VERSION)+ios2
 
-libplasma-setup: setup
+libplasma-setup: setup host-qttools
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),$(call PLASMA_URL,libplasma))
 	$(call EXTRACT_TAR,libplasma-$(PLASMA_VERSION).tar.xz,libplasma-$(PLASMA_VERSION),libplasma)
 	bash $(BUILD_FIXES)/run-fixes.sh libplasma-ios-fixes.sh $(BUILD_WORK)/libplasma
-	sed -i '/^[[:space:]]*ecm_install_po_files_as_qm(/s/^/# ios-bringup-no-linguist: /' $(BUILD_WORK)/libplasma/CMakeLists.txt
 	$(call QT6_WRITE_IOSEXEC_FIXUP)
 	$(call QT6_RM_SHADOW_HEADERS)
 

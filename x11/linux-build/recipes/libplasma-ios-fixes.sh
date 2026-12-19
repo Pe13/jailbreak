@@ -89,12 +89,12 @@ src = Path(sys.argv[1])
 def edit(rel, old, new, marker):
     p = src / rel
     if not p.is_file():
-        return
+        sys.exit(f"libplasma-ios-fixes.sh: {rel} is gone")
     s = p.read_text()
     if marker in s:
         return
     if old not in s:
-        return
+        sys.exit(f"libplasma-ios-fixes.sh: {marker} anchor not found in {rel}")
     p.write_text(s.replace(old, new, 1))
 
 # BlurEffectWatcher derives from QAbstractNativeEventFilter, whose pure virtual is only overridden under HAVE_X11.
