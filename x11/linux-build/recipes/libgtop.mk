@@ -9,7 +9,7 @@ endif
 
 SUBPROJECTS     += libgtop
 LIBGTOP_VERSION := 2.41.3
-DEB_LIBGTOP_V   ?= $(LIBGTOP_VERSION)+ios4
+DEB_LIBGTOP_V   ?= $(LIBGTOP_VERSION)+ios5
 
 libgtop-setup: setup
 	mkdir -p $(BUILD_WORK)/libgtop
@@ -21,7 +21,7 @@ libgtop: libgtop-setup
 	mkdir -p $(BUILD_STAGE)/libgtop$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/pkgconfig \
 		$(BUILD_STAGE)/libgtop$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/include/glibtop
 	cp -a $(BUILD_FIXES)/libgtop/glibtop/*.h $(BUILD_STAGE)/libgtop$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/include/glibtop/
-	$(CC) -dynamiclib -fno-common -install_name @rpath/libgtop-2.0.11.dylib \
+	$(CC) $(CFLAGS) $(LDFLAGS) -dynamiclib -fno-common -install_name @rpath/libgtop-2.0.11.dylib \
 		-I$(BUILD_STAGE)/libgtop$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/include \
 		$(BUILD_FIXES)/libgtop_ios.c \
 		-o $(BUILD_STAGE)/libgtop$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/libgtop-2.0.11.dylib
