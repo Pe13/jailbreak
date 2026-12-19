@@ -7,7 +7,7 @@ endif
 
 SUBPROJECTS  += sdl3
 SDL3_VERSION := 3.2.30
-DEB_SDL3_V   ?= $(SDL3_VERSION)+ios3
+DEB_SDL3_V   ?= $(SDL3_VERSION)+ios4
 
 sdl3-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://github.com/libsdl-org/SDL/releases/download/release-$(SDL3_VERSION)/SDL3-$(SDL3_VERSION).tar.gz)

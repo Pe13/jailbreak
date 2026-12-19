@@ -1,3 +1,12 @@
+libsdl3-0 (3.2.30+ios4) iphoneos-arm64-rootless; urgency=medium
+
+  * Patch 0007 dropped (owner, port review question 38). Its premise, that
+    eglQueryString(EGL_NO_DISPLAY, ...) before the first display spoils ANGLE-Metal,
+    is false (probes-ios-platform/egl-noquery-results-2026-12-06.txt): SDL's upstream
+    EGL display selection is used again.
+
+ -- Xios <root@localhost>  Sun, 06 Dec 2026 21:00:00 +0100
+
 libsdl3-0 (3.2.30+ios3) iphoneos-arm64-rootless; urgency=medium
 
   * Builds the Wayland video and PulseAudio audio backends again: the recipe
