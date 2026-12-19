@@ -10,10 +10,9 @@ SUBPROJECTS += kparts
 KPARTS_VERSION = $(KF6_VERSION)
 DEB_KPARTS_V ?= $(KPARTS_VERSION)+ios1
 
-kparts-setup: setup
+kparts-setup: setup host-qttools
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),$(call KF6_URL,kparts))
 	$(call EXTRACT_TAR,kparts-$(KF6_VERSION).tar.xz,kparts-$(KF6_VERSION),kparts)
-	sed -i '/^[[:space:]]*ecm_install_po_files_as_qm(/s/^/# ios-bringup-no-linguist: /' $(BUILD_WORK)/kparts/CMakeLists.txt
 	$(call QT6_WRITE_IOSEXEC_FIXUP)
 	$(call QT6_RM_SHADOW_HEADERS)
 
