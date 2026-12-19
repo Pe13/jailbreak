@@ -5,7 +5,7 @@ Maintainer: @DEB_MAINTAINER@
 Section: Libraries
 Priority: optional
 Homepage: https://gitlab.gnome.org/GNOME/libdazzle
-Depends: libglib2.0-0, libgtk-3-0
+Depends: libglib2.0-0 (>= 2.80), libgtk-3-0, libcairo2, libgdk-pixbuf-2.0-0, libgtkintl, libpango-1.0-0
 Description: GTK3 application utility library for Xios
  libdazzle contains reusable widgets and helpers used by GNOME applications.
  This package contains the shared library.

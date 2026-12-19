@@ -1,3 +1,13 @@
+libdazzle-1.0-0 (3.44.0+ios3) iphoneos-arm64-rootless; urgency=medium
+
+  * Linked with the shared linker flags plus the port's own, which used to
+    replace them.
+  * Needs GLib 2.80 or newer: it is built against GLib 2.90 and uses functions
+    older versions lack.
+  * Declares every library it links, also those another dependency brings in.
+
+ -- Xios <root@localhost>  Sat, 19 Dec 2026 16:06:36 +0100
+
 libdazzle-1.0-0 (3.44.0+ios2) iphoneos-arm64-rootless; urgency=medium
 
   * The recipe's cross file no longer passes -Wl,-rpath to the build host's
