@@ -4,4 +4,4 @@
 0004-xios-use-posix-file-io.patch
 0005-xios-wayland-egl-platform.patch
 0006-xios-angle-library-paths.patch
-0007-xios-use-platform-display-ext.patch
+0007-xios-sdl-init-without-uikit-main.patch

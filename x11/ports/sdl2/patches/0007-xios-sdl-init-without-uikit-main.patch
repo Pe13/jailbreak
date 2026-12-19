@@ -1,0 +1,32 @@
+From: Xios project <xios@localhost>
+Subject: [PATCH] xios: SDL_Init does not wait for the UIKit main trampoline
+
+Symptom: every program linked to xios-sdl2 failed SDL_Init() with
+"Application didn't initialize properly, did you include SDL_main.h in the
+file containing your main() function?" unless it called SDL_SetMainReady()
+first (wesnoth 1.18.5 exits with it; openttd and crispy-doom carried a
+per-app SDL_SetMainReady patch).
+
+Cause: the target is iOS, so SDL_main.h defines SDL_MAIN_NEEDED for
+__IPHONEOS__, and SDL.c then starts with SDL_MainIsReady false. On a UIKit
+build the flag is set by SDL_UIKitRunApp(), which libSDL2main's main()
+calls before UIApplicationMain. With SDL_XIOS_WAYLAND there is no UIKit
+video driver and no UIKit main: programs are ordinary Wayland clients that
+run their own main() (or libSDL2main's dummy main, which calls SDL_main
+directly), so nothing could ever set the flag.
+
+Fix: treat the main entry point as ready from the start on this build, as
+on every Unix target. SDL3 behaves the same here (sdl3 patch 0005).
+SDL_SetMainReady() stays exported and is now a no-op.
+
+--- a/src/SDL.c
++++ b/src/SDL.c
+@@ -109,7 +109,7 @@
+ }
+ 
+ /* The initialized subsystems */
+-#ifdef SDL_MAIN_NEEDED
++#if defined(SDL_MAIN_NEEDED) && !defined(SDL_XIOS_WAYLAND)
+ static SDL_bool SDL_MainIsReady = SDL_FALSE;
+ #else
+ static SDL_bool SDL_MainIsReady = SDL_TRUE;

@@ -13,13 +13,13 @@ endif
 # powder, which is a UIKit SDL app). Publishing under the shared name would
 # replace theirs repo-wide -- the shape of the openssl incident. So it ships as
 # xios-sdl2 in a private library directory, the way ladybird-tls carries its
-# own OpenSSL, and the game wrappers point DYLD_LIBRARY_PATH at it.
+# own OpenSSL, and the games carry an rpath to it (-Wl,-rpath in their recipes).
 # Procursus's 2.0.14 also sits at apt priority 1001 against our 100, so the
 # shared name would get downgraded out from under the games anyway.
 
 SUBPROJECTS  += sdl2
 SDL2_VERSION := 2.32.10
-DEB_SDL2_V   ?= $(SDL2_VERSION)+ios4
+DEB_SDL2_V   ?= $(SDL2_VERSION)+ios6
 # Private runtime directory; must match the wrappers in the game recipes.
 XIOS_SDL2_LIBDIR := $(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/xios-sdl2
 

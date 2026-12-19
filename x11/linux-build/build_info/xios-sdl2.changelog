@@ -1,0 +1,19 @@
+xios-sdl2 (2.32.10+ios6) iphoneos-arm64-rootless; urgency=medium
+
+  * New patch 0007: SDL_Init no longer fails with "Application didn't initialize
+    properly" unless the program called SDL_SetMainReady(). The flag waited for SDL's
+    UIKit main trampoline, which this Wayland build does not have. SDL3 already
+    behaves this way. Programs need no per-app SDL_SetMainReady patch any more.
+
+ -- Xios <root@localhost>  Tue, 08 Dec 2026 12:33:38 +0100
+
+xios-sdl2 (2.32.10+ios5) iphoneos-arm64-rootless; urgency=medium
+
+  * Patch 0007 dropped (owner, port review question 38). Its premise, that
+    eglQueryString(EGL_NO_DISPLAY, ...) before the first display spoils ANGLE-Metal,
+    is false (probes-ios-platform/egl-noquery-results-2026-12-06.txt): SDL's upstream
+    EGL display selection is used again.
+  * Earlier versions have no changelog entries.
+
+ -- Xios <root@localhost>  Sun, 06 Dec 2026 21:00:00 +0100
+
