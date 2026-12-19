@@ -29,11 +29,10 @@ SUBPROJECTS += solid
 SOLID_VERSION = $(KF6_VERSION)
 DEB_SOLID_V ?= $(SOLID_VERSION)+ios1
 
-solid-setup: setup
+solid-setup: setup host-qttools
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),$(call KF6_URL,solid))
 	$(call EXTRACT_TAR,solid-$(KF6_VERSION).tar.xz,solid-$(KF6_VERSION),solid)
 	bash $(BUILD_FIXES)/solid-ios-fixes.sh $(BUILD_WORK)/solid
-	sed -i '/^[[:space:]]*ecm_install_po_files_as_qm(/s/^/# ios-bringup-no-linguist: /' $(BUILD_WORK)/solid/CMakeLists.txt
 	$(call QT6_WRITE_IOSEXEC_FIXUP)
 	$(call QT6_RM_SHADOW_HEADERS)
 
