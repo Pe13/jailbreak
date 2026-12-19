@@ -8,7 +8,7 @@ endif
 SUBPROJECTS           += xfce4-settings
 XFCE4SETTINGS_MAJOR_V := 4.16
 XFCE4SETTINGS_VERSION := $(XFCE4SETTINGS_MAJOR_V).5
-DEB_XFCE4SETTINGS_V   ?= $(XFCE4SETTINGS_VERSION)+ios1
+DEB_XFCE4SETTINGS_V   ?= $(XFCE4SETTINGS_VERSION)+ios2
 
 xfce4-settings-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://archive.xfce.org/src/xfce/xfce4-settings/$(XFCE4SETTINGS_MAJOR_V)/xfce4-settings-$(XFCE4SETTINGS_VERSION).tar.bz2)
@@ -34,8 +34,8 @@ endif
 
 xfce4-settings-package: xfce4-settings-stage
 	rm -rf $(BUILD_DIST)/xfce4-settings
-	mkdir -p $(BUILD_DIST)/xfce4-settings
-	cp -a $(BUILD_STAGE)/xfce4-settings/$(MEMO_PREFIX) $(BUILD_DIST)/xfce4-settings/
+	mkdir -p $(BUILD_DIST)/xfce4-settings$(MEMO_PREFIX)
+	cp -a $(BUILD_STAGE)/xfce4-settings$(MEMO_PREFIX)/. $(BUILD_DIST)/xfce4-settings$(MEMO_PREFIX)/
 
 	rm -rf $(BUILD_DIST)/xfce4-settings/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/include \
 		$(BUILD_DIST)/xfce4-settings/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/pkgconfig \
