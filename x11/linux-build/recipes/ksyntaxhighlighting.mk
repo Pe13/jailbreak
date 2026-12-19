@@ -8,11 +8,10 @@ SUBPROJECTS += ksyntaxhighlighting
 KSYNTAXHIGHLIGHTING_VERSION = $(KF6_VERSION)
 DEB_KSYNTAXHIGHLIGHTING_V ?= $(KSYNTAXHIGHLIGHTING_VERSION)+ios1
 
-ksyntaxhighlighting-setup: setup
+ksyntaxhighlighting-setup: setup host-qttools
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),$(call KF6_URL,syntax-highlighting))
 	$(call EXTRACT_TAR,syntax-highlighting-$(KF6_VERSION).tar.xz,syntax-highlighting-$(KF6_VERSION),ksyntaxhighlighting)
 	sed -i 's/Core Network Test/Core Network/' $(BUILD_WORK)/ksyntaxhighlighting/CMakeLists.txt
-	sed -i '/^[[:space:]]*ecm_install_po_files_as_qm(/s/^/# ios-bringup-no-linguist: /' $(BUILD_WORK)/ksyntaxhighlighting/CMakeLists.txt
 	sed -i 's/add_subdirectory(examples)/# ios-bringup-no-examples: add_subdirectory(examples)/' $(BUILD_WORK)/ksyntaxhighlighting/CMakeLists.txt
 	sed -i 's|COMMAND Qt6::rcc --name syntax_data|COMMAND Qt6::rcc --no-zstd --name syntax_data|' $(BUILD_WORK)/ksyntaxhighlighting/data/CMakeLists.txt
 	$(call QT6_WRITE_IOSEXEC_FIXUP)
