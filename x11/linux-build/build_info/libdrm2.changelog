@@ -1,0 +1,11 @@
+libdrm2 (2.4.120+ios3) iphoneos-arm64-rootless; urgency=medium
+
+  * Adds drmGetFormatModifierVendor and drmGetFormatModifierName, copied
+    unchanged from libdrm 2.4.120's xf86drm.c (they need no DRM device), and
+    drmGetDeviceNameFromFd, which returns NULL because iOS has no DRM device
+    (libdrm patch 0001). wayland-info can now be built with DRM support. The
+    existing stubs and their return values are unchanged; the library's
+    previous exports are all still there.
+  * Earlier versions have no changelog entries.
+
+ -- Xios <root@localhost>  Mon, 07 Dec 2026 20:45:00 +0100

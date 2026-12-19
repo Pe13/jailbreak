@@ -8,10 +8,13 @@ endif
 # libmutter/cogl/clutter link for typelib generation.
 # dmabuf itself is inert on iOS; it's replaced by IOSurface in MetaBackendIOS. Stubs
 # return 0/NULL and native_backend=false keeps the KMS paths from compiling at all.
+# Patch 0001 adds xios-drm-portable.c: the device-independent drmGetFormatModifierVendor and
+# drmGetFormatModifierName, copied from libdrm's own xf86drm.c, and drmGetDeviceNameFromFd
+# returning NULL (no DRM device). wayland-info uses all three.
 
 SUBPROJECTS   += libdrm
 LIBDRM_VERSION := 2.4.120
-DEB_LIBDRM_V   ?= $(LIBDRM_VERSION)+ios2
+DEB_LIBDRM_V   ?= $(LIBDRM_VERSION)+ios3
 
 # Symbols Mutter references (grep -roE 'drm[A-Z][A-Za-z0-9_]*\(' mutter/src); never
 # actually called on iOS since native_backend is off.
@@ -35,6 +38,7 @@ DRM_SYMS := drmFreeVersion drmGetCap drmGetRenderDeviceNameFromFd drmGetVersion 
 libdrm-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://dri.freedesktop.org/libdrm/libdrm-$(LIBDRM_VERSION).tar.xz)
 	$(call EXTRACT_TAR,libdrm-$(LIBDRM_VERSION).tar.xz,libdrm-$(LIBDRM_VERSION),libdrm)
+	$(call DO_PATCH,libdrm,libdrm,-p1)
 
 ifneq ($(wildcard $(BUILD_WORK)/libdrm/.build_complete),)
 libdrm:
@@ -53,10 +57,14 @@ libdrm: libdrm-setup
 	printf '/* iOS links-only stub: dmabuf path inert, replaced by IOSurface (MetaBackendIOS). */\n' \
 		> $(BUILD_WORK)/libdrm/drm_stub.c
 	for s in $(DRM_SYMS); do echo "long $$s(){return 0;}" >> $(BUILD_WORK)/libdrm/drm_stub.c; done
-	$(CC) -dynamiclib -install_name @rpath/libdrm.dylib \
+	# the modifier name table, generated from drm_fourcc.h as libdrm's meson.build does
+	python3 $(BUILD_WORK)/libdrm/gen_table_fourcc.py $(BUILD_WORK)/libdrm/include/drm/drm_fourcc.h \
+		$(BUILD_WORK)/libdrm/generated_static_table_fourcc.h
+	$(CC) $(CFLAGS) -dynamiclib -install_name @rpath/libdrm.dylib \
 		-current_version $(LIBDRM_VERSION) -compatibility_version 2.4.0 \
+		-I$(BUILD_WORK)/libdrm -I$(BUILD_WORK)/libdrm/include/drm \
 		-o $(BUILD_STAGE)/libdrm$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/libdrm.dylib \
-		$(BUILD_WORK)/libdrm/drm_stub.c
+		$(BUILD_WORK)/libdrm/drm_stub.c $(BUILD_WORK)/libdrm/xios-drm-portable.c
 	# libdrm.pc so mutter's dependency('libdrm', version: '>= 2.4.118') resolves
 	printf 'prefix=$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)\nlibdir=$${prefix}/lib\nincludedir=$${prefix}/include\n\nName: libdrm\nDescription: iOS links-only shim (dmabuf inert; IOSurface in MetaBackendIOS)\nVersion: $(LIBDRM_VERSION)\nLibs: -L$${libdir} -ldrm\nCflags: -I$${includedir}\n' \
 		> $(BUILD_STAGE)/libdrm$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/pkgconfig/libdrm.pc
