@@ -1,0 +1,6 @@
+lua5.4 (5.4.2-2) iphoneos-arm64-rootless; urgency=medium
+
+  * Xios: source pinned by sha256; lua5.4.pc and lua-5.4.pc for pkg-config
+    (WirePlumber, built with -Dsystem-lua=true).
+
+ -- Xios <root@localhost>  Wed, 09 Dec 2026 08:45:00 +0100
