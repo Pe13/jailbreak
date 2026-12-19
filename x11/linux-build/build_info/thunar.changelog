@@ -1,0 +1,8 @@
+thunar (4.16.11+ios3) iphoneos-arm64-rootless; urgency=medium
+
+  * No code change. The recipe was at +ios1 while the published index already has
+    +ios2 (built before the move to the Procursus recipe), so a rebuild would have
+    been a downgrade that the version-drift check rejects.
+  * Earlier versions have no entry here.
+
+ -- Xios <root@localhost>  Sun, 06 Dec 2026 01:40:00 +0100

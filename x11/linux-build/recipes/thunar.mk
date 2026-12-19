@@ -2,14 +2,15 @@ ifneq ($(PROCURSUS),1)
 $(error Use the main Makefile)
 endif
 
-# Thunar — XFCE file manager (+ libthunarx-3 plugin lib). gudev (udev) and libnotify are
-# Linux-only/absent and auto-disable -> local browsing only, no removable-media mounting.
-# GTK3 is available; this recipe is not yet build-validated. NOTE: verify
-# tarball case (`thunar` vs `Thunar`) at build.
+# Thunar — XFCE file manager (+ libthunarx-3 plugin lib). gudev (udev) is Linux-only, so there are
+# no volume events and no removable-media mounting: local browsing only. libnotify exists
+# (libnotify4), but Thunar uses it only to announce device events, so --disable-notifications
+# loses nothing without gudev. Built with +ios1 from this recipe; the published +ios2 predates it.
+# NOTE: verify tarball case (`thunar` vs `Thunar`) at build.
 SUBPROJECTS    += thunar
 THUNAR_MAJOR_V := 4.16
 THUNAR_VERSION := $(THUNAR_MAJOR_V).11
-DEB_THUNAR_V   ?= $(THUNAR_VERSION)+ios1
+DEB_THUNAR_V   ?= $(THUNAR_VERSION)+ios3
 
 thunar-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://archive.xfce.org/src/xfce/thunar/$(THUNAR_MAJOR_V)/thunar-$(THUNAR_VERSION).tar.bz2)
