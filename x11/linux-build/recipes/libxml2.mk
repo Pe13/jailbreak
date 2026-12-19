@@ -7,12 +7,8 @@ endif
 # the GNOME app chain actually links. This override builds --without-python and drops the
 # python3-libxml2 package, removing the target-python3 dependency entirely.
 #
-# VERSION/FLAGS MUST TRACK recipes-ladybird/libxml2.mk. Both roots build a package named
-# libxml2 that shadows Procursus's, and build-libxml2-full.sh copies the ladybird recipe
-# over this one, so a divergence here is invisible until the GNOME track builds alone.
-# This file sat at 2.9.12 (2021, plaintext http, and a *downgrade* against the published
-# 2.13.8+ios2) while the ladybird recipe shipped 2.13.8; build-ladybird-wave4.sh had to
-# wipe "the 2.9.12 shadow" every run to compensate. Fixed at the pin instead.
+# This is the only libxml2 recipe: the shadowed copy in recipes-ladybird/ was deleted when
+# that directory was merged into recipes/ (2026-12-13).
 #
 # The module flags below are not cosmetic: 2.13 flipped http/ftp/legacy/lzma to
 # default-off, and taking those defaults drops _xmlNanoHTTP* (plus the legacy entity API
