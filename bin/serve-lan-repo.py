@@ -138,6 +138,37 @@ def file_checksums(path: Path) -> Tuple[int, str, str, str]:
     return sizes.pop(), results[0][1], results[1][1], results[2][1]
 
 
+def deb_is_complete(deb_path: Path) -> bool:
+    """True when the deb's ar archive is whole: a data.tar member, and members that end exactly
+    at the end of the file.
+
+    dpkg-deb writes the ar header and control.tar first, then compresses the payload (seconds for
+    a large package) and only then appends data.tar. During that pause the file is a valid-looking
+    2 KB deb whose control parses, so neither the mtime nor `dpkg-deb -f` can tell it is unfinished.
+    Raises OSError when the file can't be read.
+    """
+    try:
+        with open(deb_path, "rb") as f:
+            size = os.fstat(f.fileno()).st_size
+            if f.read(8) != b"!<arch>\n":
+                return False
+            pos, has_data = 8, False
+            while pos < size:
+                f.seek(pos)
+                header = f.read(60)
+                if len(header) != 60:
+                    return False
+                name = header[:16].decode("ascii", "replace").strip()
+                member_size = int(header[48:58].decode("ascii").strip() or "-1")
+                if member_size < 0:
+                    return False
+                has_data = has_data or name.startswith("data.tar")
+                pos += 60 + member_size + (member_size & 1)
+            return has_data and pos == size
+    except ValueError:
+        return False
+
+
 def get_deb_control_fields(deb_path: Path) -> Optional[Tuple[str, Dict[str, str]]]:
     """Extract debian control file from a .deb package.
     Returns (raw_control_text, parsed_dict) or None on failure.
@@ -303,6 +334,14 @@ class LanRepoBuilder:
         # An entry stays valid while the file's size and mtime are unchanged.
         self.cache_file = self.repo_dir / ".index-cache.json"
         self._cache: Dict[str, dict] = {}
+        # Debs the last build found but could not index: path -> ((size, mtime) then, reason,
+        # time of the next retry). Reasons: "unsettled" (written too recently, retried once it
+        # settles) or why it was unreadable (retried when it changes, and also on a growing delay,
+        # because a read can fail for reasons outside the file, such as fork failing under load).
+        # So a deb skipped once is never left out for good.
+        self.pending: Dict[str, Tuple[Tuple[int, float], str, float]] = {}
+        self._failures: Dict[str, int] = {}
+        self._unreadable_reason: Dict[str, str] = {}
         try:
             self._cache = json.loads(self.cache_file.read_text())
         except (OSError, ValueError):
@@ -363,11 +402,25 @@ class LanRepoBuilder:
         entry = self.cached_entry(deb_path, st)
         if entry:
             return entry
+        try:
+            complete = deb_is_complete(deb_path)
+        except OSError as e:
+            self._unreadable_reason[key] = f"can't read: {e.strerror}"
+            return None
+        if not complete:
+            self._unreadable_reason[key] = "incomplete ar archive"
+            return None
         parsed = get_deb_control_fields(deb_path)
         if not parsed:
+            self._unreadable_reason[key] = "dpkg-deb -f failed"
             return None
         raw_ctrl, fields = parsed
         size, md5, sha1, sha256 = file_checksums(deb_path)
+        after = deb_path.stat()
+        if (after.st_size, after.st_mtime_ns) != (st.st_size, st.st_mtime_ns):
+            # Rewritten while it was being read: the checksums may mix two versions.
+            self._unreadable_reason[key] = "changed while being read"
+            return None
         entry = {"size": st.st_size, "mtime_ns": st.st_mtime_ns, "raw": raw_ctrl, "fields": fields,
                  "file_size": size, "md5": md5, "sha1": sha1, "sha256": sha256,
                  "changelog": get_deb_changelog(deb_path)}
@@ -462,6 +515,30 @@ class LanRepoBuilder:
 
             discovered_debs = self.scan_debs()
             entries = self.load_entries(discovered_debs, settle)
+            pending: Dict[str, Tuple[Tuple[int, float], str, float]] = {}
+            now = time.time()
+            for deb_path in discovered_debs:
+                key = str(deb_path)
+                if entries.get(deb_path):
+                    self._failures.pop(key, None)
+                    continue
+                try:
+                    st = deb_path.stat()
+                except OSError:
+                    continue
+                if deb_path in entries:
+                    reason = self._unreadable_reason.pop(key, "unreadable")
+                    failures = self._failures.get(key, 0) + 1
+                    self._failures[key] = failures
+                    retry_at = now + min(15 * 2 ** (failures - 1), 600)
+                    print(f"Not indexed yet ({reason}, try {failures}): {deb_path.name}",
+                          file=sys.stderr, flush=True)
+                else:
+                    reason, retry_at = "unsettled", now
+                    if self.verbose:
+                        print(f"Not indexed yet (unsettled): {deb_path.name}", file=sys.stderr)
+                pending[key] = ((st.st_size, st.st_mtime), reason, retry_at)
+            self.pending = pending
 
             package_stanzas: List[str] = []
             depiction_ids: Set[str] = set()
@@ -713,7 +790,7 @@ class LanRepoWatcher(threading.Thread):
         self.last_fp = builder.get_fingerprint()
         self.running = True
 
-    def settled_fingerprint(self) -> Dict[str, Tuple[int, float]]:
+    def settled_fingerprint(self, raw: Dict[str, Tuple[int, float]]) -> Dict[str, Tuple[int, float]]:
         """Return the fingerprint with the debs still being written held at their last state.
 
         This is per deb so that a batch build, which is always writing some deb, cannot keep
@@ -721,19 +798,38 @@ class LanRepoWatcher(threading.Thread):
         """
         settled: Dict[str, Tuple[int, float]] = {}
         now = time.time()
-        for path, state in self.builder.get_fingerprint().items():
+        for path, state in raw.items():
             if not 0 <= now - state[1] < self.interval:
                 settled[path] = state
             elif path in self.last_fp:
                 settled[path] = self.last_fp[path]
         return settled
 
+    def pending_ready(self, raw: Dict[str, Tuple[int, float]]) -> bool:
+        """True when a deb the last build skipped is worth another try: it was skipped for being too
+        new and is now settled, or it was unreadable and has changed since or its retry delay
+        (15 s, doubling up to 10 min) has passed. The delay keeps a deb that stays broken from
+        making the index rebuild every few seconds."""
+        now = time.time()
+        for path, (state, reason, retry_at) in self.builder.pending.items():
+            current = raw.get(path)
+            if current is None:
+                continue  # removed: the fingerprint comparison covers it
+            settled = not 0 <= now - current[1] < self.interval
+            if reason == "unsettled":
+                if settled:
+                    return True
+            elif settled and (current != state or now >= retry_at):
+                return True
+        return False
+
     def run(self):
         while self.running:
             time.sleep(self.interval)
             try:
-                current_fp = self.settled_fingerprint()
-                if current_fp != self.last_fp:
+                raw_fp = self.builder.get_fingerprint()
+                current_fp = self.settled_fingerprint(raw_fp)
+                if current_fp != self.last_fp or self.pending_ready(raw_fp):
                     added = len(set(current_fp.keys()) - set(self.last_fp.keys()))
                     removed = len(set(self.last_fp.keys()) - set(current_fp.keys()))
                     modified = len([k for k in current_fp if k in self.last_fp and current_fp[k] != self.last_fp[k]])
@@ -748,7 +844,9 @@ class LanRepoWatcher(threading.Thread):
                     if added: details.append(f"+{added} new")
                     if modified: details.append(f"{modified} updated")
                     if removed: details.append(f"-{removed} removed")
-                    changes_str = ", ".join(details) if details else "files changed"
+                    if self.builder.pending:
+                        details.append(f"{len(self.builder.pending)} not indexed yet")
+                    changes_str = ", ".join(details) if details else "retried skipped debs"
                     timing = f"in {elapsed:.2f}s"
                     if written:
                         timing += f", {time.time() - max(written):.1f}s after the newest deb was written"
