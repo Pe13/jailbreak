@@ -6,7 +6,7 @@ endif
 
 SUBPROJECTS      += glibmm
 GLIBMM_MAJOR_V   := 2.66
-GLIBMM_VERSION   := $(GLIBMM_MAJOR_V).7
+GLIBMM_VERSION   := $(GLIBMM_MAJOR_V).10
 DEB_LIBGLIBMM_V  ?= $(GLIBMM_VERSION)+ios1
 
 glibmm-setup: setup
@@ -24,8 +24,6 @@ glibmm-setup: setup
 	needs_exe_wrapper = true\n \
 	[built-in options]\n \
 	prefix ='$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)'\n \
-	cpp_args = ['-D_DARWIN_C_SOURCE', '-Wno-error', '-stdlib=libc++', '-isysroot', '$(TARGET_SYSROOT)', '$(PLATFORM_VERSION_MIN)', '-arch', '$(MEMO_ARCH)', '-isystem$(TARGET_SYSROOT)/usr/include/c++/v1', '-isystem$(BUILD_BASE)$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/include/c++/v1', '-isystem$(BUILD_BASE)$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/include']\n \
-	cpp_link_args = ['-stdlib=libc++', '-isysroot', '$(TARGET_SYSROOT)', '$(PLATFORM_VERSION_MIN)', '-arch', '$(MEMO_ARCH)', '-L$(BUILD_BASE)$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib', '-Wl,-not_for_dyld_shared_cache', '-liosexec']\n \
 	[binaries]\n \
 	c = '$(CC)'\n \
 	cpp = '$(CXX)'\n \
@@ -36,7 +34,8 @@ glibmm:
 	@echo "Using previously built glibmm."
 else
 glibmm: glibmm-setup glib2.0 libsigcplusplus
-	cd $(BUILD_WORK)/glibmm/build && meson \
+	cd $(BUILD_WORK)/glibmm/build && CXXFLAGS="$(CXXFLAGS) -Wno-error" \
+		meson \
 		--cross-file cross.txt \
 		-Dmaintainer-mode=false \
 		-Dwarnings=min \

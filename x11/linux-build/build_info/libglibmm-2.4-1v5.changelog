@@ -1,0 +1,8 @@
+libglibmm-2.4-1v5 (2.66.10+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * glibmm 2.66.10 (was 2.66.7), which builds with GLib 2.89.2 and later.
+  * Built with the shared C++ and linker flags plus the port's own, which
+    used to replace them.
+  * Earlier versions have no changelog entries.
+
+ -- Xios <root@localhost>  Sat, 19 Dec 2026 16:06:36 +0100
