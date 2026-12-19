@@ -21,6 +21,9 @@
  *     APPS_LIST\n                         -> TSV app list + APPS_END\t<status>\n
  *     PRESETS\n                          -> one installed desktop preset per line
  *                                            + PRESETS_END\t<status>\n | ERR <msg>\n
+ *     PRESETS\tall\n                     -> every preset, `xios-session presets --all`:
+ *                                            id\tstate\ttitle\tinstall\tkind per line
+ *                                            + PRESETS_END\t<status>\n | ERR <msg>\n
  *         The output of `xios-session presets` (xs_installed_presets), run the way
  *         SESSION runs xios-session: root, bash, the rootless PATH. <status> is
  *         the script's exit code, like APPS_END; anything but 0 means the list
@@ -2071,7 +2074,14 @@ static void handle_apps_list(int fd)
  *
  * Only lines that look like a preset name are relayed: the script's stderr
  * goes to the session log, but a stray stdout line must not become a "preset".
- * The accept loop is single-threaded, so the child is bounded. */
+ * The accept loop is single-threaded, so the child is bounded.
+ *
+ * `PRESETS\tall` (the Xios app's desktop list, com.max.xios 0.2.2+ios31) runs
+ * `xios-session presets --all` and relays its listing lines: a preset name, then
+ * exactly four more tab-separated printable fields. An ioscd older than this
+ * answers `PRESETS\tall` like bare PRESETS (names only), and an xios-session
+ * older than 1.0.86-43 ignores --all and prints names: the app tells those
+ * apart by the field count and reports the list as broken. */
 #ifndef PRESETS_TIMEOUT_MS
 #define PRESETS_TIMEOUT_MS 4000   /* under the app's 5 s read timeout */
 #endif
@@ -2088,7 +2098,22 @@ static int preset_name_ok(const char *s, size_t len)
     return 1;
 }
 
-static void handle_presets(int fd)
+/* One `presets --all` line: <preset>\t<state>\t<title>\t<install>\t<kind>, no
+ * control characters. */
+static int preset_listing_ok(const char *s, size_t len)
+{
+    const char *tab = memchr(s, '\t', len);
+    if (!tab || !preset_name_ok(s, (size_t)(tab - s))) return 0;
+    int tabs = 0;
+    for (size_t i = 0; i < len; i++) {
+        unsigned char c = (unsigned char)s[i];
+        if (c == '\t') tabs++;
+        else if (c < 0x20 || c == 0x7f) return 0;
+    }
+    return tabs == 4;
+}
+
+static void handle_presets(int fd, int all)
 {
     if (access(g_xios_session_bin, R_OK) != 0) {
         fprintf(stderr, "ioscd: presets request FAILED: %s is not installed (%s)\n",
@@ -2115,7 +2140,10 @@ static void handle_presets(int fd)
         close(pipefd[0]);
         close(pipefd[1]);
         set_rootless_path(1);
-        xios_execl(g_bash_bin, "bash", g_xios_session_bin, "presets", (char *)NULL);
+        if (all)
+            xios_execl(g_bash_bin, "bash", g_xios_session_bin, "presets", "--all", (char *)NULL);
+        else
+            xios_execl(g_bash_bin, "bash", g_xios_session_bin, "presets", (char *)NULL);
         fprintf(stderr, "ioscd: exec %s failed: %s\n", g_bash_bin, strerror(errno));
         _exit(127);
     }
@@ -2153,7 +2181,7 @@ static void handle_presets(int fd)
     while ((line = strsep(&cursor, "\n")) != NULL) {
         size_t n = strlen(line);
         if (n && line[n - 1] == '\r') line[--n] = 0;
-        if (!preset_name_ok(line, n)) continue;
+        if (all ? !preset_listing_ok(line, n) : !preset_name_ok(line, n)) continue;
         reply(fd, line);
         reply(fd, "\n");
     }
@@ -2477,7 +2505,7 @@ static void handle_conn(int fd)
             return;
         }
         if (strcmp(verb, "PRESETS") == 0) {
-            handle_presets(fd);
+            handle_presets(fd, 0);
             return;
         }
         /* Payload-free verbs. `status` is also accepted lowercase because the
@@ -2503,7 +2531,9 @@ static void handle_conn(int fd)
         return;
     }
     if (strcmp(verb, "PRESETS") == 0) {
-        handle_presets(fd);
+        char *arg = t1 + 1;
+        arg[strcspn(arg, "\t\r")] = 0;
+        handle_presets(fd, strcmp(arg, "all") == 0);
         return;
     }
     if (strcmp(verb, "APPS_SYNC") == 0) {

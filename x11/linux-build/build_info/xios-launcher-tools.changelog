@@ -1,0 +1,8 @@
+xios-launcher-tools (0.1.15-12) iphoneos-arm64-rootless; urgency=medium
+
+  * ioscd: `PRESETS\tall` runs `xios-session presets --all` and relays its
+    listing lines (a preset name plus four tab-separated fields), for the Xios
+    app's desktop list. Bare `PRESETS` is unchanged.
+  * No changelog entries exist for earlier versions.
+
+ -- Xios <root@localhost>  Wed, 09 Dec 2026 18:00:00 +0100

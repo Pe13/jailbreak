@@ -474,6 +474,27 @@ static void test_presets(const char *session_src_dir)
     request_all(sock, "PRESETS\textra\n", buf, sizeof(buf));
     assert(strcmp(buf, "iosc\nkde-desktop\ngnome\nPRESETS_END\t0\n") == 0);
 
+    /* PRESETS\tall runs `xios-session presets --all` and relays only whole
+     * listing lines: a preset name plus exactly four more fields. */
+    snprintf(body, sizeof(body),
+        "echo \"$1 $2\" > '%s'\n"
+        "printf 'iosc\\tinstalled\\tShell\\txios-core\\tdesktop\\n'\n"
+        "printf 'niri\\tmissing\\tniri\\txios-niri\\tdesktop\\r\\n'\n"
+        "printf 'gnome\\n'\n"
+        "printf 'Bad Id\\tmissing\\tx\\ty\\tdesktop\\n'\n"
+        "printf 'kde\\tmissing\\tKDE\\txios-kde\\n'\n"
+        "printf 'kde\\tmissing\\tK\\033DE\\txios-kde\\tdesktop\\n'\n", seen);
+    write_script(script, body);
+    request_all(sock, "PRESETS\tall\n", buf, sizeof(buf));
+    assert(strcmp(buf, "iosc\tinstalled\tShell\txios-core\tdesktop\n"
+                       "niri\tmissing\tniri\txios-niri\tdesktop\nPRESETS_END\t0\n") == 0);
+    {
+        char got[256];
+        slurp(seen, got, sizeof(got));
+        assert(strcmp(got, "presets --all\n") == 0);
+    }
+    puts("ioscd-presets: PRESETS\\tall runs 'xios-session presets --all' and relays whole listing lines only");
+
     /* A failing run still reports its status, so the app can fall back. */
     write_script(script, "echo iosc\nexit 3\n");
     request_all(sock, "PRESETS\n", buf, sizeof(buf));
@@ -518,6 +539,9 @@ static void test_presets(const char *session_src_dir)
     daemon = start_daemon(log);
     request_all(sock, "PRESETS\n", buf, sizeof(buf));
     assert(strcmp(buf, "iosc\nPRESETS_END\t0\n") == 0);       /* no mutter, gnome or kde here */
+    request_all(sock, "PRESETS\tall\n", buf, sizeof(buf));
+    assert(strncmp(buf, "iosc\tinstalled\tShell\txios-core\tdesktop\ngnome\tmissing\tGNOME\txios-gnome\tdesktop\n", 76) == 0);
+    assert(strstr(buf, "\nniri\tmissing\tniri\txios-niri\tdesktop\nPRESETS_END\t0\n") != NULL);
     assert(unlink(iosc) == 0);
     request_all(sock, "PRESETS\n", buf, sizeof(buf));
     assert(strcmp(buf, "PRESETS_END\t0\n") == 0);              /* iosc binary gone */
