@@ -11,7 +11,7 @@ endif
 
 SUBPROJECTS          += transmission
 TRANSMISSION_VERSION := 4.1.3
-DEB_TRANSMISSION_V   ?= $(TRANSMISSION_VERSION)+ios1
+DEB_TRANSMISSION_V   ?= $(TRANSMISSION_VERSION)+ios2
 
 transmission-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://github.com/transmission/transmission/releases/download/$(TRANSMISSION_VERSION)/transmission-$(TRANSMISSION_VERSION).tar.xz)

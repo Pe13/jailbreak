@@ -1,0 +1,9 @@
+transmission (4.1.3+ios2) iphoneos-arm64-rootless; urgency=medium
+
+  * Patch 0002 dropped (owner, port review question 33): utils.mm, the Foundation
+    helper that detects the encoding of non-UTF-8 torrent names and paths, is built
+    again. Foundation compiles with the 16.5 SDK; the patch's reason no longer held.
+  * Earlier versions have no changelog entries.
+
+ -- Xios <root@localhost>  Sun, 06 Dec 2026 21:00:00 +0100
+
