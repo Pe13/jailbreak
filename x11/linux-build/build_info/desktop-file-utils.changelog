@@ -1,0 +1,9 @@
+desktop-file-utils (0.29+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * First iOS build. GLib finds the application for a file type only through
+    share/applications/mimeinfo.cache, which nothing on the iPad wrote, so
+    Luciole's Open (and any GIO program's) found no handler. The postinst
+    writes the cache and a dpkg file trigger on share/applications keeps it
+    current.
+
+ -- Xios <root@localhost>  Wed, 09 Dec 2026 23:55:00 +0100

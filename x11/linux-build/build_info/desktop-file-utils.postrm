@@ -1,0 +1,8 @@
+#!/bin/sh
+# The cache would otherwise keep naming applications removed after this package.
+case "$1" in
+  remove|purge)
+    rm -f @MEMO_PREFIX@@MEMO_SUB_PREFIX@/share/applications/mimeinfo.cache
+    ;;
+esac
+exit 0

@@ -1,0 +1,14 @@
+Package: desktop-file-utils
+Version: @DEB_DESKTOP-FILE-UTILS_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Section: Utilities
+Priority: optional
+Homepage: https://www.freedesktop.org/wiki/Software/desktop-file-utils/
+Depends: libglib2.0-0
+Description: Utilities for .desktop files
+ update-desktop-database, desktop-file-validate, desktop-file-install and
+ desktop-file-edit. Keeps share/applications/mimeinfo.cache current (a dpkg
+ trigger rewrites it whenever a package changes share/applications), which is
+ where GLib looks up the application that opens a file type: without it, file
+ managers such as Luciole and Nautilus find no default application.

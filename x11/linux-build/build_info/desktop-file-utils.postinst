@@ -1,0 +1,12 @@
+#!/bin/sh
+# Runs at install and whenever a package changes anything under share/applications: rewrites
+# mimeinfo.cache (the MimeType= lines of every desktop file there), which GLib reads to find
+# the application that opens a file type.
+case "$1" in
+  configure|triggered)
+    if [ -d @MEMO_PREFIX@@MEMO_SUB_PREFIX@/share/applications ]; then
+      @MEMO_PREFIX@@MEMO_SUB_PREFIX@/bin/update-desktop-database -q @MEMO_PREFIX@@MEMO_SUB_PREFIX@/share/applications >/dev/null 2>&1 || true
+    fi
+    ;;
+esac
+exit 0
