@@ -7,7 +7,7 @@ endif
 
 SUBPROJECTS    += swaybg
 SWAYBG_VERSION := 1.2.2
-DEB_SWAYBG_V   ?= $(SWAYBG_VERSION)+ios1
+DEB_SWAYBG_V   ?= $(SWAYBG_VERSION)+ios2
 
 swaybg-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://github.com/swaywm/swaybg/releases/download/v$(SWAYBG_VERSION)/swaybg-$(SWAYBG_VERSION).tar.gz)
@@ -34,14 +34,14 @@ ifneq ($(wildcard $(BUILD_WORK)/swaybg/.build_complete),)
 swaybg:
 	@echo "Using previously built swaybg."
 else
-swaybg: swaybg-setup wayland wayland-protocols cairo
+swaybg: swaybg-setup wayland wayland-protocols cairo gdk-pixbuf
 	cd $(BUILD_WORK)/swaybg/build && \
 		printf "[binaries]\npkgconfig = 'pkg-config'\n[built-in options]\npkg_config_path = ['$(WAYLAND_NATIVE_ROOT)/lib/pkgconfig']\n" > native.txt && \
 		PATH="$(WAYLAND_NATIVE_ROOT)/bin:$$PATH" meson \
 		--cross-file cross.txt \
 		--native-file native.txt \
 		--buildtype=release \
-		-Dgdk-pixbuf=disabled \
+		-Dgdk-pixbuf=enabled \
 		-Dman-pages=disabled \
 		..
 	+PATH="$(WAYLAND_NATIVE_ROOT)/bin:$$PATH" ninja -C $(BUILD_WORK)/swaybg/build

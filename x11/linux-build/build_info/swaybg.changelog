@@ -1,0 +1,8 @@
+swaybg (1.2.2+ios2) iphoneos-arm64-rootless; urgency=medium
+
+  * Builds with gdk-pixbuf. Without it swaybg reads only PNG
+    (cairo_image_surface_create_from_png), so a JPEG wallpaper failed with
+    "Failed to read background image". Orientation tags are honoured too.
+  * Not yet tested on the iPad: check `swaybg -i photo.jpg` and a PNG.
+
+ -- Xios <root@localhost>  Sat, 05 Dec 2026 17:15:00 +0100
