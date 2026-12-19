@@ -9,7 +9,7 @@ endif
 
 SUBPROJECTS    += colord
 COLORD_VERSION := 1.4.7
-DEB_COLORD_V   ?= $(COLORD_VERSION)+ios1
+DEB_COLORD_V   ?= $(COLORD_VERSION)+ios2
 
 colord-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://www.freedesktop.org/software/colord/releases/colord-$(COLORD_VERSION).tar.xz)
@@ -26,7 +26,6 @@ colord-setup: setup
 	needs_exe_wrapper = true\n \
 	[built-in options]\n \
 	prefix ='$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)'\n \
-	c_args = ['-Wno-incompatible-pointer-types']\n \
 	[binaries]\n \
 	c = '$(CC)'\n \
 	cpp = '$(CXX)'\n \
@@ -38,7 +37,8 @@ colord:
 	@echo "Using previously built colord."
 else
 colord: colord-setup glib2.0 lcms2
-	cd $(BUILD_WORK)/colord/build && meson \
+	cd $(BUILD_WORK)/colord/build && CFLAGS="$(CFLAGS) -Wno-incompatible-pointer-types" \
+		meson \
 		--cross-file cross.txt \
 		-Ddaemon=false \
 		-Dpnp_ids=$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share/hwdata/pnp.ids \
