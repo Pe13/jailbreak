@@ -1,0 +1,22 @@
+Subject: [PATCH] foot: do not use events that came together with a signal
+
+foot could crash as it exited. When the shell ends, SIGCHLD and the hang-up of the
+terminal arrive together. Linux's epoll_pwait() returns one or the other, but epoll-shim
+can return both: the SIGCHLD handler then frees the terminal's FD handler, and foot called
+it through the event it already held.
+
+--- a/fdm.c
++++ b/fdm.c
+@@ -462,6 +462,12 @@
+                     return false;
+             }
+         }
++
++        /* Linux returns either a signal or events; epoll-shim can return both. The signal
++         * handlers may just have freed handlers these events point to, so drop the events:
++         * all FDs are level-triggered, and the next call reports them again. */
++        if (r > 0)
++            return true;
+     }
+ 
+     if (unlikely(r < 0)) {

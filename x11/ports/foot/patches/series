@@ -3,3 +3,4 @@
 0003-darwin-uchar-threads.patch
 0004-ios-server-socket-and-display-path.patch
 0005-darwin-compat-header.patch
+0006-epoll-shim-signal-with-events.patch
