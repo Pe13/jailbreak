@@ -5,7 +5,7 @@ Maintainer: @DEB_MAINTAINER@
 Section: Libraries
 Priority: optional
 Homepage: https://www.gtkmm.org/
-Depends: libatk1.0-0, libglibmm-2.4-1v5
+Depends: libatk1.0-0, libglibmm-2.4-1v5, libglib2.0-0, libsigc++-2.0-0v5
 Description: C++ wrappers for ATK
  atkmm provides C++ bindings for the ATK accessibility toolkit.
  .

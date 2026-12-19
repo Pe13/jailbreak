@@ -7,7 +7,7 @@ endif
 SUBPROJECTS     += atkmm
 ATKMM_MAJOR_V   := 2.28
 ATKMM_VERSION   := $(ATKMM_MAJOR_V).3
-DEB_LIBATKMM_V  ?= $(ATKMM_VERSION)+ios1
+DEB_LIBATKMM_V  ?= $(ATKMM_VERSION)+ios2
 
 atkmm-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://download.gnome.org/sources/atkmm/$(ATKMM_MAJOR_V)/atkmm-$(ATKMM_VERSION).tar.xz)
@@ -24,8 +24,6 @@ atkmm-setup: setup
 	needs_exe_wrapper = true\n \
 	[built-in options]\n \
 	prefix ='$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)'\n \
-	cpp_args = ['-D_DARWIN_C_SOURCE', '-Wno-error', '-stdlib=libc++', '-isysroot', '$(TARGET_SYSROOT)', '$(PLATFORM_VERSION_MIN)', '-arch', '$(MEMO_ARCH)', '-isystem$(TARGET_SYSROOT)/usr/include/c++/v1', '-isystem$(BUILD_BASE)$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/include/c++/v1', '-isystem$(BUILD_BASE)$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/include']\n \
-	cpp_link_args = ['-stdlib=libc++', '-isysroot', '$(TARGET_SYSROOT)', '$(PLATFORM_VERSION_MIN)', '-arch', '$(MEMO_ARCH)', '-L$(BUILD_BASE)$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib', '-Wl,-not_for_dyld_shared_cache', '-liosexec']\n \
 	[binaries]\n \
 	c = '$(CC)'\n \
 	cpp = '$(CXX)'\n \
@@ -36,7 +34,8 @@ atkmm:
 	@echo "Using previously built atkmm."
 else
 atkmm: atkmm-setup atk glibmm
-	cd $(BUILD_WORK)/atkmm/build && meson \
+	cd $(BUILD_WORK)/atkmm/build && CXXFLAGS="$(CXXFLAGS) -Wno-error" \
+		meson \
 		--cross-file cross.txt \
 		-Dmaintainer-mode=false \
 		-Dwarnings=min \
