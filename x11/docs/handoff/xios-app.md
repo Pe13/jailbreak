@@ -340,6 +340,31 @@ declined" and "this GPU has no spatial scaler" are both visible in the UI.
 - 2026-07-05 app overlay auto-hide: the Swift-owned overlay showing the active desktop/session plus iOS time/battery now auto-hides after 5s, has a long-press menu action to dismiss immediately, and can be revealed temporarily by a one-finger pull down from the top edge. This is app-side only (`XScreen.swift`), no compositor protocol change. Release-iphoneos build passes and the rebuilt app was deployed to `/var/jb/Applications/Xios.app` with matching local/on-device binary SHA256 `b7d46a60fa2bbde2fdd0616f78b54b2353142402b00c49a3b4a48a4837c17d96`; Xios stayed foregrounded on `kde-desktop` with `iosurface-zerocopy 2880x2160 [metal]`. Evidence: `artifacts/device-runs/xios-overlay-autohide-20260705-1859/`. Physical top-edge/long-press gesture validation is still pending because the harness only captured a compositor screenshot, not a physical device screenshot.
 - 2026-07-28 settings/display UI redo: the tabbed "Displays & Sessions" sheet + separate "Tools" sheet were replaced by one panel and one Advanced drawer. Panel = status card (plain English: `KDE Plasma / Running · 1440×1080 · touch and keyboard ready`), Desktop list (running one is highlighted, tap restarts), Screen Size (Default/Landscape/Portrait/Compact/Custom — resizes now if a desktop is up, otherwise applies to the next start), Open an App, then Stop Desktop / Advanced. Advanced = display list + Fit/Reload/Reconnect Input, extra display slots, Home Screen Apps, the Key & Click Pad, and the debug snapshot. Removed: the Displays/Sessions tabs, the duplicate "Apply Size to X" button, the three separate places that set display size, the "Maintenance" rows repeated on both tabs, the quick-launch app buttons (search covers them), and the auto-opening picker at launch when several displays are open (it now just sets the status message). The four-finger tap gesture is gone; three-finger tap opens the panel. `x11/apps/Xios/Sources/XScreen.swift` + `XiosShellOverlay.swift`; the legacy `xios-request.json` display-profile write survives as Advanced → X Server Size. Simulator build passes and all three sheets were rendered/checked in the Simulator; on-device validation is still open.
 
+## Links and Shortcuts (2026-12-19, com.max.xios 0.2.2+ios41)
+
+Ported from upstream's unmerged `claude/strange-driscoll-4d583b` in a smaller form. Upstream's daemon code has a
+browser list and fixed socket paths; here `gio open` finds the default app and `xios-session app` knows the slot.
+
+- **Path of a link:** share sheet (`Share/`, `XiosShare.appex`) -> `xios://open?url=` -> `AppDelegate` ->
+  `SessionManager.openLink` (the desktop on screen, else the last one) -> ioscd `OPEN_URL` -> `xios-session app`.
+- **Shortcuts actions:** Open Desktop, Open App on Desktop, Open Link on Desktop, Desktop Status.
+  No Siri phrases: they need a second file that only Xcode makes.
+- **Found on the way:** apps opened into a niri desktop started on the iosc under niri, on the wrong message bus.
+  Fixed in xios-session 1.0.86-58.
+- **Share sheet:** iOS shows the entry as "X11", the app's name, not the extension's own name. The activation rule is a
+  predicate (0.2.2+ios41): the simple "web URL" rule hid it in Firefox, which shares more than the link.
+- **Verified on the iPad (ios41):** `xios://` into niri, GNOME and KDE, also as a cold launch; the share sheet from Firefox;
+  all four actions listed in Shortcuts; Desktop Status, Open Link and Open Desktop run, the last also starting GNOME and KDE.
+  The app's tests and the ioscd link tests pass there.
+- **Open: "Open App" is refused on the owner's iPad**: `ERR unknown app foot`. Seen from Shortcuts; the app's own menu sends
+  the same request, so it should fail too (not tried).
+  `/var/jb/usr/share/applications` belongs to `mobile` there, and ioscd trusts only a root-owned folder, because these
+  entries run commands as root. Twelve other shared folders belong to `mobile` too. No deb in the build tree ships the
+  folder that way, and the cause is not known. Fix the folders' owner, not the check.
+- **Limits:** no files, only links. A failure of `gio open` itself shows only in `xios-session-client.log`.
+- **Tests without a Mac:** `test-ioscd-helpers.c` and `Tests/main.swift` can be cross-compiled and run on the iPad. The C
+  test needs its `/bin` paths, `system()` and `ie_getpwnam` replaced. Its PRESETS test still fails there (not looked into).
+
 ## Open items (priority order)
 1. **Physical desktop-input matrix**: on the next device window, verify held/repeated keys and
    Ctrl/Alt/Shift/Super chords; navigation/F-keys/Caps/Num; hover; all five mouse buttons and
