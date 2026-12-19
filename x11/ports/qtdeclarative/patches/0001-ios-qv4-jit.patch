@@ -1,3 +1,24 @@
+Run QV4's baseline JIT (and the Yarr regexp JIT) on iOS arm64.
+
+Symptom: QML and JS run interpreted only. -DFEATURE_qml_jit=ON is refused, and
+with it forced the engine silently falls back to the interpreter.
+
+Cause: configure.cmake allows arm64 JIT only for ANDROID/LINUX/IOS/..., and this
+build configures as Darwin (CMake IOS is false). OSAllocatorPosix maps JIT chunks
+with MAP_JIT on Darwin, and canAllocateExecutableMemory() probes with MAP_JIT;
+MAP_JIT is EINVAL for our fakesigned processes. MathExtras.h's ceil macro (a Mac
+OS X libc workaround) breaks qjsnumbercoercion.h once the JIT sources compile.
+
+Fix: add an APPLE arm64 entry to the feature condition, drop MAP_JIT on iOS (JIT
+pages are plain RW anonymous memory, and the assembler's existing W^X flip
+mprotects each linked range RW -> RX, which iOS allows without entitlements:
+ios-wiki/jit-memory.md), and replace the probe with a real execute test, run once
+per process under a SIGBUS/SIGSEGV/SIGILL guard: if it faults, QV4 interprets as
+before. QV4_JIT_PROBE_LOG=1 logs the verdict and each new code chunk;
+QV4_FORCE_INTERPRETER=1 turns the JIT off. Measured on the M1 (iOS 16.6): 1.74x
+overall with qjsbench (port review O3). Moved from recipes/qtdeclarative-ios-jit.patch
+(2026-12-07), content unchanged.
+
 --- a/src/3rdparty/masm/wtf/MathExtras.h
 +++ b/src/3rdparty/masm/wtf/MathExtras.h
 @@ -79,9 +79,11 @@

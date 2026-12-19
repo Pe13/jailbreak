@@ -1,0 +1,27 @@
+Never match a WindowShortcut in a hidden window (QTBUG-146992).
+
+Symptom: Qt Quick Controls shortcuts in a hidden Plasma applet popup still fire.
+Plasma 6.7 works around it with `enabled: dialog.visible` on every popup, which
+re-themes the whole popup tree on each open and close.
+
+Cause: a hidden transient window reports QWindow::isActive() while its transient
+parent is active. Upstream's fix is in qtbase (codereview 738776, "Consider
+invisible windows always not active"), unmerged as of 2026-10.
+
+Fix: a window that is not visible never matches a WindowShortcut. plasma-desktop
++ios12 drops the QML workaround on top of this. Expires when Qt has 738776.
+Moved from recipes/qtdeclarative-ios-fixes.sh (2026-12-07).
+
+--- a/src/quicktemplates/qquickshortcutcontext.cpp	2026-03-29 12:42:54.000000000 +0200
++++ b/src/quicktemplates/qquickshortcutcontext.cpp	2026-12-07 18:19:40.475106635 +0100
+@@ -101,7 +101,9 @@
+         qCDebug(lcContextMatcher) << "obj" << obj << "item" << item << "focusWindow"
+                                   << QGuiApplication::focusWindow()
+                                   << "!isBlockedByPopup(item)" << !isBlockedByPopup(item);
+-        return obj && qobject_cast<QWindow*>(obj)->isActive() && !isBlockedByPopup(item);
++        // xios ios-perf-shortcut-hidden-window: QTBUG-146992, a hidden transient window can report isActive().
++        return obj && qobject_cast<QWindow*>(obj)->isVisible() && qobject_cast<QWindow*>(obj)->isActive()
++            && !isBlockedByPopup(item);
+     }
+ }
+ 

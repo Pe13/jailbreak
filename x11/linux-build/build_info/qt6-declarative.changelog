@@ -1,0 +1,24 @@
+qt6-declarative (6.10.3+ios5) iphoneos-arm64-rootless; urgency=medium
+
+  * Rebuilt against qt6-base 6.10.3-2+ios8, whose FindGLESv2 now works in Qt
+    module builds: the Quick libraries link ANGLE's libGLESv2 instead of
+    OpenGLES.framework. +ios4 still linked the framework; it was built on
+    the host and never installed.
+
+ -- Xios <root@localhost>  Mon, 07 Dec 2026 21:30:00 +0100
+
+qt6-declarative (6.10.3+ios4) iphoneos-arm64-rootless; urgency=medium
+
+  * Flickable uses the platform theme's deceleration and maximum velocity
+    again (1500 and 2500) instead of a fixed 5000 and 2500 on Q_OS_IOS, so Qt
+    Quick flicks no longer stop about 3.3 times sooner (PORT_REVIEW question
+    51). The theme-hint path read fine on the iPad in port review O3.
+  * The QV4 JIT patch and the hidden-window shortcut fix (QTBUG-146992) are
+    now port patches 0001 and 0002 in x11/ports/qtdeclarative/patches,
+    unchanged (question 52).
+  * Built against qt6-base 6.10.3-2+ios7: Metal off, so Qt Quick uses OpenGL
+    without QSG_RHI_BACKEND, and GLES from ANGLE instead of
+    OpenGLES.framework.
+  * Earlier versions have no changelog entries.
+
+ -- Xios <root@localhost>  Mon, 07 Dec 2026 19:00:00 +0100

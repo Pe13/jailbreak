@@ -1,0 +1,57 @@
+# iPad13,16 (M1), iOS 16.6, Dopamine rootless, 2026-12-06, run as mobile from /var/jb/var/mobile/tmp/o3, ssh shell (no display), KDE session running beside it.
+# qjsbench linked against qt6-declarative 6.10.3+ios3 (JIT patch); signed ldid -S with no entitlements. Best of 3 x 8 calls per workload; three alternating runs per mode.
+
+### qjsbench probe log
+QV4 JIT: executable memory probe passed (ok); JIT on (mmap RW + mprotect RX)
+QV4 JIT: executable chunk 1 at 0x103d98000, 16384 bytes (allocator 0xd2e8a4b00, 16384 bytes mapped so far)
+QV4 JIT: executable chunk 2 at 0x103d9c000, 16384 bytes (allocator 0xd2e8a4bb0, 32768 bytes mapped so far)
+fib(25)       82.2 ms
+intLoop       51.0 ms
+### qjsbench JIT run 1
+fib(25)       81.8 ms
+intLoop       51.0 ms
+propLoop      73.5 ms
+arrays        23.3 ms
+strings       67.2 ms
+regex          7.2 ms
+total        303.9 ms (default)
+### qjsbench interpreter run 1
+fib(25)      100.0 ms
+intLoop      218.6 ms
+propLoop     108.3 ms
+arrays        25.8 ms
+strings       68.8 ms
+regex          6.8 ms
+total        528.3 ms (interpreter)
+### qjsbench JIT run 2
+fib(25)       81.4 ms
+intLoop       51.0 ms
+propLoop      71.3 ms
+arrays        23.2 ms
+strings       66.9 ms
+regex          7.2 ms
+total        301.0 ms (default)
+### qjsbench interpreter run 2
+fib(25)       99.3 ms
+intLoop      218.5 ms
+propLoop     109.1 ms
+arrays        26.0 ms
+strings       68.9 ms
+regex          6.9 ms
+total        528.6 ms (interpreter)
+### qjsbench JIT run 3
+fib(25)       81.8 ms
+intLoop       51.0 ms
+propLoop      74.2 ms
+arrays        23.6 ms
+strings       67.4 ms
+regex          7.3 ms
+total        305.3 ms (default)
+### qjsbench interpreter run 3
+fib(25)       99.8 ms
+intLoop      218.4 ms
+propLoop     109.2 ms
+arrays        25.9 ms
+strings       69.0 ms
+regex          6.9 ms
+total        529.1 ms (interpreter)
