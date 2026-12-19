@@ -8,7 +8,7 @@ endif
 SUBPROJECTS            += xfce4-appfinder
 XFCE4APPFINDER_MAJOR_V := 4.16
 XFCE4APPFINDER_VERSION := $(XFCE4APPFINDER_MAJOR_V).0
-DEB_XFCE4APPFINDER_V   ?= $(XFCE4APPFINDER_VERSION)+ios1
+DEB_XFCE4APPFINDER_V   ?= $(XFCE4APPFINDER_VERSION)+ios2
 
 xfce4-appfinder-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://archive.xfce.org/src/xfce/xfce4-appfinder/$(XFCE4APPFINDER_MAJOR_V)/xfce4-appfinder-$(XFCE4APPFINDER_VERSION).tar.bz2)
@@ -31,8 +31,8 @@ endif
 
 xfce4-appfinder-package: xfce4-appfinder-stage
 	rm -rf $(BUILD_DIST)/xfce4-appfinder
-	mkdir -p $(BUILD_DIST)/xfce4-appfinder
-	cp -a $(BUILD_STAGE)/xfce4-appfinder/$(MEMO_PREFIX) $(BUILD_DIST)/xfce4-appfinder/
+	mkdir -p $(BUILD_DIST)/xfce4-appfinder$(MEMO_PREFIX)
+	cp -a $(BUILD_STAGE)/xfce4-appfinder$(MEMO_PREFIX)/. $(BUILD_DIST)/xfce4-appfinder$(MEMO_PREFIX)/
 
 	rm -rf $(BUILD_DIST)/xfce4-appfinder/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/include \
 		$(BUILD_DIST)/xfce4-appfinder/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/pkgconfig \
