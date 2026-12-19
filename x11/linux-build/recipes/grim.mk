@@ -9,15 +9,16 @@ endif
 
 SUBPROJECTS  += grim
 GRIM_VERSION := 1.4.1
-DEB_GRIM_V   ?= $(GRIM_VERSION)+ios1
+DEB_GRIM_V   ?= $(GRIM_VERSION)+ios2
 
 grim-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://git.sr.ht/~emersion/grim/archive/v$(GRIM_VERSION).tar.gz)
 	$(call EXTRACT_TAR,v$(GRIM_VERSION).tar.gz,grim-v$(GRIM_VERSION),grim)
 	# iOS has no librt (clock_gettime is in libc); patch drops the meson find_library('rt') requirement.
 	$(call DO_PATCH,grim,grim,-p1)
-	# wordexp()/wordfree() are unavailable on iOS; force-include a minimal replacement.
-	cp $(BUILD_INFO)/grim-compat.h $(BUILD_WORK)/grim/grim-compat.h
+	# wordexp()/wordfree() are unavailable on iOS: xios-compat's xios-wordexp.h replaces them,
+	# force-included through c_args below (FIX_STRATEGIES 8.79). It used to be grim-compat.h
+	# from patch 0002, which is out of the series since +ios2.
 	rm -rf $(BUILD_WORK)/grim/build && mkdir -p $(BUILD_WORK)/grim/build
 	echo -e "[host_machine]\n \
 	system = 'darwin'\n \
@@ -29,7 +30,7 @@ grim-setup: setup
 	needs_exe_wrapper = true\n \
 	[built-in options]\n \
 	prefix ='$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)'\n \
-	c_args = ['-include', '$(BUILD_WORK)/grim/grim-compat.h', '-Wno-error']\n \
+	c_args = ['-include', '$(XIOS_COMPAT_INC)/xios-wordexp.h', '-Wno-error']\n \
 	[binaries]\n \
 	c = '$(CC)'\n \
 	cpp = '$(CXX)'\n \
@@ -39,7 +40,7 @@ ifneq ($(wildcard $(BUILD_WORK)/grim/.build_complete),)
 grim:
 	@echo "Using previously built grim."
 else
-grim: grim-setup wayland wayland-protocols libpixman libpng16 libjpeg-turbo
+grim: grim-setup wayland wayland-protocols libpixman libpng16 libjpeg-turbo xios-compat
 	# grim's protocol/meson.build uses find_program('wayland-scanner'); put the native scanner
 	# the wayland build produced on PATH (same trick as foot/imv).
 	cd $(BUILD_WORK)/grim/build && \

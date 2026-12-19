@@ -1,0 +1,10 @@
+grim (1.4.1+ios2) iphoneos-arm64-rootless; urgency=medium
+
+  * wordexp()/wordfree() now come from the shared xios-compat headers
+    (xios-wordexp.h, force-included) instead of grim's own grim-compat.h
+    (patch 0002, dropped from the series). The shared version checks its
+    allocations and keeps a lone `$`; grim uses it only to expand the
+    XDG_PICTURES_DIR line of ~/.config/user-dirs.dirs.
+  * Earlier versions have no changelog entry.
+
+ -- Xios <root@localhost>  Sun, 06 Dec 2026 22:45:00 +0100
