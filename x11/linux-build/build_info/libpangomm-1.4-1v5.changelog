@@ -1,3 +1,9 @@
+libpangomm-1.4-1v5 (2.46.5+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * 2.46.5 (was 2.46.4): build and documentation changes.
+
+ -- Xios <root@localhost>  Sat, 19 Dec 2026 16:57:15 +0100
+
 libpangomm-1.4-1v5 (2.46.4+ios2) iphoneos-arm64-rootless; urgency=medium
 
   * Built with the shared C++ and linker flags plus the port's own, which

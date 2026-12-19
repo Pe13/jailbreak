@@ -6,8 +6,8 @@ endif
 
 SUBPROJECTS       += pangomm
 PANGOMM_MAJOR_V   := 2.46
-PANGOMM_VERSION   := $(PANGOMM_MAJOR_V).4
-DEB_LIBPANGOMM_V  ?= $(PANGOMM_VERSION)+ios2
+PANGOMM_VERSION   := $(PANGOMM_MAJOR_V).5
+DEB_LIBPANGOMM_V  ?= $(PANGOMM_VERSION)+ios1
 
 pangomm-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://download.gnome.org/sources/pangomm/$(PANGOMM_MAJOR_V)/pangomm-$(PANGOMM_VERSION).tar.xz)
