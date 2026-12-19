@@ -1,3 +1,11 @@
+imv (5.0.1+ios16) iphoneos-arm64-rootless; urgency=medium
+
+  * Built with the shared compiler flags plus the port's own, which used to
+    replace them: the code was compiled for iOS 16.5 instead of 16.0, and
+    without optimisation (Meson's default build type, with no -Os to override it).
+
+ -- Xios <root@localhost>  Sat, 19 Dec 2026 16:06:36 +0100
+
 imv (5.0.1+ios15) iphoneos-arm64-rootless; urgency=medium
 
   * The imv launcher is upstream's again: imv-wayland whenever

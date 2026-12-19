@@ -8,17 +8,17 @@ endif
 
 SUBPROJECTS  += imv
 IMV_VERSION  := 5.0.1
-DEB_IMV_V    ?= $(IMV_VERSION)+ios15
+DEB_IMV_V    ?= $(IMV_VERSION)+ios16
 
 imv-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://git.sr.ht/~exec64/imv/archive/v$(IMV_VERSION).tar.gz)
 	$(call EXTRACT_TAR,v$(IMV_VERSION).tar.gz,imv-v$(IMV_VERSION),imv)
 	$(call DO_PATCH,imv,imv,-p1)
 	# wordexp() and timer_create() are missing on iOS: xios-compat's xios-wordexp.h and
-	# xios-timers.h replace them, force-included through c_args below (FIX_STRATEGIES 8.79).
+	# xios-timers.h replace them, force-included through CFLAGS below (FIX_STRATEGIES 8.79).
 	# They used to be build_info/imv-compat.h, which is no longer used since +ios15.
 	# imv builds with -D_XOPEN_SOURCE=700, which hides the Darwin extensions xios-timers.h
-	# uses (pthread_cond_timedwait_relative_np, NSIG); _DARWIN_C_SOURCE shows them again.
+	# uses (pthread_cond_timedwait_relative_np, NSIG); _DARWIN_C_SOURCE, in CFLAGS, shows them again.
 	rm -rf $(BUILD_WORK)/imv/build && mkdir -p $(BUILD_WORK)/imv/build
 	echo -e "[host_machine]\n \
 	system = 'darwin'\n \
@@ -30,7 +30,6 @@ imv-setup: setup
 	needs_exe_wrapper = true\n \
 	[built-in options]\n \
 	prefix ='$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)'\n \
-	c_args = ['-D_DARWIN_C_SOURCE', '-include', '$(XIOS_COMPAT_INC)/xios-wordexp.h', '-include', '$(XIOS_COMPAT_INC)/xios-timers.h', '-Wno-error']\n \
 	[binaries]\n \
 	c = '$(CC)'\n \
 	cpp = '$(CXX)'\n \
@@ -45,7 +44,8 @@ imv: imv-setup pango wayland wayland-protocols libxkbcommon libx11 libxcb libpng
 	# native pkg-config pointed at the version-matched scanner .pc (same trick as foot).
 	cd $(BUILD_WORK)/imv/build && \
 		printf "[binaries]\npkgconfig = 'pkg-config'\n[built-in options]\npkg_config_path = ['$(WAYLAND_NATIVE_ROOT)/lib/pkgconfig']\n" > native.txt && \
-		PATH="$(WAYLAND_NATIVE_ROOT)/bin:$$PATH" meson \
+		PATH="$(WAYLAND_NATIVE_ROOT)/bin:$$PATH" CFLAGS="$(CFLAGS) -include $(XIOS_COMPAT_INC)/xios-wordexp.h -include $(XIOS_COMPAT_INC)/xios-timers.h -Wno-error" \
+		meson \
 		--cross-file cross.txt \
 		--native-file native.txt \
 		-Dwindows=all \
