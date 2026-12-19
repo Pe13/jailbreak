@@ -1,0 +1,13 @@
+gobject-introspection (1.78.0+ios2) iphoneos-arm64-rootless; urgency=medium
+
+  * libgirepository-1.0-dev now ships the GIR XML of GLib, GObject, GModule
+    and Gio (scanned on the iPad by gir-data/regen.sh; their typelibs are
+    byte-identical to gir1.2-glib-2.0 1.78.0+ios1's) and g-i's hand-written
+    freedesktop GIR files, as Debian's libgirepository1.0-dev does. Without
+    them g-ir-scanner could not scan any library that includes Gio, such as
+    libnm. Its Depends on gir1.2-glib-2.0 and gir1.2-freedesktop are now
+    (>= 1.78.0), as those two stay pinned at 1.78.0+ios1.
+  * No entry for 1.78.0+ios1 was written.
+
+ -- Xios <root@localhost>  Thu, 10 Dec 2026 15:45:00 +0100
+

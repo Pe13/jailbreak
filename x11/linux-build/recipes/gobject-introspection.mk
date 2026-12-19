@@ -13,7 +13,7 @@ endif
 
 SUBPROJECTS                   += gobject-introspection
 GOBJECT-INTROSPECTION_VERSION := 1.78.0
-DEB_GOBJECT-INTROSPECTION_V   ?= $(GOBJECT-INTROSPECTION_VERSION)+ios1
+DEB_GOBJECT-INTROSPECTION_V   ?= $(GOBJECT-INTROSPECTION_VERSION)+ios2
 
 gobject-introspection-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://download.gnome.org/sources/gobject-introspection/$(shell echo $(GOBJECT-INTROSPECTION_VERSION) | cut -f-2 -d.)/gobject-introspection-$(GOBJECT-INTROSPECTION_VERSION).tar.xz)
@@ -73,6 +73,20 @@ gobject-introspection-package: gobject-introspection-stage
 		$(BUILD_DIST)/libgirepository-1.0-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)
 	cp -a $(BUILD_STAGE)/gobject-introspection/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share/gir-1.0 \
 		$(BUILD_DIST)/libgirepository-1.0-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share 2>/dev/null || true
+	# The GIR XML g-ir-scanner needs to --include GLib, GObject, GModule or Gio, as Debian's
+	# libgirepository1.0-dev ships it for g-i 1.7x. Scanned on the iPad (gir-data/regen.sh,
+	# pinned by gir-data/SHA256SUMS), plus g-i's own hand-written GIR files from the source.
+	cd $(XIOS_X11_DIR)/linux-build/gir-data && sha256sum -c --quiet SHA256SUMS
+	mkdir -p $(BUILD_DIST)/libgirepository-1.0-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share/gir-1.0
+	for n in GLib-2.0 GObject-2.0 GModule-2.0 Gio-2.0; do \
+		xz -dc $(XIOS_X11_DIR)/linux-build/gir-data/$$n.gir.xz \
+			> $(BUILD_DIST)/libgirepository-1.0-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share/gir-1.0/$$n.gir; \
+	done
+	cp $(BUILD_WORK)/gobject-introspection/gir/*.gir \
+		$(BUILD_DIST)/libgirepository-1.0-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share/gir-1.0/
+	sed -e 's/@CAIRO_SHARED_LIBRARY@/libcairo-gobject.2.dylib/' -e 's/@CAIRO_GIR_PACKAGE@/cairo-gobject/' \
+		$(BUILD_WORK)/gobject-introspection/gir/cairo-1.0.gir.in \
+		> $(BUILD_DIST)/libgirepository-1.0-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share/gir-1.0/cairo-1.0.gir
 
 	# gobject-introspection (the tools + python giscanner module)
 	cp -a $(BUILD_STAGE)/gobject-introspection/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/bin \
