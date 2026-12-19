@@ -18,13 +18,12 @@ SUBPROJECTS += kidletime
 KIDLETIME_VERSION = $(KF6_VERSION)
 DEB_KIDLETIME_V ?= $(KIDLETIME_VERSION)+ios1
 
-kidletime-setup: setup
+kidletime-setup: setup host-qttools
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),$(call KF6_URL,kidletime))
 	$(call EXTRACT_TAR,kidletime-$(KF6_VERSION).tar.xz,kidletime-$(KF6_VERSION),kidletime)
 	sed -i '/set(WITH_WAYLAND OFF)/d' $(BUILD_WORK)/kidletime/CMakeLists.txt
 	sed -i '/cmake_find_frameworks(CoreFoundation Carbon)/d' $(BUILD_WORK)/kidletime/CMakeLists.txt
 	sed -i '/add_subdirectory(osx)/d' $(BUILD_WORK)/kidletime/src/plugins/CMakeLists.txt
-	sed -i '/^[[:space:]]*ecm_install_po_files_as_qm(/s/^/# ios-bringup-no-linguist: /' $(BUILD_WORK)/kidletime/CMakeLists.txt
 	$(call QT6_WRITE_IOSEXEC_FIXUP)
 	$(call QT6_RM_SHADOW_HEADERS)
 
