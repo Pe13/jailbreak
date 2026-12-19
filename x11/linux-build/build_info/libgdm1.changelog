@@ -1,0 +1,9 @@
+libgdm1 (46.0+ios3) iphoneos-arm64-rootless; urgency=medium
+
+  * The package ships org.gnome.login-screen.gschema.xml but had no postinst,
+    so the schema was only compiled when another package's postinst happened
+    to run glib-compile-schemas afterwards. A postinst now compiles the schema
+    directory (the same script as gnome-shell's).
+  * Not yet tested on the iPad.
+
+ -- Xios <root@localhost>  Sat, 05 Dec 2026 12:00:00 +0100
