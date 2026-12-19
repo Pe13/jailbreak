@@ -1,0 +1,45 @@
+Subject: [PATCH] os: do not re-create listeners passed in by fd on server reset
+
+Symptom: a stale UNIX socket named ":0" in the home directory of the user
+running KWin (/var/jb/var/mobile/:0, mode 0777), created when KWin dies.
+libxcb tries $DISPLAY as a path relative to the working directory first, so
+X clients started from that directory then fail with "unable to open
+display".
+
+Cause: KWin (and any -listenfd launcher that does not pass -noreset) hands
+Xwayland its listening socket by fd. ListenOnOpenFD() gives that fd the
+made-up address ":<display>", and xtrans marks it TRANS_NOUNLINK. When the
+last client goes away (KWin's -wm connection closes when KWin dies) the
+server resets, and ResetWellKnownSockets() asks xtrans to re-create every
+listener whose socket file is missing. stat(":0") fails in the cwd, so
+SocketUNIXResetListener() closes the launcher's fd and binds a new socket
+at ":0" in the cwd with umask 0. Upstream has the same code (xserver
+master, xtrans 1.6); Mutter avoids it by passing -noreset.
+
+Fix: skip listeners the server does not own (TRANS_NOUNLINK) in
+ResetWellKnownSockets(). Their endpoint is the launcher's to manage; the
+fd stays open and keeps working after the reset. Expiry: drop when
+upstream stops resetting fd-passed listeners.
+
+diff -ruN xwayland-24.1.14/os/connection.c xwayland-24.1.14.patched/os/connection.c
+--- xwayland-24.1.14/os/connection.c	2026-10-07 03:40:58.000000000 +0200
++++ xwayland-24.1.14.patched/os/connection.c	2026-12-07 19:50:04.282213568 +0100
+@@ -315,7 +315,17 @@
+     ResetOsBuffers();
+ 
+     for (i = 0; i < ListenTransCount; i++) {
+-        int status = _XSERVTransResetListener(ListenTransConns[i]);
++        int status;
++
++        /* A listener handed to us by fd (ListenOnOpenFD: -listenfd, launchd)
++         * belongs to whoever created it, and xtrans marks it TRANS_NOUNLINK.
++         * Its address is only a label such as ":0", so "re-creating" it
++         * would bind a new socket at that relative path in our cwd and
++         * close the fd the launcher gave us. Leave it alone. */
++        if (ListenTransConns[i]->flags & TRANS_NOUNLINK)
++            continue;
++
++        status = _XSERVTransResetListener(ListenTransConns[i]);
+ 
+         if (status != TRANS_RESET_NOOP) {
+             if (status == TRANS_RESET_FAILURE) {

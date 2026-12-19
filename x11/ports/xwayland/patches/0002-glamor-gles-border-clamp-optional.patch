@@ -1,23 +1,101 @@
-Subject: [PATCH] glamor: do not require texture_border_clamp on GLES (ANGLE)
+Subject: [PATCH] glamor: do RepeatNone in the shader without texture border
+ clamp (ANGLE-Metal)
 
-ANGLE-Metal does not advertise GL_OES_texture_border_clamp; glamor only
-uses it for rarely needed repeat/clamp-to-border cases. Warn and continue,
-as the 23.2 port did.
+ANGLE-Metal advertises neither GL_OES_ nor GL_EXT_texture_border_clamp, and
+GL_CLAMP_TO_BORDER fails there with GL_INVALID_ENUM, leaving the wrap mode
+at GL_REPEAT (probe gles-border-clamp.c, iOS 16.6). Upstream glamor refuses
+to start on GLES without the extension. The 23.2 port, and this patch until
++ios11, only warned and continued, so a transformed RepeatNone picture (a
+scaled or rotated image) sampled its opposite edge instead of transparency,
+and each such composite left a GL error behind.
 
-diff -ruN xwayland-24.1.13/glamor/glamor.c xwayland-24.1.13.patched/glamor/glamor.c
---- xwayland-24.1.13/glamor/glamor.c
-+++ xwayland-24.1.13.patched/glamor/glamor.c
-@@ -721,9 +721,10 @@
+Record whether border clamp exists (always on desktop GL and GLES 3.2). If
+not, set CLAMP_TO_EDGE and send transformed RepeatNone pictures through the
+composite shader's existing RepeatFix + RepeatNone path, which glamor
+already uses for alpha-less formats and large pixmaps: it returns
+transparent outside the picture. Untransformed composites are clipped to
+the picture and never sample outside it.
+
+What differs from real border clamp: with a bilinear filter the edge is cut
+at the picture's border instead of fading over half a pixel.
+
+diff '--color=never' -ruN xwayland-24.1.14/glamor/glamor.c xwayland-24.1.14.patched/glamor/glamor.c
+--- xwayland-24.1.14/glamor/glamor.c	2026-10-07 03:40:58.000000000 +0200
++++ xwayland-24.1.14.patched/glamor/glamor.c	2026-12-08 12:15:23.875732923 +0100
+@@ -721,9 +721,13 @@
              goto fail;
          }
  
 -        if (!epoxy_has_gl_extension("GL_OES_texture_border_clamp")) {
 -            ErrorF("GL_OES_texture_border_clamp required\n");
 -            goto fail;
-+        if (!epoxy_has_gl_extension("GL_OES_texture_border_clamp") &&
++        /* Without border clamp, Render's RepeatNone is done in the
++         * composite shader instead (glamor_set_composite_texture). */
++        if (gl_version < 32 &&
++            !epoxy_has_gl_extension("GL_OES_texture_border_clamp") &&
 +            !epoxy_has_gl_extension("GL_EXT_texture_border_clamp")) {
-+            LogMessageVerb(X_WARNING, 0,
-+                           "glamor/iosurface: no texture_border_clamp; continuing\n");
++            LogMessage(X_INFO, "glamor: no texture border clamp, "
++                       "RepeatNone is done in the shader\n");
          }
      }
  
+@@ -777,6 +781,12 @@
+         epoxy_has_gl_extension("GL_EXT_texture_rg") ||
+         epoxy_has_gl_extension("GL_ARB_texture_rg");
+ 
++    /* Core in desktop GL (glamor requires 2.1) and in GLES 3.2. */
++    glamor_priv->has_texture_border_clamp =
++        !glamor_priv->is_gles || gl_version >= 32 ||
++        epoxy_has_gl_extension("GL_OES_texture_border_clamp") ||
++        epoxy_has_gl_extension("GL_EXT_texture_border_clamp");
++
+     glamor_priv->can_copyplane = (gl_version >= 30);
+ 
+     glamor_setup_debug_output(screen);
+diff '--color=never' -ruN xwayland-24.1.14/glamor/glamor_priv.h xwayland-24.1.14.patched/glamor/glamor_priv.h
+--- xwayland-24.1.14/glamor/glamor_priv.h	2026-10-07 03:40:58.000000000 +0200
++++ xwayland-24.1.14.patched/glamor/glamor_priv.h	2026-12-08 12:15:23.875344299 +0100
+@@ -243,6 +243,7 @@
+     Bool has_clear_texture;
+     Bool has_texture_swizzle;
+     Bool has_rg;
++    Bool has_texture_border_clamp;
+     Bool is_core_profile;
+     Bool can_copyplane;
+     Bool use_gpu_shader4;
+diff '--color=never' -ruN xwayland-24.1.14/glamor/glamor_render.c xwayland-24.1.14.patched/glamor/glamor_render.c
+--- xwayland-24.1.14/glamor/glamor_render.c	2026-10-07 03:40:58.000000000 +0200
++++ xwayland-24.1.14.patched/glamor/glamor_render.c	2026-12-08 12:15:23.876222897 +0100
+@@ -598,8 +598,14 @@
+     repeat_type = picture->repeatType;
+     switch (picture->repeatType) {
+     case RepeatNone:
+-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_BORDER);
+-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_BORDER);
++        if (glamor_priv->has_texture_border_clamp) {
++            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_BORDER);
++            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_BORDER);
++        } else {
++            /* The shader returns transparent outside the picture (below). */
++            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
++            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
++        }
+         break;
+     case RepeatNormal:
+         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+@@ -632,10 +638,13 @@
+ 
+     /* Handle RepeatNone in the shader when the source is missing the
+      * alpha channel, as GL will return an alpha for 1 if the texture
+-     * is RGB (no alpha), which we use for 16bpp textures.
++     * is RGB (no alpha), which we use for 16bpp textures, and when
++     * there is no border clamp to return transparent outside it.
++     * Only a transform samples outside the picture.
+      */
+     if (glamor_pixmap_priv_is_large(pixmap_priv) ||
+-        (!PICT_FORMAT_A(picture->format) &&
++        ((!PICT_FORMAT_A(picture->format) ||
++          !glamor_priv->has_texture_border_clamp) &&
+          repeat_type == RepeatNone && picture->transform)) {
+         glamor_pixmap_fbo_fix_wh_ratio(wh, pixmap, pixmap_priv);
+         glUniform4fv(wh_location, 1, wh);

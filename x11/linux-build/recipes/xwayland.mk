@@ -21,7 +21,7 @@ endif
 
 SUBPROJECTS      += xwayland
 XWAYLAND_VERSION := 24.1.14
-DEB_XWAYLAND_V   ?= $(XWAYLAND_VERSION)+ios10
+DEB_XWAYLAND_V   ?= $(XWAYLAND_VERSION)+ios12
 
 # libdrm is a links-only build shim: xwayland-window.h
 # includes <xf86drm.h> unconditionally (xwl_window / xwl_dmabuf_feedback carry
@@ -66,8 +66,11 @@ xwayland:
 else
 xwayland: xwayland-setup libpixman xorgproto xtrans libxkbfile libxfont2 libfontenc \
           font-util libxkbcommon libxcvt libxshmfence libdrm libepoxy wayland wayland-protocols
-	# Native wayland-scanner comes from the build machine's pkg-config
-	# (build-xwayland.sh installs libwayland-bin); no version pin here.
+	# hw/xwayland asks for dependency('wayland-scanner', native: true). A
+	# native file points pkg-config at the version-matched scanner the
+	# `wayland` build left in WAYLAND_NATIVE_ROOT (as wayland-protocols.mk
+	# does), so the protocol code matches the target libwayland, not the
+	# host's newer scanner.
 	#
 	# glamor needs libdrm.pc + epoxy.pc unconditionally (libdrm is the
 	# links-only shim). dri3/xshmfence off (no client GPU on iOS). ObjC is
@@ -89,8 +92,11 @@ xwayland: xwayland-setup libpixman xorgproto xtrans libxkbfile libxfont2 libfont
 	# ANGLE's lib directory first (guide 8.45): -lGLESv2 otherwise finds Mesa's
 	# usr/lib/libGLESv2 (@rpath/libGLESv2.2.dylib), which isn't installed with ANGLE.
 	cd $(BUILD_WORK)/xwayland/build && \
+		printf "[binaries]\npkgconfig = 'pkg-config'\n[built-in options]\npkg_config_path = ['$(WAYLAND_NATIVE_ROOT)/lib/pkgconfig']\n" > native.txt && \
+		PATH="$(WAYLAND_NATIVE_ROOT)/bin:$$PATH" \
 		OBJC="$(CC)" LDFLAGS="-L$(BUILD_BASE)$(MEMO_PREFIX)/lib/angle $(LDFLAGS)" meson \
 		--cross-file cross.txt \
+		--native-file native.txt \
 		-Dglamor=true \
 		-Ddri3=false \
 		-Dxvfb=false \
@@ -106,7 +112,7 @@ xwayland: xwayland-setup libpixman xorgproto xtrans libxkbfile libxfont2 libfont
 		--prefix=$(MEMO_PREFIX)$(MEMO_SUB_PREFIX) \
 		--libexecdir=$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/libexec \
 		..
-	+ninja -C $(BUILD_WORK)/xwayland/build
+	+PATH="$(WAYLAND_NATIVE_ROOT)/bin:$$PATH" ninja -C $(BUILD_WORK)/xwayland/build
 	+DESTDIR="$(BUILD_STAGE)/xwayland" ninja -C $(BUILD_WORK)/xwayland/build install
 	$(call AFTER_BUILD,copy)
 endif

@@ -4,3 +4,4 @@
 0004-window-buffers-iosurface-acquire-fence.patch
 0005-glamor-drain-gl-errors-before-format-probe.patch
 0006-xios-iosurface-extension.patch
+0007-os-keep-listenfd-listeners-on-reset.patch
