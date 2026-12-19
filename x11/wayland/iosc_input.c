@@ -182,6 +182,16 @@ static const struct keymap_entry *rev_find(const struct keymap_table *t, uint32_
 int iosc_input_lookup(uint32_t keysym, uint32_t *evdev_keycode, int *needs_shift)
 {
     const struct keymap_entry *e = rev_find(&s_physical, keysym);
+    if (!e && keysym >= XKB_KEY_F13 && keysym <= XKB_KEY_F24) {
+        /* xkeyboard-config binds F13-F24's keys (evdev KEY_F13..KEY_F24 = 183..194)
+         * to XF86 keysyms or to nothing, so they are not in the table. Send the key
+         * anyway: a client ignores a key with no symbol, but a compositor still sees
+         * it, which is what the app's F24 tap needs (a Cmd release after Cmd+Tab must
+         * not look like a lone Meta tap to KWin). */
+        if (evdev_keycode) *evdev_keycode = 183 + (keysym - XKB_KEY_F13);
+        if (needs_shift)   *needs_shift   = 0;
+        return 0;
+    }
     if (!e) return -1;
     if (evdev_keycode) *evdev_keycode = e->evdev;
     if (needs_shift)   *needs_shift   = e->level & 1;
