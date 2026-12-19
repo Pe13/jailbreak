@@ -2,19 +2,13 @@ ifneq ($(PROCURSUS),1)
 $(error Use the main Makefile)
 endif
 
-# GNOME's vte terminal widget (NOT Procursus's libvterm). Used by
-# gnome-console/kgx (GTK4).
-#
-# GTK4-only by default: the desktop track is GTK4-first and GTK3 is
-# deferred, so the GTK3 widget (which would hard-depend on gtk+3.0) is off.
-# To also emit libvte-2.91 for gnome-terminal once GTK3 lands: flip
-# -Dgtk3=true, add gtk+3.0 to the deps line, and re-add the libvte-2.91-0
-# packaging block below (kept commented).
-
+# GNOME's vte terminal widget (NOT Procursus's libvterm). Builds both flavours:
+# libvte-2.91-gtk4-0 (gnome-console/kgx) and libvte-2.91-0 (GTK3, gnome-terminal),
+# plus the shared -dev package.
 SUBPROJECTS  += vte
 VTE_MAJOR_V  := 0.76
 VTE_VERSION  := $(VTE_MAJOR_V).6
-DEB_VTE_V    ?= $(VTE_VERSION)+ios2
+DEB_VTE_V    ?= $(VTE_VERSION)+ios3
 
 vte-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://download.gnome.org/sources/vte/$(VTE_MAJOR_V)/vte-$(VTE_VERSION).tar.xz)

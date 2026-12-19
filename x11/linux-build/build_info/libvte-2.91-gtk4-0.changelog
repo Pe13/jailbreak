@@ -1,0 +1,10 @@
+libvte-2.91-gtk4-0 (0.76.6+ios3) iphoneos-arm64-rootless; urgency=medium
+
+  * fdwalk (patch 0001): list the open descriptors with proc_pidinfo before looking
+    at RLIMIT_NOFILE, and size the buffer from the kernel's own answer. Before, a
+    soft limit of RLIM_INFINITY made every spawn fail with ENFILE and a soft limit
+    of 10240 put an 80 KB array on the forked child's stack. Probe on iOS 16.6:
+    probes-ios-platform/ports-fdwalk.c. Not yet run inside a built vte.
+  * No earlier changelog entries exist for this package (+ios1, +ios2).
+
+ -- Xios <root@localhost>  Sat, 05 Dec 2026 17:10:00 +0100

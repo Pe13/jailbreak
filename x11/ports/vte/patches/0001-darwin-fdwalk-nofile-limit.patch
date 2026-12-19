@@ -1,15 +1,21 @@
 From: Xios Project <xios@localhost>
-Subject: [PATCH] Use the soft NOFILE limit for fdwalk on Darwin
+Subject: [PATCH] Darwin fdwalk: use the soft NOFILE limit, and size the fd list from the kernel
 
 Darwin reports RLIM_INFINITY as the hard limit. fdwalk() then fails with ENFILE before it reaches
 its proc_pidinfo path, so every shell spawn dies with "Too many open files in system".
 
---- a/src/missing.cc
-+++ b/src/missing.cc
+The same applies to a soft limit of RLIM_INFINITY (accepted by setrlimit on iOS), and the proc_pidinfo
+buffer was a stack array of RLIMIT_NOFILE entries (80 KB at the 10240 launchers set, in the forked
+child). Ask proc_pidinfo(PROC_PIDLISTFDS, NULL, 0) for the size first and list the descriptors before
+looking at any limit. Measured on iOS 16.6 (probes-ios-platform/ports-fdwalk.c): the size query works,
+and the list is complete with 1008 descriptors open at soft limits of 256, 10240 and RLIM_INFINITY.
+
+--- a/src/missing.cc	2026-12-05 16:58:47.046279238 +0100
++++ b/src/missing.cc	2026-12-05 16:58:47.053699326 +0100
 @@ -123,6 +123,15 @@
          /* fallback */
  #endif /* __GLIBC__ */
-
+ 
 +#ifdef __APPLE__
 +{
 +        struct rlimit rlim;
@@ -20,5 +26,82 @@ its proc_pidinfo path, so every shell spawn dies with "Too many open files in sy
 +#endif /* __APPLE__ */
 +
  #endif /* HAVE_SYS_RESOURCE_H */
-
+ 
  #if defined(__FreeBSD__) || defined(__NetBSD__) || defined(__OpenBSD__) || defined(__APPLE__)
+@@ -210,15 +219,6 @@
+ 
+ #endif
+ 
+-  auto const open_max = getrlimit_NOFILE_max();
+-  if (open_max == RLIM_INFINITY || open_max > G_MAXINT) {
+-    /* We cannot close infinitely many FDs, but we also must not
+-     * leak any FDs. Return an error.
+-     */
+-    errno = ENFILE;
+-    return -1;
+-  }
+-
+ #if defined(__APPLE__)
+   /* proc_pidinfo isn't documented as async-signal-safe but looking at the implementation
+    * in the darwin tree here:
+@@ -226,29 +226,46 @@
+    * https://opensource.apple.com/source/Libc/Libc-498/darwin/libproc.c.auto.html
+    *
+    * It's just a thin wrapper around a syscall, so it's probably okay.
++   *
++   * Ask the kernel how big the list is instead of sizing the buffer from RLIMIT_NOFILE:
++   * the soft limit may be RLIM_INFINITY (then the limit check below would fail with
++   * ENFILE) or 10240 or more (an 80 KB stack array in the forked child).
+    */
+   {
+-    char buffer[open_max * PROC_PIDLISTFD_SIZE];
+-    ssize_t buffer_size;
+-
+-    buffer_size = proc_pidinfo(getpid(), PROC_PIDLISTFDS, 0, buffer, sizeof(buffer));
++    const int needed = proc_pidinfo(getpid(), PROC_PIDLISTFDS, 0, nullptr, 0);
+ 
+-    if (buffer_size > 0 &&
+-        sizeof(buffer) >= (size_t)buffer_size &&
+-        (buffer_size % PROC_PIDLISTFD_SIZE) == 0)
++    if (needed >= (int)PROC_PIDLISTFD_SIZE && needed <= 65536)
+       {
+-        const struct proc_fdinfo *fd_info = (const struct proc_fdinfo *)buffer;
+-        size_t number_of_fds = (size_t)buffer_size / PROC_PIDLISTFD_SIZE;
+-
+-        for (size_t i = 0; i < number_of_fds; i++)
+-          if ((res = cb(data, fd_info[i].proc_fd)) != 0)
+-            break;
++        const size_t capacity = (size_t)needed / PROC_PIDLISTFD_SIZE;
++        struct proc_fdinfo fd_info[capacity];
++        const ssize_t buffer_size = proc_pidinfo(getpid(), PROC_PIDLISTFDS, 0, fd_info, sizeof(fd_info));
++
++        /* A result that fills the whole array may be truncated: fall through to the loop. */
++        if (buffer_size > 0 &&
++            (size_t)buffer_size < sizeof(fd_info) &&
++            (buffer_size % PROC_PIDLISTFD_SIZE) == 0)
++          {
++            size_t number_of_fds = (size_t)buffer_size / PROC_PIDLISTFD_SIZE;
++
++            for (size_t i = 0; i < number_of_fds; i++)
++              if ((res = cb(data, fd_info[i].proc_fd)) != 0)
++                break;
+ 
+-        return res;
++            return res;
++          }
+       }
+   }
+ #endif
+ 
++  auto const open_max = getrlimit_NOFILE_max();
++  if (open_max == RLIM_INFINITY || open_max > G_MAXINT) {
++    /* We cannot close infinitely many FDs, but we also must not
++     * leak any FDs. Return an error.
++     */
++    errno = ENFILE;
++    return -1;
++  }
++
+   for (fd = 0; fd < int(open_max); fd++)
+       if ((res = cb (data, fd)) != 0)
+           break;
