@@ -35,8 +35,8 @@ ac_add_options --enable-intl-api                     # gjs needs Intl (bundled i
 ac_add_options --enable-shared-js
 
 # --- the cross toolchain (same cctools-port aarch64-apple-darwin) ---
-CC="@CROSS_PREFIX@-clang -target arm64-apple-ios14.0 -isysroot @TARGET_SYSROOT@ -B@CCTOOLS_BIN@"
-CXX="@CROSS_PREFIX@-clang++ -target arm64-apple-ios14.0 -isysroot @TARGET_SYSROOT@ -stdlib=libc++ -B@CCTOOLS_BIN@"
+CC="@CROSS_PREFIX@-clang -target arm64-apple-ios@IPHONEOS_MIN@ -isysroot @TARGET_SYSROOT@ -B@CCTOOLS_BIN@"
+CXX="@CROSS_PREFIX@-clang++ -target arm64-apple-ios@IPHONEOS_MIN@ -isysroot @TARGET_SYSROOT@ -stdlib=libc++ -B@CCTOOLS_BIN@"
 AR="@CROSS_PREFIX@-ar"
 RANLIB="@CROSS_PREFIX@-ranlib"
 STRIP="@CROSS_PREFIX@-strip"
@@ -48,5 +48,5 @@ export HOST_CXX=clang++
 # RUSTFLAGS on whitespace, so the single-string form makes rustc treat the sysroot path as an
 # input filename ("multiple input filenames provided"). Two -Clink-arg keeps -isysroot + path paired.
 export RUSTFLAGS="-Clink-arg=-isysroot -Clink-arg=@TARGET_SYSROOT@"
-export IPHONEOS_DEPLOYMENT_TARGET=14.0
+export IPHONEOS_DEPLOYMENT_TARGET=@IPHONEOS_MIN@
 mk_add_options MOZ_OBJDIR=@MOZ_OBJDIR@

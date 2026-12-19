@@ -10,7 +10,7 @@ endif
 
 SUBPROJECTS   += mozjs-jit
 MOZJSJIT_VERSION := 115.47.0
-DEB_MOZJSJIT_V   ?= $(MOZJSJIT_VERSION)+ios1
+DEB_MOZJSJIT_V   ?= $(MOZJSJIT_VERSION)+ios2
 MOZJSJIT_WORK  := $(BUILD_WORK)/mozjs-jit
 
 mozjs-jit-setup: setup
@@ -28,7 +28,8 @@ mozjs-jit-setup: setup
 	ln -sf $$(command -v $(GNU_HOST_TRIPLE)-ld) $(MOZJSJIT_WORK)/.bin/ld64
 	mkdir -p $(MOZJSJIT_WORK)/build
 	RUST_HOST=$$(rustc -vV 2>/dev/null | sed -n 's/host: //p'); \
-	sed -e 's|@TARGET_SYSROOT@|$(TARGET_SYSROOT)|g' \
+	sed -e 's|@IPHONEOS_MIN@|$(IPHONEOS_DEPLOYMENT_TARGET)|g' \
+	    -e 's|@TARGET_SYSROOT@|$(TARGET_SYSROOT)|g' \
 	    -e 's|@CROSS_PREFIX@|$(GNU_HOST_TRIPLE)|g' \
 	    -e 's|@CCTOOLS_BIN@|$(MOZJSJIT_WORK)/.bin/|g' \
 	    -e 's|@MOZ_OBJDIR@|$(MOZJSJIT_WORK)/obj|g' \
@@ -51,6 +52,7 @@ mozjs-jit: mozjs-jit-setup zlib
 		export PATH="$(MOZJSJIT_WORK)/.bin:$(BUILD_TOOLS):$$PATH"; \
 		export MOZCONFIG=$(MOZJSJIT_WORK)/.mozconfig; \
 		export CRATE_CC_NO_DEFAULTS=1; \
+		export $(MEMO_DEPLOYMENT); \
 		export CARGO_TARGET_AARCH64_APPLE_IOS_LINKER=$(GNU_HOST_TRIPLE)-clang; \
 		export PKG_CONFIG_PATH=$(BUILD_BASE)$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/pkgconfig; \
 		unset CC CXX CPP OBJC OBJCXX LD MAKEFLAGS MFLAGS MAKELEVEL; \
