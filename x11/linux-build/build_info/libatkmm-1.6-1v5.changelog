@@ -1,3 +1,9 @@
+libatkmm-1.6-1v5 (2.28.5+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * 2.28.5 (was 2.28.3): build and documentation changes.
+
+ -- Xios <root@localhost>  Sat, 19 Dec 2026 16:57:15 +0100
+
 libatkmm-1.6-1v5 (2.28.3+ios2) iphoneos-arm64-rootless; urgency=medium
 
   * Built with the shared C++ and linker flags plus the port's own, which

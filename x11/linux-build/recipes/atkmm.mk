@@ -6,8 +6,8 @@ endif
 
 SUBPROJECTS     += atkmm
 ATKMM_MAJOR_V   := 2.28
-ATKMM_VERSION   := $(ATKMM_MAJOR_V).3
-DEB_LIBATKMM_V  ?= $(ATKMM_VERSION)+ios2
+ATKMM_VERSION   := $(ATKMM_MAJOR_V).5
+DEB_LIBATKMM_V  ?= $(ATKMM_VERSION)+ios1
 
 atkmm-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://download.gnome.org/sources/atkmm/$(ATKMM_MAJOR_V)/atkmm-$(ATKMM_VERSION).tar.xz)
