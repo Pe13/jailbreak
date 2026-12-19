@@ -47,7 +47,7 @@ cd /home/pi/repos/Procursus-roothide && make rebuild-<pkg>-package
 - Prefer one fix at the right layer over a per-app workaround. When a problem would recur for future programs, fix the shared seam.
 
 ### Working with the owner
-- The owner answers numbered questions by number, so number them and restate the item being answered. Check which item a short reply refers to before acting on it: "yes to all except 3" once removed the wrong package.
+- The owner answers numbered questions by number, so number them and restate the item being answered. Check which item a short reply refers to before acting on it: "yes to all except 3" once removed the wrong package. Put each question in the handoff file of the track it belongs to. Questions with no such file go in `ROADMAP.md`, "Owner questions outside a track file" (owner, 2026-12-10).
 - Explain jargon plainly and say what a choice means in practice, including whether it fetches a prebuilt or builds from source. Lead with a recommendation.
 - Ask only about decisions that are really the owner's. Test on the device yourself: you have root SSH.
 - The owner often leaves long jobs running overnight. Keep going without them and report in the morning.
@@ -55,7 +55,7 @@ cd /home/pi/repos/Procursus-roothide && make rebuild-<pkg>-package
 - Requests about dependencies are usually bounded: "fix the deps, skipping the noise, no need to check it's all correct" means exactly that.
 
 ### Subagents
-- At most 4 parallel build workers, with a fresh agent per package to keep context small. Subagents report missing host tools to the orchestrator, which asks the owner.
+- At most 4 parallel build workers, with a fresh agent per package to keep context small. Never build two recipes in parallel when one depends on the other or both stage into the same dependency: they share `build_base`, and a parallel kguiaddons and kactivitymanagerd build corrupted kguiaddons' CMake tree (2026-12-06). Subagents report missing host tools to the orchestrator, which asks the owner.
 - The batch build skips these legacy shim targets: `0ad`, `amethyst-ios`, `angle`, `atk`, `babl`, `gegl`, `gexiv2`, `gimp`, `krita-lager`, `libei`, `libreoffice`, `openjdk21`.
 
 ---
@@ -88,9 +88,9 @@ cd /home/pi/repos/Procursus-roothide && make rebuild-<pkg>-package
   - Always use `$(BUILD_TOOLS)/cross-pkg-config` (or `/home/pi/repos/Procursus-roothide/build_tools/cross-pkg-config`) when inspecting target packages.
 - **Clean Rebuilds**:
   - Never manually remove build work or stage directories (`rm -rf $(BUILD_WORK)/<pkg>`).
-  - Always use `make rebuild-<pkg>-package` when re-running a package build.
+  - Always use `make rebuild-<pkg>-package` when re-running a package build, and always after changing a version: a plain `make <pkg>` reuses whatever tree is in `build_work`, which shipped older upstream versions under new version numbers (FIX_STRATEGIES 8.78; `EXTRACT_TAR` now records its tarball and re-extracts on a mismatch, but only for trees extracted since 2026-12-06).
 - **Clean Global Environment**:
-  - Never pollute the host global environment installing files to `~/.local` or similar, everything should be crated inside this repository and synced to the Procursus one with the `bin/sync-procursus.py -> ../x11/tools/sync-procursus.py` script (or by the `x11/linux-build/procursus-common-edits.py` script that the previous script automatically invokes).
+  - Never pollute the host global environment installing files to `~/.local` or similar, everything should be crated inside this repository and synced to the Procursus one with the `bin/sync-procursus.py -> ../x11/tools/sync-procursus.py` script (or by the `x11/linux-build/procursus-common-edits.py` script that the previous script automatically invokes). A file deleted from the jailbreak repo is deleted from Procursus at the next sync, provided the script pushed it there and it hasn't been changed in Procursus since; a changed copy is kept, with a warning (2026-12-06). Before that, a patch whose `x11/ports/<pkg>/patches` folder had become empty stayed in `build_patch/<pkg>`, and DO_PATCH kept applying it.
 
 - **Hand Iteration on a Very Large Package (not the clean workflow)**:
   - The clean workflow is the one above: edit the `.mk`, edit patches under `x11/ports/<pkg>/patches/`, and call `make [rebuild-]<pkg>-package`. That should stay the default, and whatever you find by hand must end up reproducible that way.
@@ -214,18 +214,30 @@ relies on go in the iOS reference wiki (`x11/docs/ios-wiki/`, section 0).
 - `x11/bin/xios-kde-smoke` and `x11/bin/xios-profile-session <preset>` (CPU, logs and a screenshot as an evidence bundle).
 - On the device: `xios-session kde|stop|stop all|app <name>`.
 
+### iOS-level control with `icli` (on the iPad)
+`icli` (package `com.icli.icli`, `/var/jb/usr/bin/icli`, run as root over SSH with `/var/jb/usr/bin` in `PATH`) drives iOS itself, outside any desktop. Use it to test the Xios app's own UI without the owner:
+- `icli screen shot --output /var/jb/var/mobile/tmp/s.jpg`: the real screen (1180x820 **points**), iOS UI, the app's launcher and notifications included. Copy it to the host, look at it, then **delete it on both sides**: it can show the owner's private messages.
+- `icli screen tap <x> <y>` (points, not framebuffer pixels): e.g. attach a desktop by tapping its card on the Desktops launcher.
+- `icli app launch|kill com.max.xios`, `icli clipboard get|set "<text>"`.
+- `icli input hid 7 <usage>` types plain keys into the app. Modifier chords (`icli input key cmd+e`) do not reach the app's GameController path, so Cmd shortcuts still need the owner's keyboard.
+- `icli log syslog --human --seconds N [--process X] [--message-contains T]`: the unified log (see section 14 for the capture-window gotcha). Also shows sandbox denials.
+
+Before asking the owner to look at the screen, take an `icli` screenshot yourself.
+
 ### Screenshot of the running desktop
 ```bash
 ssh root@<ip> 'XDG_RUNTIME_DIR=/var/jb/tmp/xios-kde-runtime WAYLAND_DISPLAY=wayland-0 grim -t png /var/jb/tmp/x.png'
 scp root@<ip>:/var/jb/tmp/x.png <scratch>/x.png
 ```
 Look at the image. A live process doesn't prove a window drew, and a window doesn't prove it's the one you meant.
+- `grim` asks the session's iosc for its frame, so it works with no desktop attached in the app and with the desktop in the background (owner, 2026-12-09; confirm on first use for a preset other than KDE). For other presets and slots, point `XDG_RUNTIME_DIR` at that session's runtime dir and `WAYLAND_DISPLAY` at its iosc socket (see `xios-session-lib.sh`). It shows the desktop only; use `icli screen shot` for the iOS side (the app's launcher, iOS dialogs).
 
 ### Running something inside the KDE session
 ```bash
 R=/var/jb/tmp/xios-kde-runtime
-export XDG_RUNTIME_DIR=$R WAYLAND_DISPLAY=kwin-ios-test QT_QPA_PLATFORM=wayland DBUS_SESSION_BUS_ADDRESS=unix:path=$R/kde-session-bus
+export XDG_RUNTIME_DIR=$R WAYLAND_DISPLAY=kwin-ios-test QT_QPA_PLATFORM=wayland DBUS_SESSION_BUS_ADDRESS=$(cat $R/kde-session-bus)
 ```
+`kde-session-bus` is a file holding the bus address, not the socket.
 `wayland-0` is iosc and `kwin-ios-test` is KWin nested in it. Screenshots go through the first, KDE apps connect to the second. Prefix commands with `export PATH=/var/jb/usr/local/bin:/var/jb/usr/bin:/var/jb/usr/sbin:/var/jb/bin:/var/jb/sbin:$PATH`.
 
 ### Injected input
@@ -244,7 +256,8 @@ parec -d xios.monitor --format=s16le --rate=48000 --channels=2 --raw > mon.raw  
 - **The mic needs about 2.2 s to deliver its first sample** after the first reader opens it. Keep `parec -d xios_mic ... > /dev/null` running and wait 4 s before measuring, or the start of a recording is silent and looks like dropouts.
 - **`rt` uses two streams on purpose.** One PortAudio duplex stream across two PulseAudio devices (a sink and a source) makes the host call back at twice real time (96,000 frames/s), which silently distorts any timing taken from frame counters. Check `frames/s` against 48000 in any new probe.
 - **Ring depth decides the latency, and it changes on every start.** `xios-audiod` stops its RemoteIO unit 5 s after the last audio and, on the next audio, keeps up to 250 ms of start-up backlog that never drains. Read it with `kill -USR1 <xios-audiod pid>` then `tail /var/jb/tmp/xios-audiod.log` (`client 0 ring depth ...`), and quote it with any latency figure. After installing `xios-audio-server`, kill the old `xios-audiod` and run `. /var/jb/etc/profile.d/xios-audio.sh; xios_audio_start`.
-- **The iOS RemoteIO host in PortAudio opens, runs callbacks and is silent** in a plain process (the mic heard nothing); `portaudio` builds without it.
+- **PortAudio's "iOS Audio" host** (RemoteIO, `portaudio +ios3`, patch 0003) plays from a plain process because it activates a mixable `AVAudioSession` per stream; without a session it ran its callbacks and was silent. `xios-audiod` (0.1.10) is mixable too, so both play at once. `audio-probe ios [seconds]` plays a 440 Hz tone through it; `PA_IOS_DEBUG=1` prints the session it got.
+- **While the mic is recording** (`xios_mic`), audio through `xios-audiod` is faint until some process activates a Playback session (seen with 0.1.9 and 0.1.10, 2026-12-05; probably the earpiece route of `xios-mediad`'s PlayAndRecord session). Allow for it in over-the-air tests.
 - **Count frames per render call, not `IOBufferDuration`.** `kill -USR1` the daemon twice and divide the `render_frames` delta by the `render_calls` delta (256 = 5.3 ms, 1024 = 21 ms). While the mic is active the hardware buffer is shared with `xios-mediad` and goes back to 1024. The same dump prints `underruns` (also counted for 100 ms after a stream ends, so diff two dumps taken inside one stream). `rt` pairs each detection with the latest click sent and reports clicks it never heard; the first click after a cold start is normally lost.
 - `rio` (same folder) plays clicks straight through RemoteIO from a plain process, and `audio-probe detect xios_mic` prints when it hears them (same monotonic clock): use the pair to price a route that bypasses PulseAudio.
 - Reference numbers after the 2026-11-15 latency work, 128-frame buffers, 5 ms suggested: sink to `xios.monitor` 6-10 ms; over the air 76 ms median (256/10: 88 ms); 0 underruns in 60 s steady, idle or under 8 CPU burners; direct RemoteIO to mic 40 ms.

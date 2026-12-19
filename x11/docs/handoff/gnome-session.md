@@ -16,7 +16,7 @@ What ships, from the published index:
 | Package | Version | Notes |
 |---|---|---|
 | `xios-gnome` (meta) | 0.1.12 | the flavor; closure below |
-| `gnome-shell` | 46.0+ios3 | atk-bridge disabled, Rsvg and EDS patched out, GDM promisify guard |
+| `gnome-shell` | 46.0+ios5 | atk-bridge on, EDS calendar on, Rsvg patched out, GDM promisify guard |
 | `libmutter-14-0` | 46.0+ios11 | MetaBackendIOS, see mutter.md |
 | `gnome-session` / `gnome-settings-daemon` | 46.0+ios1 | non-systemd build / minimal plugin set |
 | `xios-session-stubs` | 0.2.12 | stubs, `xios-sysintd`, `xios-setsid`, the GNOME launcher |
@@ -79,13 +79,11 @@ Do not gate on `xios.json`: Mutter writes it before the JS UI loads. Read the Sh
 
 - **Pencil, scroll, touch and text input** are covered in [../gnome-touch-ux.md](../gnome-touch-ux.md)
   and mutter.md. The Pencil still drives the pointer, not a tablet tool.
-- **atk-bridge is still off in gnome-shell.** The original reason (ATK 2.38 vs at-spi 2.52) is gone:
-  `libatk1.0-0` is 2.52.0+ios2 now. Re-enabling it means dropping the atk-bridge hunk from
-  `ports/gnome-shell/patches/0001-ios-source-port.patch` and rebuilding the Shell. That is also the
-  prerequisite for GNOME in the AT-SPI to VoiceOver bridge.
-- **Calendar is still patched out.** `evolution-data-server 3.52.4+ios2` is published, but
-  `gnome-shell` is built with `GNOME_SHELL_WITH_EDS=0`. A `WITH_EDS=1` shell build exists in the
-  recipe and has not been shipped.
+- **atk-bridge is on again** (gnome-shell 46.0+ios4, libgtk-3-0 3.24.52+ios3, 2026-12-06): the
+  Shell registers on the D-Bus-activated AT-SPI bus. Details in `port-review/O6.md`.
+- **Calendar uses EDS** (gnome-shell 46.0+ios5, 2026-12-06): the date menu shows
+  evolution-data-server events through `gnome-shell-calendar-server`. Open items (time zone,
+  per-run data homes) in `port-review/O6.md`, question 26.
 - **Unpublished recipe fixes:** `libgnome-desktop` (iso-codes prefix) and `ibus` (rootless
   machine-id) are at `+ios2` in the recipes but the index still serves `+ios1`, so the two log
   warnings below persist until they are rebuilt and published.

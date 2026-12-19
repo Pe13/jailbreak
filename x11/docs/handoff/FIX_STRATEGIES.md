@@ -350,7 +350,7 @@ numbers are unchanged, so a reference like "guide 8.45" in a recipe, patch or do
 - **Strategy**:
   Compile the macOS platform sources, and exclude or guard only the AppKit, FSEvents and ApplicationServices pieces, which the iOS SDK lacks. Link `-framework Foundation -framework CoreFoundation` and `-liconv` explicitly, because iconv is a separate library in the iOS SDK.
 
-### 8.42 Ruby 3.4 Split `erb` Out of Core Ruby (`webkitgtk-modern`)
+### 8.42 Ruby 3.4 Split `erb` Out of Core Ruby (`webkitgtk`, called `webkitgtk-modern` until 2026-12-08)
 - **Symptoms**: `cannot load such file -- erb (LoadError)` from `*.rb` code generators, e.g. WebKit's `GeneratePreferences.rb`.
 - **Root Cause**: On Arch/CachyOS, Ruby 3.4 ships `erb` as a separate package instead of bundling it.
 - **Strategy**:
@@ -519,6 +519,7 @@ numbers are unchanged, so a reference like "guide 8.45" in a recipe, patch or do
 - **Root Cause**: The package restarts the `xios-metal-event-broker` LaunchDaemon. A running compositor registered its GPU fence with the old broker, so the app's fence import fails and the app drops the connection (invariant 10).
 - **Strategy**:
   After installing `iosc`, start a new desktop instead of reattaching the old one. Before installing, check whether the owner has a desktop open.
+  The same happens when the broker dies for any other reason: it was SIGKILLed once (2026-11-24 21:07, launchd status -9, no jetsam report, cause unknown). Not fixed, by the owner's choice (2026-12-03); the fix would be a desktop that registers its fence again with a new broker. Separately, after the app restarts a running desktop shows black until it next repaints.
 
 ### 8.71 The Single-Quoted Block in `run-kde-plasma.sh`
 - **Symptoms**: A KDE desktop starts KWin but no `plasmashell`, `kde-plasma-<slot>.log` doesn't exist, and helpers meant to run as `mobile` run as root. `bash -n` passes.
@@ -557,10 +558,28 @@ numbers are unchanged, so a reference like "guide 8.45" in a recipe, patch or do
   If the caller is ours, start children through libiosexec's exec entry points (`x11/apps/iosc-desktop/src/xios-iosexec.h`, used by `ioscd` and `xios-launcher-sync`; link `-liosexec` with the rpath of 8.44). If the caller is someone else's, as when clang runs `ld`, make the helper a compiled program instead of a script (`swift-toolchain` patch 0001: `xios/ld-wrapper.c` and `xios/tool-wrapper.c`, built in the stage with `ios-clang`). Don't test this from an interactive shell: the shell's own libiosexec hides the failure; start the helper from the real caller, or from a small program that calls `posix_spawn`.
 
 ### 8.77 Configure Fails: KF6WindowSystem "could not be found because dependency X11 could not be found"
-- **Symptoms**: CMake configure of a KDE package stops with `Could NOT find KF6 (missing: ... WindowSystem)` and `KF6WindowSystem could not be found because dependency X11 could not be found`, though `kf6-windowsystem` is built.
-- **Root Cause**: Since `kf6-windowsystem +ios2` (Xwayland support) its CMake package requires X11, and ECM skips X11 lookups on Apple unless `APPLE_FORCE_X11` is set.
+- **Symptoms**: CMake configure of a KDE package stops with `Could NOT find KF6 (missing: ... WindowSystem)` (or `KIO`, which depends on it) and `KF6WindowSystem could not be found because dependency X11 could not be found`, though `kf6-windowsystem` is built.
+- **Root Cause**: `kf6-windowsystem +ios3` builds its X11 half (KWin's Xwayland). Upstream then links `X11::X11` PUBLIC and its installed config runs `find_dependency(X11)`, and ECM disables `find_package(X11)` on Apple unless `APPLE_FORCE_X11` is set.
 - **Strategy**:
-  Pass `-DAPPLE_FORCE_X11=ON -DAPPLE_SUPPRESS_X11_WARNING=ON` in the consumer's CMake call (`xdg-desktop-portal-kde.mk`, `kwin.mk`). It also lets the package's own X11 code compile when it has some: check what that switches on before shipping.
+  Fixed at the source since `kf6-windowsystem +ios4` (owner, 2026-12-06): `ports/kwindowsystem/patches/0001` links X11 PRIVATE and keeps `find_dependency(X11)` for static builds only, so consumers configure as they did before the X11 half. A consumer that uses the X11 API (`kkeyserver_x11.h`, `netwm.h`, `KX11Extras`: kwin, xdg-desktop-portal-kde) passes `-DAPPLE_FORCE_X11=ON -DAPPLE_SUPPRESS_X11_WARNING=ON` and links X11 itself.
+  Don't turn the X11 lookup on for KDE consumers in general (tried 2026-12-06 through `KF6_CMAKE_FLAGS`): each package's own `find_package(X11)` then enables its X11 code (plasma-desktop's pager failed on `xwindowtasksmodel.h`), and the public link put libX11 into a dozen Plasma libraries.
+
+### 8.78 A Package Ships an Older Upstream Version Than Its Recipe: Stale `build_work` Tree
+- **Symptoms**: the deb's version says one upstream release, the program reports an older one (`curl --version` showed `nghttp2/1.61.0` in `libnghttp2-14 1.70.0+ios1`). Found the same way, 2026-12-06: exiv2 (0.28.3 for 0.28.9), gmime (3.2.7 for 3.2.15), libpng16 (1.6.50 for 1.6.59), sqlite3 (3.52.0 for 3.53.4).
+- **Root Cause**: Procursus's `EXTRACT_TAR` extracts only when `$(BUILD_WORK)/<tree>` does not exist. After a version bump, a `make <pkg>` (not `rebuild-`) that reaches setup keeps building the old tree, and PACK labels it with the new version.
+- **Strategy**:
+  `procursus-common-edits.py` (2026-12-06) makes `EXTRACT_TAR` record the tarball name in `<tree>/.xios-source` and wipe and re-extract a tree whose record names another tarball, with a message. `bin/sync-procursus.py` runs the common edits only on its first sync, so after changing `procursus-common-edits.py` run it yourself from the Procursus root (`python3 <jailbreak>/x11/linux-build/procursus-common-edits.py --target iphoneos-arm64-rootless --cfver 1900`), with no build running, since it can rerun setup. A tree extracted before that change has no record and is not checked: rebuild such packages with `make rebuild-<pkg>-package` after any version change, which is the rule anyway (AGENT_GUIDE section 1, Clean Rebuilds). To look for stale trees, compare a sample of files from the tarball with the tree (the 2026-12-06 scan did this for every recipe whose version string was not in its tree's configure, meson.build or CMakeLists.txt).
+
+### 8.79 A Port Needs a Function iOS's libSystem Lacks (`pipe2`, `thrd_create`, `c16rtomb`, `wordexp`, `timer_create`, `reallocarray`, `sem_init`)
+- **Symptoms**: `call to undeclared function 'pipe2'`, `'threads.h' file not found`, `'uchar.h' file not found`, `'wordexp' is unavailable: not available on iOS`, `incomplete type 'struct itimerspec'`, `use of undeclared identifier 'timer_create'`, or `sem_init` failing with ENOSYS at run time.
+- **Root Cause**: These functions are absent from libSystem on iOS 16.6 (fact: `x11/docs/ios-wiki/libsystem-and-frameworks.md`; `reallocarray`, `pthread_mutex_timedlock` and `dup3` also checked absent with `dlsym` on 2026-12-06, `mkostemp` present). A newer SDK doesn't help: the 27.2 SDK declares `pipe2` as `ios(27.0)` and still has no `threads.h` or `uchar.h`.
+- **Strategy**:
+  Use the shared header-only recipe `xios-compat` (owner, question 21, 2026-12-06) instead of a per-port copy. The headers (source `x11/packages/xios-compat/include/xios-compat/`, installed to `<prefix>/include/xios-compat/`, also in the `xios-compat-dev` deb) are `xios-pipe2.h`, `xios-stdlib.h` (reallocarray), `xios-threads.h`, `xios-uchar.h`, `xios-timers.h` (struct itimerspec, timer_t, timer_create...), `xios-wordexp.h`, `xios-semaphore.h`, `xios-socket.h` (`SOCK_CLOEXEC`/`SOCK_NONBLOCK` in `socket()`/`socketpair()`, `accept4`; from 1.1.0), `xios-memfd.h` (`memfd_create` on `shm_open`: sizes once, `MAP_SHARED` only; from 1.1.0) and the umbrella `xios-compat.h` (all but the semaphore, socket and memfd ones, which are opt-in). Each is `static inline` (nothing to link), defines `xios_<name>` plus a macro for the standard name after including the real header, and turns itself off on non-Apple targets, with `XIOS_COMPAT_NATIVE_<X>`, and for `pipe2` at an iOS 27 deployment target. In a recipe:
+  1. Add `xios-compat` to the build rule's prerequisites.
+  2. Force-include only what the port needs, with the full path from the recipe variable `XIOS_COMPAT_INC`: meson `c_args = ['-include', '$(XIOS_COMPAT_INC)/xios-pipe2.h', ...]`, autotools/CMake `CFLAGS="$(CFLAGS) -include $(XIOS_COMPAT_INC)/xios-pipe2.h"`.
+  3. If the sources `#include <threads.h>` or `<uchar.h>`, add `-I$(XIOS_COMPAT_INC)/std` instead of patching the includes.
+  4. Take the port's own copy out of its patch series (or recipe), bump, rebuild, and list the now unused tracked file for the owner to delete. Check with `nm -u` that the binary imports none of the shimmed names.
+  Models: `grim.mk` (wordexp only) and `fuzzel.mk` (threads, uchar, pipe2, timers, semaphore, reallocarray). Things to know: `xios-semaphore.h` renames `sem_t`, so a file that also uses `sem_open` must not include it; the emulated `pipe2` sets `O_CLOEXEC` after `pipe()` (not atomic); `xios-wordexp.h` never runs commands (`$(...)` gives `WRDE_CMDSUB`); `mtx_timedlock` polls. A shim missing from the set (byteswap, ...) goes into xios-compat with a test in `x11/packages/xios-compat/tests/` (run `build-tests.sh`, then the binary on the iPad) rather than into another port.
 
 ### 8.80 A Program's Own Commands Do Nothing: `popen()` or a Built-In `/bin/sh`
 - **Symptoms**: a program works until it runs a command itself: a pipe, filter, pager, compressor or `!cmd` gives empty output, often with no error, or fails with `No such file or directory`. Seen with `tar --zstd`, gawk's pipes, `zless`, sed's `e`, m4's `syscmd`, Python's `shell=True`, and nano and vi with `$SHELL` unset.

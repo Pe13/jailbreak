@@ -18,7 +18,16 @@ Thunar runs as a Wayland client in classic iosc and as a native iPad window
 desktop caches and creates the native launcher. In native mode each window has
 its own canvas, so a global compositor screencopy can't cross-check it.
 
-Not built: `libwnck3`, `garcon`, `xfwm4`, `xfdesktop`, `xfce4-panel`,
+Update 2026-12-06 (port review S5): the Procursus build tree has `+ios1` debs for every
+component listed below as not built (`libwnck3`, `garcon`, `xfwm4`, `xfdesktop4`, `xfce4-panel`,
+`xfce4-session`, `xfce4-settings`, `xfce4-appfinder`); none is published or installed on the iPad.
+Eight of those recipes pack their files under
+`/jb/...` instead of `/var/jb/...` (`cp -a $(BUILD_STAGE)/<pkg>/$(MEMO_PREFIX) $(BUILD_DIST)/<pkg>/`
+copies the directory `jb` itself); only `xfce4-session` is fixed so far (`+ios2`). The published
+`thunar` and `libexo-2-0` are `+ios2`, ahead of the recipes' old `+ios1` (now `+ios3`).
+`xfce4-session` also calls `/var/jb/usr/bin/iceauth`, which no package ships.
+
+Not built (as of 2026-10-25): `libwnck3`, `garcon`, `xfwm4`, `xfdesktop`, `xfce4-panel`,
 `xfce4-session`, `xfce4-settings`, `xfce4-appfinder`. The control-only `xfce4`
 metapackage in `packages/xfce4/` depends on all of them, so it is not
 installable yet and must not be published until they exist.

@@ -246,7 +246,7 @@ linux-build/
     xios/{xios_surface.c,xios_surface.h}       # compositor/app IOSurface glue
   ../ports/<pkg>/patches/                      # quilt series per upstream source
   recipes/*.mk      # new Procursus package makefiles (fribidi.mk, …)
-  recipes-ladybird/ # the Ladybird lane's recipes, kept separate
+  recipes-ladybird/ # legacy UIKit Ladybird app patch sets only (its recipes moved to recipes/)
   audio/, media/    # sources for the CoreAudio and media daemons
   tools/            # helpers: minos stamping, Mach-O weakening, KF6 recipe gen, audits
   vapi/             # hand-written Vala bindings for libs Procursus doesn't ship vapi for

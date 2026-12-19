@@ -51,13 +51,15 @@ picks and switches them.
 | `polish.md` | Rotation, volume, dark mode, brightness, haptics, clipboard and audio landed. Open: physical checks (UIKit clipboard leg, VoiceOver gestures) and camera. |
 | `wayland-apps.md` | First app wave all published and smoke-tested in iosc; the imv wrapper still prefers X11. |
 | `wayland-extra-apps.md` | Second wave all published and smoke-tested; waybar is a minimal build, Transmission's GTK client is not built. |
-| `geary-webkitgtk.md` | WebKitGTK 2.44.4 and Geary 46 published on an end-of-life engine, with security notices. The multiprocess WebKit smoke is still open. |
+| `geary-webkitgtk.md` | WebKitGTK and Geary 46. History of the 2.44.4 engine and the move to 2.54 (recipe `webkitgtk`, called `webkitgtk-modern` until 2026-12-08, when the 2.44 recipe was deleted). |
 | `firefox.md` | Desktop Firefox (GTK3, Wayland only) at the latest release, `161.0+ios2` runs on the iPad (KDE); GPU WebRender and WebGL from `+ios3`; YouTube smooth with VP9 (AV1 off from `+ios4`). |
 | `ipad-toolchain-issues.md` | Problems met building on the iPad with the packaged toolchain (R28, CERN ROOT): cause, workaround, where a package fix would go. |
 | `games.md` | OpenTTD, Warzone 2100 and Crispy Doom run on the device; Wesnoth has never run there; 0 A.D. dropped. Nothing published. |
 | `openjdk.md` | Headless OpenJDK 21.0.12+ios1 published and working on the device. AWT `+ios2` builds unpublished (the rootful `+rootful1` repackage was dropped). |
 | `amethyst-minecraft.md` | Host build only; unpublished; never run on the device. |
 | `xfce.md` | Only Thunar and its libraries are published. There is no XFCE session. |
+| `keyboard.md` | Hardware keyboard: desktops to follow the iOS keyboards (approved, not started); KeyRemap, a TrollStore app remapping keys through iOS's own Modifier Keys setting (0.1.0 works); Fn layer under study. |
+| `niri-noctalia.md` | ROADMAP R29, in construction: niri compositor + Noctalia v5 shell (native C++, no Qt/Quickshell) as a third desktop. |
 | `audit-2026-10-01.md` | The audit's rebuild wave shipped. Still unbumped: waybar, angle, basu, kf6-i18n, KitchenHub, KioskMode, XiosPrefs. Open decisions listed. |
 | `loose-ends-audit.md` | Intentional shims (do not "fix" them), remaining port work, and physical checks no one has recorded. |
 

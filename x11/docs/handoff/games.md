@@ -50,8 +50,8 @@ Open:
   does, and `libsdl2-2.0-0` has Procursus reverse dependencies (`ffmpeg`,
   `libavdevice59`, and `powder`, a UIKit SDL app). Publishing under that name
   would replace theirs repo-wide, the same shape as the openssl incident. It
-  installs to `/var/jb/usr/lib/xios-sdl2` and the game wrappers reach it with
-  `DYLD_LIBRARY_PATH`. I proved it by removing `libsdl2-2.0-0` from the iPad and
+  installs to `/var/jb/usr/lib/xios-sdl2` and the games reach it through an rpath
+  (`-Wl,-rpath,/var/jb/usr/lib/xios-sdl2`); the wrappers no longer set `DYLD_LIBRARY_PATH`. I proved it by removing `libsdl2-2.0-0` from the iPad and
   watching OpenTTD still reach its menu. Do not add a `libsdl2-2.0-0` waiver to
   `bin/lib/shadow-waivers.json`.
 - SDL3 (`libsdl3-0 3.2.30+ios2`) needs none of this; Procursus ships no SDL3.
@@ -71,7 +71,8 @@ Open:
 
 The compatibility series applies cleanly to a pristine 15.3 tree: Unix-SDL on
 Darwin, Clang 14 aggregate/template fixes, the Xios locale and desktop-media
-paths, and `SDL_SetMainReady()` for the non-`SDL_main` entry point. With
+paths. (`SDL_SetMainReady()` is no longer needed: xios-sdl2 +ios6 patch 0007 starts with main
+ready on this target, so no game carries its own patch for it.) With
 `openttd-opengfx` installed it goes straight to the real main menu, and an
 injected click dismissed the first-run survey while the demo world kept
 moving, so the frame is live. A slot that refuses input is a stale slot:

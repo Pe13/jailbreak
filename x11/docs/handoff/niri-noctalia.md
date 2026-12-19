@@ -531,6 +531,12 @@ To see what else is in the way, the tree was compiled once at `-miphoneos-versio
   clock widget, time format, calendar). The libc++ 23 headers are configured without the tz
   database, and iOS 16's libc++ has none. Plan: a small helper in a port patch on
   `localtime_r`/`tzset` (current zone) and `TZ`-scoped conversions for named zones.
+  **Dropped in 5.6.0+ios7 (2026-12-13):** noctalia now uses libc++'s own time zone database
+  (`libc++experimental1`, `-fexperimental-library`; `ipad-toolchain-issues.md` T14), with the
+  libc++ 23 headers of `cxx-modern-libcxx.mk` turned on for it (`setup-webkit-libcxx.sh`). The
+  one Darwin fix 0003 also carried (`tm_zone` is `char *`) is patch 0012. Tested on the iPad: a
+  niri slot started over ssh, Noctalia's bar clock showed the local time (06:49 CET, same as
+  `date`), the control center opened; no tz errors in the session log.
 - The generic shims (owner answer 6): `SOCK_CLOEXEC`/`SOCK_NONBLOCK`/`accept4` (about 20 sites;
   `xios-socket.h`), `pipe2` (`xios-pipe2.h`), `MFD_CLOEXEC`/`memfd_create` (`xios-memfd.h`), all
   force-included as for PipeWire.
@@ -586,7 +592,7 @@ in CFLAGS/CXXFLAGS/CPPFLAGS/LDFLAGS); control `Depends: firmware (>= 16.3)`. xio
 |---|---|
 | 0001 | meson on Darwin: `features.h` probe, no `-lc++experimental`/`-fexperimental-library`, `-dead_strip`, `libinotify` dependency outside Linux |
 | 0002 | float `from_chars` through `lib/util/float_from_chars.h` (`strtod_l` etc. in the C locale) at the six float sites. `std::print` needs nothing: libc++ 23's `<print>` is header-only on POSIX (no `__is_posix_terminal`) |
-| 0003 | `src/time/tz_compat.h`: `current_zone`/`locate_zone`/`time_zone`/`choose` on `localtime_r`/`mktime` with `TZ` set per named zone, where libc++ has no tz database |
+| 0003 | *Dropped in +ios7* (kept in the directory, out of the series): `src/time/tz_compat.h`, `current_zone`/`locate_zone`/`time_zone`/`choose` on `localtime_r`/`mktime`; libc++'s time zone database replaces it (see the time zone note above) |
 | 0004 | per-file Darwin fixes (rfkill compiled out, statx -> `st_birthtimespec`, `st_mtimespec`, `environ`, `CLOCK_MONOTONIC`, statfs/FUSE, `malloc.h`, PAM SIGPIPE via `F_SETNOSIGPIPE`, pixel streams off: no AF_UNIX SOCK_SEQPACKET, epoll-shim macro clash with `ofstream::write/close`) |
 | 0005 | `Inotify` class: on non-Linux, IN_CLOSE_WRITE watches also watch IN_MODIFY and get it reported as IN_CLOSE_WRITE |
 
@@ -1660,6 +1666,7 @@ on both sides. Owner answer 42: keep ffmpegthumbnailer as a Recommends of luciol
 | luciole | 1.1.0+ios4 | patch 0005: PDF title and author in the preview pane's Details; patch 0006: the icon fix |
 | com.max.xios | 0.2.2+ios36 | Desktop Scale note and GNOME's restart row say which whole scale GNOME uses |
 | noctalia | 5.6.0+ios5, then +ios6 | patch 0010: `NOCTALIA_ICON_THEME`; patch 0011: no inotify watch per icon directory on Darwin |
+| noctalia | 5.6.0+ios7 (2026-12-13) | libc++'s time zone database (`libc++experimental1`) instead of patch 0003, dropped; patch 0012: Darwin `tm_zone` |
 | xios-session | 1.0.86-50, -51 | niri session: Noctalia on KDE's icon theme (-50); soft open-files limit 4096 (-51) |
 | libnm0, libnm-dev | 1.58.1+ios1 (new) | NetworkManager's client library alone, ported to Darwin (recipe `networkmanager.mk`) |
 
@@ -1972,10 +1979,10 @@ against `Cargo.lock`), like niri's release tarball but without one to download.
 Tested on the iPad, niri slot: a scratch build, then the installed deb launched by
 `niri msg action spawn -- alacritty`: window with client-side title bar, `Using EGL 1.5`,
 `ANGLE Metal Renderer: Apple M1 GPU`, GLES 3.0 context with the GLES 2 renderer, `iosc_egl: window
-surface ... 3 IOSurface buffers`, zsh starts and draws (fastfetch output). **Not tested:**
-keyboard input (iosc-input-test into the detached slot reached neither alacritty nor foot, and
-the owner was using the iPad, so I did not attach the desktop), the clipboard, URL hints (no
-`xdg-open` on the iPad), resizing, the KDE desktop. The alacritty window I started is still
+surface ... 3 IOSurface buffers`, zsh starts and draws (fastfetch output). **Keyboard input
+works** (owner, 2026-12-11, with the desktop attached in the app). iosc-input-test into the
+detached slot reached neither alacritty nor foot, so injected keys need the desktop attached.
+**Not tested:** the clipboard, URL hints (no `xdg-open` on the iPad), resizing, the KDE desktop. The alacritty window I started is still
 open in the niri slot (pid 18242 at the time).
 
 Side effect: niri's Mod+Return list puts alacritty before foot, so with alacritty installed it

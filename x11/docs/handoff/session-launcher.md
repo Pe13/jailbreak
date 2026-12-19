@@ -27,8 +27,10 @@ design is `docs/xios-v2-design.md`.
 - With `xios-x11` installed, the iosc preset starts Xwayland (rootless, under iosc's XWM)
   and `xios-session app` hands clients `DISPLAY` plus `GDK_BACKEND=wayland,x11`. Device
   proof and the XWM itself are in `iosc-compositor.md`.
-- The app asks ioscd's `PRESETS` verb (0.1.14, below) and falls back to its own file check; it
-  does not yet send appearance changes to every slot's sysintd (M1 work, see
+- The app builds its desktop list from ioscd's `PRESETS\tall` (`xios-session presets --all`,
+  xios-launcher-tools 0.1.15-12, xios-session 1.0.86-43, com.max.xios 0.2.2+ios31, tested on the
+  iPad 2026-12-09, see `niri-noctalia.md` "Session 5"); no fallback, a failure shows as a broken
+  list. The older notes below about the file-check fallback are history. It does not yet send appearance changes to every slot's sysintd (M1 work, see
   `docs/xios-v2-design.md`). The `mutter` preset (raw mutter, flat stage) was removed
   2026-11-14: nothing shipped its binary and GNOME has its own mutter.
 
