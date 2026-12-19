@@ -37,11 +37,11 @@ final class SessionManager {
     /// it is kept until we go home, then dropped.
     private var snapshotSlots = Set<String>()
 
-    /// Which presets can start (see PresetAvailability). Unknown until the first
-    /// answer, and unknown offers everything.
-    private(set) var presetAvailability = PresetAvailability.unknown
-    /// The New Desktop sheet listens: the installed-preset answer changed.
-    var onPresetAvailabilityChanged: (() -> Void)?
+    /// The desktop presets, from xios-session (see PresetAvailability.swift).
+    /// Nothing is offered until it loads, and nothing when it is broken.
+    private(set) var presetList = PresetList.loading
+    /// The New Desktop sheet and Settings listen: the listing changed.
+    var onPresetListChanged: (() -> Void)?
 
     /// The launcher listens: the set of sessions (or any card's content) changed.
     var onSessionsChanged: (() -> Void)?
@@ -70,38 +70,43 @@ final class SessionManager {
             self?.startFailed(slot: slot, preset: preset, why)
         }
         registry.start()
-        refreshPresetAvailability()
+        refreshPresetList()
     }
 
     // MARK: installed presets
 
-    /// Ask which presets are installed: ioscd's PRESETS first (it runs
-    /// `xios-session presets`), else the same checks on the files directly, else
-    /// unknown (offer everything; xios-session's preflight then refuses a missing
-    /// flavor and its words are shown).
-    func refreshPresetAvailability() {
-        IOSCDClient.shared.presets { [weak self] fromIOSCD in
-            if let fromIOSCD {
-                self?.setPresetAvailability(PresetAvailability(installed: fromIOSCD, source: .ioscd))
-                return
-            }
-            let jb = XiosRuntimePaths.jbroot
-            DispatchQueue.global(qos: .userInitiated).async {
-                let probed = PresetProbe.installed(jb: jb)
-                DispatchQueue.main.async {
-                    self?.setPresetAvailability(
-                        probed.map { PresetAvailability(installed: $0, source: .files) } ?? .unknown)
+    /// Ask xios-session, through ioscd, for every preset and whether it can
+    /// start. No fallback: a failure is shown as a broken list with its reason.
+    func refreshPresetList() {
+        IOSCDClient.shared.presets { [weak self] result in
+            DispatchQueue.main.async {
+                switch result {
+                case .success(let entries): self?.setPresetList(.loaded(entries))
+                case .failure(let error): self?.setPresetList(.broken(error.message))
                 }
             }
         }
     }
 
-    private func setPresetAvailability(_ value: PresetAvailability) {
-        guard value != presetAvailability else { return }
-        presetAvailability = value
-        let list = value.installed.map { $0.sorted().joined(separator: " ") } ?? "(all offered)"
-        StatusWriter.shared.write("xios-presets.txt", "source=\(value.source.rawValue) installed=\(list)\n")
-        onPresetAvailabilityChanged?()
+    private func setPresetList(_ value: PresetList) {
+        guard value != presetList else { return }
+        presetList = value
+        var titles: [String: String] = [:]
+        for e in value.entries { titles[e.id] = e.title }
+        DesktopCatalog.listedTitles = titles
+        let report: String
+        switch value {
+        case .loading: report = "state=loading\n"
+        case .broken(let why):
+            report = "state=broken error=\(why)\n"
+            NSLog("XIOS desktop list broken: %@", why)
+        case .loaded(let entries):
+            report = "state=loaded\n" + entries.map {
+                "\($0.id) \($0.installed ? "installed" : "missing") kind=\($0.kind.rawValue) install=\($0.install)"
+            }.joined(separator: "\n") + "\n"
+        }
+        StatusWriter.shared.write("xios-presets.txt", report)
+        onPresetListChanged?()
     }
 
     var sessions: [SessionConnection] {
@@ -301,7 +306,7 @@ final class SessionManager {
         renderer?.syncUpscaler()      // rebuild the pass backgrounding released
         if wasBackgrounded || !hasSnapshot { registry.start() }
         // A flavor may have been installed or removed in Sileo meanwhile.
-        if wasBackgrounded { refreshPresetAvailability() }
+        if wasBackgrounded { refreshPresetList() }
         if let presented, !presented.isAttached {
             // Black first: the layer still holds the last frame from before the
             // background, and the desktop may have changed since.
@@ -353,8 +358,15 @@ final class SessionManager {
         onSessionsChanged?()
     }
 
-    func handleSysIntEvent(_ event: SysIntLink.Event) {
-        SystemIntegration.shared.handle(event)
+    /// Desktop requests reach the iPad only from the presented desktop's own link: a
+    /// batch drained just before that desktop was detached, or from a connection that
+    /// is not (or no longer) presented, is dropped (owner rule, 2026-12-09).
+    func handleSysIntEvent(_ event: SysIntLink.Event, from c: SessionConnection?) {
+        guard let c, c === presented, let link = c.sysint else {
+            NSLog("XIOS dropped desktop request from a desktop that is not presented")
+            return
+        }
+        SystemIntegration.shared.handle(event, from: link)
     }
 
     // MARK: desktop lifecycle (ioscd)

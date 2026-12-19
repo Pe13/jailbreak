@@ -198,21 +198,23 @@ struct DesktopPreset: Equatable {
 }
 
 enum DesktopCatalog {
-    /// The three desktops the New Desktop card offers.
-    static let primary: [DesktopPreset] = [
+    /// How the app draws a preset it knows: a title, a line of detail, a symbol
+    /// and the measured memory. Decoration only: which presets exist, which can
+    /// start and what installs them come from xios-session (PresetList). A preset
+    /// not named here is shown with xios-session's title and a generic symbol.
+    static let known: [DesktopPreset] = [
         DesktopPreset(preset: "kde", title: "KDE Plasma",
                       detail: "KWin and the Plasma desktop shell",
                       symbol: "sparkles.rectangle.stack", memory: "about 600-650 MB"),
         DesktopPreset(preset: "gnome", title: "GNOME",
                       detail: "GNOME Shell session",
                       symbol: "circle.grid.cross", memory: nil),
+        DesktopPreset(preset: "niri", title: "niri",
+                      detail: "Scrolling tiling compositor with the Noctalia shell",
+                      symbol: "rectangle.split.3x1", memory: nil),
         DesktopPreset(preset: "iosc", title: "Shell",
                       detail: "iosc shell, dock and wallpaper",
                       symbol: "rectangle.on.rectangle", memory: "about 190 MB"),
-    ]
-
-    /// Reachable only from Settings > Developer.
-    static let developer: [DesktopPreset] = [
         DesktopPreset(preset: "kde-nano", title: "Plasma Nano",
                       detail: "KWin and the nano shell",
                       symbol: "rectangle.grid.1x2", memory: nil),
@@ -221,10 +223,35 @@ enum DesktopCatalog {
                       symbol: "ipad", memory: nil),
     ]
 
-    static var all: [DesktopPreset] { primary + developer }
+    /// Titles from the latest listing, for presets the app has no decoration for.
+    /// Written on main, read from the registry's queue too.
+    private static let titlesLock = NSLock()
+    private static var _listedTitles: [String: String] = [:]
+    static var listedTitles: [String: String] {
+        get { titlesLock.lock(); defer { titlesLock.unlock() }; return _listedTitles }
+        set { titlesLock.lock(); _listedTitles = newValue; titlesLock.unlock() }
+    }
+
+    /// The card for a listed preset: the app's decoration when it has one,
+    /// otherwise xios-session's title.
+    static func card(for entry: PresetEntry) -> DesktopPreset {
+        known.first { $0.preset == entry.id }
+            ?? DesktopPreset(preset: entry.id, title: entry.title, detail: "\(entry.title) desktop",
+                             symbol: "macwindow", memory: nil)
+    }
+
+    /// Listing order, except that presets the app decorates come first in the
+    /// order of `known` (KDE stays the default pick).
+    static func ordered(_ entries: [PresetEntry]) -> [PresetEntry] {
+        func rank(_ e: PresetEntry) -> Int { known.firstIndex { $0.preset == e.id } ?? known.count }
+        return entries.enumerated().sorted {
+            (rank($0.element), $0.offset) < (rank($1.element), $1.offset)
+        }.map(\.element)
+    }
 
     static func label(for preset: String) -> String {
-        if let known = all.first(where: { $0.preset == preset }) { return known.title }
+        if let known = known.first(where: { $0.preset == preset }) { return known.title }
+        if let listed = listedTitles[preset] { return listed }
         return preset.isEmpty ? "Desktop" : preset
     }
 

@@ -58,4 +58,9 @@ int sysint_poll_volume_set(sysint_link_t *h, unsigned *v16);
 // into a one-slot stash rather than discarding them. Call both every poll.
 int sysint_poll_brightness_set(sysint_link_t *h, unsigned *v16);
 
+// 1 once after each (re)connect of the sysintd link, else 0. Also drives the
+// lazy connect. The owner sends the iPad volume it reads at that moment: a value
+// stored before the connect may be stale, so the C side never replays volume.
+int sysint_poll_connected(sysint_link_t *h);
+
 #endif

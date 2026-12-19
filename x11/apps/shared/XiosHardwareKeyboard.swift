@@ -22,6 +22,9 @@ final class XiosHardwareKeyboard {
     private var pressed: [Int: UInt32] = [:]
     private var modifiers: UInt32 = 0
     private var lastPhysicalTransition = Date.distantPast
+    /// SpringBoard took the held Super for a system chord (Cmd+Tab): its release is
+    /// not a tap.
+    private var superTakenBySystem = false
 
     var isConnected: Bool { GCKeyboard.coalesced != nil }
     /// A physical keyboard came or went, for UI that depends on one being there.
@@ -45,7 +48,9 @@ final class XiosHardwareKeyboard {
         })
         observers.append(center.addObserver(
             forName: UIApplication.willResignActiveNotification, object: nil, queue: .main
-        ) { [weak self] _ in self?.releaseAll() })
+        ) { [weak self] _ in
+            self?.releaseAll()
+        })
         attach()
         observeForwardedChords()
     }
@@ -58,6 +63,9 @@ final class XiosHardwareKeyboard {
     private static let forwardedChords: [(notification: String, hid: Int)] = [
         ("com.max.xios.cmd-q", 0x14),   // Q
         ("com.max.xios.cmd-h", 0x0b),   // H
+        // Cmd+Tab and Cmd+Space when Settings > Xios sends them to the desktop.
+        ("com.max.xios.cmd-tab", 0x2b),     // Tab
+        ("com.max.xios.cmd-space", 0x2c),   // Space
     ]
 
     private func observeForwardedChords() {
@@ -75,6 +83,24 @@ final class XiosHardwareKeyboard {
                 },
                 chord.notification as CFString, nil, .deliverImmediately)
         }
+        CFNotificationCenterAddObserver(
+            CFNotificationCenterGetDarwinNotifyCenter(),
+            Unmanaged.passUnretained(self).toOpaque(),
+            { _, observer, _, _, _ in
+                guard let observer else { return }
+                let keyboard = Unmanaged<XiosHardwareKeyboard>.fromOpaque(observer).takeUnretainedValue()
+                DispatchQueue.main.async { keyboard.systemTookSuper() }
+            },
+            Self.commandTakenNotification as CFString, nil, .deliverImmediately)
+    }
+
+    /// Posted by XiosCmdQ when iPadOS takes a Cmd chord over Xios (Cmd+Tab, Cmd+Space
+    /// left to the system): backboardd keeps the second key, so the desktop would see
+    /// Cmd go down and up alone.
+    static let commandTakenNotification = "com.max.xios.cmd-taken"
+
+    private func systemTookSuper() {
+        if modifiers & Self.superKey != 0 { superTakenBySystem = true }
     }
 
     /// Send the key to the desktop while Cmd is held, as if iPadOS had delivered it.
@@ -126,8 +152,10 @@ final class XiosHardwareKeyboard {
 
     private func transition(hid: Int, down: Bool) {
         guard let keysym = Self.keysym(forHID: hid) else { return }
+        let isSuper = Self.depressedModifierBit(forHID: hid) == Self.superKey
         if down {
             guard pressed[hid] == nil else { return }
+            if isSuper && modifiers & Self.superKey == 0 { superTakenBySystem = false }
             if hid == 0x39 { modifiers ^= Self.capsLock }
             if hid == 0x53 { modifiers ^= Self.numLock }
             if let bit = Self.depressedModifierBit(forHID: hid) { modifiers |= bit }
@@ -135,12 +163,39 @@ final class XiosHardwareKeyboard {
         } else {
             guard pressed.removeValue(forKey: hid) != nil else { return }
             if let bit = Self.depressedModifierBit(forHID: hid) { modifiers &= ~bit }
+            if isSuper {
+                // Cmd+Tab: iPadOS keeps the Tab and delivers the Cmd release to us
+                // while its switcher is up; the app resigns only later (over 250 ms,
+                // measured 2026-12-05). Cmd+Space is the same. Sent bare, the release
+                // would be a lone Meta tap and open the desktop's launcher. XiosCmdQ
+                // warns us at the Tab or Space (systemTookSuper), so mask it. A real Meta tap goes out at once:
+                // holding it back delays the launcher and loses the first key typed.
+                if superTakenBySystem && modifiers & Self.superKey == 0 {
+                    superTakenBySystem = false
+                    handler?(Self.maskKeysym, true, modifiers | Self.superKey)
+                    handler?(Self.maskKeysym, false, modifiers | Self.superKey)
+                }
+            }
         }
         lastPhysicalTransition = Date()
         handler?(keysym, down, modifiers)
     }
 
+    /// F24: bound to nothing in KDE or GNOME. The US keymap gives its key no symbol,
+    /// so it needs iosc 0.9.54-25, which sends it as evdev KEY_F24 anyway.
+    private static let maskKeysym: UInt32 = 0xffd5
+
     private func releaseAll() {
+        // A Super press followed by its release with no key in between is a tap, which
+        // opens the launcher (KWin's modifier-only shortcut, GNOME's overlay key). Here
+        // the release only means the app lost the keyboard: iPadOS keeps the Tab of
+        // Cmd+Tab, so the desktop saw Cmd go down and nothing else. Tap an unbound key
+        // while Super is still down so the release can't count as a tap, as Windows
+        // does with its menu mask key.
+        if modifiers & Self.superKey != 0, handler != nil {
+            handler?(Self.maskKeysym, true, modifiers)
+            handler?(Self.maskKeysym, false, modifiers)
+        }
         // Release ordinary keys while their chord modifiers are still active,
         // then release modifiers. This avoids a lost focus/background edge
         // leaving Ctrl, Alt, or a mouse-look movement key stuck on the desktop.

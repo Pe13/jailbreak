@@ -11,6 +11,8 @@ final class SysIntLink {
         case haptic(UInt32)
         case volume(UInt32)
         case brightness(UInt32)
+        /// The sysintd link has just (re)connected: send it the current volume.
+        case connected
     }
 
     private static let queue = DispatchQueue(label: "com.max.xios.sysint", qos: .userInitiated)
@@ -68,6 +70,7 @@ final class SysIntLink {
         guard !closed, let h = handle else { return }
         var events: [Event] = []
         var v: UInt32 = 0
+        if sysint_poll_connected(h) == 1 { events.append(.connected) }
         var n = 0
         while n < Self.maxEventsPerPoll, sysint_poll_haptic(h, &v) == 1 {
             events.append(.haptic(v)); n += 1

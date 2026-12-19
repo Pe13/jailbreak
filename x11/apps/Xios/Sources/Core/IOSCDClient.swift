@@ -87,12 +87,15 @@ final class IOSCDClient {
         }
     }
 
-    /// The installed presets, from ioscd's PRESETS (`xios-session presets` run as
-    /// root). nil when ioscd cannot say: no such verb on this ioscd, an error, or no
-    /// daemon at all.
-    func presets(completion: @escaping (Set<String>?) -> Void) {
-        requestLines(PresetProbe.requestLine, timeout: 5.0) { result in
-            completion((try? result.get()).flatMap(PresetProbe.parseIOSCD))
+    /// Every desktop preset and whether it can start, from ioscd's PRESETS\tall
+    /// (`xios-session presets --all` run as root). A failure says why.
+    func presets(completion: @escaping (Result<[PresetEntry], PresetListingError>) -> Void) {
+        requestLines(PresetListing.requestLine, timeout: 5.0) { result in
+            switch result {
+            case .success(let lines): completion(PresetListing.parse(lines))
+            case .failure(let failure):
+                completion(.failure(.init("cannot ask ioscd: \(failure.description)")))
+            }
         }
     }
 

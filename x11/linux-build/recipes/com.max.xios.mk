@@ -8,7 +8,7 @@ endif
 # Editing Shaders.metal fails this build, because the pinned metallib would no longer match it.
 
 SUBPROJECTS          += com.max.xios
-DEB_COM_MAX_XIOS_V   ?= 0.2.2+ios24
+DEB_COM_MAX_XIOS_V   ?= 0.2.2+ios39
 COM_MAX_XIOS_DEB     := com.max.xios_0.2.2_iphoneos-arm64.deb
 COM_MAX_XIOS_SHA256  := 4d72517188873e2f55e4cd2772e84be06ba146a682619147b4560fe6e39d4f0d
 COM_MAX_XIOS_SHADERS := e742e49c565eca0cf3a77eb2140135ae2f0262973dc66e09b196fbfc6607ba1c
@@ -56,6 +56,7 @@ endif
 
 # The SpringBoard tweak that gives the desktop Cmd+Q and Cmd+H is built with the app. Only its build rule is a
 # prerequisite, not its -package rule (the .deb is made by its own target, which .xios_targets.txt lists).
+# iosc 0.9.54-25 delivers the F24 key the app taps to mask a Cmd release after Cmd+Tab.
 com.max.xios-package: com.max.xios com.max.xioscmdq
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://repo.maxleiter.com/debs/$(COM_MAX_XIOS_DEB))
 	echo "$(COM_MAX_XIOS_SHA256)  $(BUILD_SOURCE)/$(COM_MAX_XIOS_DEB)" | sha256sum -c -
@@ -63,7 +64,8 @@ com.max.xios-package: com.max.xios com.max.xioscmdq
 	rm -rf $(BUILD_DIST)/com.max.xios-repack
 	dpkg-deb -R $(BUILD_SOURCE)/$(COM_MAX_XIOS_DEB) $(BUILD_DIST)/com.max.xios-repack
 	sed -i -e 's/^Version: .*/Version: $(DEB_COM_MAX_XIOS_V)/' \
-		-e 's/^Depends: \(.*\)$$/Depends: \1, xios-launcher-tools, com.max.xioscmdq (>= $(DEB_COM_MAX_XIOSCMDQ_V))/' $(BUILD_DIST)/com.max.xios-repack/DEBIAN/control
+		-e 's/iosc (>= [^)]*)/iosc (>= 0.9.54-25)/' \
+		-e 's/^Depends: \(.*\)$$/Depends: \1, xios-launcher-tools (>= $(DEB_XIOS_LAUNCHER_TOOLS_V)), xios-session (>= $(DEB_XIOS_SESSION_V)), com.max.xioscmdq (>= $(DEB_COM_MAX_XIOSCMDQ_V))/' $(BUILD_DIST)/com.max.xios-repack/DEBIAN/control
 	install -m 0755 $(COM_MAX_XIOS_WORK)/Xios $(BUILD_DIST)/com.max.xios-repack$(MEMO_PREFIX)/Applications/Xios.app/Xios
 	ldid -S$(COM_MAX_XIOS_SRC)/entitlements.plist $(BUILD_DIST)/com.max.xios-repack$(MEMO_PREFIX)/Applications/Xios.app/Xios
 	$(call TOOLCHAIN_FIELD,$(COM_MAX_XIOS_WORK),$(BUILD_DIST)/com.max.xios-repack/DEBIAN/control)

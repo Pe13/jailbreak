@@ -1,139 +1,114 @@
-import Darwin
 import Foundation
 
-/// Which desktop presets are installed, so the launcher offers only the flavors
-/// that can start. Pure apart from the file probe, which takes its filesystem as
-/// closures so Tests/ can run it against a fake root.
+/// The desktop presets the launcher offers, as xios-session lists them.
 ///
-/// The authority is `xios-session presets` (its `xs_preset_check`). The app runs
-/// as `mobile` and cannot run xios-session, so the answer comes from one of:
-///   1. ioscd's PRESETS verb (xios-launcher-tools 0.1.14), which runs
-///      `xios-session presets` as root. One copy of the knowledge, so this is the
-///      preferred source. An older ioscd answers `ERR malformed`; no ioscd at all
-///      is a connect failure. Both fall through to 2.
-///   2. `PresetProbe.installed`, a mirror of `xs_preset_check` over the same
-///      paths. Tests/ runs the real shell function against fake roots and fails
-///      when the two disagree, so the copy cannot drift silently.
-///   3. Neither usable: everything is offered, and xios-session's own preflight
-///      refusal is shown word for word when a missing flavor is picked.
-struct PresetAvailability: Equatable {
-    enum Source: String { case ioscd, files, unknown }
+/// The authority is `xios-session presets --all` (its `xs_preset_list`): every
+/// preset it knows, whether it can start (xs_preset_check, the same test a start
+/// hits first), its title, the package that installs it, and where it is offered.
+/// The app runs as `mobile` and cannot run xios-session, so it asks ioscd, whose
+/// `PRESETS\tall` verb runs that command as root (xios-launcher-tools 0.1.15-12).
+///
+/// There is no fallback list (owner, 2026-12-09): when the listing cannot be had
+/// or read, the launcher says the list is broken and why, and offers nothing.
+/// An ioscd or xios-session too old to give the full listing answers with bare
+/// preset names; that is reported as broken too, naming the versions needed.
+struct PresetEntry: Equatable {
+    enum Kind: String {
+        /// Offered on the New Desktop sheet.
+        case desktop
+        /// Offered under Settings > Developer.
+        case extra
+        /// Another name for a preset listed on its own (kde-desktop): not shown.
+        case alias
+    }
 
-    /// nil = not known: offer everything.
-    let installed: Set<String>?
-    let source: Source
-
-    static let unknown = PresetAvailability(installed: nil, source: .unknown)
-
-    func isInstalled(_ preset: String) -> Bool { installed?.contains(preset) ?? true }
+    let id: String
+    let installed: Bool
+    let title: String
+    /// The package that provides the preset (a meta package such as xios-niri).
+    let install: String
+    let kind: Kind
 }
 
-enum PresetProbe {
-    /// Every preset xs_preset_check knows (XS_PRESETS).
-    static let allPresets = ["iosc", "gnome", "kde", "kde-desktop", "kde-nano", "kde-mobile"]
+enum PresetList: Equatable {
+    /// No answer yet.
+    case loading
+    case loaded([PresetEntry])
+    /// The listing failed; the text says why, for the user.
+    case broken(String)
 
-    /// What to tell the user about a preset that is not installed. Same package
-    /// names as xs_preset_check's refusal text.
-    static func installHint(for preset: String) -> String {
-        switch preset {
-        case "iosc": return "Install xios-core"
-        case "gnome": return "Install xios-gnome"
-        case "kde", "kde-desktop", "kde-nano", "kde-mobile": return "Install xios-kde"
-        default: return "Not installed"
+    var entries: [PresetEntry] {
+        if case .loaded(let e) = self { return e }
+        return []
+    }
+
+    func entry(_ id: String) -> PresetEntry? { entries.first { $0.id == id } }
+
+    func isInstalled(_ id: String) -> Bool { entry(id)?.installed ?? false }
+}
+
+enum PresetListing {
+    static let requestLine = "PRESETS\tall\n"
+    static let needs = "xios-session 1.0.86-43 and xios-launcher-tools 0.1.15-12 or newer"
+
+    /// A preset name as ioscd relays it: [a-z0-9-], 1...31 characters.
+    static func validID(_ s: Substring) -> Bool {
+        !s.isEmpty && s.count <= 31 && s.allSatisfy {
+            ($0 >= "a" && $0 <= "z") || ($0 >= "0" && $0 <= "9") || $0 == "-"
         }
     }
 
-    // MARK: ioscd PRESETS
-
-    /// PRESETS\n -> one preset per line, then PRESETS_END\t<exit status>\n (or
-    /// ERR <msg>). APPS_END is accepted too: it is the end marker of ioscd's other
-    /// streamed replies.
-    static let requestLine = "PRESETS\n"
-
-    /// nil when this ioscd cannot answer (no such verb, an error, a non-zero exit,
-    /// no end marker, or an empty list): the caller falls back to the file probe.
-    /// An empty list is not believed. com.max.xios depends on iosc, so a clean
-    /// "nothing can start" means ioscd's environment could not see the install,
-    /// the same reasoning as `installed(jb:)` below.
-    static func parseIOSCD(_ lines: [String]) -> Set<String>? {
-        var presets = Set<String>()
+    /// ioscd's reply to PRESETS\tall: listing lines, then PRESETS_END\t<status>,
+    /// or ERR <msg>. Lines are
+    ///   <id>\t<installed|missing>\t<title>\t<install package>\t<desktop|extra|alias>
+    /// An unknown kind is offered as a desktop (a newer xios-session knows more).
+    static func parse(_ lines: [String]) -> Result<[PresetEntry], PresetListingError> {
+        var entries: [PresetEntry] = []
+        var bareNames = 0
         for line in lines {
-            if line.hasPrefix("ERR") { return nil }
-            if line.hasPrefix("PRESETS_END") || line.hasPrefix("APPS_END") {
-                let status = line.split(separator: "\t").dropFirst().first.map(String.init) ?? "0"
-                return status == "0" && !presets.isEmpty ? presets : nil
+            if line.hasPrefix("ERR") {
+                return .failure(.init("ioscd refused the request: \(line.dropFirst(3).trimmingCharacters(in: .whitespaces))"))
             }
-            // run_and_stream merges stderr: keep only lines that are preset names.
-            if allPresets.contains(line) { presets.insert(line) }
+            if line.hasPrefix("PRESETS_END") {
+                let status = line.split(separator: "\t").dropFirst().first.map(String.init) ?? "?"
+                guard status == "0" else {
+                    return .failure(.init("xios-session presets --all failed (exit status \(status))"))
+                }
+                if entries.isEmpty {
+                    return .failure(.init(bareNames > 0
+                        ? "the installed ioscd or xios-session is too old to list desktops; needs \(needs)"
+                        : "xios-session listed no desktops"))
+                }
+                return .success(entries)
+            }
+            let f = line.split(separator: "\t", omittingEmptySubsequences: false)
+            if f.count == 1, validID(f[0]) { bareNames += 1; continue }
+            guard f.count == 5, validID(f[0]), f[1] == "installed" || f[1] == "missing" else {
+                return .failure(.init("unreadable line in the desktop list: \(line)"))
+            }
+            entries.append(PresetEntry(id: String(f[0]), installed: f[1] == "installed",
+                                       title: f[2].isEmpty ? String(f[0]) : String(f[2]),
+                                       install: String(f[3]),
+                                       kind: PresetEntry.Kind(rawValue: String(f[4])) ?? .desktop))
         }
-        return nil
+        return .failure(.init("the desktop list ended early (no PRESETS_END from ioscd)"))
     }
+}
 
-    // MARK: file probe (mirror of xs_preset_check)
+struct PresetListingError: Error, Equatable {
+    let message: String
+    init(_ message: String) { self.message = message }
+}
 
-    /// The filesystem the probe looks at. `executable` is `test -x`, `readable` is
-    /// `test -r`.
-    struct FileSystem {
-        var readable: (String) -> Bool
-        var executable: (String) -> Bool
-
-        static let live = FileSystem(
-            readable: { access($0, R_OK) == 0 },
-            executable: { access($0, X_OK) == 0 })
-    }
-
-    /// The installed presets under jailbreak root `jb` ("" for rootful, "/var/jb"
-    /// on this device), in xs_preset_check's order, or nil when the probe cannot
-    /// see the filesystem at all. com.max.xios depends on iosc, so an invisible
-    /// iosc binary means a sandbox or a wrong root, not a missing flavor; hiding
-    /// every desktop on that evidence would be worse than offering them all.
-    static func installed(jb: String, fs: FileSystem = .live) -> Set<String>? {
-        let prefix = jb + "/usr"
-        guard fs.executable(prefix + "/local/bin/iosc") else { return nil }
-        return Set(allPresets.filter { check($0, jb: jb, fs: fs) })
-    }
-
-    /// One preset, the same tests in the same order as xs_preset_check with no
-    /// environment overrides (FrontBoard gives the app none).
-    static func check(_ preset: String, jb: String, fs: FileSystem) -> Bool {
-        let prefix = jb + "/usr"
-        let kdeApps = jb + "/Applications/KDE"
-        // ioscd's PATH for xios-session (set_rootless_path with local dirs).
-        let path = [prefix + "/local/bin", prefix + "/bin", prefix + "/sbin",
-                    jb + "/bin", jb + "/sbin", "/usr/bin", "/bin"]
-        func commandV(_ name: String) -> String? {
-            path.map { $0 + "/" + name }.first(where: fs.executable)
-        }
-        // xs_find_bringup: the same three places in either order.
-        func bringup(_ name: String) -> Bool {
-            [prefix + "/local/bin/" + name, jb + "/usr/bin/" + name,
-             jb + "/libexec/xios-session/" + name].contains(where: fs.readable)
-        }
-        let script: String
-        var bins: [String]
-        var needsSetsid = false
-        switch preset {
-        case "iosc":
-            script = "run-shell.sh"
-            bins = [prefix + "/local/bin/iosc"]
-        case "gnome":
-            script = "launch-gnome-session.sh"
-            bins = [prefix + "/bin/gnome-shell",
-                    commandV("gnome-session") ?? prefix + "/bin/gnome-session",
-                    prefix + "/libexec/xios-setsid"]
-        case "kde", "kde-desktop", "kde-nano", "kde-mobile":
-            script = "run-kde-plasma.sh"
-            bins = [prefix + "/local/bin/iosc",
-                    kdeApps + "/kwin_wayland.app/kwin_wayland",
-                    kdeApps + "/plasmashell.app/plasmashell"]
-            needsSetsid = true
-        default:
-            return false
-        }
-        guard bringup(script), bins.allSatisfy(fs.executable) else { return false }
-        if needsSetsid, !fs.executable(prefix + "/libexec/xios-setsid"), commandV("setsid") == nil {
-            return false
-        }
-        return true
+/// Opening a package manager on a package: Sileo first, then Zebra. Both are
+/// URL schemes the apps register (Sileo 2.5 `sileo://package/<id>`, Zebra 1.1
+/// `zbra://packages/<id>`); no privileged code in the app.
+enum PackageManagerLink {
+    static func urls(for package: String) -> [URL] {
+        // Debian package names: lowercase letters, digits, + - .
+        guard !package.isEmpty, package.allSatisfy({
+            ($0 >= "a" && $0 <= "z") || ($0 >= "0" && $0 <= "9") || "+-.".contains($0) })
+        else { return [] }
+        return ["sileo://package/\(package)", "zbra://packages/\(package)"].compactMap(URL.init(string:))
     }
 }

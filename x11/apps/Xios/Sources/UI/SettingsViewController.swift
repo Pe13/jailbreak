@@ -103,11 +103,15 @@ final class SettingsViewController: FormViewController, PHPickerViewControllerDe
 
         section("Developer")
         note("Extra presets. Each starts in its own slot like any other desktop.")
-        for p in DesktopCatalog.developer {
-            let live = manager.liveSession(preset: p.preset)
-            let installed = live != nil || manager.presetAvailability.isInstalled(p.preset)
+        if case .broken(let why) = manager.presetList {
+            note("The desktop list is broken: \(why)", color: .systemRed)
+        }
+        for e in DesktopCatalog.ordered(manager.presetList.entries.filter { $0.kind == .extra }) {
+            let p = DesktopCatalog.card(for: e)
+            let live = manager.liveSession(preset: e.id)
+            let installed = live != nil || e.installed
             let detail = live != nil ? "Running. Opens it."
-                : (installed ? p.detail : PresetProbe.installHint(for: p.preset))
+                : (installed ? p.detail : "Needs the package \(e.install)")
             _ = row(title: p.title, detail: detail, symbol: p.symbol, enabled: installed) { [weak self] in
                 if let live {
                     self?.dismissToLauncherThen { SessionManager.shared.present(live) }
@@ -119,10 +123,11 @@ final class SettingsViewController: FormViewController, PHPickerViewControllerDe
         }
     }
 
-    /// KDE's scale: Auto from the screen, a preset, or a typed value. Saved for
-    /// run-kde-plasma.sh, so it applies when a KDE desktop starts or restarts.
+    /// The desktop scale of every desktop that takes one (KDE, GNOME, niri): Auto from the
+    /// screen, a preset, or a typed value. Saved for the session scripts, so it applies when
+    /// a desktop starts or restarts.
     private func buildDesktopScale() {
-        section("KDE Desktop Scale")
+        section("Desktop Scale")
         let saved = DesktopScale.load()
         let auto = DesktopScale.auto()
         var chips = [pill("Auto", selected: saved == nil) { [weak self] in self?.chooseScale(nil) }]
@@ -151,12 +156,19 @@ final class SettingsViewController: FormViewController, PHPickerViewControllerDe
         let current = saved ?? auto
         let size = DesktopScale.desktopSize(scale: current)
         let autoSize = DesktopScale.desktopSize(scale: auto)
-        note("Now \(DesktopScale.format(current))\(saved == nil ? " (Auto)" : ""): a \(size.width)\u{00d7}\(size.height) desktop. "
+        note("Now \(DesktopScale.format(current))\(saved == nil ? " (Auto)" : ""): a \(size.width)\u{00d7}\(size.height) KDE desktop. "
              + "Auto picks \(DesktopScale.format(auto)) on this screen (\(autoSize.width)\u{00d7}\(autoSize.height)). "
-             + "Higher means bigger text and controls. Applies when a KDE desktop starts.")
+             + "Higher means bigger text and controls.")
+        // GNOME has whole scales only (answer 37): say what it will use when that differs.
+        let gnome = DesktopScale.gnomeScale(for: current)
+        note(gnome == current ? "For KDE, GNOME and niri, when a desktop starts."
+                              : "For KDE, GNOME and niri, when a desktop starts. GNOME uses \(DesktopScale.format(gnome)).")
 
-        if let live = manager.liveSession(preset: "kde"), manager.canRestart(live) {
-            _ = row(title: "Restart KDE to Apply", detail: "Open windows are lost",
+        for (preset, label) in DesktopScale.scaledPresets {
+            guard let live = manager.liveSession(preset: preset), manager.canRestart(live) else { continue }
+            let detail = preset == "gnome" && gnome != current
+                ? "Uses \(DesktopScale.format(gnome)) (whole scales only); open windows are lost" : "Open windows are lost"
+            _ = row(title: "Restart \(label) to Apply", detail: detail,
                     symbol: "arrow.clockwise") { [weak self] in
                 // resize is what stops a running slot and starts it again; restart
                 // is only for a desktop that already stopped.

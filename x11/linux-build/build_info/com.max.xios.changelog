@@ -1,0 +1,158 @@
+com.max.xios (0.2.2+ios39) iphoneos-arm64-rootless; urgency=medium
+
+  * Background Frame Rate sheet: the first note fits on its line.
+
+ -- Xios <root@localhost>  Sat, 19 Dec 2026 13:20:24 +0100
+
+com.max.xios (0.2.2+ios38) iphoneos-arm64-rootless; urgency=medium
+
+  * New "Background Frame Rate" sheet, opened by the desktop's launcher entry
+    of the same name: how often desktops redraw while the app is in the
+    background. The change applies to running desktops.
+
+ -- Xios <root@localhost>  Sat, 19 Dec 2026 13:17:21 +0100
+
+com.max.xios (0.2.2+ios37) iphoneos-arm64-rootless; urgency=medium
+
+  * A trackpad or mouse click-drag that starts in the bottom 28% of the
+    screen no longer freezes the pointer and drops the selection. The
+    swipe-up-to-raise-keyboard pan (and the top-band switcher pan) accepted
+    trackpad touches, recognized the drag as the swipe and cancelled it,
+    releasing the button. Both pans now take finger and pencil touches only.
+
+ -- Xios <root@localhost>  Sun, 13 Dec 2026 20:20:00 +0100
+
+com.max.xios (0.2.2+ios36) iphoneos-arm64-rootless; urgency=medium
+
+  * Settings > Desktop Scale: when the chosen scale is fractional, the note
+    says which whole scale GNOME will use ("GNOME uses 2" for 1.5), and the
+    "Restart GNOME to Apply" row says so too (answer 37). Computed like
+    Mutter: the closest whole scale the screen supports, ties going up.
+
+ -- Xios <root@localhost>  Thu, 10 Dec 2026 09:05:35 +0100
+
+com.max.xios (0.2.2+ios35) iphoneos-arm64-rootless; urgency=medium
+
+  * Settings > Desktop Scale: the second note is shorter. Notes in this
+    form show one line on the iPad, and +ios34's was still cut off. The
+    remark that a scale in niri's own config wins is left to the docs.
+
+ -- Xios <root@localhost>  Thu, 10 Dec 2026 02:15:00 +0100
+
+com.max.xios (0.2.2+ios34) iphoneos-arm64-rootless; urgency=medium
+
+  * Settings > Desktop Scale: the note is split in two. As one label its
+    end was cut off ("GNOME rounds to a whole scale, and...") on the iPad.
+
+ -- Xios <root@localhost>  Thu, 10 Dec 2026 02:10:00 +0100
+
+com.max.xios (0.2.2+ios33) iphoneos-arm64-rootless; urgency=medium
+
+  * Settings: "KDE Desktop Scale" is now "Desktop Scale" and applies to
+    every desktop that takes a scale (owner answer 34): KDE as before, GNOME
+    (launch-gnome-session.sh passes it to Mutter, xios-session-stubs
+    0.2.14+ios11 with libmutter-14-0 46.0+ios25) and niri (run-niri-session.sh
+    in xios-session 1.0.86-47, niri 26.04+ios7). The note says GNOME rounds
+    to a whole scale and that a scale in niri's own config wins. A "Restart
+    ... to Apply" row appears for each running KDE, GNOME or niri desktop,
+    not only KDE.
+  * The choice is still saved in /var/jb/var/mobile/.config/xios/scale, so
+    the value set under the old name carries over with no migration step.
+
+ -- Xios <root@localhost>  Thu, 10 Dec 2026 02:00:00 +0100
+
+com.max.xios (0.2.2+ios32) iphoneos-arm64-rootless; urgency=medium
+
+  * When the attached desktop's sysintd link (re)connects, the app sends the
+    iPad volume read at that moment. The link connects lazily, usually after
+    attach already sent the volume into nothing, so a fresh niri session's
+    sink sat at 100 % until the first volume-button press (owner answer 23).
+    Still nothing is replayed from a stored value, and nothing is sent while
+    the app is not active.
+
+ -- Xios <root@localhost>  Wed, 09 Dec 2026 18:30:00 +0100
+
+com.max.xios (0.2.2+ios31) iphoneos-arm64-rootless; urgency=medium
+
+  * New Desktop lists the desktops xios-session reports (`xios-session
+    presets --all` through ioscd's `PRESETS\tall`) instead of a list built
+    into the app, so niri appears. Installed ones start as before; the others
+    are listed under Not Installed with an Install button that opens Sileo
+    (`sileo://package/<pkg>`), or Zebra if Sileo does not open, on the package
+    xios-session names. Settings > Developer takes its extra presets from the
+    same listing.
+  * No fallback (owner, 2026-12-09): if the listing fails or an older ioscd or
+    xios-session answers without it, the sheet says the desktop list is broken,
+    with the reason, and offers nothing. The app's own file probe is removed.
+    Depends on xios-launcher-tools (>= 0.1.15-12) and xios-session (>= 1.0.86-43).
+
+ -- Xios <root@localhost>  Wed, 09 Dec 2026 18:00:00 +0100
+
+com.max.xios (0.2.2+ios30) iphoneos-arm64-rootless; urgency=medium
+
+  * Desktop volume and brightness requests are applied only when they come from
+    the link of the desktop that is open (owner rule, 2026-12-09). Already true
+    for the Desktops launcher and hidden desktops (their links ignore requests);
+    now also a batch drained just before a desktop was detached, or from a
+    connection that is not the presented one, is dropped and logged.
+
+ -- Xios <root@localhost>  Wed, 09 Dec 2026 12:30:00 +0100
+
+com.max.xios (0.2.2+ios29) iphoneos-arm64-rootless; urgency=medium
+
+  * Follows XiosCmdQ 0.3.0: com.max.xios.cmd-taken masks the Cmd release of a
+    Cmd+Tab or Cmd+Space left to iPadOS; com.max.xios.cmd-tab and cmd-space
+    send Tab or Space to the desktop while Cmd is held, when Settings > Xios
+    sends those shortcuts to the desktop.
+
+ -- Xios <root@localhost>  Sat, 05 Dec 2026 14:30:00 +0100
+
+com.max.xios (0.2.2+ios28) iphoneos-arm64-rootless; urgency=medium
+
+  * The launcher opened late after a Meta tap and the first key typed after
+    it was lost (owner). Cause: the 250 ms hold-back of a lone Cmd release
+    from +ios26; a key typed in that time went out together with the
+    release, before Kickoff existed. Measured with Meta injected straight
+    into iosc and "kons" typed after it: at 0 ms Kickoff got "ons", at 150,
+    300 and 600 ms "kons". The hold-back is gone: a lone Cmd release goes
+    out at once, and only the Cmd+Tab one (XiosCmdQ's notification) is
+    masked. The hold-back never covered Cmd+Space either, since the app
+    resigns more than 250 ms after the release.
+  * Depends on iosc (>= 0.9.54-25), which delivers the F24 mask key; before
+    it iosc dropped F24 and no mask ever reached KWin.
+
+ -- Xios <root@localhost>  Sat, 05 Dec 2026 14:00:00 +0100
+
+com.max.xios (0.2.2+ios27) iphoneos-arm64-rootless; urgency=medium
+
+  * Cmd+Tab still opened the launcher with +ios26 (owner): the syslog showed
+    the app resigning more than 250 ms after the Cmd release, so the held
+    release always went out unmasked. XiosCmdQ 0.2.2 now posts
+    com.max.xios.cmd-tab when SpringBoard starts its switcher over Xios; on
+    it the app sends the Cmd release behind an F24 tap. The 250 ms hold-back
+    stays for a late notification. Depends on com.max.xioscmdq (>= 0.2.2).
+
+ -- Xios <root@localhost>  Sat, 05 Dec 2026 13:30:00 +0100
+
+com.max.xios (0.2.2+ios26) iphoneos-arm64-rootless; urgency=medium
+
+  * Cmd+Tab still opened the launcher with +ios25 (owner): iPadOS delivers
+    the Cmd release to the app while its switcher is up, before the app
+    resigns. A Super release with no other key since its press is now held
+    back 250 ms; if the app loses the keyboard in that time the F24 mask goes
+    before it, otherwise it is sent as a normal tap (Meta alone still opens
+    the launcher). Super transitions and willResignActive are logged
+    ("XIOS key:") to check the order of events.
+
+ -- Xios <root@localhost>  Fri, 04 Dec 2026 19:30:00 +0100
+
+com.max.xios (0.2.2+ios25) iphoneos-arm64-rootless; urgency=medium
+
+  * Switching away with Cmd+Tab no longer opens the desktop's launcher. When
+    the app loses the keyboard while Cmd is held, it now taps an unbound key
+    (F24) before releasing Cmd, so the desktop does not take the release for
+    a Meta tap (iPadOS keeps the Tab for itself).
+  * Earlier versions have no entries here; see git history
+    (0.2.2+ios24: iOS Passwords sheet, commit 61c0d5a).
+
+ -- Xios <root@localhost>  Fri, 04 Dec 2026 19:00:00 +0100

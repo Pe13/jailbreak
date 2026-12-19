@@ -366,7 +366,7 @@ final class SessionConnection {
     private func openSysInt() {
         guard sysint == nil else { return }
         let link = SysIntLink(sysint: info.endpoints.sysint, iosc: info.endpoints.input) {
-            [weak manager] event in manager?.handleSysIntEvent(event)
+            [weak manager, weak self] event in manager?.handleSysIntEvent(event, from: self)
         }
         sysint = link
         manager.connectionDidOpenSysInt(self, link: link)

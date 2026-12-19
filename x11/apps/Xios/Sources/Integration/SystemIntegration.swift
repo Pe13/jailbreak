@@ -155,9 +155,29 @@ final class SystemIntegration {
         if self.link === link { self.link = nil }
     }
 
-    func handle(_ event: SysIntLink.Event) {
+    func handle(_ event: SysIntLink.Event, from source: SysIntLink) {
+        // Volume and brightness follow only the attached (presented) desktop's link; on
+        // the Desktops launcher nothing is attached, so they are ignored there too.
+        switch event {
+        case .volume, .brightness, .connected:
+            guard source === link else {
+                NSLog("XIOS dropped desktop volume/brightness from a desktop that is not open")
+                return
+            }
+        case .haptic: break
+        }
         switch event {
         case .haptic(let style): fire(style: style)
+        case .connected:
+            // The link connects lazily, often after attach(link:) sent the volume into
+            // nothing (the session's sysintd was not up yet), and the C side never
+            // replays volume. Send the level read now, so the desktop's slider starts
+            // right instead of at 100 % until the first button press. Suspended or
+            // inactive: becameActive() sends it instead.
+            guard UIApplication.shared.applicationState == .active else { break }
+            let v = AVAudioSession.sharedInstance().outputVolume
+            NSLog("XIOS sysint connected: sending outputVolume=%f muted=%d", v, fullMuted ? 1 : 0)
+            link?.sendVolume(UInt32((v * 65535).rounded()), muted: fullMuted)
         case .volume(let v16):
             // A desktop volume request read right after the app resumes is stale:
             // it is the echo of our own last report, queued on the socket while we

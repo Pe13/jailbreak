@@ -206,95 +206,81 @@ do {
           == "SESSION\tresize\t\t1080\t1440\t176\tkde-3fa9\n", "resize carries the size and the slot")
 }
 
-// MARK: installed presets
+// MARK: preset listing (xios-session presets --all through ioscd)
 
 do {
-    check(PresetProbe.parseIOSCD(["iosc", "kde", "kde-desktop", "PRESETS_END\t0"]) == ["iosc", "kde", "kde-desktop"],
-          "PRESETS reply")
-    check(PresetProbe.parseIOSCD(["xios-session: some warning", "gnome", "APPS_END\t0"]) == ["gnome"],
-          "stderr noise is ignored; run_and_stream's APPS_END ends it too")
-    check(PresetProbe.parseIOSCD(["ERR malformed"]) == nil, "an ioscd without PRESETS falls back")
-    check(PresetProbe.parseIOSCD(["iosc", "APPS_END\t1"]) == nil, "a failed run falls back")
-    check(PresetProbe.parseIOSCD(["iosc"]) == nil, "no end marker falls back")
-    check(PresetProbe.parseIOSCD(["PRESETS_END\t0"]) == nil, "an empty list is not believed")
-    check(PresetProbe.parseIOSCD(["iosc", "PRESETS_END\t3"]) == nil, "PRESETS_END with a failed status falls back")
-    check(PresetProbe.parseIOSCD(["ERR xios-session is not installed"]) == nil, "an ERR reply falls back")
-    check(PresetProbe.requestLine == "PRESETS\n", "the request is the bare verb")
-    check(PresetAvailability.unknown.isInstalled("gnome"), "unknown offers everything")
-    check(!PresetAvailability(installed: ["iosc"], source: .ioscd).isInstalled("gnome"), "known list filters")
-    check(PresetProbe.installHint(for: "gnome") == "Install xios-gnome"
-          && PresetProbe.installHint(for: "kde") == "Install xios-kde", "install hints name the package")
+    let ok = PresetListing.parse([
+        "iosc\tinstalled\tShell\txios-core\tdesktop",
+        "kde-desktop\tinstalled\tKDE Plasma\txios-kde\talias",
+        "niri\tmissing\tniri\txios-niri\tdesktop",
+        "future\tinstalled\tFuture DE\txios-future\tsomething-new",
+        "PRESETS_END\t0"])
+    guard case .success(let entries) = ok else { fatalError("listing did not parse: \(ok)") }
+    check(entries.map(\.id) == ["iosc", "kde-desktop", "niri", "future"], "listing order kept")
+    check(entries[2] == PresetEntry(id: "niri", installed: false, title: "niri", install: "xios-niri", kind: .desktop),
+          "a missing preset carries its package")
+    check(entries[1].kind == .alias && entries[3].kind == .desktop, "aliases kept; an unknown kind is a desktop")
+    func failure(_ lines: [String]) -> String? {
+        if case .failure(let e) = PresetListing.parse(lines) { return e.message }
+        return nil
+    }
+    check(failure(["ERR xios-session is not installed"]) == "ioscd refused the request: xios-session is not installed",
+          "an ERR reply is the error")
+    check(failure(["iosc", "kde", "PRESETS_END\t0"])?.contains("too old") == true,
+          "bare names (old ioscd or old xios-session) are a broken list, not a fallback")
+    check(failure(["iosc\tinstalled\tShell\txios-core\tdesktop", "PRESETS_END\t3"])?.contains("exit status 3") == true,
+          "a failed run is broken")
+    check(failure(["iosc\tinstalled\tShell\txios-core\tdesktop"])?.contains("ended early") == true,
+          "no end marker is broken")
+    check(failure(["PRESETS_END\t0"]) == "xios-session listed no desktops", "an empty list is broken")
+    check(failure(["iosc\tmaybe\tShell\txios-core\tdesktop", "PRESETS_END\t0"])?.contains("unreadable") == true,
+          "a bad state is broken")
+    check(PresetListing.requestLine == "PRESETS\tall\n", "the request asks for the full listing")
+    let list = PresetList.loaded(entries)
+    check(list.isInstalled("iosc") && !list.isInstalled("niri") && !list.isInstalled("nope"), "isInstalled")
+    check(!PresetList.broken("x").isInstalled("iosc") && PresetList.loading.entries.isEmpty, "nothing offered unless loaded")
+    check(DesktopCatalog.ordered(entries.filter { $0.kind == .desktop }).map(\.id) == ["niri", "iosc", "future"],
+          "decorated presets first in the app's order, then the rest in listing order")
+    check(DesktopCatalog.card(for: entries[3]).title == "Future DE", "an undecorated preset uses xios-session's title")
+    check(PackageManagerLink.urls(for: "xios-niri").map(\.absoluteString)
+          == ["sileo://package/xios-niri", "zbra://packages/xios-niri"], "Sileo first, then Zebra")
+    check(PackageManagerLink.urls(for: "a/b").isEmpty && PackageManagerLink.urls(for: "").isEmpty,
+          "no URL for a name that is not a package")
 
-    // The file probe against xios-session's own xs_preset_check, on fake roots.
+    // The real xs_preset_list on a fake root, parsed as the app would.
     let root = NSTemporaryDirectory() + "xios-presets-\(getpid())"
     let fm = FileManager.default
-    func reset() {
-        try? fm.removeItem(atPath: root)
-        try! fm.createDirectory(atPath: root + "/tmp", withIntermediateDirectories: true)
-    }
-    func touch(_ rel: String, exec: Bool) {
+    try? fm.removeItem(atPath: root)
+    try! fm.createDirectory(atPath: root + "/tmp", withIntermediateDirectories: true)
+    func touch(_ rel: String) {
         let path = root + "/" + rel
-        try! fm.createDirectory(atPath: (path as NSString).deletingLastPathComponent,
-                                withIntermediateDirectories: true)
-        fm.createFile(atPath: path, contents: Data("#!/bin/sh\n".utf8),
-                      attributes: [.posixPermissions: exec ? 0o755 : 0o644])
+        try! fm.createDirectory(atPath: (path as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+        fm.createFile(atPath: path, contents: Data("#!/bin/sh\n".utf8), attributes: [.posixPermissions: 0o755])
     }
-    func shellPresets() -> Set<String>? {
-        guard let lib = ProcessInfo.processInfo.environment["XIOS_TEST_SESSION_LIB"],
-              fm.fileExists(atPath: lib) else { return nil }
+    for f in ["usr/local/bin/iosc", "libexec/xios-session/run-shell.sh", "libexec/xios-session/run-niri-session.sh",
+              "usr/libexec/xios-setsid", "usr/bin/niri", "usr/bin/noctalia", "usr/bin/pipewire",
+              "usr/bin/pipewire-pulse", "usr/bin/wireplumber"] { touch(f) }
+    if let lib = ProcessInfo.processInfo.environment["XIOS_TEST_SESSION_LIB"], fm.fileExists(atPath: lib) {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/bin/bash")
-        p.arguments = ["-c", ". \"$LIB\" && xs_installed_presets"]
-        p.environment = [
-            "LIB": lib, "XS_JB": root, "XS_TMP": root + "/tmp",
-            "PATH": ["/usr/local/bin", "/usr/bin", "/usr/sbin", "/bin", "/sbin"].map { root + $0 }
-                .joined(separator: ":") + ":/usr/bin:/bin",
-        ]
+        p.arguments = ["-c", ". \"$LIB\" && xs_preset_list"]
+        p.environment = ["LIB": lib, "XS_JB": root, "XS_TMP": root + "/tmp", "PATH": "/usr/bin:/bin"]
         let out = Pipe()
         p.standardOutput = out
         p.standardError = FileHandle.nullDevice
         try? p.run()
         p.waitUntilExit()
         let text = String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-        return Set(text.split(separator: "\n").map(String.init))
+        let lines = text.split(separator: "\n").map(String.init) + ["PRESETS_END\t\(p.terminationStatus)"]
+        if case .success(let real) = PresetListing.parse(lines) {
+            check(real.filter(\.installed).map(\.id) == ["iosc", "niri"], "real listing: iosc and niri installed")
+            check(real.first { $0.id == "gnome" }?.install == "xios-gnome", "real listing: gnome names xios-gnome")
+        } else {
+            check(false, "the real xs_preset_list output did not parse: \(text)")
+        }
+    } else {
+        check(false, "XIOS_TEST_SESSION_LIB is not set (run Tests/run.sh)")
     }
-    let fixtures: [(name: String, files: [(String, Bool)])] = [
-        ("core only", [("usr/local/bin/iosc", true), ("libexec/xios-session/run-shell.sh", false)]),
-        ("core + kde", [("usr/local/bin/iosc", true), ("libexec/xios-session/run-shell.sh", false),
-                        ("libexec/xios-session/run-kde-plasma.sh", false),
-                        ("Applications/KDE/kwin_wayland.app/kwin_wayland", true),
-                        ("Applications/KDE/plasmashell.app/plasmashell", true),
-                        ("usr/libexec/xios-setsid", true)]),
-        ("kde without setsid", [("usr/local/bin/iosc", true), ("usr/bin/run-kde-plasma.sh", false),
-                                ("Applications/KDE/kwin_wayland.app/kwin_wayland", true),
-                                ("Applications/KDE/plasmashell.app/plasmashell", true)]),
-        ("kde, plasmashell not executable", [("usr/local/bin/iosc", true), ("usr/bin/run-kde-plasma.sh", false),
-                                             ("Applications/KDE/kwin_wayland.app/kwin_wayland", true),
-                                             ("Applications/KDE/plasmashell.app/plasmashell", false),
-                                             ("usr/libexec/xios-setsid", true)]),
-        ("core + gnome", [("usr/local/bin/iosc", true), ("usr/local/bin/run-shell.sh", false),
-                          ("libexec/xios-session/launch-gnome-session.sh", false),
-                          ("usr/bin/gnome-shell", true), ("usr/bin/gnome-session", true),
-                          ("usr/libexec/xios-setsid", true)]),
-        ("gnome-session only on PATH", [("usr/local/bin/iosc", true), ("usr/bin/launch-gnome-session.sh", false),
-                                        ("usr/bin/gnome-shell", true), ("bin/gnome-session", true),
-                                        ("usr/libexec/xios-setsid", true)]),
-        ("gnome without its script", [("usr/local/bin/iosc", true), ("usr/bin/gnome-shell", true),
-                                      ("usr/bin/gnome-session", true), ("usr/libexec/xios-setsid", true)]),
-    ]
-    var compared = 0
-    for fixture in fixtures {
-        reset()
-        for (rel, exec) in fixture.files { touch(rel, exec: exec) }
-        let swift = PresetProbe.installed(jb: root)
-        guard let shell = shellPresets() else { break }
-        compared += 1
-        check(swift == shell, "\(fixture.name): app probe \(swift.map { $0.sorted() } ?? []) "
-              + "!= xs_installed_presets \(shell.sorted())")
-    }
-    check(compared == fixtures.count, "xs_preset_check parity ran (XIOS_TEST_SESSION_LIB set by run.sh)")
-    reset()
-    check(PresetProbe.installed(jb: root) == nil, "an invisible iosc means the probe cannot see: unknown")
     try? fm.removeItem(atPath: root)
 }
 

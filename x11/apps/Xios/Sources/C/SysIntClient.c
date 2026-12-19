@@ -38,6 +38,10 @@ struct sysint_link {
     int      have_pending_brightness;
     unsigned pending_volume_set;
     int      have_pending_volume_set;
+    // Set when the sysintd link (re)connects, cleared by sysint_poll_connected:
+    // the owner then sends the volume it reads at that moment (volume is not
+    // replayed from here, see link_replay).
+    int      sysint_connected;
 };
 
 static void link_init(struct si_link *l, const char *path)
@@ -90,7 +94,8 @@ static void link_replay(sysint_link_t *h, struct si_link *l)
          * app was suspended would resend a stale value, which sysintd applies to
          * PulseAudio and module-xios-sink then pushes back to the iPad as its
          * hardware volume (the iPad volume jumped to an old level on return).
-         * The app sends the current value itself when it becomes active. */
+         * The app sends the current value itself when it becomes active, and when
+         * sysint_poll_connected reports this connect. */
     }
 }
 
@@ -127,6 +132,7 @@ static int link_ensure(sysint_link_t *h, struct si_link *l)
     fcntl(fd, F_SETFL, fcntl(fd, F_GETFL, 0) | O_NONBLOCK);
     l->fd = fd;
     l->hello_received = 0;
+    if (l == &h->sysint) h->sysint_connected = 1;
     link_replay(h, l);
     return 0;
 }
@@ -276,4 +282,13 @@ int sysint_poll_volume_set(sysint_link_t *h, unsigned *v16)
         }
     }
     return 0;
+}
+
+int sysint_poll_connected(sysint_link_t *h)
+{
+    if (!h) return 0;
+    (void)link_ensure(h, &h->sysint);   // a link nobody sends on still connects
+    if (!h->sysint_connected) return 0;
+    h->sysint_connected = 0;
+    return 1;
 }
