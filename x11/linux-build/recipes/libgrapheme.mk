@@ -13,7 +13,7 @@ endif
 
 SUBPROJECTS       += libgrapheme
 LIBGRAPHEME_VERSION := 2.0.2
-DEB_LIBGRAPHEME_V ?= $(LIBGRAPHEME_VERSION)+ios1
+DEB_LIBGRAPHEME_V ?= $(LIBGRAPHEME_VERSION)+ios2
 
 libgrapheme-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://dl.suckless.org/libgrapheme/libgrapheme-$(LIBGRAPHEME_VERSION).tar.gz)
@@ -24,10 +24,11 @@ libgrapheme:
 	@echo "Using previously built libgrapheme."
 else
 libgrapheme: libgrapheme-setup
-	# Cross clang wrapper already injects -arch/-isysroot/-miphoneos-version-min, so CC alone
-	# carries the target flags; keep libgrapheme's own -Os/-fPIC (SHFLAGS) for the .a objects.
+	# Our flags plus libgrapheme's own (config.mk). Its BUILD_* flags are for the generators it
+	# runs on this machine, and default to the target's, so they are set apart.
 	+$(MAKE) -C $(BUILD_WORK)/libgrapheme libgrapheme.a \
-		BUILD_CC=cc \
+		BUILD_CC=cc BUILD_CPPFLAGS=-D_DEFAULT_SOURCE BUILD_CFLAGS="-std=c99 -Os" BUILD_LDFLAGS= \
+		CPPFLAGS="$(CPPFLAGS) -D_DEFAULT_SOURCE" CFLAGS="$(CFLAGS) -std=c99" \
 		CC="$(CC)" AR="$(AR)" RANLIB="$(RANLIB)"
 	mkdir -p $(BUILD_STAGE)/libgrapheme/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/pkgconfig \
 		$(BUILD_STAGE)/libgrapheme/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/include

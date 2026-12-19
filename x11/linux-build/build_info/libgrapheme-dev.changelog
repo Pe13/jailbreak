@@ -1,0 +1,6 @@
+libgrapheme-dev (2.0.2+ios2) iphoneos-arm64-rootless; urgency=medium
+
+  * Compiled with the shared flags, for iOS 16.0 instead of 16.5.
+  * Earlier versions have no changelog entries.
+
+ -- Xios <root@localhost>  Sat, 19 Dec 2026 16:06:36 +0100
