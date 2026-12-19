@@ -5,8 +5,12 @@ endif
 # Pinned to 1.12.0: >=1.13 hard-requires pixman >=0.46.0, which would force a churny pixman
 # bump shared with foot/imv. 1.12.0's unversioned pixman-1 dependency is satisfied by our 0.40.0.
 #
-# Portability (fuzzel-compat.h force-included, plus a few seds):
-#  - reallocarray/pipe2/mkostemp/struct itimerspec -> compat.h wrappers.
+# Portability (shared xios-compat headers, force-included, FIX_STRATEGIES 8.79; the rest is
+# patches 0001/0002):
+#  - reallocarray, pipe2, struct itimerspec, sem_init (unnamed semaphores) -> xios-stdlib.h,
+#    xios-pipe2.h, xios-timers.h, xios-semaphore.h; <threads.h> and <uchar.h> resolve to
+#    xios-compat/std. mkostemp exists on iOS and needs nothing. Until +ios3 these came from
+#    patch 0003 (fuzzel-compat.h, threads.h, uchar.h), now out of the series.
 #  - char32.c's wchar_t-is-32-bit guard excludes only __FreeBSD__; Darwin's wchar_t is also
 #    32-bit UTF-32, so __APPLE__ is added to the exclusion.
 #  - match.c/render.c call the 2-arg glibc pthread_setname_np; Apple's takes 1 arg (names the
@@ -18,13 +22,12 @@ endif
 
 SUBPROJECTS   += fuzzel
 FUZZEL_VERSION := 1.12.0
-DEB_FUZZEL_V   ?= $(FUZZEL_VERSION)+ios2
+DEB_FUZZEL_V   ?= $(FUZZEL_VERSION)+ios3
 
 fuzzel-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://codeberg.org/dnkl/fuzzel/releases/download/$(FUZZEL_VERSION)/fuzzel-$(FUZZEL_VERSION).tar.gz)
 	$(call EXTRACT_TAR,fuzzel-$(FUZZEL_VERSION).tar.gz,fuzzel-$(FUZZEL_VERSION),fuzzel)
 	$(call DO_PATCH,fuzzel,fuzzel,-p1)
-	cp $(BUILD_FIXES)/xios-semaphore.h $(BUILD_WORK)/fuzzel/
 	rm -rf $(BUILD_WORK)/fuzzel/build && mkdir -p $(BUILD_WORK)/fuzzel/build
 	echo -e "[host_machine]\n \
 	system = 'darwin'\n \
@@ -36,7 +39,7 @@ fuzzel-setup: setup
 	needs_exe_wrapper = true\n \
 	[built-in options]\n \
 	prefix ='$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)'\n \
-	c_args = ['-include', '$(BUILD_WORK)/fuzzel/fuzzel-compat.h', '-include', '$(BUILD_WORK)/fuzzel/xios-semaphore.h', '-Wno-error']\n \
+	c_args = ['-I$(XIOS_COMPAT_INC)/std', '-include', '$(XIOS_COMPAT_INC)/xios-stdlib.h', '-include', '$(XIOS_COMPAT_INC)/xios-pipe2.h', '-include', '$(XIOS_COMPAT_INC)/xios-timers.h', '-include', '$(XIOS_COMPAT_INC)/xios-semaphore.h', '-Wno-error']\n \
 	[binaries]\n \
 	c = '$(CC)'\n \
 	cpp = '$(CXX)'\n \
@@ -46,7 +49,7 @@ ifneq ($(wildcard $(BUILD_WORK)/fuzzel/.build_complete),)
 fuzzel:
 	@echo "Using previously built fuzzel."
 else
-fuzzel: fuzzel-setup wayland wayland-protocols libxkbcommon fcft tllist libpixman fontconfig libutf8proc epoll-shim libpng16
+fuzzel: fuzzel-setup wayland wayland-protocols libxkbcommon fcft tllist libpixman fontconfig libutf8proc epoll-shim libpng16 xios-compat
 	# Point a native file at the version-matched wayland-scanner in WAYLAND_NATIVE_ROOT (same
 	# trick as foot), and put its bin on PATH for find_program().
 	cd $(BUILD_WORK)/fuzzel/build && \

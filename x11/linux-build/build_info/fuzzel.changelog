@@ -1,0 +1,12 @@
+fuzzel (1.12.0+ios3) iphoneos-arm64-rootless; urgency=medium
+
+  * The iOS shims now come from the shared xios-compat headers instead of
+    fuzzel's own copies (patch 0003, dropped from the series, and the recipe's
+    copy of xios-semaphore.h): C11 threads and uchar, pipe2, reallocarray,
+    struct itimerspec and unnamed semaphores. Fixes from the shared version:
+    thrd_create no longer calls the int-returning thread routine through a
+    void * function pointer, and pipe2 closes both ends if fcntl fails. The
+    mkostemp wrapper is gone: iOS has mkostemp with O_CLOEXEC.
+  * Earlier versions have no changelog entry.
+
+ -- Xios <root@localhost>  Sun, 06 Dec 2026 23:00:00 +0100
