@@ -11,10 +11,9 @@ SUBPROJECTS += kholidays
 KHOLIDAYS_VERSION = $(KF6_VERSION)
 DEB_KHOLIDAYS_V ?= $(KHOLIDAYS_VERSION)+ios1
 
-kholidays-setup: setup
+kholidays-setup: setup host-qttools
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),$(call KF6_URL,kholidays))
 	$(call EXTRACT_TAR,kholidays-$(KF6_VERSION).tar.xz,kholidays-$(KF6_VERSION),kholidays)
-	sed -i '/^[[:space:]]*ecm_install_po_files_as_qm(/s/^/# ios-bringup-no-linguist: /' $(BUILD_WORK)/kholidays/CMakeLists.txt
 	$(call QT6_WRITE_IOSEXEC_FIXUP)
 	$(call QT6_RM_SHADOW_HEADERS)
 
