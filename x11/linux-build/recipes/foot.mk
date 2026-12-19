@@ -8,18 +8,18 @@ endif
 
 SUBPROJECTS  += foot
 FOOT_VERSION := 1.27.0
-DEB_FOOT_V   ?= $(FOOT_VERSION)+ios4
+DEB_FOOT_V   ?= $(FOOT_VERSION)+ios5
 
 foot-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://codeberg.org/dnkl/foot/releases/download/$(FOOT_VERSION)/foot-$(FOOT_VERSION).tar.gz)
 	$(call EXTRACT_TAR,foot-$(FOOT_VERSION).tar.gz,foot-$(FOOT_VERSION),foot)
 	rm -rf $(BUILD_WORK)/foot/build && mkdir -p $(BUILD_WORK)/foot/build
-	# Compat shim (force-included via c_args below): declares reallocarray, defines struct
-	# itimerspec + SOCK_CLOEXEC/NONBLOCK, wraps glibc pipe2/accept4/mkostemp over their
-	# flagless POSIX variants.
-	cp $(BUILD_INFO)/foot-compat.h $(BUILD_WORK)/foot/foot-compat.h
-	cp $(BUILD_FIXES)/xios-semaphore.h $(BUILD_WORK)/foot/
+	# foot-compat.h comes from patch 0005 and is force-included via c_args below: declares
+	# reallocarray, defines struct itimerspec + SOCK_CLOEXEC/NONBLOCK, wraps glibc
+	# pipe2/accept4/mkostemp over their flagless POSIX variants. xios-semaphore.h (shared) stands
+	# in for the unnamed semaphores iOS lacks.
 	$(call DO_PATCH,foot,foot,-p1)
+	cp $(BUILD_FIXES)/xios-semaphore.h $(BUILD_WORK)/foot/
 	echo -e "[host_machine]\n \
 	system = 'darwin'\n \
 	cpu_family = '$(shell echo $(GNU_HOST_TRIPLE) | cut -d- -f1)'\n \

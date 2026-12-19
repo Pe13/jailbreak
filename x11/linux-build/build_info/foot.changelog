@@ -1,0 +1,13 @@
+foot (1.27.0+ios5) iphoneos-arm64-rootless; urgency=medium
+
+  * `foot --server` could not start: it asked socket() for SOCK_CLOEXEC and
+    SOCK_NONBLOCK, which iOS refuses with EPROTONOSUPPORT. The socket is now
+    created plainly and the flags are set with fcntl (patch 0004).
+  * The server and footclient built their socket name from WAYLAND_DISPLAY
+    as is. The Xios launcher sets it to an absolute path, so the name pointed
+    into a directory that does not exist. Only the file name is used now
+    (patch 0004).
+  * foot-compat.h moved from build_info/ into patch 0005 (no code change).
+  * Not yet tested on the iPad.
+
+ -- Xios <root@localhost>  Sat, 05 Dec 2026 17:10:00 +0100

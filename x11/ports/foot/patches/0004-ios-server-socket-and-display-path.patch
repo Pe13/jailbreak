@@ -1,0 +1,96 @@
+Subject: [PATCH] foot: server socket on iOS, absolute WAYLAND_DISPLAY
+
+`foot --server` created its listening socket with `SOCK_CLOEXEC | SOCK_NONBLOCK`
+in the type argument. iOS rejects both with EPROTONOSUPPORT (ios-wiki,
+processes-and-ipc.md, "Sockets"), so the server never started. Create the
+socket plainly on Apple targets and set the flags with fcntl().
+
+The Xios launcher exports WAYLAND_DISPLAY as an absolute socket path
+(/var/jb/tmp/wayland-0). foot builds `$XDG_RUNTIME_DIR/foot-$WAYLAND_DISPLAY.sock`
+from it, which then points into a directory that does not exist, for both the
+server and footclient. Keep only the file name, as fuzzel 0002 does for its
+lock file.
+
+--- a/server.c	2026-12-05 16:56:30.888823917 +0100
++++ b/server.c	2026-12-05 16:56:40.296140056 +0100
+@@ -471,6 +471,34 @@
+     return true;
+ }
+ 
++/*
++ * iOS rejects SOCK_CLOEXEC and SOCK_NONBLOCK in socket()'s type argument
++ * (EPROTONOSUPPORT), so create the socket plainly and set the flags with fcntl().
++ */
++static int
++unix_stream_socket(void)
++{
++#if defined(__APPLE__)
++    int fd = socket(AF_UNIX, SOCK_STREAM, 0);
++    if (fd == -1)
++        return -1;
++
++    int fl = fcntl(fd, F_GETFL);
++    if (fl == -1 ||
++        fcntl(fd, F_SETFL, fl | O_NONBLOCK) == -1 ||
++        fcntl(fd, F_SETFD, FD_CLOEXEC) == -1)
++    {
++        int saved_errno = errno;
++        close(fd);
++        errno = saved_errno;
++        return -1;
++    }
++    return fd;
++#else
++    return socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
++#endif
++}
++
+ enum connect_status {CONNECT_ERR, CONNECT_FAIL, CONNECT_SUCCESS};
+ 
+ static enum connect_status
+@@ -478,7 +506,7 @@
+ {
+     enum connect_status ret = CONNECT_ERR;
+ 
+-    int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
++    int fd = unix_stream_socket();
+     if (fd == -1) {
+         LOG_ERRNO("failed to create UNIX socket");
+         goto err;
+@@ -575,7 +603,7 @@
+     }
+     else {
+         LOG_DBG("no suitable pre-existing socket found, creating our own");
+-        fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
++        fd = unix_stream_socket();
+         if (fd == -1) {
+             LOG_ERRNO("failed to create UNIX socket");
+             return NULL;
+--- a/config.c	2026-12-05 16:56:30.887270970 +0100
++++ b/config.c	2026-12-05 16:56:48.907156122 +0100
+@@ -3310,6 +3310,11 @@
+         return xstrjoin(xdg_runtime, "/foot.sock");
+     }
+ 
++    /* WAYLAND_DISPLAY may be an absolute socket path; keep only the file name */
++    const char *wayland_basename = strrchr(wayland_display, '/');
++    if (wayland_basename != NULL)
++        wayland_display = wayland_basename + 1;
++
+     return xasprintf("%s/foot-%s.sock", xdg_runtime, wayland_display);
+ }
+ 
+--- a/client.c	2026-12-05 16:56:30.887080222 +0100
++++ b/client.c	2026-12-05 16:56:48.907910994 +0100
+@@ -378,6 +378,11 @@
+         if (xdg_runtime != NULL) {
+             const char *wayland_display = getenv("WAYLAND_DISPLAY");
+             if (wayland_display != NULL) {
++                /* WAYLAND_DISPLAY may be an absolute socket path; keep only the file name */
++                const char *wayland_basename = strrchr(wayland_display, '/');
++                if (wayland_basename != NULL)
++                    wayland_display = wayland_basename + 1;
++
+                 snprintf(addr.sun_path, sizeof(addr.sun_path),
+                          "%s/foot-%s.sock", xdg_runtime, wayland_display);
+                 connected = (connect(fd, (const struct sockaddr *)&addr, sizeof(addr)) == 0);
