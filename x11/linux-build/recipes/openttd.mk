@@ -7,8 +7,8 @@ endif
 
 SUBPROJECTS    += openttd
 OPENTTD_VERSION := 15.3
-DEB_OPENTTD_V  ?= $(OPENTTD_VERSION)+ios3
-OPENTTD_PATCH_REV := 29
+DEB_OPENTTD_V  ?= $(OPENTTD_VERSION)+ios7
+OPENTTD_PATCH_REV := 31
 
 openttd-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://cdn.openttd.org/openttd-releases/$(OPENTTD_VERSION)/openttd-$(OPENTTD_VERSION)-source.tar.xz)
@@ -28,7 +28,7 @@ ifneq ($(wildcard $(BUILD_WORK)/openttd/.build_complete),)
 openttd:
 	@echo "Using previously built OpenTTD."
 else
-openttd: openttd-setup curl fontconfig harfbuzz sdl2 xz
+openttd: openttd-setup curl fontconfig harfbuzz sdl2 xz liblzo2 opusfile
 	if [ ! -f "$(BUILD_WORK)/openttd/build-host/build.ninja" ]; then \
 		cd $(BUILD_WORK)/openttd/build-host && \
 			env CC=/usr/bin/cc CXX=/usr/bin/c++ CFLAGS= CXXFLAGS= CPPFLAGS= LDFLAGS= \
@@ -45,6 +45,7 @@ openttd: openttd-setup curl fontconfig harfbuzz sdl2 xz
 	if [ ! -f "$(BUILD_WORK)/openttd/build/build.ninja" ]; then \
 		cd $(BUILD_WORK)/openttd/build && cmake .. -G Ninja \
 			$(DEFAULT_CMAKE_FLAGS) \
+			-DCMAKE_EXE_LINKER_FLAGS="$(LDFLAGS) -Wl,-rpath,$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/xios-sdl2" \
 			-DCMAKE_BUILD_TYPE=Release \
 			-DCMAKE_INSTALL_PREFIX=$(MEMO_PREFIX)$(MEMO_SUB_PREFIX) \
 			-DCMAKE_PREFIX_PATH="$(BUILD_BASE)/var/jb/usr;$(BUILD_BASE)/var/jb" \
@@ -54,8 +55,6 @@ openttd: openttd-setup curl fontconfig harfbuzz sdl2 xz
 			-DOPTION_USE_ASSERTS=OFF \
 			-DCMAKE_DISABLE_FIND_PACKAGE_Allegro=TRUE \
 			-DCMAKE_DISABLE_FIND_PACKAGE_Fluidsynth=TRUE \
-			-DCMAKE_DISABLE_FIND_PACKAGE_LZO=TRUE \
-			-DCMAKE_DISABLE_FIND_PACKAGE_OpusFile=TRUE \
 			-DCMAKE_DISABLE_FIND_PACKAGE_unofficial-breakpad=TRUE \
 			-DCMAKE_DISABLE_FIND_PACKAGE_OpenGL=TRUE; \
 	fi
@@ -78,9 +77,6 @@ openttd-package: openttd-stage
 		'#!/bin/sh' \
 		'export SDL_VIDEODRIVER="$${SDL_VIDEODRIVER:-wayland}"' \
 		'export SDL_AUDIODRIVER="$${SDL_AUDIODRIVER:-pulseaudio}"' \
-		'# xios-sdl2 is vendored in a private directory so it never stands in for' \
-		'# Procursus SDL2. This is the only thing that puts it on the search path.' \
-		'export DYLD_LIBRARY_PATH="$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/xios-sdl2$${DYLD_LIBRARY_PATH:+:$$DYLD_LIBRARY_PATH}"' \
 		'exec $(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/libexec/games/openttd.real "$$@"' \
 		> $(BUILD_DIST)/openttd/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/bin/openttd
 	chmod 0755 $(BUILD_DIST)/openttd/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/bin/openttd

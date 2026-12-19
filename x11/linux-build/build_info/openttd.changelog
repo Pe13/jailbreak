@@ -1,0 +1,28 @@
+openttd (15.3+ios7) iphoneos-arm64-rootless; urgency=medium
+
+  * Patch 0007 (SDL_SetMainReady before SDL_Init) dropped: xios-sdl2 2.32.10+ios6 no
+    longer requires it. Depends on that version.
+
+ -- Xios <root@localhost>  Tue, 08 Dec 2026 12:33:38 +0100
+
+openttd (15.3+ios6) iphoneos-arm64-rootless; urgency=medium
+
+  * Built with LZO and OpusFile (the recipe had both switched off). LZO is what loads
+    OpenTTD's older LZO-compressed savegames; OpusFile decodes Opus sound files.
+    Depends on liblzo2-2, libopusfile0 and libopus0.
+  * New patch 0008: the HTTP code looks for its CA bundle only at /etc/ssl/... paths,
+    which do not exist here, so it logged "No certificate files or directories found,
+    HTTPS will not work!". It now also tries /var/jb/etc/ssl/cert.pem and certs/.
+  * +ios5 was a test build and was not published.
+
+ -- Xios <root@localhost>  Mon, 07 Dec 2026 01:30:00 +0100
+
+openttd (15.3+ios4) iphoneos-arm64-rootless; urgency=medium
+
+  * The launcher no longer sets DYLD_LIBRARY_PATH, which leaked xios-sdl2 into every
+    child process. The binary now carries LC_RPATH /var/jb/usr/lib/xios-sdl2
+    ahead of /var/jb/usr/lib, so libSDL2 is xios-sdl2's and not Procursus's.
+    Tested in the KDE session on the iPad.
+  * Earlier versions have no changelog entry.
+
+ -- Xios <root@localhost>  Sun, 06 Dec 2026 12:00:00 +0100

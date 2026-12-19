@@ -4,4 +4,4 @@
 0004-sstream-includes.patch
 0005-xios-unix-locale-implementation.patch
 0006-xios-generate-unix-media.patch
-0007-xios-sdl-main-ready.patch
+0008-xios-ca-certificates-path.patch

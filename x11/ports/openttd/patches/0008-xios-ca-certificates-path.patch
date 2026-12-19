@@ -1,0 +1,29 @@
+OpenTTD looks for its CA bundle at the FHS paths (/etc/ssl/certs/ca-certificates.crt,
+/etc/ssl/cert.pem, ...), none of which exists in the rootless layout, so the game logged
+"No certificate files or directories found, HTTPS will not work!" and BaNaNaS, the
+content service and the survey could not use HTTPS. ca-certificates installs
+/var/jb/etc/ssl/cert.pem and certs/.
+
+diff -ruN a/src/network/core/http_curl.cpp b/src/network/core/http_curl.cpp
+--- a/src/network/core/http_curl.cpp	2026-12-07 01:08:41.647912837 +0100
++++ b/src/network/core/http_curl.cpp	2026-12-07 01:08:41.659717475 +0100
+@@ -30,6 +30,9 @@
+ #if defined(UNIX)
+ /** List of certificate bundles, depending on OS. Taken from: https://go.dev/src/crypto/x509/root_linux.go. */
+ static constexpr std::initializer_list<std::string_view> _certificate_files = {
++#if defined(OPENTTD_XIOS)
++	"/var/jb/etc/ssl/cert.pem"sv,                          // Xios (rootless iOS), from ca-certificates
++#endif
+ 	"/etc/ssl/certs/ca-certificates.crt"sv,                // Debian/Ubuntu/Gentoo etc.
+ 	"/etc/pki/tls/certs/ca-bundle.crt"sv,                  // Fedora/RHEL 6
+ 	"/etc/ssl/ca-bundle.pem"sv,                            // OpenSUSE
+@@ -39,6 +42,9 @@
+ };
+ /** List of certificate directories, depending on OS. Taken from: https://go.dev/src/crypto/x509/root_linux.go. */
+ static constexpr std::initializer_list<std::string_view> _certificate_directories = {
++#if defined(OPENTTD_XIOS)
++	"/var/jb/etc/ssl/certs"sv,                         // Xios (rootless iOS)
++#endif
+ 	"/etc/ssl/certs"sv,                                    // SLES10/SLES11, https://golang.org/issue/12139
+ 	"/etc/pki/tls/certs"sv,                                // Fedora/RHEL
+ 	"/system/etc/security/cacerts"sv,                      // Android
