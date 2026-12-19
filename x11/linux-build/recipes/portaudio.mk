@@ -4,13 +4,16 @@ endif
 
 # PortAudio from upstream master (the Be-ing fork used by Mixxx is 243 commits behind and
 # has no PulseAudio host API). Patches (x11/ports/portaudio): the RemoteIO based iOS host
-# API (from the owner's vcpkg-derived work, off by default: it is silent outside an iOS app) and CMake changes so the iOS host and the
-# PulseAudio host both build on Apple. The C++ bindings (libportaudiocpp) are autotools
+# API (from the owner's vcpkg-derived work; "iOS Audio", which activates a mixable audio
+# session per stream so it plays from a desktop program, patch 0003, and ends a stream when
+# the callback returns paComplete or paAbort, patch 0004), the PulseAudio host without
+# 750 KiB stack arrays (Darwin threads have 512 KiB, patch 0005), and CMake changes so
+# the iOS host and the PulseAudio host both build on Apple. The C++ bindings (libportaudiocpp) are autotools
 # only and are not built.
 SUBPROJECTS          += portaudio
 PORTAUDIO_VERSION    := 19.8.0
 PORTAUDIO_COMMIT     := 8b6333ff8744b22afaa694bc4b8b22f6f0dba6dd
-DEB_PORTAUDIO_V      ?= $(PORTAUDIO_VERSION)~git20261113+ios2
+DEB_PORTAUDIO_V      ?= $(PORTAUDIO_VERSION)~git20261113+ios5
 
 portaudio-setup: setup
 	$(call GITHUB_ARCHIVE,PortAudio,portaudio,$(PORTAUDIO_COMMIT),$(PORTAUDIO_COMMIT))
@@ -26,6 +29,7 @@ portaudio: portaudio-setup pulseaudio
 	cmake -S $(BUILD_WORK)/portaudio -B $(BUILD_WORK)/portaudio/build-static \
 		$(DEFAULT_CMAKE_FLAGS) \
 		-DIOS=ON \
+		-DPA_USE_COREAUDIO_IOS=ON \
 		-DBUILD_SHARED_LIBS=OFF
 	+$(MAKE) -C $(BUILD_WORK)/portaudio/build-static
 	+$(MAKE) -C $(BUILD_WORK)/portaudio/build-static install \
@@ -33,6 +37,7 @@ portaudio: portaudio-setup pulseaudio
 	cmake -S $(BUILD_WORK)/portaudio -B $(BUILD_WORK)/portaudio/build \
 		$(DEFAULT_CMAKE_FLAGS) \
 		-DIOS=ON \
+		-DPA_USE_COREAUDIO_IOS=ON \
 		-DBUILD_SHARED_LIBS=ON
 	+$(MAKE) -C $(BUILD_WORK)/portaudio/build
 	+$(MAKE) -C $(BUILD_WORK)/portaudio/build install \

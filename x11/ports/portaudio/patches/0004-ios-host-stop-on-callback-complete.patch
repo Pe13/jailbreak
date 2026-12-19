@@ -1,0 +1,266 @@
+Subject: [PATCH] portaudio: iOS host ends a stream on paComplete/paAbort
+
+The render callback ignored paComplete and paAbort ("stopping stream from here
+causes a deadlock"): the state stayed ACTIVE, the user callback ran again on
+the next render, Pa_IsStreamActive never dropped to 0 and the stream finished
+callback never fired, so a program that plays a sound and waits for its end
+hung. As in the macOS host (pa_mac_core.c), the render callback now moves the
+state to CALLBACK_STOPPED (only from ACTIVE, so a Pa_StopStream in progress
+keeps the stop) and signals a serial dispatch queue with a DATA_OR source
+(lock- and allocation-free), renders silence until then, and the queue stops
+the units and fires the finished callback. The IsRunning listener no longer
+queries the unit or calls user code in CoreAudio's context; it signals the
+same queue, whose handler fires the finished callback on an interruption.
+The finished callback fires at most once per Pa_StartStream (also from
+FinishStoppingStream), and CloseStream drains the queue before freeing.
+
+diff -ruN a/src/hostapi/coreaudio_ios/pa_ios_core.c b/src/hostapi/coreaudio_ios/pa_ios_core.c
+--- a/src/hostapi/coreaudio_ios/pa_ios_core.c
++++ b/src/hostapi/coreaudio_ios/pa_ios_core.c
+@@ -71,6 +71,11 @@
+ #include "pa_ios_core_blocking.h"
+ #include "pa_ios_core_session.h"
+ 
++#define	STOP_EVENT_IS_RUNNING	1UL	/* IsRunning listener fired */
++#define	STOP_EVENT_CALLBACK	2UL	/* user callback returned paComplete/paAbort */
++/* Marks the stop queue, so a stop requested from the finished callback does not wait on itself. */
++static char kStopQueueKey;
++
+ /* prototypes for functions declared in this file */
+ PaError	PaIosCore_Initialize(PaUtilHostApiRepresentation ** hostApi, PaHostApiIndex index);
+ 
+@@ -115,24 +120,65 @@
+     AudioUnitElement inElement)
+ {
+ 	PaIosCoreStream *stream = (PaIosCoreStream *) inRefCon;
+-	UInt32 isRunning;
++
++	/* As in the macOS host: this can arrive in a context that holds the unit's
++	 * locks, so do no work here (no property query, no user callback). Signal
++	 * the stop queue; StopStream/AbortStream need nothing from it. */
++	if (stream->state == ACTIVE || stream->state == CALLBACK_STOPPED) {
++		if (stream->stopSource)
++			dispatch_source_merge_data(stream->stopSource, STOP_EVENT_IS_RUNNING);
++	}
++}
++
++/* Fire the stream finished callback at most once per StartStream. */
++static void
++FireStreamFinishedOnce(PaIosCoreStream *stream)
++{
++	int32_t armed = 1;
++
++	if (__atomic_compare_exchange_n(&stream->streamFinishedArmed, &armed, 0,
++	    false, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST)) {
++		PaStreamFinishedCallback *sfc = stream->streamRepresentation.streamFinishedCallback;
++
++		if (sfc)
++			sfc(stream->streamRepresentation.userData);
++	}
++}
++
++/*
++ * Runs on stream->stopQueue. Handles the two ways the units stop without
++ * Pa_StopStream/Pa_AbortStream: the user callback returned paComplete or
++ * paAbort (CALLBACK_STOPPED; the render callback cannot stop RemoteIO itself,
++ * that deadlocks), or iOS stopped the unit while ACTIVE (an interruption).
++ */
++static void
++HandleStopEvent(void *ctx)
++{
++	PaIosCoreStream *stream = (PaIosCoreStream *) ctx;
++	AudioUnit unit = stream->outputUnit ? stream->outputUnit : stream->inputUnit;
++	AudioUnitElement element = stream->outputUnit ? OUTPUT_ELEMENT : INPUT_ELEMENT;
++	UInt32 isRunning = 1;
+ 	UInt32 size = sizeof(isRunning);
+-	OSStatus err;
+ 
+-	err = AudioUnitGetProperty(ci, kAudioOutputUnitProperty_IsRunning, inScope, inElement, &isRunning, &size);
+-	assert(!err);
+-	if (err)
+-		isRunning = false;
+-	if (isRunning)
+-		return;
+-	if (stream->inputUnit && stream->outputUnit && stream->inputUnit != stream->outputUnit && ci == stream->inputUnit)
++	if (stream->state == CALLBACK_STOPPED) {
++		if (stream->outputUnit)
++			AudioOutputUnitStop(stream->outputUnit);
++		if (stream->inputUnit && stream->inputUnit != stream->outputUnit)
++			AudioOutputUnitStop(stream->inputUnit);
++		FireStreamFinishedOnce(stream);
+ 		return;
+-	PaStreamFinishedCallback *sfc = stream->streamRepresentation.streamFinishedCallback;
++	}
++	if (stream->state != ACTIVE || unit == NULL)
++		return;	/* STOPPING/STOPPED: FinishStoppingStream fires it */
++	if (AudioUnitGetProperty(unit, kAudioOutputUnitProperty_IsRunning,
++	    kAudioUnitScope_Global, element, &isRunning, &size) == noErr && !isRunning)
++		FireStreamFinishedOnce(stream);	/* state stays ACTIVE, as on macOS */
++}
+ 
+-	if (stream->state == STOPPING)
+-		stream->state = STOPPED;
+-	if (sfc)
+-		sfc(stream->streamRepresentation.userData);
++static void
++StopQueueDrained(void *ctx)
++{
++	(void)ctx;
+ }
+ 
+ static void
+@@ -706,6 +752,20 @@
+ 
+ 	PaUtil_InitializeCpuLoadMeasurer(&stream->cpuLoadMeasurer, sampleRate);
+ 
++	/* Before the units, so the source exists when the listener is added. */
++	stream->stopQueue = dispatch_queue_create("PortAudio.iOS.stop", DISPATCH_QUEUE_SERIAL);
++	if (stream->stopQueue)
++		stream->stopSource = dispatch_source_create(DISPATCH_SOURCE_TYPE_DATA_OR, 0, 0,
++		    stream->stopQueue);
++	if (!stream->stopSource) {
++		result = paInsufficientMemory;
++		goto error;
++	}
++	dispatch_queue_set_specific(stream->stopQueue, &kStopQueueKey, stream, NULL);
++	dispatch_set_context(stream->stopSource, stream);
++	dispatch_source_set_event_handler_f(stream->stopSource, HandleStopEvent);
++	dispatch_resume(stream->stopSource);
++
+ 	/* RemoteIO plays nothing without an active audio session, and the channel count
+ 	 * of a multi-output route is only granted once the session is active. */
+ 	if (PaIosCore_SessionAcquire(inputChannelCount, outputChannelCount, sampleRate,
+@@ -974,6 +1034,17 @@
+ 	int callbackResult = paContinue;
+ 	double hostTimeStampInPaTime = HOST_TIME_TO_PA_TIME(inTimeStamp->mHostTime);
+ 
++	/* The user callback returned paComplete or paAbort: it is not called again.
++	 * Play silence until the stop queue has stopped the unit. */
++	if (stream->state == CALLBACK_STOPPED) {
++		if (isRender && ioData) {
++			for (UInt32 i = 0; i < ioData->mNumberBuffers; i++)
++				memset(ioData->mBuffers[i].mData, 0, ioData->mBuffers[i].mDataByteSize);
++			*ioActionFlags |= kAudioUnitRenderAction_OutputIsSilence;
++		}
++		return noErr;
++	}
++
+ 	PaUtil_BeginCpuLoadMeasurement(&stream->cpuLoadMeasurer);
+ 
+ 	/* compute PaStreamCallbackTimeInfo */
+@@ -1264,8 +1335,20 @@
+ 		return noErr;
+ 	}
+ 
++	/* paComplete or paAbort. AudioOutputUnitStop from the render callback
++	 * deadlocks on iOS, so hand the stop to the stop queue (lock- and
++	 * allocation-free signal). Only from ACTIVE: a Pa_StopStream in progress
++	 * (STOPPING) owns the stop. */
++	{
++		int expected = ACTIVE;
++
++		if (__atomic_compare_exchange_n((int *)&stream->state, &expected, CALLBACK_STOPPED,
++		    false, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST) && stream->stopSource)
++			dispatch_source_merge_data(stream->stopSource, STOP_EVENT_CALLBACK);
++	}
++
+ stop_stream:
+-	/* XXX stopping stream from here causes a deadlock */
++	/* An AudioUnitRender error also lands here; the stream keeps running. */
+ 	PaUtil_EndCpuLoadMeasurement(&stream->cpuLoadMeasurer, framesProcessed);
+ 	return noErr;
+ }
+@@ -1279,6 +1362,19 @@
+ 	if (stream == NULL)
+ 		return (result);
+ 
++	if (stream->stopSource) {
++		/* No handler starts after the cancel; the synchronous no-op waits for
++		 * one in flight, so nothing touches the units or the stream after it. */
++		dispatch_source_cancel(stream->stopSource);
++		dispatch_sync_f(stream->stopQueue, NULL, StopQueueDrained);
++		dispatch_release(stream->stopSource);
++		stream->stopSource = NULL;
++	}
++	if (stream->stopQueue) {
++		dispatch_release(stream->stopQueue);
++		stream->stopQueue = NULL;
++	}
++
+ 	if (stream->outputUnit != NULL && stream->outputUnit != stream->inputUnit)
+ 		AudioComponentInstanceDispose(stream->outputUnit);
+ 	stream->outputUnit = NULL;
+@@ -1319,23 +1415,22 @@
+ 	PaIosCoreStream *stream = (PaIosCoreStream *) s;
+ 	OSStatus result = noErr;
+ 
+-#define	ERR_WRAP(ios_err) do {		\
+-	result = ios_err;		\
+-	if (result != noErr)		\
+-		return ERR(result);	\
+-} while(0)
+-
+ 	PaUtil_ResetBufferProcessor(&stream->bufferProcessor);
+ 
++	/* Armed before the units start (the first render may already complete),
++	 * disarmed again if a start fails. */
++	__atomic_store_n(&stream->streamFinishedArmed, 1, __ATOMIC_SEQ_CST);
+ 	stream->state = ACTIVE;
+ 	if (stream->inputUnit)
+-		ERR_WRAP(AudioOutputUnitStart(stream->inputUnit));
+-
+-	if (stream->outputUnit && stream->outputUnit != stream->inputUnit)
+-		ERR_WRAP(AudioOutputUnitStart(stream->outputUnit));
++		result = AudioOutputUnitStart(stream->inputUnit);
++	if (result == noErr && stream->outputUnit && stream->outputUnit != stream->inputUnit)
++		result = AudioOutputUnitStart(stream->outputUnit);
++	if (result != noErr) {
++		__atomic_store_n(&stream->streamFinishedArmed, 0, __ATOMIC_SEQ_CST);
++		return ERR(result);
++	}
+ 
+ 	return paNoError;
+-#undef ERR_WRAP
+ }
+ 
+ static OSStatus
+@@ -1398,6 +1493,13 @@
+ 	stream->xrunFlags = 0;
+ 	stream->state = STOPPED;
+ 
++	/* The units are stopped: fire the finished callback here unless a callback
++	 * stop or an interruption already did since StartStream. Then wait for a
++	 * stop event still queued, so none is left over for the next start. */
++	FireStreamFinishedOnce(stream);
++	if (stream->stopQueue && dispatch_get_specific(&kStopQueueKey) != stream)
++		dispatch_sync_f(stream->stopQueue, NULL, StopQueueDrained);
++
+ 	paErr = resetBlioRingBuffers(&stream->blio);
+ 	if (paErr)
+ 		return (paErr);
+diff -ruN a/src/hostapi/coreaudio_ios/pa_ios_core_internal.h b/src/hostapi/coreaudio_ios/pa_ios_core_internal.h
+--- a/src/hostapi/coreaudio_ios/pa_ios_core_internal.h
++++ b/src/hostapi/coreaudio_ios/pa_ios_core_internal.h
+@@ -64,6 +64,7 @@
+ #include <CoreServices/CoreServices.h>
+ #include <AudioUnit/AudioUnit.h>
+ #include <AudioToolbox/AudioToolbox.h>
++#include <dispatch/dispatch.h>
+ 
+ #include "portaudio.h"
+ #include "pa_util.h"
+@@ -158,6 +159,14 @@
+     /* data updated by main thread and notifications, protected by timingInformationMutex */
+     int timingInformationMutexIsInitialized;
+     int sessionActive;          /* holds one PaIosCore_SessionAcquire() */
++
++    /* Stop handling off the render thread, as in the macOS host: the IsRunning
++     * listener and the render callback (paComplete/paAbort) only signal
++     * stopSource; its handler runs on stopQueue, stops the units and fires the
++     * stream finished callback. */
++    dispatch_queue_t stopQueue;
++    dispatch_source_t stopSource;
++    volatile int32_t streamFinishedArmed; /* 1 from StartStream until it fired */
+     pthread_mutex_t timingInformationMutex;
+ 
+     /* These are written by the PA thread or from CoreAudio callbacks. Protected by the mutex. */

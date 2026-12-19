@@ -1,0 +1,36 @@
+portaudio (19.8.0~git20261113+ios5) iphoneos-arm64-rootless; urgency=medium
+
+  * The PulseAudio host no longer puts two 750 KiB buffers on the stack of
+    libpulse's mainloop thread, which has 512 KiB on Darwin. Streams through
+    it (Mixxx's PulseAudio route, audio-probe play) ran 5-7 s, then the
+    mainloop thread faulted, the callbacks stopped and Pa_StopStream hung;
+    until then the writes went below the thread's stack. The input scratch
+    buffer is allocated with the stream, and a full input ring drops its
+    oldest bytes without copying them. Patch 0005.
+
+ -- Xios <root@localhost>  Sun, 06 Dec 2026 13:00:00 +0100
+
+portaudio (19.8.0~git20261113+ios4) iphoneos-arm64-rootless; urgency=medium
+
+  * The "iOS Audio" host ends a stream when the callback returns paComplete
+    or paAbort, as the macOS host does: Pa_IsStreamActive drops to 0, the
+    callback is not called again, the unit is stopped from a dispatch queue
+    (stopping it from the render callback deadlocks) and the stream finished
+    callback fires once. Before, the stream kept running and a program that
+    waits for the end of a sound hung. The IsRunning listener no longer runs
+    user code in CoreAudio's context. Patch 0004.
+
+ -- Xios <root@localhost>  Sun, 06 Dec 2026 11:00:00 +0100
+
+portaudio (19.8.0~git20261113+ios3) iphoneos-arm64-rootless; urgency=medium
+
+  * The iOS RemoteIO host ("iOS Audio") is built. It activates an
+    AVAudioSession per stream (Playback, or PlayAndRecord with input, always
+    MixWithOthers so the desktop's PulseAudio output keeps playing), asks for
+    the stream's buffer size and channel count, and releases the session when
+    the last stream closes. Without a session it ran its callbacks and played
+    nothing, so it had been left out. The device reports the route's channels
+    (four on a DJ controller with a headphone output) and sample rate.
+    Patch 0003. Earlier versions have no entry here.
+
+ -- Xios <root@localhost>  Sat, 05 Dec 2026 15:50:00 +0100

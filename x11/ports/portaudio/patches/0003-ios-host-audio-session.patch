@@ -1,0 +1,298 @@
+Subject: [PATCH] portaudio: iOS host activates a mixable audio session
+
+RemoteIO runs its callbacks but plays nothing in a process that has no active
+AVAudioSession, which is every desktop program on Xios: the host was silent
+and so built off. pa_ios_core_session.c (plain C through the Objective-C
+runtime) sets the category (Playback, or PlayAndRecord with input) with
+MixWithOthers, so xios-audiod's desktop output keeps playing, activates the
+session per stream with the asked IO buffer and channel count, and releases
+it when the last stream closes. The device reports the route's channel count
+(four on a DJ controller with a headphone pair) and sample rate.
+
+diff -ruN a/CMakeLists.txt b/CMakeLists.txt
+--- a/CMakeLists.txt	2026-12-05 15:43:08.342806183 +0100
++++ b/CMakeLists.txt	2026-12-05 15:43:54.226099160 +0100
+@@ -316,9 +316,9 @@
+ 
+   if(APPLE)
+     set(CMAKE_MACOSX_RPATH 1)
+-    # The RemoteIO based host API only produces sound inside an app's audio session; in a
+-    # plain process it opens and runs callbacks but is silent, so it is off by default.
+-    option(PA_USE_COREAUDIO_IOS "Enable the iOS RemoteIO host API (only useful inside an iOS app)" OFF)
++    # The RemoteIO based host API. It activates a mixable AVAudioSession per stream
++    # (pa_ios_core_session.c), so it also plays from a plain process, next to other audio.
++    option(PA_USE_COREAUDIO_IOS "Enable the iOS RemoteIO host API" OFF)
+     if(IOS AND PA_USE_COREAUDIO_IOS)
+       # RemoteIO based host API
+       target_sources(portaudio PRIVATE
+@@ -328,6 +328,8 @@
+         src/hostapi/coreaudio_ios/pa_ios_core_internal.h
+         src/hostapi/coreaudio_ios/pa_ios_core_utilities.c
+         src/hostapi/coreaudio_ios/pa_ios_core_utilities.h
++        src/hostapi/coreaudio_ios/pa_ios_core_session.c
++        src/hostapi/coreaudio_ios/pa_ios_core_session.h
+       )
+       target_include_directories(portaudio PRIVATE src/hostapi/coreaudio_ios)
+       set(PORTAUDIO_PUBLIC_HEADERS "${PORTAUDIO_PUBLIC_HEADERS}" include/pa_ios_core.h)
+@@ -353,6 +355,10 @@
+           -Wl,-framework,AudioToolbox
+           -Wl,-framework,CoreFoundation
+       )
++      if(PA_USE_COREAUDIO_IOS)
++        # pa_ios_core_session.c drives AVAudioSession through the Objective-C runtime
++        target_link_libraries(portaudio PRIVATE -Wl,-framework,AVFoundation objc)
++      endif()
+     else()
+       target_link_libraries(portaudio
+         PRIVATE
+@@ -379,6 +385,9 @@
+     if(IOS)
+       set(PKGCONFIG_LDFLAGS_PRIVATE
+         "${PKGCONFIG_LDFLAGS_PRIVATE} -framework CoreAudio -framework AudioToolbox -framework CoreFoundation")
++      if(PA_USE_COREAUDIO_IOS)
++        set(PKGCONFIG_LDFLAGS_PRIVATE "${PKGCONFIG_LDFLAGS_PRIVATE} -framework AVFoundation -lobjc")
++      endif()
+     else()
+       set(PKGCONFIG_LDFLAGS_PRIVATE
+         "${PKGCONFIG_LDFLAGS_PRIVATE} -framework CoreAudio -framework AudioToolbox -framework AudioUnit -framework CoreFoundation -framework CoreServices")
+diff -ruN a/src/hostapi/coreaudio_ios/pa_ios_core.c b/src/hostapi/coreaudio_ios/pa_ios_core.c
+--- a/src/hostapi/coreaudio_ios/pa_ios_core.c	2026-12-05 15:43:08.348834437 +0100
++++ b/src/hostapi/coreaudio_ios/pa_ios_core.c	2026-12-05 15:43:44.044903256 +0100
+@@ -69,6 +69,7 @@
+ #include "pa_ios_core.h"
+ #include "pa_ios_core_utilities.h"
+ #include "pa_ios_core_blocking.h"
++#include "pa_ios_core_session.h"
+ 
+ /* prototypes for functions declared in this file */
+ PaError	PaIosCore_Initialize(PaUtilHostApiRepresentation ** hostApi, PaHostApiIndex index);
+@@ -147,6 +148,18 @@
+ 	deviceInfo->defaultSampleRate = 48000;
+ 	deviceInfo->maxInputChannels = 1;
+ 	deviceInfo->maxOutputChannels = 2;
++	/* What the current route offers: a USB interface or DJ controller can have more
++	 * than two outputs. Re-read whenever PortAudio is initialized again. */
++	{
++		int in, out;
++		double rate;
++
++		if (PaIosCore_SessionQuery(&in, &out, &rate) == 0) {
++			deviceInfo->maxInputChannels = in;
++			deviceInfo->maxOutputChannels = out;
++			deviceInfo->defaultSampleRate = rate;
++		}
++	}
+ 
+ 	deviceInfo->defaultLowInputLatency = 0.008;
+ 	deviceInfo->defaultHighInputLatency = 0.080;
+@@ -693,6 +706,15 @@
+ 
+ 	PaUtil_InitializeCpuLoadMeasurer(&stream->cpuLoadMeasurer, sampleRate);
+ 
++	/* RemoteIO plays nothing without an active audio session, and the channel count
++	 * of a multi-output route is only granted once the session is active. */
++	if (PaIosCore_SessionAcquire(inputChannelCount, outputChannelCount, sampleRate,
++	    (double)requestedFramesPerBuffer / sampleRate) != 0) {
++		result = paDeviceUnavailable;
++		goto error;
++	}
++	stream->sessionActive = 1;
++
+ 	if (inputParameters && outputParameters && outputParameters->device == inputParameters->device) {
+ 		/* full duplex. One device. */
+ 		UInt32 inputFramesPerBuffer = (UInt32) stream->inputFramesPerBuffer;
+@@ -1265,6 +1287,11 @@
+ 		AudioComponentInstanceDispose(stream->inputUnit);
+ 	stream->inputUnit = NULL;
+ 
++	if (stream->sessionActive) {
++		PaIosCore_SessionRelease();
++		stream->sessionActive = 0;
++	}
++
+ 	free((void *)stream->inputRingBuffer.buffer);
+ 	stream->inputRingBuffer.buffer = NULL;
+ 
+diff -ruN a/src/hostapi/coreaudio_ios/pa_ios_core_internal.h b/src/hostapi/coreaudio_ios/pa_ios_core_internal.h
+--- a/src/hostapi/coreaudio_ios/pa_ios_core_internal.h	2026-12-05 15:43:08.353312262 +0100
++++ b/src/hostapi/coreaudio_ios/pa_ios_core_internal.h	2026-12-05 15:43:44.044967439 +0100
+@@ -157,6 +157,7 @@
+     
+     /* data updated by main thread and notifications, protected by timingInformationMutex */
+     int timingInformationMutexIsInitialized;
++    int sessionActive;          /* holds one PaIosCore_SessionAcquire() */
+     pthread_mutex_t timingInformationMutex;
+ 
+     /* These are written by the PA thread or from CoreAudio callbacks. Protected by the mutex. */
+diff -ruN a/src/hostapi/coreaudio_ios/pa_ios_core_session.c b/src/hostapi/coreaudio_ios/pa_ios_core_session.c
+--- a/src/hostapi/coreaudio_ios/pa_ios_core_session.c	1970-01-01 01:00:00.000000000 +0100
++++ b/src/hostapi/coreaudio_ios/pa_ios_core_session.c	2026-12-05 15:44:52.890522334 +0100
+@@ -0,0 +1,144 @@
++/*
++ * AVAudioSession through the Objective-C runtime, so the host stays plain C and needs no
++ * Objective-C compiler setup in CMake. See pa_ios_core_session.h.
++ */
++#include "pa_ios_core_session.h"
++
++#include <objc/message.h>
++#include <objc/objc.h>
++#include <objc/runtime.h>
++#include <pthread.h>
++#include <stdbool.h>
++#include <stdio.h>
++#include <stdlib.h>
++
++
++/* AVFoundation's category, mode and option values. */
++extern id AVAudioSessionCategoryPlayback;
++extern id AVAudioSessionCategoryPlayAndRecord;
++extern id AVAudioSessionModeDefault;
++enum {
++    kMixWithOthers = 0x1,
++    kDefaultToSpeaker = 0x8,
++    kAllowBluetoothA2DP = 0x20,
++};
++enum { kNotifyOthersOnDeactivation = 1 };
++
++void *objc_autoreleasePoolPush(void);
++void objc_autoreleasePoolPop(void *);
++
++static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
++static int g_users;
++
++static id session(void)
++{
++    Class cls = objc_getClass("AVAudioSession");
++    if (!cls)
++        return NULL;
++    return ((id (*)(Class, SEL))objc_msgSend)(cls, sel_registerName("sharedInstance"));
++}
++
++static bool set_category(id s, bool input)
++{
++    id err = NULL;
++    unsigned long options = kMixWithOthers;
++    if (input)
++        options |= kDefaultToSpeaker | kAllowBluetoothA2DP;
++    return ((bool (*)(id, SEL, id, id, unsigned long, id *))objc_msgSend)(
++        s, sel_registerName("setCategory:mode:options:error:"),
++        input ? AVAudioSessionCategoryPlayAndRecord : AVAudioSessionCategoryPlayback,
++        AVAudioSessionModeDefault, options, &err);
++}
++
++static long get_long(id s, const char *name)
++{
++    return ((long (*)(id, SEL))objc_msgSend)(s, sel_registerName(name));
++}
++
++static double get_double(id s, const char *name)
++{
++    return ((double (*)(id, SEL))objc_msgSend)(s, sel_registerName(name));
++}
++
++static bool set_double(id s, const char *name, double v)
++{
++    id err = NULL;
++    return ((bool (*)(id, SEL, double, id *))objc_msgSend)(s, sel_registerName(name), v, &err);
++}
++
++static bool set_long(id s, const char *name, long v)
++{
++    id err = NULL;
++    return ((bool (*)(id, SEL, long, id *))objc_msgSend)(s, sel_registerName(name), v, &err);
++}
++
++int PaIosCore_SessionQuery(int *maxInputChannels, int *maxOutputChannels, double *sampleRate)
++{
++    void *pool = objc_autoreleasePoolPush();
++    id s = session();
++    int rc = -1;
++
++    if (s && set_category(s, false)) {
++        long out = get_long(s, "maximumOutputNumberOfChannels");
++        long in = get_long(s, "maximumInputNumberOfChannels");
++        double rate = get_double(s, "sampleRate");
++        *maxOutputChannels = out >= 2 ? (int)out : 2;
++        *maxInputChannels = in >= 1 ? (int)in : 1;
++        *sampleRate = rate > 0 ? rate : 48000;
++        rc = 0;
++    }
++    objc_autoreleasePoolPop(pool);
++    return rc;
++}
++
++int PaIosCore_SessionAcquire(int inputChannels, int outputChannels, double sampleRate,
++                             double ioBufferSeconds)
++{
++    void *pool = objc_autoreleasePoolPush();
++    id s = session();
++    int rc = -1;
++
++    pthread_mutex_lock(&g_lock);
++    if (s && set_category(s, inputChannels > 0)) {
++        id err = NULL;
++        set_double(s, "setPreferredSampleRate:error:", sampleRate);
++        if (ioBufferSeconds > 0)
++            set_double(s, "setPreferredIOBufferDuration:error:", ioBufferSeconds);
++        if (((bool (*)(id, SEL, bool, id *))objc_msgSend)(
++                s, sel_registerName("setActive:error:"), true, &err)) {
++            /* Only possible once active. A route with more outputs (a DJ controller:
++             * 1-2 main, 3-4 headphones) gives them only when asked. */
++            if (outputChannels > 2)
++                set_long(s, "setPreferredOutputNumberOfChannels:error:", outputChannels);
++            if (inputChannels > 1)
++                set_long(s, "setPreferredInputNumberOfChannels:error:", inputChannels);
++            g_users++;
++            rc = 0;
++            if (getenv("PA_IOS_DEBUG"))
++                fprintf(stderr, "pa_ios_core: session active, IO buffer %.1f ms (asked %.1f), "
++                        "%ld outputs, rate %.0f\n", get_double(s, "IOBufferDuration") * 1000.0,
++                        ioBufferSeconds * 1000.0, get_long(s, "outputNumberOfChannels"),
++                        get_double(s, "sampleRate"));
++        }
++    }
++    pthread_mutex_unlock(&g_lock);
++    objc_autoreleasePoolPop(pool);
++    return rc;
++}
++
++void PaIosCore_SessionRelease(void)
++{
++    void *pool = objc_autoreleasePoolPush();
++    id s = session();
++
++    pthread_mutex_lock(&g_lock);
++    if (g_users > 0 && --g_users == 0 && s) {
++        id err = NULL;
++        /* Lets the desktop's audio, if it ducked or paused, know it may go on. */
++        ((bool (*)(id, SEL, bool, unsigned long, id *))objc_msgSend)(
++            s, sel_registerName("setActive:withOptions:error:"), false,
++            kNotifyOthersOnDeactivation, &err);
++    }
++    pthread_mutex_unlock(&g_lock);
++    objc_autoreleasePoolPop(pool);
++}
+diff -ruN a/src/hostapi/coreaudio_ios/pa_ios_core_session.h b/src/hostapi/coreaudio_ios/pa_ios_core_session.h
+--- a/src/hostapi/coreaudio_ios/pa_ios_core_session.h	1970-01-01 01:00:00.000000000 +0100
++++ b/src/hostapi/coreaudio_ios/pa_ios_core_session.h	2026-12-05 15:43:30.311919580 +0100
+@@ -0,0 +1,20 @@
++#ifndef PA_IOS_CORE_SESSION_H
++#define PA_IOS_CORE_SESSION_H
++/*
++ * The process's AVAudioSession, for the RemoteIO host. Without an active session iOS runs
++ * RemoteIO's callbacks but plays nothing in a process that is not a foreground app (a
++ * desktop program, a daemon), which is why this host used to be silent.
++ */
++
++/* Fills the channel counts and sample rate the current route offers. Sets the category
++ * (no activation, so it disturbs nobody). Returns 0 on success. */
++int PaIosCore_SessionQuery(int *maxInputChannels, int *maxOutputChannels, double *sampleRate);
++
++/* Activates the session for one stream: Playback (or PlayAndRecord with input), always
++ * mixable with other audio (the desktop's own output keeps playing), the IO buffer and
++ * channel count asked for. Counted: every successful call needs one Release. */
++int PaIosCore_SessionAcquire(int inputChannels, int outputChannels, double sampleRate,
++                             double ioBufferSeconds);
++void PaIosCore_SessionRelease(void);
++
++#endif

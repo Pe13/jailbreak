@@ -1,0 +1,94 @@
+Subject: [PATCH] portaudio: PulseAudio host keeps no 750 KiB buffers on the stack
+
+_PaPulseAudio_ProcessAudio and _PaPulseAudio_WriteRingBuffer each declared a
+PULSEAUDIO_BUFFER_SIZE (96100 * 4 * 2 = 768,800 bytes) array on the stack.
+Both run on libpulse's threaded-mainloop thread, which gets the default
+pthread stack: 8 MiB on Linux, 512 KiB on Darwin. On iOS the frame reached
+past the thread's stack: an output stream got callbacks for 5-7 s, then the
+mainloop thread faulted (EXC_BAD_ACCESS on the prologue store, lldb) and the
+stream starved, and Pa_StopStream waited forever for its cork operation.
+Until the fault the writes landed in whatever was mapped below the stack.
+
+The input scratch buffer now lives in the stream (allocated with the input
+ring, the same 256 KiB, the most one read can take), and a full input ring
+drops its oldest bytes with PaUtil_AdvanceRingBufferReadIndex instead of
+reading them into a stack array.
+
+diff -ruN a/src/hostapi/pulseaudio/pa_linux_pulseaudio.c b/src/hostapi/pulseaudio/pa_linux_pulseaudio.c
+--- a/src/hostapi/pulseaudio/pa_linux_pulseaudio.c
++++ b/src/hostapi/pulseaudio/pa_linux_pulseaudio.c
+@@ -1172,6 +1172,13 @@
+             goto openstream_error;
+         }
+ 
++        stream->inputScratch = (uint8_t *) malloc( 65536 * 4 );
++        if( !stream->inputScratch )
++        {
++            result = paInsufficientMemory;
++            goto openstream_error;
++        }
++
+     }
+ 
+     else
+@@ -1368,6 +1375,8 @@
+             free( stream->inputRing.buffer );
+             stream->inputRing.buffer = NULL;
+         }
++        free( stream->inputScratch );
++        stream->inputScratch = NULL;
+ 
+         PaUtil_FreeMemory( stream->inputStreamName );
+         PaUtil_FreeMemory( stream->outputStreamName );
+diff -ruN a/src/hostapi/pulseaudio/pa_linux_pulseaudio_cb.c b/src/hostapi/pulseaudio/pa_linux_pulseaudio_cb.c
+--- a/src/hostapi/pulseaudio/pa_linux_pulseaudio_cb.c
++++ b/src/hostapi/pulseaudio/pa_linux_pulseaudio_cb.c
+@@ -196,10 +196,12 @@
+      */
+     if( PaUtil_GetRingBufferWriteAvailable( ringbuffer ) < length )
+     {
+-        uint8_t tmpBuffer[ PULSEAUDIO_BUFFER_SIZE ];
+-        PaUtil_ReadRingBuffer( ringbuffer,
+-                               tmpBuffer,
+-                               length );
++        /* Drop the oldest data. This read into a PULSEAUDIO_BUFFER_SIZE
++         * (750 KiB) stack array before, more than a Darwin thread's 512 KiB. */
++        ring_buffer_size_t readable = PaUtil_GetRingBufferReadAvailable( ringbuffer );
++        PaUtil_AdvanceRingBufferReadIndex( ringbuffer,
++                                           (ring_buffer_size_t) length < readable ?
++                                           (ring_buffer_size_t) length : readable );
+     }
+ 
+     PaUtil_WriteRingBuffer( ringbuffer,
+@@ -270,7 +272,7 @@
+ static int _PaPulseAudio_ProcessAudio(PaPulseAudio_Stream *stream,
+                                       size_t length)
+ {
+-    uint8_t pulseaudioSampleBuffer[PULSEAUDIO_BUFFER_SIZE];
++    uint8_t *pulseaudioSampleBuffer = stream->inputScratch;
+     size_t hostFramesPerBuffer = stream->bufferProcessor.framesPerHostBuffer;
+     size_t pulseaudioOutputBytes = 0;
+     size_t pulseaudioInputBytes = 0;
+@@ -675,6 +677,8 @@
+         free( stream->inputRing.buffer );
+         stream->inputRing.buffer = NULL;
+     }
++    free( stream->inputScratch );
++    stream->inputScratch = NULL;
+ 
+ 
+     PaUtil_FreeMemory( stream->inputStreamName );
+diff -ruN a/src/hostapi/pulseaudio/pa_linux_pulseaudio_internal.h b/src/hostapi/pulseaudio/pa_linux_pulseaudio_internal.h
+--- a/src/hostapi/pulseaudio/pa_linux_pulseaudio_internal.h
++++ b/src/hostapi/pulseaudio/pa_linux_pulseaudio_internal.h
+@@ -142,6 +142,10 @@
+     char *inputStreamName;
+ 
+     PaUtilRingBuffer inputRing;
++    /* Input frames for the stream callback, as big as inputRing. On the heap:
++     * it was a PULSEAUDIO_BUFFER_SIZE (750 KiB) array on the stack of
++     * PulseAudio's mainloop thread, which on Darwin has 512 KiB. */
++    uint8_t *inputScratch;
+ 
+     /* Used in communication between threads
+      *
