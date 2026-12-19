@@ -7,7 +7,7 @@ endif
 SUBPROJECTS        += xfce4-panel
 XFCE4PANEL_MAJOR_V := 4.16
 XFCE4PANEL_VERSION := $(XFCE4PANEL_MAJOR_V).6
-DEB_XFCE4PANEL_V   ?= $(XFCE4PANEL_VERSION)+ios1
+DEB_XFCE4PANEL_V   ?= $(XFCE4PANEL_VERSION)+ios2
 
 xfce4-panel-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://archive.xfce.org/src/xfce/xfce4-panel/$(XFCE4PANEL_MAJOR_V)/xfce4-panel-$(XFCE4PANEL_VERSION).tar.bz2)
@@ -32,8 +32,8 @@ endif
 
 xfce4-panel-package: xfce4-panel-stage
 	rm -rf $(BUILD_DIST)/xfce4-panel
-	mkdir -p $(BUILD_DIST)/xfce4-panel
-	cp -a $(BUILD_STAGE)/xfce4-panel/$(MEMO_PREFIX) $(BUILD_DIST)/xfce4-panel/
+	mkdir -p $(BUILD_DIST)/xfce4-panel$(MEMO_PREFIX)
+	cp -a $(BUILD_STAGE)/xfce4-panel$(MEMO_PREFIX)/. $(BUILD_DIST)/xfce4-panel$(MEMO_PREFIX)/
 
 	rm -rf $(BUILD_DIST)/xfce4-panel/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/include \
 		$(BUILD_DIST)/xfce4-panel/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/pkgconfig \
