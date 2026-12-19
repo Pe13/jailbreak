@@ -13,9 +13,10 @@ libtommath-setup: setup
 	# the ABI is IEEE-754) -> mp_set_double() compiles to nothing -> undefined symbol when
 	# LibCrypto links. Force the guard true for this one TU so the dylib exports mp_set_double.
 	if [ -f $(BUILD_WORK)/libtommath/bn_mp_set_double.c ] && ! grep -q XIOS_FORCE_IEC559 $(BUILD_WORK)/libtommath/bn_mp_set_double.c; then \
-		printf '#ifndef __STDC_IEC_559__\n#define __STDC_IEC_559__ 1 /* XIOS_FORCE_IEC559 */\n#endif\n' > /tmp/ltm_iec.h; \
-		cat /tmp/ltm_iec.h $(BUILD_WORK)/libtommath/bn_mp_set_double.c > /tmp/ltm_mpsd.c; \
-		mv /tmp/ltm_mpsd.c $(BUILD_WORK)/libtommath/bn_mp_set_double.c; \
+		printf '#ifndef __STDC_IEC_559__\n#define __STDC_IEC_559__ 1 /* XIOS_FORCE_IEC559 */\n#endif\n' > $(BUILD_WORK)/libtommath/ltm_iec.h; \
+		cat $(BUILD_WORK)/libtommath/ltm_iec.h $(BUILD_WORK)/libtommath/bn_mp_set_double.c > $(BUILD_WORK)/libtommath/ltm_mpsd.c; \
+		mv $(BUILD_WORK)/libtommath/ltm_mpsd.c $(BUILD_WORK)/libtommath/bn_mp_set_double.c; \
+		rm -f $(BUILD_WORK)/libtommath/ltm_iec.h; \
 		echo "libtommath: forced __STDC_IEC_559__ for mp_set_double.c"; \
 	fi
 	mkdir -p $(BUILD_WORK)/libtommath/libtool
