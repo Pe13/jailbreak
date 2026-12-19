@@ -1,0 +1,60 @@
+# iosurface-lookup.c on iOS 16.6 (iPad13,16, Dopamine), 2026-12-02, run as mobile over ssh.
+# Signed with x11/linux-build/build_info/firefox-ent.xml unless noted.
+
+# Run 1: serve; lookup by ID from another process signed the same way, signed without
+# entitlements, and as root. (Built before the same-process check and the port mode were added;
+# serve and lookup were the same code.)
+
+== serve fx, lookup fx (mobile)
+plain  id=69 64x64 fmt=0x42475241 planes=0
+global id=92 64x64 fmt=0x42475241 planes=0
+vt     id=212 256x256 fmt=0x34323076 planes=2
+-- lookup by iosurface-lookup as mobile: 69 92 212 
+lookup 69: NULL
+lookup 92: NULL
+lookup 212: NULL
+== serve fx, lookup plain (mobile)
+plain  id=69 64x64 fmt=0x42475241 planes=0
+global id=92 64x64 fmt=0x42475241 planes=0
+vt     id=212 256x256 fmt=0x34323076 planes=2
+-- lookup by iosurface-lookup-plain as mobile: 69 92 212 
+lookup 69: NULL
+lookup 92: NULL
+lookup 212: NULL
+== serve fx, lookup fx (root)
+plain  id=69 64x64 fmt=0x42475241 planes=0
+global id=92 64x64 fmt=0x42475241 planes=0
+vt     id=212 256x256 fmt=0x34323076 planes=2
+-- lookup by iosurface-lookup as root: 69 92 212 
+lookup 69: NULL
+lookup 92: NULL
+lookup 212: NULL
+
+# Run 2: same-process lookup; lookup by ID from another process; Mach-port import
+# (task_for_pid + mach_port_extract_right COPY_SEND) and IOSurfaceLookup by ID after import.
+
+plain  id=69 port=10251 64x64 fmt=0x42475241 planes=0
+global id=92 port=9479 64x64 fmt=0x42475241 planes=0
+vt     id=212 port=9731 256x256 fmt=0x34323076 planes=2
+same-process lookup 69: found
+same-process lookup 92: found
+same-process lookup 212: found
+-- lookup by id (mobile): 69 92 212 
+lookup 69: NULL
+lookup 92: NULL
+lookup 212: NULL
+-- port import (mobile) from pid 49939: 10251 69 9479 92 9731 212 
+port 10251: found id=69 64x64 fmt=0x42475241 first bytes 50 50 50 50
+  then IOSurfaceLookup(69) in this process: found
+port 9479: found id=92 64x64 fmt=0x42475241 first bytes 47 47 47 47
+  then IOSurfaceLookup(92) in this process: found
+port 9731: found id=212 256x256 fmt=0x34323076 first bytes 7e 7e 7e 7e
+  then IOSurfaceLookup(212) in this process: found
+
+# Run 3: serve from a copy signed without entitlements (ldid -S).
+
+decode callback: status -12780
+decode failed: 0
+plain  NULL
+global NULL
+vt     NULL

@@ -1,0 +1,7 @@
+# kqueue-select.c on iPad13,16 (M1), iOS 16.6, Dopamine; ad hoc signed, no entitlements;
+# run as mobile from /var/jb/var/mobile/tmp, 2026-12-06 (batch O6).
+idle kqueue: select=0 poll_revents=0x0 (expect 0, 0)
+pending accept: select=1 poll_revents=0x1 (expect 1, POLLIN=0x1)
+after drain, no data: select=0 poll_revents=0x0 (expect 0, 0)
+pending data on accepted socket: select=1 poll_revents=0x1 (expect 1, 0x1)
+exit=0

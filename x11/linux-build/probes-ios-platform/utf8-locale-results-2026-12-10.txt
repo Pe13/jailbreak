@@ -1,0 +1,26 @@
+# utf8-locale.c on iPad13,16, iOS 16.6 (20G75), Dopamine rootless, 2026-12-10
+# built as in the source header, ad hoc signed, run as mobile and as root
+### as mobile
+newlocale(LC_CTYPE, C           ) ok   MB_CUR_MAX=1   setlocale -> C
+newlocale(LC_CTYPE, POSIX       ) ok   MB_CUR_MAX=1   setlocale -> POSIX
+newlocale(LC_CTYPE, UTF-8       ) ok   MB_CUR_MAX=4   setlocale -> UTF-8
+newlocale(LC_CTYPE, C.UTF-8     ) NULL   setlocale -> NULL
+newlocale(LC_CTYPE, C.utf8      ) NULL   setlocale -> NULL
+newlocale(LC_CTYPE, en_US.UTF-8 ) NULL   setlocale -> NULL
+newlocale(LC_CTYPE, en_US.utf8  ) NULL   setlocale -> NULL
+newlocale(LC_CTYPE, it_IT.UTF-8 ) NULL   setlocale -> NULL
+newlocale(LC_CTYPE, en_US       ) NULL   setlocale -> NULL
+  /usr/share/locale/UTF-8
+/usr/share/locale: present, 1 entries, 1 with UTF-8 in the name
+### as root
+newlocale(LC_CTYPE, C           ) ok   MB_CUR_MAX=1   setlocale -> C
+newlocale(LC_CTYPE, POSIX       ) ok   MB_CUR_MAX=1   setlocale -> POSIX
+newlocale(LC_CTYPE, UTF-8       ) ok   MB_CUR_MAX=4   setlocale -> UTF-8
+newlocale(LC_CTYPE, C.UTF-8     ) NULL   setlocale -> NULL
+newlocale(LC_CTYPE, C.utf8      ) NULL   setlocale -> NULL
+newlocale(LC_CTYPE, en_US.UTF-8 ) NULL   setlocale -> NULL
+newlocale(LC_CTYPE, en_US.utf8  ) NULL   setlocale -> NULL
+newlocale(LC_CTYPE, it_IT.UTF-8 ) NULL   setlocale -> NULL
+newlocale(LC_CTYPE, en_US       ) NULL   setlocale -> NULL
+  /usr/share/locale/UTF-8
+/usr/share/locale: present, 1 entries, 1 with UTF-8 in the name

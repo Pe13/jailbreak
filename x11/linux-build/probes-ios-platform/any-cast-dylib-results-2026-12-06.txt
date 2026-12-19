@@ -1,0 +1,16 @@
+# iPad13,16 (M1), iOS 16.6, Dopamine rootless, 2026-12-06, run as mobile from /var/jb/var/mobile/tmp/o3any (deleted afterwards). Ad hoc signed (ldid -S), no entitlements.
+# Build: cctools clang++, iPhoneOS 16.5 SDK libc++ headers, -std=c++17 -O2 -miphoneos-version-min=16.0; build lines in the source header.
+# Verdict: std::any_cast<T *> fails on a std::any made in another image when T is an incomplete type: the type names are equal but std::type_info== compares the name pointers, which differ per image. A complete type with default visibility casts fine. Building the image that MAKES the std::any with -D_LIBCPP_TYPEINFO_COMPARISON_IMPLEMENTATION=2 (string comparison) fixes the cast, because libc++'s any compares the type inside the storing image's handler; setting the macro only in the casting image does not (checked with Qt: xdgrole, port review O3).
+
+### any-cast-dylib (library: default comparison)
+RESULT: library casts its own Incomplete*: ok
+RESULT: program casts the library's Incomplete*: FAILS
+RESULT: program casts the library's Complete*: ok
+RESULT: typeid(Incomplete*) names equal: 1, type_info== in program: 0, name pointers 0x1046fbf54 0x10468bf58
+exit 0
+### any-cast-dylib-str (library: -D_LIBCPP_TYPEINFO_COMPARISON_IMPLEMENTATION=2)
+RESULT: library casts its own Incomplete*: ok
+RESULT: program casts the library's Incomplete*: ok
+RESULT: program casts the library's Complete*: ok
+RESULT: typeid(Incomplete*) names equal: 1, type_info== in program: 0, name pointers 0x1002bff54 0x10024ff58
+exit 0

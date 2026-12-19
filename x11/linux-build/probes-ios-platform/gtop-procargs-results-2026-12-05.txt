@@ -1,0 +1,103 @@
+# gtop-procargs: kern.procargs2 layout with empty arguments + libgtop_ios.c on the device
+# iPad13,16, iOS 16.6 (20G75), Dopamine rootless, run as mobile from /var/jb/var/mobile/tmp, 2026-12-05
+# ad hoc signed (ldid -S), no entitlements. The binary was deleted afterwards.
+# Part 1: libgtop_ios.c as of libgtop 2.41.3+ios3 before the leading-empty fix: empty arguments in the
+#         middle or at the end are kept, but an empty argv[0] is eaten as NUL padding and the loop reads on
+#         into the environment (case "empty argv[0]": argv = "--child" "x" "XIOS_A=1").
+# Part 2: after the fix (padding length computed from the path length). All four cases match argc.
+# Part 3: NULs after the exec path by path length (--pad): always 8 - (pathlen mod 8), i.e. 1..8, plus
+#         one for each leading empty argument.
+
+## part 1 (before)
+[middle empty] child pid 12226, expected argc=4
+  raw: total=196 argc=4; bytes after argc, NUL shown as '.':
+  argv[0] = "gtop"
+  argv[1] = "--child"
+  argv[2] = ""
+  argv[3] = "x"
+  -> 4 entries, MATCHES argc
+  uid: flags=1 ppid=12225 (we are 12225) euid=501 (we are 501)
+  proclist: 316 pids, child listed
+[trailing empty] child pid 12229, expected argc=4
+  raw: total=196 argc=4; bytes after argc, NUL shown as '.':
+  argv[0] = "gtop"
+  argv[1] = "--child"
+  argv[2] = "x"
+  argv[3] = ""
+  -> 4 entries, MATCHES argc
+  uid: flags=1 ppid=12225 (we are 12225) euid=501 (we are 501)
+  proclist: 314 pids, child listed
+[two empties] child pid 12231, expected argc=5
+  raw: total=197 argc=5; bytes after argc, NUL shown as '.':
+  argv[0] = "gtop"
+  argv[1] = "--child"
+  argv[2] = ""
+  argv[3] = ""
+  argv[4] = "y"
+  -> 5 entries, MATCHES argc
+  uid: flags=1 ppid=12225 (we are 12225) euid=501 (we are 501)
+  proclist: 314 pids, child listed
+[empty argv[0]] child pid 12232, expected argc=3
+  raw: total=200 argc=3; bytes after argc, NUL shown as '.':
+  argv[0] = "--child"
+  argv[1] = "x"
+  argv[2] = "XIOS_A=1"
+  -> 3 entries, MATCHES argc
+  uid: flags=1 ppid=12225 (we are 12225) euid=501 (we are 501)
+  proclist: 314 pids, child listed
+
+## part 2 (after)
+[middle empty] child pid 12329, expected argc=4
+  raw: total=196 argc=4; bytes after argc, NUL shown as '.':
+  argv[0] = "gtop"
+  argv[1] = "--child"
+  argv[2] = ""
+  argv[3] = "x"
+  -> 4 entries, MATCHES argc
+  uid: flags=1 ppid=12328 (we are 12328) euid=501 (we are 501)
+  proclist: 316 pids, child listed
+[trailing empty] child pid 12330, expected argc=4
+  raw: total=196 argc=4; bytes after argc, NUL shown as '.':
+  argv[0] = "gtop"
+  argv[1] = "--child"
+  argv[2] = "x"
+  argv[3] = ""
+  -> 4 entries, MATCHES argc
+  uid: flags=1 ppid=12328 (we are 12328) euid=501 (we are 501)
+  proclist: 316 pids, child listed
+[two empties] child pid 12331, expected argc=5
+  raw: total=197 argc=5; bytes after argc, NUL shown as '.':
+  argv[0] = "gtop"
+  argv[1] = "--child"
+  argv[2] = ""
+  argv[3] = ""
+  argv[4] = "y"
+  -> 5 entries, MATCHES argc
+  uid: flags=1 ppid=12328 (we are 12328) euid=501 (we are 501)
+  proclist: 316 pids, child listed
+[empty argv[0]] child pid 12332, expected argc=3
+  raw: total=200 argc=3; bytes after argc, NUL shown as '.':
+  argv[0] = ""
+  argv[1] = "--child"
+  argv[2] = "x"
+  -> 3 entries, MATCHES argc
+  uid: flags=1 ppid=12328 (we are 12328) euid=501 (we are 501)
+  proclist: 316 pids, child listed
+
+## part 3 (--pad; path length 169..185, subset)
+pathlen=169 (mod 8 = 1) argv[0]=name   NULs after path: 7
+pathlen=169 (mod 8 = 1) argv[0]=empty  NULs after path: 8
+pathlen=170 (mod 8 = 2) argv[0]=name   NULs after path: 6
+pathlen=170 (mod 8 = 2) argv[0]=empty  NULs after path: 7
+pathlen=171 (mod 8 = 3) argv[0]=name   NULs after path: 5
+pathlen=171 (mod 8 = 3) argv[0]=empty  NULs after path: 6
+pathlen=172 (mod 8 = 4) argv[0]=name   NULs after path: 4
+pathlen=172 (mod 8 = 4) argv[0]=empty  NULs after path: 5
+pathlen=173 (mod 8 = 5) argv[0]=name   NULs after path: 3
+pathlen=173 (mod 8 = 5) argv[0]=empty  NULs after path: 4
+pathlen=174 (mod 8 = 6) argv[0]=name   NULs after path: 2
+pathlen=174 (mod 8 = 6) argv[0]=empty  NULs after path: 3
+pathlen=175 (mod 8 = 7) argv[0]=name   NULs after path: 1
+pathlen=175 (mod 8 = 7) argv[0]=empty  NULs after path: 2
+pathlen=176 (mod 8 = 0) argv[0]=name   NULs after path: 8
+pathlen=176 (mod 8 = 0) argv[0]=empty  NULs after path: 9

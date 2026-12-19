@@ -1,0 +1,36 @@
+darwin-fd-handles.c results, 2026-12-09, iPad13,16 iOS 16.6, as mobile, scratch dir on /var (APFS). root-only = a root-owned 0600 file.
+uid=501 dir=/var/jb/var/mobile/tmp/fdh
+open file       O_EVTONLY                          -> fd file, F_GETPATH ok, fchmod ok
+open file       O_EVTONLY|O_NOFOLLOW               -> fd file, F_GETPATH ok, fchmod ok
+open file       O_EVTONLY|O_SYMLINK                -> fd file, F_GETPATH ok, fchmod ok
+open file       O_EVTONLY|O_SYMLINK|O_NOFOLLOW     -> fd file, F_GETPATH ok, fchmod ok
+open file       O_RDONLY|O_SYMLINK                 -> fd file, F_GETPATH ok, fchmod ok
+open file       O_EVTONLY|O_DIRECTORY|O_NOFOLLOW   -> -1 Not a directory
+open sub        O_EVTONLY                          -> fd dir, F_GETPATH ok, fchmod ok
+open sub        O_EVTONLY|O_NOFOLLOW               -> fd dir, F_GETPATH ok, fchmod ok
+open sub        O_EVTONLY|O_SYMLINK                -> fd dir, F_GETPATH ok, fchmod ok
+open sub        O_EVTONLY|O_SYMLINK|O_NOFOLLOW     -> fd dir, F_GETPATH ok, fchmod ok
+open sub        O_RDONLY|O_SYMLINK                 -> fd dir, F_GETPATH ok, fchmod ok
+open sub        O_EVTONLY|O_DIRECTORY|O_NOFOLLOW   -> fd dir, F_GETPATH ok, fchmod ok
+open link       O_EVTONLY                          -> fd file, F_GETPATH ok, fchmod ok
+open link       O_EVTONLY|O_NOFOLLOW               -> -1 Too many levels of symbolic links
+open link       O_EVTONLY|O_SYMLINK                -> fd symlink, F_GETPATH ok, fchmod ok
+open link       O_EVTONLY|O_SYMLINK|O_NOFOLLOW     -> -1 Too many levels of symbolic links
+open link       O_RDONLY|O_SYMLINK                 -> fd symlink, F_GETPATH ok, fchmod ok
+open link       O_EVTONLY|O_DIRECTORY|O_NOFOLLOW   -> -1 Not a directory
+open root-only  O_EVTONLY                          -> -1 Permission denied
+open root-only  O_EVTONLY|O_NOFOLLOW               -> -1 Permission denied
+open root-only  O_EVTONLY|O_SYMLINK                -> -1 Permission denied
+open root-only  O_EVTONLY|O_SYMLINK|O_NOFOLLOW     -> -1 Permission denied
+open root-only  O_RDONLY|O_SYMLINK                 -> -1 Permission denied
+open root-only  O_EVTONLY|O_DIRECTORY|O_NOFOLLOW   -> -1 Not a directory
+openat(O_EVTONLY dir fd, create x) -> Permission denied
+openat(O_EVTONLY dir fd, "..") -> Permission denied
+read() on an O_SYMLINK handle -> -1 Operation not permitted
+readlinkat(dir, "link") -> 4
+renameatx_np RENAME_EXCL onto an existing name -> -1 File exists
+renameatx_np RENAME_EXCL onto a free name -> 0 
+renameatx_np RENAME_SWAP -> 0 
+fclonefileat(src fd, dir, new name) -> 0 
+fclonefileat onto an existing name -> -1 File exists
+child cat /dev/fd/3 -> spawn ok, exit 1

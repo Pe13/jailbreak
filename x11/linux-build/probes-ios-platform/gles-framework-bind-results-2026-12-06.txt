@@ -1,0 +1,10 @@
+# iPad13,16 (M1), iOS 16.6, Dopamine rootless, 2026-12-06, run as mobile from /var/jb/var/mobile/tmp/o3.
+# Build: cctools clang, iPhoneOS 16.5 SDK, -miphoneos-version-min=16.0 -O2; ldid -Sjg-egl-ent-iokit-only.xml. ANGLE = /var/jb/lib/angle/libEGL.angle.dylib + libGLESv2.dylib (angle deb installed 2026-11-06).
+# Verdict: with an ANGLE context current, glClearColor/glClear taken from OpenGLES.framework do nothing (the pixel ANGLE reads back stays red), and the framework's glGetString returns NULL with glGetError 0: there is no EAGL context, so Apple's GL entry points are silent no-ops. A program whose gl* imports bind to OpenGLES.framework draws nothing with them.
+
+### gles-framework-bind
+ANGLE renderer=ANGLE (Apple, ANGLE Metal Renderer: Apple M1 GPU, Version 16.6 (Build 20G75))
+RESULT: 1 ANGLE clear red pixel=255,0,0,255 angle_err=0x0
+RESULT: 2 OpenGLES.framework clear green pixel=255,0,0,255 angle_err=0x0
+RESULT: 3 OpenGLES.framework glGetString(GL_RENDERER)=NULL glGetError=0x0
+exit 0

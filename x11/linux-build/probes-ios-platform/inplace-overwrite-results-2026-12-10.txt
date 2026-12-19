@@ -1,0 +1,29 @@
+# inplace-overwrite.sh on iPad13,16, iOS 16.6 (xnu-8796.142.1), Dopamine, 2026-12-10, as mobile, binaries signed with ldid -S (no entitlements).
+# Also seen with com.apple.wifi.manager-access signed binaries (same results for cases 1-5).
+1. fresh copy of A, inode 1931929:
+variant A
+   exit 0
+2. B written over it in place, inode 1931929:
+variant B (big)
+   exit 0
+3. deleted, B copied as a new file, inode 1931931:
+variant B (big)
+   exit 0
+4. A written in place over the B that just ran:
+variant A
+   exit 0
+5. new file A never run, then B written in place before any exec:
+variant B (big)
+   exit 0
+variant S
+6. B written in place while the old program still runs from it:
+Killed: 9
+   exit 137
+   (the running one ended with exit 0)
+7. the same file run again after the old process exited:
+variant B (big)
+   exit 0
+variant S
+8. old program still running, file deleted and B copied as a new file:
+variant B (big)
+   exit 0

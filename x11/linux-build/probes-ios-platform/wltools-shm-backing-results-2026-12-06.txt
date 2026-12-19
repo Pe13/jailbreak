@@ -1,0 +1,7 @@
+wltools-shm-backing, iPad Air 5, iOS 16.6, run as mobile (uid 501) from /var/jb/var/mobile/tmp, 2026-12-06
+/tmp mode 1777 uid 0
+uid 501
+mkstemp /tmp (foot, fuzzel): setup 2.48 ms, memset 16 MB x40: avg 0.30 ms, worst 1.68 ms, total 12 ms
+shm_open (tofi, mako): setup 0.01 ms, memset 16 MB x40: avg 0.29 ms, worst 1.25 ms, total 12 ms
+mkstemp /tmp (foot, fuzzel): setup 0.33 ms, memset 16 MB x40: avg 0.30 ms, worst 1.61 ms, total 12 ms
+shm_open (tofi, mako): setup 0.00 ms, memset 16 MB x40: avg 0.29 ms, worst 1.26 ms, total 12 ms

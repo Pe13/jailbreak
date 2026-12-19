@@ -1,0 +1,132 @@
+# iPad13,16 (M1), iOS 16.6 (Darwin 22.6.0), Dopamine rootless, 2026-12-06, run as mobile from /var/jb/var/mobile/tmp/eglnq, one mode per process.
+# Build: cctools clang, iPhoneOS 16.5 SDK, -miphoneos-version-min=16.0 -O2. egl-noquery = ldid -Sjg-egl-ent-iokit-only.xml; egl-noquery-noent = ldid -S (no entitlements).
+# Real ANGLE = /var/jb/lib/angle/libEGL.angle.dylib; iosc shim = /var/jb/lib/angle/libEGL.dylib (angle deb installed 2026-11-06). 'exit' in the first part is grep's status, not the probe's.
+# sdl/wl modes connect to iosc's wayland-0 (XDG_RUNTIME_DIR=/var/jb/tmp/xios-kde-runtime); IOSC_EGL_DEBUG=1 lines come first because stderr is unbuffered.
+# Verdict: eglQueryString(EGL_NO_DISPLAY, EGL_VERSION or EGL_EXTENSIONS) before the first display does NOT spoil ANGLE-Metal display creation, on the real ANGLE or through the shim, including upstream SDL's exact sequence (EGL_VERSION, then core eglGetPlatformDisplay(WAYLAND)). The reported symptom (display 0x0, eglGetError EGL_SUCCESS) is what a process without the GPU IOKit entitlements gets, with or without the query.
+
+######## entitled, 6 modes x 2 libraries
+#### plain /var/jb/lib/angle/libEGL.angle.dylib
+mode=plain lib=/var/jb/lib/angle/libEGL.angle.dylib
+display=0xb94008800 err=0x3000
+RESULT: ok EGL 1.5 renderer=ANGLE (Apple, ANGLE Metal Renderer: Apple M1 GPU, Version 16.6 (Build 20G75))
+exit 0
+#### version /var/jb/lib/angle/libEGL.angle.dylib
+mode=version lib=/var/jb/lib/angle/libEGL.angle.dylib
+query(NO_DISPLAY, EGL_VERSION) = "1.5 (ANGLE 2.1.28223 git hash: a32d31d2f123)" err=0x3000
+display=0xc2d00d800 err=0x3000
+RESULT: ok EGL 1.5 renderer=ANGLE (Apple, ANGLE Metal Renderer: Apple M1 GPU, Version 16.6 (Build 20G75))
+exit 0
+#### ext /var/jb/lib/angle/libEGL.angle.dylib
+mode=ext lib=/var/jb/lib/angle/libEGL.angle.dylib
+query(NO_DISPLAY, EGL_EXTENSIONS) = "EGL_EXT_client_extensions EGL_EXT_device_query EGL_EXT_platf" err=0x3000
+display=0xe5300aa00 err=0x3000
+RESULT: ok EGL 1.5 renderer=ANGLE (Apple, ANGLE Metal Renderer: Apple M1 GPU, Version 16.6 (Build 20G75))
+exit 0
+#### both /var/jb/lib/angle/libEGL.angle.dylib
+mode=both lib=/var/jb/lib/angle/libEGL.angle.dylib
+query(NO_DISPLAY, EGL_EXTENSIONS) = "EGL_EXT_client_extensions EGL_EXT_device_query EGL_EXT_platf" err=0x3000
+query(NO_DISPLAY, EGL_VERSION) = "1.5 (ANGLE 2.1.28223 git hash: a32d31d2f123)" err=0x3000
+display=0xbda008800 err=0x3000
+RESULT: ok EGL 1.5 renderer=ANGLE (Apple, ANGLE Metal Renderer: Apple M1 GPU, Version 16.6 (Build 20G75))
+exit 0
+#### version /var/jb/lib/angle/libEGL.angle.dylib
+mode=version lib=/var/jb/lib/angle/libEGL.angle.dylib
+query(NO_DISPLAY, EGL_VERSION) = "1.5 (ANGLE 2.1.28223 git hash: a32d31d2f123)" err=0x3000
+display=0xa8e008800 err=0x3000
+RESULT: ok EGL 1.5 renderer=ANGLE (Apple, ANGLE Metal Renderer: Apple M1 GPU, Version 16.6 (Build 20G75))
+exit 0
+#### plain /var/jb/lib/angle/libEGL.angle.dylib
+mode=plain lib=/var/jb/lib/angle/libEGL.angle.dylib
+display=0x960008800 err=0x3000
+RESULT: ok EGL 1.5 renderer=ANGLE (Apple, ANGLE Metal Renderer: Apple M1 GPU, Version 16.6 (Build 20G75))
+exit 0
+#### plain /var/jb/lib/angle/libEGL.dylib
+mode=plain lib=/var/jb/lib/angle/libEGL.dylib
+display=0x7d8008800 err=0x3000
+RESULT: ok EGL 1.5 renderer=ANGLE (Apple, ANGLE Metal Renderer: Apple M1 GPU, Version 16.6 (Build 20G75))
+exit 0
+#### version /var/jb/lib/angle/libEGL.dylib
+mode=version lib=/var/jb/lib/angle/libEGL.dylib
+query(NO_DISPLAY, EGL_VERSION) = "1.5 (ANGLE 2.1.28223 git hash: a32d31d2f123)" err=0x3000
+display=0x91180aa00 err=0x3000
+RESULT: ok EGL 1.5 renderer=ANGLE (Apple, ANGLE Metal Renderer: Apple M1 GPU, Version 16.6 (Build 20G75))
+exit 0
+#### ext /var/jb/lib/angle/libEGL.dylib
+mode=ext lib=/var/jb/lib/angle/libEGL.dylib
+query(NO_DISPLAY, EGL_EXTENSIONS) = "EGL_EXT_client_extensions EGL_EXT_platform_base EGL_KHR_plat" err=0x3000
+display=0xc7e008800 err=0x3000
+RESULT: ok EGL 1.5 renderer=ANGLE (Apple, ANGLE Metal Renderer: Apple M1 GPU, Version 16.6 (Build 20G75))
+exit 0
+#### both /var/jb/lib/angle/libEGL.dylib
+mode=both lib=/var/jb/lib/angle/libEGL.dylib
+query(NO_DISPLAY, EGL_EXTENSIONS) = "EGL_EXT_client_extensions EGL_EXT_platform_base EGL_KHR_plat" err=0x3000
+query(NO_DISPLAY, EGL_VERSION) = "1.5 (ANGLE 2.1.28223 git hash: a32d31d2f123)" err=0x3000
+display=0xe4300aa00 err=0x3000
+RESULT: ok EGL 1.5 renderer=ANGLE (Apple, ANGLE Metal Renderer: Apple M1 GPU, Version 16.6 (Build 20G75))
+exit 0
+#### version /var/jb/lib/angle/libEGL.dylib
+mode=version lib=/var/jb/lib/angle/libEGL.dylib
+query(NO_DISPLAY, EGL_VERSION) = "1.5 (ANGLE 2.1.28223 git hash: a32d31d2f123)" err=0x3000
+display=0x7b2008800 err=0x3000
+RESULT: ok EGL 1.5 renderer=ANGLE (Apple, ANGLE Metal Renderer: Apple M1 GPU, Version 16.6 (Build 20G75))
+exit 0
+#### plain /var/jb/lib/angle/libEGL.dylib
+mode=plain lib=/var/jb/lib/angle/libEGL.dylib
+display=0xea2008800 err=0x3000
+RESULT: ok EGL 1.5 renderer=ANGLE (Apple, ANGLE Metal Renderer: Apple M1 GPU, Version 16.6 (Build 20G75))
+exit 0
+
+######## SDL sequence through the shim, and the no-entitlement control
+#### iokit-only sdl shim
+iosc_egl: shim loaded (pid=46554)
+iosc_egl: GetPlatformDisplay(WAYLAND)
+iosc_egl: ANGLE Metal display = 0xe3700aa00 (err 0x3000)
+iosc_egl: eglInitialize(0xe3700aa00) -> ok=1 ver=1.5 err=0x3000
+iosc_egl: eglChooseConfig surface_type=0x1 renderable=0x4 -> ok=1 matched=1; full request: 0x3033=0x1 0x3040=0x4
+mode=sdl lib=/var/jb/lib/angle/libEGL.dylib
+query(NO_DISPLAY, EGL_VERSION) = "1.5 (ANGLE 2.1.28223 git hash: a32d31d2f123)" err=0x3000
+wl_display=0xe3690dc70
+display=0xe3700aa00 err=0x3000
+RESULT: ok EGL 1.5 renderer=ANGLE (Apple, ANGLE Metal Renderer: Apple M1 GPU, Version 16.6 (Build 20G75))
+exit 0
+#### iokit-only wl shim
+iosc_egl: shim loaded (pid=46558)
+iosc_egl: GetPlatformDisplay(WAYLAND)
+iosc_egl: ANGLE Metal display = 0xe1100aa00 (err 0x3000)
+iosc_egl: eglInitialize(0xe1100aa00) -> ok=1 ver=1.5 err=0x3000
+iosc_egl: eglChooseConfig surface_type=0x1 renderable=0x4 -> ok=1 matched=1; full request: 0x3033=0x1 0x3040=0x4
+mode=wl lib=/var/jb/lib/angle/libEGL.dylib
+wl_display=0xe1090dc90
+display=0xe1100aa00 err=0x3000
+RESULT: ok EGL 1.5 renderer=ANGLE (Apple, ANGLE Metal Renderer: Apple M1 GPU, Version 16.6 (Build 20G75))
+exit 0
+#### iokit-only sdl shim
+iosc_egl: shim loaded (pid=46564)
+iosc_egl: GetPlatformDisplay(WAYLAND)
+iosc_egl: ANGLE Metal display = 0x93700d800 (err 0x3000)
+iosc_egl: eglInitialize(0x93700d800) -> ok=1 ver=1.5 err=0x3000
+iosc_egl: eglChooseConfig surface_type=0x1 renderable=0x4 -> ok=1 matched=1; full request: 0x3033=0x1 0x3040=0x4
+mode=sdl lib=/var/jb/lib/angle/libEGL.dylib
+query(NO_DISPLAY, EGL_VERSION) = "1.5 (ANGLE 2.1.28223 git hash: a32d31d2f123)" err=0x3000
+wl_display=0x936911ae0
+display=0x93700d800 err=0x3000
+RESULT: ok EGL 1.5 renderer=ANGLE (Apple, ANGLE Metal Renderer: Apple M1 GPU, Version 16.6 (Build 20G75))
+exit 0
+#### no-entitlements plain real
+mode=plain lib=/var/jb/lib/angle/libEGL.angle.dylib
+display=0x0 err=0x3000
+RESULT: no display
+exit 1
+#### no-entitlements version real
+mode=version lib=/var/jb/lib/angle/libEGL.angle.dylib
+query(NO_DISPLAY, EGL_VERSION) = "1.5 (ANGLE 2.1.28223 git hash: a32d31d2f123)" err=0x3000
+display=0x0 err=0x3000
+RESULT: no display
+exit 1
+#### no-entitlements sdl shim
+mode=sdl lib=/var/jb/lib/angle/libEGL.dylib
+query(NO_DISPLAY, EGL_VERSION) = "1.5 (ANGLE 2.1.28223 git hash: a32d31d2f123)" err=0x3000
+wl_display=0x74ca0e5b0
+display=0x0 err=0x3000
+RESULT: no display
+exit 1

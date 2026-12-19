@@ -1,0 +1,12 @@
+# shm-map-private: MAP_PRIVATE on POSIX shm descriptors; write(2) on shm; an unlinked file for comparison
+# iPad13,16, iOS 16.6 (20G75), Dopamine rootless, run as mobile from /var/jb/var/mobile/tmp, 2026-12-08
+# source: shm-map-private.c, signed with plain ldid -S (no entitlements)
+
+shm_open rw 3, reopen O_RDONLY 4
+ftruncate(rw, 21) -> 0
+write(rw) -> -1 errno 6 (Device not configured)
+filled through a MAP_SHARED mapping of rw
+shm ro fd, PROT_READ, MAP_SHARED             -> ok, first bytes "xkb_keymap {"
+shm ro fd, PROT_READ, MAP_PRIVATE            -> MAP_FAILED errno 22 (Invalid argument)
+shm rw fd, PROT_READ, MAP_PRIVATE            -> MAP_FAILED errno 22 (Invalid argument)
+unlinked file ro fd, PROT_READ, MAP_PRIVATE  -> ok, first bytes "xkb_keymap {"

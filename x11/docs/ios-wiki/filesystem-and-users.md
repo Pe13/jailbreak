@@ -115,3 +115,93 @@ sticky. Test binaries go in `/var/jb/var/mobile/tmp`: binaries are killed in `/v
 - **Source:** iOS 16.6, 2026-12-02: `sys-fs.c`, `sys-fs-results-2026-12-02.txt`.
 - **In code:** put test binaries in `/var/jb/var/mobile/tmp` and delete them afterwards
   (guide section 9).
+
+## File watching: kqueue has no open, close or read events
+
+- **You see:** code ported from Linux waits for `IN_CLOSE_WRITE` (or `IN_OPEN`, `IN_ACCESS`,
+  `IN_CLOSE_NOWRITE`) and never reacts, although the file changes. Seen with Noctalia's config
+  reload on libinotify-kqueue.
+- **Fact:** XNU's `EVFILT_VNODE` reports only `NOTE_DELETE`, `NOTE_WRITE`, `NOTE_EXTEND`,
+  `NOTE_ATTRIB`, `NOTE_LINK`, `NOTE_RENAME`, `NOTE_REVOKE`, `NOTE_FUNLOCK` (and the lease
+  notes). There is no `NOTE_OPEN`, `NOTE_CLOSE`, `NOTE_CLOSE_WRITE` or `NOTE_READ`; FreeBSD's
+  kqueue has them, which is why libraries written for the BSDs can offer close events there and
+  not here. On the iPad a write gives `NOTE_WRITE|NOTE_EXTEND`, open, read and close give
+  nothing, chmod and truncate give `NOTE_ATTRIB`, and a watched directory gets `NOTE_WRITE` for
+  a create, delete or rename inside it, without `NOTE_EXTEND` for a rename in or out. So
+  inotify on kqueue (libinotify-kqueue) never delivers `IN_OPEN`, `IN_CLOSE_WRITE`,
+  `IN_CLOSE_NOWRITE` or `IN_ACCESS`. Root and entitlements don't change it: it is the kernel's
+  event set.
+- **Source:** iOS 16.6, 2026-12-09: `probes-ios-platform/inotify-kqueue.c`,
+  `inotify-kqueue-results-2026-12-09.txt`, and libinotify-kqueue's own suite on the iPad
+  (`libinotify-kqueue-tests-results-2026-12-09.txt`: 239 passed, the 20 skips are these
+  events). XNU `bsd/sys/event.h` at `xnu-8796.141.3` (the iPad runs `xnu-8796.142.1`) defines
+  only the vnode notes above, and `bsd/sys/vnode.h`'s `VNODE_EVENT_*` (what the VFS posts)
+  matches them
+  (<https://github.com/apple-oss-distributions/xnu/blob/xnu-8796.141.3/bsd/sys/event.h>,
+  checked 2026-12-09). FreeBSD's flags: kqueue(2), <https://man.freebsd.org/cgi/man.cgi?query=kqueue&sektion=2>.
+- **In code:** treat `IN_MODIFY` as the end of a write (Noctalia patch 0005 reports it as
+  `IN_CLOSE_WRITE`) and debounce, since every `write(2)` gives one; or watch for the rename of
+  an atomic save. Don't wait for open or close events.
+
+## No `/dev/fd`, no `/dev/stdin`, no `/proc`
+
+- **You see:** a child process that was handed `/proc/self/fd/3` or `/dev/fd/3` (the Linux way
+  to give a helper an already-open file by name) fails to open it: `No such file or directory`,
+  or the helper exits non-zero. Seen with Luciole's thumbnail, metadata, highlight and 7z
+  helpers.
+- **Fact:** iOS has no `fdesc` filesystem: `/dev/fd` and `/dev/stdin` don't exist, and there is
+  no `/proc` (`platform-basics.md`). Being root doesn't change it; the release kernels don't
+  provide it. The parent can still name an open descriptor with `fcntl(fd, F_GETPATH)` (the
+  path it has now; a rename in between makes the child miss it), but an unlinked file, a pipe
+  or a POSIX shm object has no path.
+- **Source:** iOS 16.6, 2026-12-09: `probes-ios-platform/darwin-fd-handles.c`,
+  `darwin-fd-handles-results-2026-12-09.txt` (a spawned `cat /dev/fd/3` exits 1), and
+  `ls -ld /dev/fd /dev/stdin /proc` as root: all three missing. Online: Synacktiv's Hexacon 2023
+  talk on an XNU `/dev/fd` bug says shipping iOS kernels don't include it (it appeared only in
+  some accidentally released iOS 15 development kernels),
+  <https://synacktiv.com/sites/default/files/2024-11/finding_and_exploiting_an_old_xnu_logic_bug.pdf>
+  (checked 2026-12-09).
+- **In code:** give the child a real path (`F_GETPATH` of the parent's descriptor, or a private
+  named temporary file for data that only exists in memory), or its stdin/stdout. A program
+  re-running itself needs `_NSGetExecutablePath` instead of `/proc/self/exe`. Luciole patch 0003
+  (`childProcPaths()`, the highlighter's named input) does both.
+
+## File times have nanoseconds, in `st_mtimespec`; GLib before 2.87 drops them
+
+- **You see:** GLib reports every file time with 0 ns (`time::modified-nsec` 0, etags like
+  `1796854976:0:0`), so code that compares its own `stat()` times with GLib's thinks the file
+  changed: Luciole's folder totals said "Partial result" and "A selected item changed".
+- **Fact:** APFS keeps nanosecond times and Darwin's `struct stat` returns them in
+  `st_mtimespec`/`st_atimespec`/`st_ctimespec`/`st_birthtimespec`; the iOS 16 SDK's
+  `<sys/stat.h>` has no `st_mtim` at all (`st_mtime` is a macro for `st_mtimespec.tv_sec`). GLib up to 2.86 looks only for `st_mtim.tv_nsec` or
+  `st_mtimensec`, so on Darwin it fills in 0. Fixed upstream in GLib 2.87.0 (commit 9222f717);
+  our GLib 2.78.0+ios3 carries the backport.
+- **Source:** iPad, 2026-12-09: GLib's etag against Luciole's `stat` for the same folder
+  (niri-noctalia.md Session 8). Online: GLib commit 9222f717,
+  <https://gitlab.gnome.org/GNOME/glib/-/commit/9222f717> (checked 2026-12-09).
+- **In code:** read `st_mtimespec.tv_nsec` on Darwin; in a port, check which field the project's
+  configure test looks for (`st_mtim.tv_nsec`, `st_mtimensec`, `st_mtimespec.tv_nsec`).
+
+## No `O_PATH`: pinning an item without reading it
+
+- **You see:** `use of undeclared identifier 'O_PATH'`.
+- **Fact:** Darwin has no `O_PATH` (a descriptor that pins a file, directory or symlink without
+  opening it for I/O). The nearest stand-ins and how they behave on the iPad:
+  - `O_RDONLY|O_SYMLINK` pins an item, and a symlink itself rather than its target; `read()` on
+    such a symlink handle fails `EPERM`. `F_GETPATH` and `fchmod` work on it.
+  - `O_SYMLINK|O_NOFOLLOW` on a symlink fails `ELOOP` (`O_NOFOLLOW` refuses any symlink target).
+  - `O_EVTONLY` opens without blocking an unmount, but a directory opened that way can't be used
+    as the `*at()` base to create inside it, nor to open `..` (`EACCES`).
+  - An item without read permission can't be pinned at all (`EACCES`), where Linux `O_PATH`
+    needs no permission on the item.
+- **Source:** iOS 16.6, 2026-12-09: `probes-ios-platform/darwin-fd-handles.c`,
+  `darwin-fd-handles-results-2026-12-09.txt`. Online (checked 2026-12-09): XNU
+  `bsd/sys/fcntl.h` at `xnu-8796.141.3` defines `O_EVTONLY`, `O_SYMLINK` ("allow open of a
+  symlink") and `O_NOFOLLOW_ANY` and no `O_PATH`
+  (<https://github.com/apple-oss-distributions/xnu/blob/xnu-8796.141.3/bsd/sys/fcntl.h>);
+  Apple's open(2) documents `O_SYMLINK` opening the link itself and `ELOOP` for `O_NOFOLLOW` on
+  a symlink, and doesn't mention `O_PATH`
+  (<https://keith.github.io/xcode-man-pages/open.2.html>, a copy of the Xcode man page).
+- **In code:** `O_RDONLY|O_SYMLINK` for items and `O_RDONLY` for directories (Luciole patch
+  0003, `LUCIOLE_O_PATH_NOFOLLOW` / `LUCIOLE_O_PATH_DIR`), and expect `EACCES` on unreadable
+  items.

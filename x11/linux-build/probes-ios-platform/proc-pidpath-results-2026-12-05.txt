@@ -1,0 +1,18 @@
+# proc-pidpath, iPad13,16 iOS 16.6 Dopamine, 2026-12-05, built as in the header; plain = ldid -S, gl-ent = ldid -S iosc-gl-ent.xml
+# pids: the running kwin_wayland and plasmashell (both run as mobile)
+11063 /var/jb/Applications/KDE/kwin_wayland.app/kwin_wayland
+11096 /var/jb/Applications/KDE/plasmashell.app/plasmashell
+== mobile plain
+uid=501 euid=501
+pid 11063  ok   len=186 /private/preboot/5CE85D252525D2EBF29AA4185BAD75E67656FDB8CCE201F1FFFE2CC86C20A44428F7410AFF1D74EDD8ECA0E12916C5D1/dopamine-hgS2HV/procursus/Applications/KDE/kwin_wayland.app/kwin_wayland
+pid 11096  ok   len=184 /private/preboot/5CE85D252525D2EBF29AA4185BAD75E67656FDB8CCE201F1FFFE2CC86C20A44428F7410AFF1D74EDD8ECA0E12916C5D1/dopamine-hgS2HV/procursus/Applications/KDE/plasmashell.app/plasmashell
+== mobile gl-ent
+uid=501 euid=501
+pid 11063  ok   len=186 /private/preboot/5CE85D252525D2EBF29AA4185BAD75E67656FDB8CCE201F1FFFE2CC86C20A44428F7410AFF1D74EDD8ECA0E12916C5D1/dopamine-hgS2HV/procursus/Applications/KDE/kwin_wayland.app/kwin_wayland
+pid 11096  ok   len=184 /private/preboot/5CE85D252525D2EBF29AA4185BAD75E67656FDB8CCE201F1FFFE2CC86C20A44428F7410AFF1D74EDD8ECA0E12916C5D1/dopamine-hgS2HV/procursus/Applications/KDE/plasmashell.app/plasmashell
+== root plain
+uid=0 euid=0
+pid 11063  ok   len=186 /private/preboot/5CE85D252525D2EBF29AA4185BAD75E67656FDB8CCE201F1FFFE2CC86C20A44428F7410AFF1D74EDD8ECA0E12916C5D1/dopamine-hgS2HV/procursus/Applications/KDE/kwin_wayland.app/kwin_wayland
+mobile         11063 /var/jb/Applications/KDE/kwin_wayland.app/kwin_wayland
+mobile         11096 /var/jb/Applications/KDE/plasmashell.app/plasmashell
+cleaned

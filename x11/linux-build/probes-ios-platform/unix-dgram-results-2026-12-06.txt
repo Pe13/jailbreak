@@ -1,0 +1,29 @@
+# unix-dgram.c on iPad13,16 (M1), iOS 16.6, Dopamine; ad hoc signed (ldid -S), no entitlements;
+# run as mobile from /var/jb/var/mobile/tmp, 2026-12-06 (batch O2). Two runs gave the same lines.
+socketpair(AF_UNIX, SOCK_SEQPACKET) -> -1 Protocol not supported
+dgram default SO_SNDBUF=2048 SO_RCVBUF=4096
+dgram default buffers, send 2048 bytes -> 2048 ok
+dgram default buffers, send 2049 bytes -> -1 Message too long
+dgram default buffers, send 4096 bytes -> -1 Message too long
+setsockopt 256 KiB SO_SNDBUF/SO_RCVBUF on both ends -> 0 0 0 0
+dgram 256 KiB buffers, send 4096 bytes -> 4096 ok
+dgram 256 KiB buffers, send 65536 bytes -> 65536 ok
+dgram 256 KiB buffers, send 204800 bytes -> 204800 ok
+fill with 4096-byte datagrams, nobody reading: 63 sent, then -> -1 No buffer space available (errno 55); poll POLLOUT revents 0x4; select writable=1
+after the reader takes one datagram, send -> 4096 ok
+dgram, poll while peer closes: woke=NO after 1500 ms (flags 0x0); recv -> -1 Connection reset by peer
+dgram, select while peer closes: woke=NO after 1500 ms (flags 0x0); recv -> -1 Connection reset by peer
+dgram, kevent while peer closes: woke=NO after 1500 ms (flags 0x0); recv -> -1 Connection reset by peer
+dgram, poll while peer sends an empty datagram: woke=yes after 205 ms (flags 0x1); recv -> 0 
+dgram, select while peer sends an empty datagram: woke=yes after 205 ms (flags 0x1); recv -> 0 
+dgram, kevent while peer sends an empty datagram: woke=yes after 205 ms (flags 0x1); recv -> 0 
+stream, poll while peer closes: woke=yes after 205 ms (flags 0x11); recv -> 0 
+stream, select while peer closes: woke=yes after 205 ms (flags 0x1); recv -> 0 
+stream, kevent while peer closes: woke=yes after 205 ms (flags 0x8001); recv -> 0 
+dgram, poll while the peer process exits: woke=NO after 1500 ms (flags 0x0)
+  after the exit: poll(0) revents 0x5; send -> -1 Connection reset by peer
+dgram, select while the peer process exits: woke=NO after 1500 ms (flags 0x0)
+  after the exit: poll(0) revents 0x5; send -> -1 Connection reset by peer
+dgram, kevent while the peer process exits: woke=NO after 1500 ms (flags 0x0)
+  after the exit: poll(0) revents 0x5; send -> -1 Connection reset by peer
+exit=0

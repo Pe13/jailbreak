@@ -1,0 +1,13 @@
+munmap-gap, iPad13,16 iOS 16.6 (Dopamine), run as mobile from /var/jb/var/mobile/tmp, 2026-12-06.
+Built: aarch64-apple-darwin-clang -arch arm64 -isysroot ~/cctools/SDK/iPhoneOS.sdk -miphoneos-version-min=16.0 -O2; ldid -S (no entitlements).
+
+uid 501
+    single munmap returned 0
+single                 child exited 0
+anon-twice             child KILLED by signal 9 (Killed: 9)
+shared-file-twice      child KILLED by signal 9 (Killed: 9)
+past-end               child KILLED by signal 9 (Killed: 9)
+
+Crash reports (munmap-gap-2026-12-06-163253*.ips, deleted afterwards): "signal":"SIGKILL",
+"exception" : {"flavors":["DEALLOC_GAP"] ...} (EXC_GUARD, virtual-memory guard).
+The second munmap never returns: the "second munmap returned" lines are not printed.

@@ -1,0 +1,72 @@
+# rlimit-data.c on iPad13,16, iOS 16.6 (20G75), xnu-8796.142.1, Dopamine rootless, 2026-12-10
+# built as in the source header, ad hoc signed (no entitlements), run from /var/jb/var/mobile/tmp
+### as mobile
+uid=501
+task virtual_size=434846 MiB resident_size=3 MiB
+RLIMIT_DATA  current soft=inf hard=inf
+RLIMIT_DATA  set soft=inf        hard=inf        -> ok  (now soft=inf hard=inf)
+RLIMIT_DATA  set soft=768 MiB    hard=inf        -> fails Invalid argument  (now soft=inf hard=inf)
+RLIMIT_DATA  set soft=8192 MiB   hard=inf        -> fails Invalid argument  (now soft=inf hard=inf)
+RLIMIT_DATA  set soft=768 MiB    hard=768 MiB    -> fails Invalid argument  (now soft=inf hard=inf)
+RLIMIT_DATA  set soft=1048576 MiB hard=inf        -> ok  (now soft=1048576 MiB hard=inf)
+RLIMIT_DATA  set soft=67108864 MiB hard=inf        -> ok  (now soft=67108864 MiB hard=inf)
+RLIMIT_DATA  set soft=inf        hard=inf        -> ok  (now soft=inf hard=inf)
+RLIMIT_AS    current soft=inf hard=inf
+RLIMIT_AS    set soft=inf        hard=inf        -> ok  (now soft=inf hard=inf)
+RLIMIT_AS    set soft=768 MiB    hard=inf        -> fails Invalid argument  (now soft=inf hard=inf)
+RLIMIT_AS    set soft=8192 MiB   hard=inf        -> fails Invalid argument  (now soft=inf hard=inf)
+RLIMIT_AS    set soft=768 MiB    hard=768 MiB    -> fails Invalid argument  (now soft=inf hard=inf)
+RLIMIT_AS    set soft=1048576 MiB hard=inf        -> ok  (now soft=1048576 MiB hard=inf)
+RLIMIT_AS    set soft=67108864 MiB hard=inf        -> ok  (now soft=67108864 MiB hard=inf)
+RLIMIT_AS    set soft=inf        hard=inf        -> ok  (now soft=inf hard=inf)
+RLIMIT_RSS   current soft=inf hard=inf
+RLIMIT_RSS   set soft=inf        hard=inf        -> ok  (now soft=inf hard=inf)
+RLIMIT_RSS   set soft=768 MiB    hard=inf        -> fails Invalid argument  (now soft=inf hard=inf)
+RLIMIT_RSS   set soft=8192 MiB   hard=inf        -> fails Invalid argument  (now soft=inf hard=inf)
+RLIMIT_RSS   set soft=768 MiB    hard=768 MiB    -> fails Invalid argument  (now soft=inf hard=inf)
+RLIMIT_RSS   set soft=1048576 MiB hard=inf        -> ok  (now soft=1048576 MiB hard=inf)
+RLIMIT_RSS   set soft=67108864 MiB hard=inf        -> ok  (now soft=67108864 MiB hard=inf)
+RLIMIT_RSS   set soft=inf        hard=inf        -> ok  (now soft=inf hard=inf)
+RLIMIT_STACK current soft=1008 KiB hard=1008 KiB
+RLIMIT_STACK set soft=1008 KiB   hard=1008 KiB   -> ok  (now soft=1008 KiB hard=1008 KiB)
+RLIMIT_STACK set soft=768 MiB    hard=1008 KiB   -> fails Invalid argument  (now soft=1008 KiB hard=1008 KiB)
+RLIMIT_STACK set soft=8192 MiB   hard=1008 KiB   -> fails Invalid argument  (now soft=1008 KiB hard=1008 KiB)
+RLIMIT_STACK set soft=768 MiB    hard=768 MiB    -> fails Operation not permitted  (now soft=1008 KiB hard=1008 KiB)
+RLIMIT_STACK set soft=1048576 MiB hard=1008 KiB   -> fails Invalid argument  (now soft=1008 KiB hard=1008 KiB)
+RLIMIT_STACK set soft=67108864 MiB hard=1008 KiB   -> fails Invalid argument  (now soft=1008 KiB hard=1008 KiB)
+RLIMIT_STACK set soft=inf        hard=inf        -> fails Operation not permitted  (now soft=1008 KiB hard=1008 KiB)
+### as root
+uid=0
+task virtual_size=434837 MiB resident_size=3 MiB
+RLIMIT_DATA  current soft=inf hard=inf
+RLIMIT_DATA  set soft=inf        hard=inf        -> ok  (now soft=inf hard=inf)
+RLIMIT_DATA  set soft=768 MiB    hard=inf        -> fails Invalid argument  (now soft=inf hard=inf)
+RLIMIT_DATA  set soft=8192 MiB   hard=inf        -> fails Invalid argument  (now soft=inf hard=inf)
+RLIMIT_DATA  set soft=768 MiB    hard=768 MiB    -> fails Invalid argument  (now soft=inf hard=inf)
+RLIMIT_DATA  set soft=1048576 MiB hard=inf        -> ok  (now soft=1048576 MiB hard=inf)
+RLIMIT_DATA  set soft=67108864 MiB hard=inf        -> ok  (now soft=67108864 MiB hard=inf)
+RLIMIT_DATA  set soft=inf        hard=inf        -> ok  (now soft=inf hard=inf)
+RLIMIT_AS    current soft=inf hard=inf
+RLIMIT_AS    set soft=inf        hard=inf        -> ok  (now soft=inf hard=inf)
+RLIMIT_AS    set soft=768 MiB    hard=inf        -> fails Invalid argument  (now soft=inf hard=inf)
+RLIMIT_AS    set soft=8192 MiB   hard=inf        -> fails Invalid argument  (now soft=inf hard=inf)
+RLIMIT_AS    set soft=768 MiB    hard=768 MiB    -> fails Invalid argument  (now soft=inf hard=inf)
+RLIMIT_AS    set soft=1048576 MiB hard=inf        -> ok  (now soft=1048576 MiB hard=inf)
+RLIMIT_AS    set soft=67108864 MiB hard=inf        -> ok  (now soft=67108864 MiB hard=inf)
+RLIMIT_AS    set soft=inf        hard=inf        -> ok  (now soft=inf hard=inf)
+RLIMIT_RSS   current soft=inf hard=inf
+RLIMIT_RSS   set soft=inf        hard=inf        -> ok  (now soft=inf hard=inf)
+RLIMIT_RSS   set soft=768 MiB    hard=inf        -> fails Invalid argument  (now soft=inf hard=inf)
+RLIMIT_RSS   set soft=8192 MiB   hard=inf        -> fails Invalid argument  (now soft=inf hard=inf)
+RLIMIT_RSS   set soft=768 MiB    hard=768 MiB    -> fails Invalid argument  (now soft=inf hard=inf)
+RLIMIT_RSS   set soft=1048576 MiB hard=inf        -> ok  (now soft=1048576 MiB hard=inf)
+RLIMIT_RSS   set soft=67108864 MiB hard=inf        -> ok  (now soft=67108864 MiB hard=inf)
+RLIMIT_RSS   set soft=inf        hard=inf        -> ok  (now soft=inf hard=inf)
+RLIMIT_STACK current soft=1008 KiB hard=1008 KiB
+RLIMIT_STACK set soft=1008 KiB   hard=1008 KiB   -> ok  (now soft=1008 KiB hard=1008 KiB)
+RLIMIT_STACK set soft=768 MiB    hard=1008 KiB   -> fails Invalid argument  (now soft=1008 KiB hard=1008 KiB)
+RLIMIT_STACK set soft=8192 MiB   hard=1008 KiB   -> fails Invalid argument  (now soft=1008 KiB hard=1008 KiB)
+RLIMIT_STACK set soft=768 MiB    hard=768 MiB    -> ok  (now soft=768 MiB hard=768 MiB)
+RLIMIT_STACK set soft=1048576 MiB hard=1008 KiB   -> fails Invalid argument  (now soft=1008 KiB hard=1008 KiB)
+RLIMIT_STACK set soft=67108864 MiB hard=1008 KiB   -> fails Invalid argument  (now soft=1008 KiB hard=1008 KiB)
+RLIMIT_STACK set soft=inf        hard=inf        -> ok  (now soft=inf hard=inf)

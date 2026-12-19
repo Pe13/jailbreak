@@ -36,6 +36,25 @@ library features are header-only and work on iOS 16 with newer libc++ headers; o
   `libc-headers-checks.sh`.
 - **In code:** `#include <xlocale.h>` on Darwin (FIX_STRATEGIES 8.3).
 
+### The only UTF-8 locale is named `UTF-8`
+- **You see:** `newlocale(LC_CTYPE_MASK, "C.UTF-8", NULL)` or `setlocale(LC_CTYPE,
+  "en_US.UTF-8")` returns NULL; Luciole's archive pane said "A UTF-8 archive locale is
+  unavailable"; a child run with `LC_ALL=C.UTF-8` falls back to ASCII.
+- **Fact:** besides the built-in `C` and `POSIX`, Apple's libc loads a locale from
+  `/usr/share/locale/<name>/LC_CTYPE`, and iOS 16.6 ships one directory there, `UTF-8`. So
+  `UTF-8` works (MB_CUR_MAX 4) and `C.UTF-8`, `C.utf8`, `en_US.UTF-8`, `en_US.utf8`,
+  `it_IT.UTF-8` and `en_US` all fail, as mobile and as root.
+- **Source:** iOS 16.6, 2026-12-10: `probes-ios-platform/utf8-locale.c`,
+  `utf8-locale-results-2026-12-10.txt`. Online: Apple Libc `locale/FreeBSD/setrunelocale.c`
+  (only "C" and "POSIX" are built in; any other name opens `<name>/LC_CTYPE` and fails ENOENT
+  without it) and `setlocale.c` (`__open_path_locale`: `PATH_LOCALE`, then `_PATH_LOCALE`, then
+  `/usr/local/share/locale`),
+  <https://github.com/apple-oss-distributions/Libc/blob/main/locale/FreeBSD/setrunelocale.c>
+  (checked 2026-12-10). Which directories iOS ships is from the device only.
+- **In code:** try the requested name, then fall back to `UTF-8` (Luciole patch 0003), and pass
+  `LC_ALL=UTF-8` to children that need UTF-8. A `C.UTF-8` directory under `/var/jb` would only
+  help programs that set `PATH_LOCALE`.
+
 ### No C11 threads or `uchar.h`, at run time either
 - **You see:** `fatal error: 'threads.h' file not found` (or `uchar.h`).
 - **Fact:** neither SDK has the headers, and libSystem exports none of `thrd_*`, `mtx_*`,
@@ -44,8 +63,16 @@ library features are header-only and work on iOS 16 with newer libc++ headers; o
 - **Source:** `libc-symbols.c`, `libc-symbols-results-2026-12-02.txt`.
 - **In code:** header shims are the only route (an SDK header patch can't help, since the
   functions don't exist): pthread wrappers for threads; `mbrtowc`/`wcrtomb` for `mbrtoc32`/
-  `c32rtomb` (FIX_STRATEGIES 8.21, 8.28; `foot`, `fuzzel`, `tofi`, `basu`). **Unverified:**
-  that the `mbrtowc` mapping matches under a UTF-8 locale.
+  `c32rtomb` (FIX_STRATEGIES 8.21, 8.28, 8.79). Since 2026-12-06 the shared
+  `xios-compat-dev` headers (`x11/packages/xios-compat/`) hold these shims; `grim` and
+  `fuzzel` use them, and the ports still to move are listed in PORT_REVIEW work-queue item 5.
+- **Verified (2026-12-06):** the `mbrtowc` mapping matches under the `UTF-8` locale,
+  including UTF-16 surrogate pairs through `mbrtoc16`/`c16rtomb`. Source:
+  `x11/packages/xios-compat/tests/test-xios-compat.c`; all 204 checks passed on the iPad, as
+  root and as mobile.
+- **Locale names:** with `LANG=en_US.UTF-8`, fuzzel's `setlocale(LC_CTYPE, "")` ended in the
+  "C" locale, and non-ASCII text came out garbled; with `LC_ALL=UTF-8` it was correct.
+  Observed in fuzzel 1.12.0+ios3 on the iPad; no standalone probe yet.
 
 ### No `<byteswap.h>`
 - **Fact:** `bswap_*` are glibc macros; nothing exists at run time.
@@ -72,6 +99,28 @@ library features are header-only and work on iOS 16 with newer libc++ headers; o
 - **In code:** with `build_base` on the include path, use the Master name (FIX_STRATEGIES 8.18,
   `qtbase.mk` step 16); against an SDK's own headers, use `kIOMainPortDefault`.
 
+### cairo-ft: never resize an `FT_Face` you gave to cairo, or glyphs render empty
+- **You see:** some glyphs of an icon font (or any font) come out blank while others draw,
+  depending on which were drawn first; the font has the glyphs and the same code works on a
+  Linux desktop with a newer cairo.
+- **Fact:** cairo-ft remembers the scale it last set on an `FT_Face` and skips
+  `FT_Set_Char_Size` when the next scaled font asks for the same scale
+  (`_cairo_ft_unscaled_font_set_scale`, the `have_scale` check). Code that calls
+  `FT_Set_Pixel_Sizes` itself on a face passed to `cairo_ft_font_face_create_for_ft_face`
+  leaves FreeType at a size cairo doesn't know about, and glyphs then rasterize at the wrong
+  size or with empty ink. The iPad's cairo is 1.16; the host's 1.18.6 did not show it for the
+  same program.
+- **Source:** Noctalia's plugin store on the iPad, 2026-12-10: 4 of 50 icons blank, 0 after
+  removing the call (niri-noctalia.md, Session 12). Online (checked 2026-12-10): cairo 1.16.0
+  `src/cairo-ft-font.c` lines 858-863 return early when the scale matrix is unchanged,
+  <https://gitlab.freedesktop.org/cairo/cairo/-/blob/1.16.0/src/cairo-ft-font.c>; the cairo
+  manual: the only sanctioned access to the face is `cairo_ft_scaled_font_lock_face`, which
+  "scales it appropriately for the font",
+  <https://www.cairographics.org/manual/cairo-FreeType-Fonts.html>.
+- **In code:** don't size the face yourself; `FT_Get_Char_Index` needs no size. If you need
+  metrics from FreeType, take the face through `cairo_ft_scaled_font_lock_face`. Noctalia patch
+  0009, Luciole patch 0006.
+
 ## libc++: header-only versus runtime
 
 ### Most C++20/23 library features are header-only
@@ -87,6 +136,20 @@ library features are header-only and work on iOS 16 with newer libc++ headers; o
 - **Source:** `cxx-build-probe.sh`, `cxx-header-features.cpp` and their results.
 - **In code:** compile with the private libc++ 23 headers (`cxx-modern-libcxx.mk`; kwin,
   WebKitGTK) instead of rewriting upstream code (FIX_STRATEGIES 8.26).
+
+### `std::filesystem::equivalent` reports a missing file as `not_supported`
+- **You see:** code that calls `std::filesystem::equivalent(a, b, ec)` with a path that doesn't
+  exist and accepts only `errc::no_such_file_or_directory` treats the result as a real error:
+  Luciole's settings saves failed with "cannot inspect base configuration" whenever there was
+  no `config.toml`.
+- **Fact:** libc++ (all versions, not only Apple's) sets `errc::not_supported` when either path
+  doesn't exist; libstdc++ reports `no_such_file_or_directory`. The standard only says an error
+  is reported if neither exists.
+- **Source:** seen on the iPad with Luciole 1.1.0 (2026-12-09, niri-noctalia.md Session 8).
+  Online: libc++ `src/filesystem/operations.cpp`, `__equivalent`,
+  <https://github.com/llvm/llvm-project/blob/main/libcxx/src/filesystem/operations.cpp>
+  (checked 2026-12-09).
+- **In code:** test `exists()` first, or accept both codes (Luciole patch 0003).
 
 ### `std::pmr` is absent from the device, and the 27.2 headers don't warn
 - **You see:** with the 16.x SDK, `fatal error: 'memory_resource' file not found`; with newer

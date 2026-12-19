@@ -1,0 +1,11 @@
+proc-rusage.c on iPad13,16, iOS 16.6, run as root, 2026-12-06.
+
+Calibration: `yes > /dev/null` for 5 s -> cpu 5.004 s (100.08%). ri_user_time/ri_system_time
+are mach absolute time units here (timebase 125/3), converted with mach_timebase_info.
+`ps -o time,%cpu` printed 0:00.00 / 0.0 for gnome-shell (mobile) and for most root processes.
+
+GNOME Shell idle for 60 s, no input, overview closed, same session setup:
+  mutter 46.0+ios22 (input socket polled by an 8 ms timer):
+    cpu 0.503 s (0.84%), idle wakeups 183 (3.0/s), interrupt wakeups 13245 (220.8/s)
+  mutter 46.0+ios24 (g_unix_fd_add watch on the kqueue fd):
+    cpu 0.207 s (0.35%), idle wakeups 0 (0.0/s), interrupt wakeups 81 (1.4/s)

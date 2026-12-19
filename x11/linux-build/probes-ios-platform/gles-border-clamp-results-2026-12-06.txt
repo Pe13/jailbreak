@@ -1,0 +1,14 @@
+# gles-border-clamp, iPad13,16 (M1), iOS 16.6, Dopamine, 2026-12-06, as mobile from /var/jb/var/mobile/tmp,
+# signed with jg-egl-ent-iokit-only.xml, DYLD_LIBRARY_PATH=/var/jb/lib/angle, real ANGLE libEGL.angle.dylib.
+# Verdict: ANGLE-Metal advertises no texture border clamp extension (OES, EXT or NV) for ES 2 or ES 3 contexts;
+# GL_CLAMP_TO_BORDER is rejected with GL_INVALID_ENUM (0x500) and the wrap mode stays GL_REPEAT.
+libEGL=/var/jb/lib/angle/libEGL.angle.dylib
+ES2: GL_VERSION=OpenGL ES 3.0 (ANGLE 2.1.28223 git hash: a32d31d2f123)
+ES2: GL_RENDERER=ANGLE (Apple, ANGLE Metal Renderer: Apple M1 GPU, Version 16.6 (Build 20G75))
+ES2: GL_OES_texture_border_clamp=no GL_EXT_texture_border_clamp=no GL_NV_texture_border_clamp=no
+ES2: glTexParameteri(WRAP_S, CLAMP_TO_BORDER) -> glGetError 0x500, WRAP_S now 0x2901 (REPEAT, the default)
+ES3: GL_VERSION=OpenGL ES 3.0 (ANGLE 2.1.28223 git hash: a32d31d2f123)
+ES3: GL_RENDERER=ANGLE (Apple, ANGLE Metal Renderer: Apple M1 GPU, Version 16.6 (Build 20G75))
+ES3: GL_OES_texture_border_clamp=no GL_EXT_texture_border_clamp=no GL_NV_texture_border_clamp=no
+ES3: glTexParameteri(WRAP_S, CLAMP_TO_BORDER) -> glGetError 0x500, WRAP_S now 0x2901 (REPEAT, the default)
+exit=0

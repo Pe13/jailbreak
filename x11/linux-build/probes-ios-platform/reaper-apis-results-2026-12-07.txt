@@ -1,0 +1,26 @@
+reaper-apis, iPad13,16 iOS 16.6 (Dopamine), run as mobile and as root from /var/jb/var/mobile/tmp, 2026-12-07 (O10).
+Built: aarch64-apple-darwin-clang -arch arm64 -isysroot ~/cctools/SDK/iPhoneOS.sdk -miphoneos-version-min=16.0 -O2 reaper-apis.c -lbsm; ldid -S (no entitlements).
+The root run's last line also lists the mobile run's grandchild (76294), still asleep: both survived their parent's SIGKILL, reparented to launchd (ppid 1).
+
+uid 501
+task_name_for_pid(child)          kr=0 ((os/kern) successful)
+task_info(TASK_AUDIT_TOKEN)       kr=0 ((os/kern) successful)
+audit_token_to_pid                76292 (child 76292)
+proc_pidpath_audittoken           153 "/private/preboot/5CE85D252525D2EBF29AA4185BAD75E67656FDB8CCE201F1FFFE2CC86C20A44428F7410AFF1D74EDD8ECA0E12916C5D1/dopamine-hgS2HV/procursus/usr/bin/sleep"
+kevent(EVFILT_PROC, NOTE_EXIT)    0
+NOTE_EXIT delivered               yes
+proc_pidpath_audittoken (exited)  0 (fails, as the reaper expects)
+grandchild                        76294
+after SIGKILL of its parent: 76294     1 sleep 20
+--- as root
+uid 0
+task_name_for_pid(child)          kr=0 ((os/kern) successful)
+task_info(TASK_AUDIT_TOKEN)       kr=0 ((os/kern) successful)
+audit_token_to_pid                76299 (child 76299)
+proc_pidpath_audittoken           153 "/private/preboot/5CE85D252525D2EBF29AA4185BAD75E67656FDB8CCE201F1FFFE2CC86C20A44428F7410AFF1D74EDD8ECA0E12916C5D1/dopamine-hgS2HV/procursus/usr/bin/sleep"
+kevent(EVFILT_PROC, NOTE_EXIT)    0
+NOTE_EXIT delivered               yes
+proc_pidpath_audittoken (exited)  0 (fails, as the reaper expects)
+grandchild                        76301
+after SIGKILL of its parent: 76294     1 sleep 20
+76301     1 sleep 20

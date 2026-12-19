@@ -115,3 +115,38 @@ syscall number) shows System V IPC is unimplemented rather than denied.
 - **In code:** declare the argument `int` in both callbacks and never pass it to CF. A caller
   that waits for a scan must also handle the failure path and the refused call that never
   calls back. `xios-nm-bridge` (`xios-session-stubs` 0.2.14+ios13) and `wifi-bt.c` do this.
+
+## Hardware sensors: temperatures and GPU load readable as mobile, no entitlement
+
+- **You see:** a system monitor ported from Linux shows no temperature and no GPU (it looks in
+  `/sys/class/hwmon`, thermal zones and DRM sysfs); `hw.cpufrequency` is ENOENT; matching
+  `IOAccelerator` in the IORegistry finds nothing.
+- **Fact:** two private routes work from a plain process running as `mobile`, with no
+  entitlements (IOKit itself is a private framework on iOS):
+  - **Temperatures:** the IOHID event system. `IOHIDEventSystemClientCreate`, set matching to
+    `PrimaryUsagePage` 0xff00 and `PrimaryUsage` 5, then for each service
+    `IOHIDServiceClientCopyEvent(service, 15 /* temperature */, 0, 0)` and
+    `IOHIDEventGetFloatValue(event, 15 << 16)` gives °C; the `Product` property names the
+    sensor. The iPad (M1, iOS 16.6) lists 40 sensors; "PMU tdieN" and "PMU2 tdieN" are the SoC
+    die sensors (35 °C idle, about 55 °C after 25 s of six busy loops). There is no separate
+    GPU sensor.
+  - **GPU load:** the `PerformanceStatistics` dictionary of the IORegistry service of class
+    `IOGPU` (here `AGXAcceleratorG13G_B0`): `Device Utilization %` and `In use system memory`
+    (bytes); `GPUConfigurationVariable` holds `num_cores` (8). It shares the RAM (`hw.memsize`).
+  - Not available: a CPU frequency (`hw.cpufrequency` and `hw.cpufrequency_max` are ENOENT).
+    `hw.nperflevels` (2) and `hw.perflevelN.physicalcpu` (4 and 4) give the core split.
+  Apple says there is no supported way to read these on iOS; that matters for the App Store,
+  not for us.
+- **Source:** iOS 16.6, 2026-12-10, as mobile: `probes-ios-platform/sysmon-darwin.c`,
+  `sysmon-darwin-results-2026-12-10.txt`. Online (checked 2026-12-10): the `sensors` tool for
+  iPhone/iPad matches `(0xff00, 5)`, defines `kIOHIDEventTypeTemperature` as 15 and reads
+  `IOHIDEventFieldBase(kIOHIDEventTypeTemperature)`,
+  <https://github.com/freedomtan/sensors> (`sensors/sensors.m`); Flutter's iOS profiler reads
+  `PerformanceStatistics` / `Device Utilization %` from the GPU's IOKit service (it matches the
+  older name `sgx`),
+  <https://api.flutter.dev/ios-embedder/profiler__metrics__ios_8mm_source.html>; Apple DTS:
+  no supported way to get CPU, GPU or battery temperature on iOS,
+  <https://developer.apple.com/forums/thread/696700>. The `IOGPU` class name rests on the probe.
+- **In code:** Noctalia patch 0008 (`src/system/darwin_sysinfo.cpp`) does both. Use
+  `MACH_PORT_NULL` for the main port (see c-and-cxx-libraries.md). Skip readings at or below 0
+  or above 150 °C; some sensors report placeholders.

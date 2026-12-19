@@ -1,0 +1,27 @@
+# eventfd-xproc: a one-descriptor stand-in for eventfd that crosses processes; kqueue and shm limits
+# iPad13,16, iOS 16.6 (20G75), Dopamine rootless, run as mobile from /var/jb/var/mobile/tmp, 2026-12-08
+# source: eventfd-xproc.c, signed with plain ldid -S (no entitlements)
+
+mkfifo(/var/jb/var/mobile/tmp/evfifo-98503) -> 0 errno 0 (ok)
+open(fifo, O_RDWR|O_NONBLOCK|O_CLOEXEC) -> 3 errno 0 (ok)
+unlink(fifo) -> 0
+poll before write -> 0 revents 0x0
+write(8, value 1) -> 8
+write(8, value 2) -> 8
+poll after writes -> 1 revents 0x1
+read(128) -> 16 bytes, sum 3
+read on empty -> -1 errno 35 (Resource temporarily unavailable)
+writes until full -> 1024 (8192 bytes), then errno 35 (Resource temporarily unavailable)
+kevent(EV_ADD EVFILT_READ fifo) -> 0
+socketpair -> 0
+spawn child -> 0
+sendmsg(SCM_RIGHTS fifo fd) -> 1
+  [child] received fd 3
+  [child] write(8 bytes, value 7) -> 8 errno 0 (ok)
+parent kevent wait -> 1 (data 8)
+parent read -> 8 value 7
+sendmsg(SCM_RIGHTS kqueue fd) -> -1 errno 22 (Invalid argument)
+  [child] kqueue fd over SCM_RIGHTS: nothing arrived in 2 s
+child exit status 0
+shm ftruncate(16384) -> 0
+shm second ftruncate(65536) -> -1 errno 22 (Invalid argument)

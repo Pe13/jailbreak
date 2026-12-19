@@ -1,0 +1,32 @@
+== probe
+uid=501
+timebase: kr=0 numer=125 denom=3 (1 ms = 24000 units)
+cpufreq: hw.cpufrequency r=-1 errno=2 value=0
+rt-policy: set kr=0 get kr=0 default=0 period=120000 computation=60000 constraint=120000
+rt-jitter default: kr=0 400x5ms mean_late=1022.3us max_late=1294.6us over_1ms=364
+rt-jitter time-constraint: kr=0 400x5ms mean_late=13.1us max_late=32.7us over_1ms=0
+procargs KERN_PROCARGS: size probe r=-1 errno=2 len=3735928559
+procargs KERN_PROCARGS2: size probe r=0 errno=0 len=876
+procargs KERN_PROCARGS2: read r=0 errno=0 len=876
+execpath: r=0 path=/private/preboot/5CE85D252525D2EBF29AA4185BAD75E67656FDB8CCE201F1FFFE2CC86C20A44428F7410AFF1D74EDD8ECA0E12916C5D1/dopamine-hgS2HV/procursus/var/mobile/tmp/o8/audio-rt
+session inactive: setCategory=1 maxOut=2 maxIn=0 out=2 rate=48000 ioBuf=21.33ms
+session active: setActive=1 maxOut=2 maxIn=0 out=2 rate=48000 ioBuf=21.33ms
+coremidi: MIDIClientCreate=0 sources=0 destinations=0 devices=4
+== existing daemon log (realtime lines)
+== ps comm format
+
+# Run 2026-12-05 ~18:48 as mobile from /var/jb/var/mobile/tmp, signed with Procursus
+# general.xml (what pulseaudio is signed with), iPad13,16, iOS 16.6. The KDE session,
+# PulseAudio, xios-audiod and xios-mediad were running; no USB audio or MIDI device
+# was plugged in. execpath shows the real /private/preboot/... path of /var/jb.
+
+# PulseAudio resample-method, same day: a private daemon as mobile
+# (pulseaudio -n, module-null-sink 48 kHz float32, its own socket), pacat of a
+# 44.1 kHz s16 stereo sine (4 s, 0.5 FS), parec of t.monitor at 48 kHz, 3 s steady
+# part analysed on the host (Blackman window, +-20 Hz band = tone):
+#   trivial 1 kHz: tone/other 27.7 dB, worst spur -32.6 dB
+#   trivial 6 kHz: tone/other 11.9 dB, worst spur -15.7 dB
+#   ffmpeg  1 kHz: tone/other 83.0 dB, worst spur -92.3 dB
+#   ffmpeg  6 kHz: tone/other 72.1 dB, worst spur -76.7 dB
+# CPU not measured: `ps -o time` run as mobile printed 0:00.00 for the daemon before
+# and after (it cannot read the task's times), and running it as root was not allowed.

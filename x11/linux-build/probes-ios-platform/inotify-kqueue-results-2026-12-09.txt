@@ -1,0 +1,18 @@
+# inotify-kqueue: libinotify-kqueue's configure run-time checks and kqueue vnode flags, measured on the device
+# iPad13,16, iOS 16.6 (20G75), xnu-8796.142.1, Dopamine rootless, run as mobile from /var/jb/var/mobile/tmp, 2026-12-09
+# source: inotify-kqueue.c, signed with plain ldid -S (no entitlements)
+
+configure NOTE_EXTEND on move to (HAVE_NOTE_EXTEND_ON_MOVE_TO): rename 0, events 1, fflags WRITE -> no
+configure NOTE_EXTEND on move from (HAVE_NOTE_EXTEND_ON_MOVE_FROM): rename 0, events 1, fflags WRITE -> no
+open(dir, O_RDONLY|O_EVTONLY) -> 3 errno 0
+open(symlink, O_SYMLINK|O_EVTONLY) -> 4 errno 0, fstat is link: yes
+file write+close: fflags WRITE|EXTEND
+file open+read+close: fflags (none)
+file chmod: fflags ATTRIB
+file truncate: fflags ATTRIB
+file rename: fflags RENAME
+file unlink: fflags DELETE|LINK
+dir create file: fflags WRITE
+dir rename within: fflags WRITE
+dir delete file: fflags WRITE
+dir mkdir: fflags WRITE|LINK

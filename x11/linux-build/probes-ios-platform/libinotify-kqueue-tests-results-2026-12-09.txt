@@ -1,0 +1,42 @@
+# libinotify-kqueue 20240724 upstream test suite (check_libinotify) on the device
+# iPad13,16, iOS 16.6 (20G75), Dopamine rootless, run as mobile from /var/jb/var/mobile/tmp/iktest, 2026-12-09
+# library: libinotify0 20240724+ios1 installed from the LAN repo (recipe libinotify-kqueue.mk)
+# test binary: built from the same build tree (make check_libinotify), with two test-harness-only changes:
+#   -include libiosexec.h (the tests drive actions through system("touch ..."), and without
+#     libiosexec's system() there is no /bin/sh, so every action failed: 101 passed / 130 failed);
+#   tests/core/request.hh receive window 100 ms -> 1000 ms (a system() shell takes ~70 ms here,
+#     so with 100 ms the events arrived after the window closed: 142 passed / 94 failed).
+# The skipped cases are the events kqueue on XNU cannot give: NOTE_OPEN, NOTE_CLOSE, NOTE_CLOSE_WRITE,
+# NOTE_READ, and NOTE_EXTEND on a parent directory when a file is moved in or out (probe inotify-kqueue.c).
+
+......................!!.................!!.............!!............!....!!................!!.............!!.....................................!..........!......................................!.........................!..............!.!.......!..........
+
+In test "Directory notifications":
+   skipped: receive IN_ACCESS event on reading of directory contents (NOTE_READ kqueue event missed)
+   skipped: receive IN_MOVED_FROM event on moving file from directory to another location within the same mount point (parent NOTE_EXTEND kqueue event missed on rename)
+   skipped: receive IN_MOVED_TO event on moving file to directory from another location within the same mount point (parent NOTE_EXTEND kqueue event missed on rename)
+   skipped: receive IN_ACCESS with IN_ISDIR on reading of subdirectory contents (NOTE_READ kqueue event missed)
+   skipped: receive IN_ACCESS event on reading of directory contents (NOTE_READ kqueue event missed)
+   skipped: receive IN_MOVED_FROM event on moving file from directory to another location within the same mount point (parent NOTE_EXTEND kqueue event missed on rename)
+   skipped: receive IN_MOVED_TO event on moving file to directory from another location within the same mount point (parent NOTE_EXTEND kqueue event missed on rename)
+   skipped: receive IN_ACCESS with IN_ISDIR on reading of subdirectory contents (NOTE_READ kqueue event missed)
+
+In test "Open/close notifications":
+   skipped: receive IN_OPEN on cat (NOTE_OPEN kqueue event missed)
+   skipped: receive IN_CLOSE_NOWRITE on cat (NOTE_CLOSE kqueue event missed)
+   skipped: receive IN_OPEN on ls (NOTE_OPEN kqueue event missed)
+   skipped: receive IN_CLOSE_NOWRITE on ls (NOTE_CLOSE kqueue event missed)
+   skipped: receive IN_OPEN on modify (NOTE_OPEN kqueue event missed)
+   skipped: receive IN_CLOSE_WRITE on modify (NOTE_CLOSE_WRITE kqueue event missed)
+   skipped: receive IN_OPEN on cat (NOTE_OPEN kqueue event missed)
+   skipped: receive IN_CLOSE_NOWRITE on cat (NOTE_CLOSE kqueue event missed)
+   skipped: receive IN_OPEN on ls (NOTE_OPEN kqueue event missed)
+   skipped: receive IN_CLOSE_NOWRITE on ls (NOTE_CLOSE kqueue event missed)
+   skipped: receive IN_OPEN on modify (NOTE_OPEN kqueue event missed)
+   skipped: receive IN_CLOSE_WRITE on modify (NOTE_CLOSE_WRITE kqueue event missed)
+
+--------------------
+     Run: 259
+  Passed: 239
+  Failed: 0
+ Skipped: 20

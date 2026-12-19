@@ -23,8 +23,11 @@ while porting, and says which. Read it before patching a port around a guess.
 | You see | Page |
 |---|---|
 | `'xlocale.h'`, `'byteswap.h'`, `'threads.h'`, `'uchar.h'` or `'memory_resource'` not found; `no member named 'format'` / `'contains'` / `'fold_left'` in `std` | [c-and-cxx-libraries.md](c-and-cxx-libraries.md) |
+| `no member named 'par'` in `std::execution`; `no member named 'current_zone'` / `'zoned_time'` in `std::chrono` | [c-and-cxx-libraries.md](c-and-cxx-libraries.md) |
 | `is only available on iOS 17.0 or newer`, `is unavailable: not available on iOS` | [sdk-availability.md](sdk-availability.md) |
 | `kIOMasterPortDefault` is unavailable | [c-and-cxx-libraries.md](c-and-cxx-libraries.md) |
+| Some icon or text glyphs render blank with cairo-ft (cairo 1.16) | [c-and-cxx-libraries.md](c-and-cxx-libraries.md) |
+| No temperature, GPU load or CPU frequency for a system monitor | [libsystem-and-frameworks.md](libsystem-and-frameworks.md) |
 | build_base headers break a newer SDK (`time.h:198`) | [sdk-availability.md](sdk-availability.md) |
 | `ld: undefined symbol` that a Linux link resolves transitively; `aliases are not supported on darwin`; `unknown option: --version-script` | [linking-and-dyld.md](linking-and-dyld.md) |
 | `dyld: Library not loaded: @rpath/...` | [linking-and-dyld.md](linking-and-dyld.md) |
@@ -33,8 +36,10 @@ while porting, and says which. Read it before patching a port around a guess.
 | A KDE tool "doesn't exist" (`.app` bundle), settings apply only after restart, no `.desktop` file installed | [apple-target-in-upstream-code.md](apple-target-in-upstream-code.md) |
 | Crash in `QRhi::updateSwapChainProxyData` / `objc_msgSend` on the first frame (Qt picked Metal) | [apple-target-in-upstream-code.md](apple-target-in-upstream-code.md) |
 | `EGL_NO_DISPLAY`, `EGL not available`, `Failed to create RHI`, hang in `glClientWaitSync`, null `drmDevice()` | [gpu-and-egl.md](gpu-and-egl.md) |
+| `IOSurfaceLookup` returns NULL in another process; `Failed to look up MacIOSurface` | [gpu-and-egl.md](gpu-and-egl.md) |
 | SIGBUS on the first instruction of JIT code; `MAP_JIT` gives EINVAL; SIGBUS in a libffi closure | [jit-memory.md](jit-memory.md) |
 | SIGBUS where Linux gives SIGSEGV; setting up a Mach exception handler | [signals-and-exceptions.md](signals-and-exceptions.md) |
+| `Killed: 9` running a binary you just copied over the old one (`scp`, `cp`) | [platform-basics.md](platform-basics.md) |
 | Killed with `EXC_GUARD` `ILLEGAL_MOVE` (a thread port in a message) | [processes-and-ipc.md](processes-and-ipc.md) |
 | A function "missing on iOS" (`fork`, `wordexp`, `pipe2`, `thrd_create`, ...); a framework "not on iOS"; SIGSYS from `shmget` | [libsystem-and-frameworks.md](libsystem-and-frameworks.md) |
 | `dyld: Symbol not found: __ZNSt3__13pmr...`; `'to_chars' is unavailable: introduced in iOS 16.3` | [c-and-cxx-libraries.md](c-and-cxx-libraries.md) |
@@ -46,6 +51,13 @@ while porting, and says which. Read it before patching a port around a guess.
 | FreeType error 1 and SQLite error 14 together (too many open files) | [platform-basics.md](platform-basics.md) |
 | `mobile` can't replace a file root left in `/var/jb/tmp`; a test binary is killed (exit 137); socket path too long | [filesystem-and-users.md](filesystem-and-users.md) |
 | Caches under `/var/jb` only grow; an uninstalled program's cache stays | [filesystem-and-users.md](filesystem-and-users.md) |
+| A file watcher never sees `IN_CLOSE_WRITE`, `IN_OPEN` or `IN_ACCESS` (inotify on kqueue) | [filesystem-and-users.md](filesystem-and-users.md) |
+| A helper can't open `/proc/self/fd/3`, `/dev/fd/3` or `/proc/self/exe`; `undeclared identifier 'O_PATH'` | [filesystem-and-users.md](filesystem-and-users.md) |
+| `setrlimit(RLIMIT_DATA)` / `ulimit -d` fails `EINVAL`; a helper dies before `exec` | [platform-basics.md](platform-basics.md) |
+| Opening a file finds no application; `gio mime` has no default | [platform-basics.md](platform-basics.md) |
+| `newlocale`/`setlocale` NULL for `C.UTF-8` or `en_US.UTF-8` | [c-and-cxx-libraries.md](c-and-cxx-libraries.md) |
+| `std::filesystem::equivalent` gives `not_supported` for a missing file | [c-and-cxx-libraries.md](c-and-cxx-libraries.md) |
+| GLib file times end in `:0` nanoseconds; etags never match `stat()` | [filesystem-and-users.md](filesystem-and-users.md) |
 | `EXC_BAD_ACCESS` in `CFErrorGetCode` from a MobileWiFi scan or associate callback (`_wifi_manager_client_dispatch_scan_results`); `WiFiDeviceClientScanAsync called 0.00s ago, rejecting` | [libsystem-and-frameworks.md](libsystem-and-frameworks.md) |
 | MobileWiFi lists no devices, `BluetoothManager` not available; `WiFiManagerClientSetPower` does nothing | [libsystem-and-frameworks.md](libsystem-and-frameworks.md) |
 | `-12906` (`kVTCouldNotFindVideoDecoderErr`) for VP9; `-12900` asking whether decode is in hardware | [videotoolbox.md](videotoolbox.md) |
@@ -56,12 +68,12 @@ while porting, and says which. Read it before patching a port around a guess.
 
 | Page | What it covers |
 |---|---|
-| [platform-basics.md](platform-basics.md) | Limits (open files, stacks), what Linux subsystems don't exist, ptys, semaphores |
+| [platform-basics.md](platform-basics.md) | Limits (open files, stacks, memory rlimits), what Linux subsystems don't exist, ptys, semaphores, the MIME cache |
 | [libsystem-and-frameworks.md](libsystem-and-frameworks.md) | Which libSystem functions and frameworks exist and work, against what the SDK says, MobileWiFi and BluetoothManager entitlements |
-| [filesystem-and-users.md](filesystem-and-users.md) | The `/var/jb` prefix, no `/bin/sh`, `/var/jb/tmp`, root versus `mobile`, caches iOS doesn't purge |
+| [filesystem-and-users.md](filesystem-and-users.md) | The `/var/jb` prefix, no `/bin/sh`, `/var/jb/tmp`, root versus `mobile`, caches iOS doesn't purge, file-watch events, nanosecond file times, no `/dev/fd`, no `O_PATH` |
 | [apple-target-in-upstream-code.md](apple-target-in-upstream-code.md) | How macros, CMake, Meson, ECM and Qt treat an iOS target, and what that breaks |
 | [sdk-availability.md](sdk-availability.md) | The SDKs in use, wrong availability annotations, header gaps, how the SDK is patched |
-| [c-and-cxx-libraries.md](c-and-cxx-libraries.md) | libc and libc++ gaps of the iOS 16 SDKs |
+| [c-and-cxx-libraries.md](c-and-cxx-libraries.md) | libc and libc++ gaps of the iOS 16 SDKs, the `UTF-8` locale |
 | [linking-and-dyld.md](linking-and-dyld.md) | ld64 versus GNU ld, `@rpath`, `DYLD_LIBRARY_PATH`, apt versus dyld, tools |
 | [gpu-and-egl.md](gpu-and-egl.md) | GPU through ANGLE (Metal) and IOSurface: no DRM, no dmabuf, fences, entitlements |
 | [jit-memory.md](jit-memory.md) | Executable memory for JITs: W^X flips, dual mapping, RWX, `MAP_JIT`, code remapping, decommit |

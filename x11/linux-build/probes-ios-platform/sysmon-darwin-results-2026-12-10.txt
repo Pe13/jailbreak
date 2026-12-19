@@ -1,0 +1,125 @@
+# sysmon-darwin on iPad13,16, iOS 16.6 (xnu-8796.142.1), Dopamine, 2026-12-10, as mobile.
+# sysmon-plain: ldid -S (no entitlements). sysmon-gpu: iosc-gpu-client-ent.xml (what noctalia is signed with): same results.
+## sysmon-plain
+uid=501
+cpu core 0: user=1811854 system=1322905 nice=0 idle=31740567
+cpu core 1: user=1698344 system=1189098 nice=0 idle=31996944
+cpu core 2: user=1299566 system=886185 nice=0 idle=32709467
+cpu core 3: user=1129756 system=733961 nice=0 idle=33039280
+cpu core 4: user=330728 system=618296 nice=0 idle=33976811
+cpu core 5: user=315314 system=721386 nice=0 idle=33889459
+cpu core 6: user=185921 system=483430 nice=0 idle=34257711
+cpu core 7: user=133544 system=354195 nice=0 idle=34440960
+cpu host_processor_info: ok, 8 cores
+mem hw.memsize: r=0 errno=0 value=7649 MiB
+mem host_statistics64: ok, page=16384 free=1180 active=2126 inactive=2063 wired=1359 speculative=57 purgeable=10 internal=2691 external=1556 compressor=916 (MiB)
+mem used (app + wired + compressed) = 4956 MiB of 7649 MiB
+mem vm.swapusage: r=0 errno=0 total=256 used=104 MiB
+load getloadavg: r=3 33.11 10.16 4.80
+sysctl hw.cpufrequency: r=-1 errno=2 value=0 (len 8)
+sysctl hw.cpufrequency_max: r=-1 errno=2 value=0 (len 8)
+sysctl hw.nperflevels: r=0 errno=0 value=2 (len 4)
+sysctl hw.perflevel0.physicalcpu: r=0 errno=0 value=4 (len 4)
+sysctl hw.perflevel1.physicalcpu: r=0 errno=0 value=4 (len 4)
+sysctl hw.tbfrequency: r=0 errno=0 value=24000000 (len 8)
+net lo0: type=24 rx=11135414 tx=11135414 flags=0x8049
+net en0: type=6 rx=9402491270 tx=1638486557 flags=0x8863
+net awdl0: type=6 rx=0 tx=1055218 flags=0x8863
+net utun0: type=1 rx=0 tx=100 flags=0x8051
+net utun1: type=1 rx=0 tx=6408 flags=0x8051
+net utun2: type=1 rx=0 tx=6528 flags=0x8051
+net utun3: type=1 rx=0 tx=6408 flags=0x8051
+net utun4: type=1 rx=0 tx=6528 flags=0x8051
+net utun5: type=1 rx=904030610 tx=426284199 flags=0x8051
+disk getmntinfo: 12 mounts
+disk com.apple.os.update-5CE85D252525D2EBF29AA4185BAD75E67656FDB8CCE201F1FFFE2CC86C20A44428F7410AFF1D74EDD8ECA0E12916C5D1@/dev/disk1s1 on / (apfs) flags=0x5480d009 blocks=62495893 bsize=4096 free=24588395 avail=24588395
+disk devfs on /dev (devfs) flags=0x4101008 blocks=96 bsize=512 free=0 avail=0
+disk /dev/disk1s5 on /private/preboot (apfs) flags=0x14809008 blocks=62495893 bsize=4096 free=24588395 avail=24588395
+disk /dev/disk1s3 on /private/xarts (apfs) flags=0x14909018 blocks=2560 bsize=4096 free=1019 avail=1019
+disk /private/preboot/5CE85D252525D2EBF29AA4185BAD75E67656FDB8CCE201F1FFFE2CC86C20A44428F7410AFF1D74EDD8ECA0E12916C5D1/usr/standalone/firmware on /usr/standalone/firmware (bindfs) flags=0x4101019 blocks=62495893 bsize=4096 free=25089440 avail=25089440
+disk /dev/disk1s2 on /private/var (apfs) flags=0x14809098 blocks=62495893 bsize=4096 free=24588395 avail=24588395
+disk /dev/disk1s6 on /private/var/MobileSoftwareUpdate (apfs) flags=0x14909018 blocks=62495893 bsize=4096 free=24592225 avail=24592225
+disk /dev/disk1s4 on /private/var/hardware (apfs) flags=0x14909018 blocks=1536 bsize=4096 free=1410 avail=1410
+disk /private/var/hardware/FactoryData/System/Library/Caches/com.apple.factorydata on /System/Library/Caches/com.apple.factorydata (bindfs) flags=0x4101019 blocks=1536 bsize=4096 free=1410 avail=1410
+disk /private/preboot/5CE85D252525D2EBF29AA4185BAD75E67656FDB8CCE201F1FFFE2CC86C20A44428F7410AFF1D74EDD8ECA0E12916C5D1/System on /private/preboot/5CE85D252525D2EBF29AA4185BAD75E67656FDB8CCE201F1FFFE2CC86C20A44428F7410AFF1D74EDD8ECA0E12916C5D1/System (bindfs) flags=0x4101009 blocks=62495893 bsize=4096 free=25115538 avail=25115538
+disk /private/preboot/5CE85D252525D2EBF29AA4185BAD75E67656FDB8CCE201F1FFFE2CC86C20A44428F7410AFF1D74EDD8ECA0E12916C5D1/usr on /private/preboot/5CE85D252525D2EBF29AA4185BAD75E67656FDB8CCE201F1FFFE2CC86C20A44428F7410AFF1D74EDD8ECA0E12916C5D1/usr (bindfs) flags=0x4101009 blocks=62495893 bsize=4096 free=25115525 avail=25115525
+disk /private/preboot/5CE85D252525D2EBF29AA4185BAD75E67656FDB8CCE201F1FFFE2CC86C20A44428F7410AFF1D74EDD8ECA0E12916C5D1/dopamine-hgS2HV/procursus/basebin/.fakelib on /usr/lib (bindfs) flags=0x4101009 blocks=62495893 bsize=4096 free=25109402 avail=25109402
+temp IOHID services matching 0xff00/5: 40
+temp sensor 'PMU tcal' = 51.85 C
+temp sensor 'gas gauge battery' = 25.00 C
+temp sensor 'PMU tdie1' = 41.26 C
+temp sensor 'PMU2 tdie4' = 39.97 C
+temp sensor 'PMU2 tdev2' = 32.85 C
+temp sensor 'Charger TQ0B' = 27.00 C
+temp sensor 'PMU tdie8' = 39.33 C
+temp sensor 'PMU2 tdie8' = 40.30 C
+temp sensor 'PMU tdev8' = 35.92 C
+temp sensor 'PMU2 tdie1' = 39.97 C
+temp sensor 'PMU tdie4' = 40.30 C
+temp sensor 'gas gauge battery' = 28.60 C
+temp sensor 'PMU tdie2' = 39.55 C
+temp sensor 'PMU tdev6' = 35.18 C
+temp sensor 'PMU2 tdie5' = 39.87 C
+temp sensor 'PMU2 tdev3' = 24.91 C
+temp sensor 'PMU tdie6' = 40.83 C
+temp sensor 'Charger TQ0d' = 29.38 C
+temp sensor 'PMU tdev2' = 30.09 C
+temp sensor 'gas gauge battery' = 28.60 C
+temp sensor 'PMU2 tdie2' = 40.40 C
+temp sensor 'PMU2 tcal' = 51.85 C
+temp sensor 'PMU tdev1' = 34.46 C
+temp sensor 'PMU tdev3' = 31.63 C
+temp sensor 'PMU tdie5' = 40.30 C
+temp sensor 'PMU2 tdie6' = 39.87 C
+temp sensor 'PMU2 tdev4' = 29.14 C
+temp sensor 'Charger TQ1d' = 30.44 C
+temp sensor 'PMU TP3w' = 40.40 C
+temp sensor 'gas gauge battery' = 19.00 C
+temp sensor 'PMU2 tdie3' = 38.90 C
+temp sensor 'PMU tdev7' = 28.96 C
+temp sensor 'PMU2 tdev1' = 28.21 C
+temp sensor 'PMU tdev4' = 35.07 C
+temp sensor 'PMU tdie7' = 40.73 C
+temp sensor 'NAND CH0 temp' = 30.00 C
+temp sensor 'PMU2 tdie7' = 37.94 C
+temp sensor 'PMU2 tdev5' = 29.48 C
+temp sensor 'PMU tdev5' = 32.66 C
+temp sensor 'Charger TQ0j' = 30.18 C
+ioreg AppleSmartBattery: found
+ioreg AppleSmartBattery Temperature (centi-C) = 2859
+ioreg matching IOAccelerator: kr=0
+ioreg matching IOGPU: kr=0
+ioreg AGXAcceleratorG13G_B0 PerformanceStatistics: present
+ioreg   Device Utilization % = 47
+ioreg   Renderer Utilization % = 46
+ioreg   Tiler Utilization % = 47
+ioreg   In use system memory = 3.5065e+08
+ioreg   Alloc system memory = 1.65922e+09
+ioreg   Allocated PB Size = 3.31612e+07
+
+## load run (6 x yes as root beside it, then 20 s later, then after kill)
+temp sensor 'PMU tdie1' = 42.12 C
+temp sensor 'PMU2 tdie1' = 39.55 C
+ioreg matching IOGPU: kr=0
+ioreg   Device Utilization % = 45
+sample 0: cpu 83.3% en rx 1366 B/s tx 3251 B/s
+sample 1: cpu 75.6% en rx 166 B/s tx 152 B/s
+sample 2: cpu 75.5% en rx 0 B/s tx 0 B/s
+sample 3: cpu 76.1% en rx 152 B/s tx 166 B/s
+sample 4: cpu 77.5% en rx 166 B/s tx 152 B/s
+sample 5: cpu 79.3% en rx 0 B/s tx 0 B/s
+temp sensor 'PMU tdie1' = 46.84 C
+temp sensor 'PMU2 tdie4' = 41.91 C
+temp sensor 'PMU2 tdie1' = 41.58 C
+temp sensor 'PMU tdie4' = 46.20 C
+temp sensor 'PMU tdie2' = 48.45 C
+temp sensor 'PMU2 tdie2' = 41.58 C
+temp sensor 'PMU tdev1' = 36.66 C
+temp sensor 'PMU2 tdie3' = 40.73 C
+temp sensor 'PMU2 tdev1' = 28.49 C
+0
+temp sensor 'PMU tdie1' = 45.55 C
+temp sensor 'PMU2 tdie1' = 42.01 C
+sample 0: cpu 3.9% en rx 138 B/s tx 336 B/s
+sample 1: cpu 2.2% en rx 317 B/s tx 218 B/s
+sample 2: cpu 4.3% en rx 0 B/s tx 166 B/s

@@ -1,0 +1,21 @@
+# dlopen-leaf: bare-name dlopen and the caller's LC_RPATH (dlopen-leaf.c)
+# iPad13,16, iOS 16.6 (20G75), Dopamine rootless, run as mobile from /var/jb/var/mobile/tmp, 2026-12-05
+# dlopen-leaf: linked with -Wl,-rpath,/var/jb/usr/lib; dlopen-leaf-norpath: no LC_RPATH. Both ad hoc signed (ldid -S), no entitlements.
+# <jb> = /private/preboot/<hash>/dopamine-<id>/procursus
+
+== dlopen-leaf, as mobile, DYLD_LIBRARY_PATH unset
+DYLD_LIBRARY_PATH=(unset)
+libavcodec.61.dylib                  loaded (<jb>/usr/lib/libavcodec.61.19.101.dylib)
+@rpath/libavcodec.61.dylib           loaded (<jb>/usr/lib/libavcodec.61.19.101.dylib)
+libpulse.0.dylib                     loaded (<jb>/usr/lib/libpulse.0.dylib)
+@rpath/libpulse.0.dylib              loaded (<jb>/usr/lib/libpulse.0.dylib)
+/var/jb/usr/lib/libpulse.0.dylib     loaded (<jb>/usr/lib/libpulse.0.dylib)
+libEGL.dylib                         FAILED: dlopen(libEGL.dylib, 0x0005): tried: 'libEGL.dylib' (no such file), '/private/preboot/Cryptexes/OSlibEGL.dylib' (no such file), '/var/jb/usr/lib/libEGL.dylib' (no such file), '/private/preboot/Cryptexes/OS/var/jb/usr/lib/libEGL.dylib' (no such file), '/var/jb/usr/lib/libEGL.dylib' (no such file), '/private/preboot/Cryptexes/OS/var/jb/usr/lib/libEGL.dylib' (no such file), '/usr/lib/libEGL.dylib' (no such file, not in dyld cache), 'libEGL.dylib' (no such file), '/usr/local/lib/libEGL.dylib' (no such file), '/usr/lib/libEGL.dylib' (no such file, not in dyld cache)
+== dlopen-leaf-norpath, as mobile, DYLD_LIBRARY_PATH unset
+DYLD_LIBRARY_PATH=(unset)
+libavcodec.61.dylib                  FAILED: dlopen(libavcodec.61.dylib, 0x0005): tried: 'libavcodec.61.dylib' (no such file), '/private/preboot/Cryptexes/OSlibavcodec.61.dylib' (no such file), '/usr/lib/libavcodec.61.dylib' (no such file, not in dyld cache), 'libavcodec.61.dylib' (no such file), '/usr/local/lib/libavcodec.61.dylib' (no such file), '/usr/lib/libavcodec.61.dylib' (no such file, not in dyld cache)
+@rpath/libavcodec.61.dylib           FAILED: dlopen(@rpath/libavcodec.61.dylib, 0x0005): 
+libpulse.0.dylib                     FAILED: dlopen(libpulse.0.dylib, 0x0005): tried: 'libpulse.0.dylib' (no such file), '/private/preboot/Cryptexes/OSlibpulse.0.dylib' (no such file), '/usr/lib/libpulse.0.dylib' (no such file, not in dyld cache), 'libpulse.0.dylib' (no such file), '/usr/local/lib/libpulse.0.dylib' (no such file), '/usr/lib/libpulse.0.dylib' (no such file, not in dyld cache)
+@rpath/libpulse.0.dylib              FAILED: dlopen(@rpath/libpulse.0.dylib, 0x0005): 
+/var/jb/usr/lib/libpulse.0.dylib     loaded (<jb>/usr/lib/libpulse.0.dylib)
+libEGL.dylib                         FAILED: dlopen(libEGL.dylib, 0x0005): tried: 'libEGL.dylib' (no such file), '/private/preboot/Cryptexes/OSlibEGL.dylib' (no such file), '/usr/lib/libEGL.dylib' (no such file, not in dyld cache), 'libEGL.dylib' (no such file), '/usr/local/lib/libEGL.dylib' (no such file), '/usr/lib/libEGL.dylib' (no such file, not in dyld cache)

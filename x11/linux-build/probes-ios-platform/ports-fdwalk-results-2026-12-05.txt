@@ -1,0 +1,15 @@
+[start] soft=256 hard=9223372036854775807  proc_pidinfo(NULL,0) -> 360 (errno 0)
+[start]   exact buffer 360 -> 64 bytes = 8 fds (PROC_PIDLISTFD_SIZE=8)
+[start]   sysconf(_SC_OPEN_MAX) = 256
+[start] walk_new -> 8 fds: 0 1 2 3 4 5 6 7
+setrlimit(10240) -> 0
+[10240] soft=10240 hard=9223372036854775807  proc_pidinfo(NULL,0) -> 360 (errno 0)
+[10240]   exact buffer 360 -> 64 bytes = 8 fds (PROC_PIDLISTFD_SIZE=8)
+[10240]   sysconf(_SC_OPEN_MAX) = 10240
+[10240] walk_new -> 8 fds: 0 1 2 3 4 5 6 7
+[1000 more fds open] need=12960 walk_new count=1008 (expect 1008)
+setrlimit(INFINITY) -> 0 errno 2
+[infinity] soft=9223372036854775807 hard=9223372036854775807  proc_pidinfo(NULL,0) -> 12960 (errno 0)
+[infinity]   exact buffer 12960 -> 8064 bytes = 1008 fds (PROC_PIDLISTFD_SIZE=8)
+[infinity]   sysconf(_SC_OPEN_MAX) = 9223372036854775807
+[infinity] walk_new -> 1008 fds: 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63

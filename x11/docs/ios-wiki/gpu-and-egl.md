@@ -9,8 +9,8 @@ chain and the shim's contract: `x11/docs/qtwayland-angle-iosurface.md`.
 `com.apple.security.iokit-user-client-class` (our `build_info/iosc-gpu-client-ent.xml` has
 it); load `/var/jb/lib/angle` first; get the display with
 `eglGetPlatformDisplay(EGL_PLATFORM_WAYLAND_KHR, wl_display)`; allocate shared buffers as
-IOSurfaces (ARGB8888, linear), never through DRM/GBM/dmabuf; flush explicitly, and wait on
-fences with `GL_SYNC_FLUSH_COMMANDS_BIT`.
+IOSurfaces (ARGB8888, linear), never through DRM/GBM/dmabuf, and pass them to other processes
+as Mach ports, not IDs; flush explicitly, and wait on fences with `GL_SYNC_FLUSH_COMMANDS_BIT`.
 
 Below, "ANGLE" means a fact about ANGLE on Metal, "shim" one about our shim. In
 `/var/jb/lib/angle`, `libEGL.angle.dylib` is the real ANGLE; `libEGL.dylib` (and the `.so`,
@@ -98,6 +98,32 @@ Below, "ANGLE" means a fact about ANGLE on Metal, "shim" one about our shim. In
   `GL_SYNC_FLUSH_COMMANDS_BIT` when waiting (8.60,
   `x11/ports/gtk4/patches/0003-gskglframe-flush-before-waiting-on-fence.patch`). Diagnose a
   hang with `lldb` on the device, `thread backtrace all`.
+
+## Share IOSurfaces between processes by Mach port, not by ID
+
+- **You see:** `IOSurfaceLookup(id)` returns NULL in the receiving process, although the ID is
+  right and the sender still holds the surface. Firefox logs `Failed to look up MacIOSurface`.
+- **Fact:** on iOS 16.6, `IOSurfaceLookup` finds a surface only in a process that already
+  holds it. Across processes it returns NULL, also for surfaces created with
+  `kIOSurfaceIsGlobal`, for VideoToolbox's decoded frames (NV12, created with
+  `kIOSurfaceIsGlobal` as Firefox asks), and as root. A Mach send right works:
+  `IOSurfaceCreateMachPort` in the owner, the right copied out of the owner's task
+  (`task_for_pid` + `mach_port_extract_right`, `MACH_MSG_TYPE_COPY_SEND`), then
+  `IOSurfaceLookupFromMachPort` gives the same surface and its pixels. After that import,
+  `IOSurfaceLookup` by ID works in the receiver while it holds the surface.
+- **Also:** a process signed with no entitlements can't create IOSurfaces at all:
+  `IOSurfaceCreate` returns NULL and a VideoToolbox decode fails with -12780. Signed with
+  `firefox-ent.xml` it can (which key that needs is **Unverified**; the IOKit user-client
+  keys of "The display needs `iokit-user-client-class`" are the likely ones).
+- **Source:** iOS 16.6, 2026-12-02, as `mobile`, signed with `firefox-ent.xml`:
+  `x11/linux-build/probes-ios-platform/iosurface-lookup.c`,
+  `iosurface-lookup-results-2026-12-02.txt`.
+- **In code:** send a port, never only the ID. A send right can't cross a Unix socket, so
+  the receiver extracts it from the sender's task by pid, as iosc does for Wayland clients
+  (`iosc_iosurface.create_buffer` carries the port name: `x11/wayland/iosc_iosurface.c`,
+  Xwayland's `x11/linux-build/recipes/build_info/xwayland-glamor-iosurface.c`). Code ported from macOS that sends IDs (Firefox's
+  `SurfaceDescriptorMacIOSurface`) has to attach the port; Firefox's socket IPC already moves
+  Mach rights this way (`processes-and-ipc.md`).
 
 ## IOSurface textures are GL origin
 
