@@ -188,15 +188,14 @@ PY
 # reader/writer for the synthetic sysfs backlight that xios-hwbridged publishes and
 # forwards to BackBoardServices. Direct on purpose -- upstream's node access needs a
 # KAuth/polkit helper for the privileged write, and nothing here is privileged.
-# DisplayBrightness gained id()/label()/isInternal(), setBrightness(int, bool) and
-# externalBrightnessChangeObserved in 6.7: pick the matching variant of our detector.
-if grep -q externalBrightnessChangeObserved "$src/daemon/controllers/displaybrightness.h"; then
-  variant=-67.
-else
-  variant=.
-fi
-v_h="$(dirname "$0")/powerdevil-xiosbacklight${variant/%./}.h"; v_c="$(dirname "$0")/powerdevil-xiosbacklight${variant/%./}.cpp"
-[ "$variant" = "." ] && { v_h="$(dirname "$0")/powerdevil-xiosbacklight.h"; v_c="$(dirname "$0")/powerdevil-xiosbacklight.cpp"; }
+# Our detector is written for the Plasma 6.7 DisplayBrightness API (id()/label()/isInternal(),
+# setBrightness(int, bool), externalBrightnessChangeObserved). The pre-6.7 variant was
+# dropped on 2026-12-06: Plasma is pinned at 6.7.x.
+grep -q externalBrightnessChangeObserved "$src/daemon/controllers/displaybrightness.h" || {
+  echo "powerdevil-ios-fixes.sh: DisplayBrightness lacks the 6.7 API; powerdevil-xiosbacklight-67.* needs porting" >&2
+  exit 1
+}
+v_h="$(dirname "$0")/powerdevil-xiosbacklight-67.h"; v_c="$(dirname "$0")/powerdevil-xiosbacklight-67.cpp"
 cp "$v_h" "$src/daemon/controllers/xiosbacklight.h"
 cp "$v_c" "$src/daemon/controllers/xiosbacklight.cpp"
 
