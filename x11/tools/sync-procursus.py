@@ -506,8 +506,28 @@ class ProcursusSyncBridge:
             k for k in list(manifest_files.keys())
             if k.startswith("build_patch/") and len(k.split("/")) == 3 and not self._is_managed_patch(k.split("/")[1], k.split("/")[2])
         ]
+        # A manifest entry is a file this script pushed. If the jailbreak repo no longer has
+        # it (the patch was deleted, or the port's patches dir is now empty or gone), delete
+        # the Procursus copy too, or DO_PATCH keeps applying it: it applies every file in
+        # build_patch/<pkg>, whatever `series` says. Only an unmodified copy is deleted; a
+        # copy changed in Procursus since the push is kept and reported as a conflict. Before
+        # 2026-12-06 these entries were only dropped from the manifest and the files stayed.
+        orphan_conflicts: List[str] = []
         for k in unmanaged_manifest_keys:
-            manifest_files.pop(k, None)
+            if self.only and not self.matches_only(k, self.only):
+                continue
+            rec = manifest_files.pop(k, None) or {}
+            proc_file = self.proc_root / k
+            if not proc_file.is_file():
+                continue
+            if rec.get("sha256") and file_sha256(proc_file) == rec["sha256"]:
+                if (k, proc_file) not in to_delete_proc:
+                    to_delete_proc.append((k, proc_file))
+            else:
+                orphan_conflicts.append(k)
+        for k in orphan_conflicts:
+            print(f"Warning: {k} is gone from the jailbreak repo but was changed in Procursus; "
+                  f"left in place. Delete it by hand if it is not wanted.", file=sys.stderr)
 
         # Also remove any unmanaged build_patch/*/series on disk even if not in manifest
         proc_build_patch = self.proc_root / "build_patch"
@@ -521,7 +541,16 @@ class ProcursusSyncBridge:
                         if (rel_k, sf) not in to_delete_proc:
                             to_delete_proc.append((rel_k, sf))
 
-            # Clean up stale/unlisted patches in build_patch/<pkg> when port defines series
+            # Clean up stale/unlisted patches in build_patch/<pkg> when port defines series.
+            # Files Procursus itself tracks in git are its own upstream patches, never ours:
+            # they are not deleted, only reported, since a port's series decides what is applied
+            # and an unlisted upstream patch would be silently skipped.
+            try:
+                upstream_tracked = set(subprocess.run(
+                    ["git", "-C", str(self.proc_root), "ls-files", "build_patch"],
+                    capture_output=True, text=True, check=True).stdout.splitlines())
+            except (OSError, subprocess.CalledProcessError):
+                upstream_tracked = None  # unknown: delete nothing in this pass
             for pkg_dir in sorted(proc_build_patch.iterdir()):
                 if not pkg_dir.is_dir():
                     continue
@@ -541,6 +570,12 @@ class ProcursusSyncBridge:
                     for p in sorted(pkg_dir.glob("*")):
                         if p.is_file() and p.name not in active_patches and p.name != "series":
                             rel_k = str(p.relative_to(self.proc_root))
+                            if upstream_tracked is None or rel_k in upstream_tracked:
+                                print(f"Warning: {rel_k} is a Procursus patch not listed in "
+                                      f"x11/ports/{pkg_dir.name}/patches/series, so it will not be "
+                                      f"applied. Add it to the series, or remove it on purpose.",
+                                      file=sys.stderr)
+                                continue
                             if not dry_run and not status_only:
                                 p.unlink()
                                 print(f"    Cleaned stale patch: {rel_k}")
@@ -797,6 +832,12 @@ class ProcursusSyncBridge:
             if proc_path.exists():
                 proc_path.unlink()
             manifest_files.pop(proc_rel, None)
+            # Drop a build_patch/<pkg> dir left empty, so it looks like a port with no patches.
+            if proc_rel.startswith("build_patch/") and proc_path.parent != self.proc_root / "build_patch":
+                try:
+                    proc_path.parent.rmdir()
+                except OSError:
+                    pass
             if self.verbose:
                 print(f"    Deleted in Procursus: {proc_rel}")
 
