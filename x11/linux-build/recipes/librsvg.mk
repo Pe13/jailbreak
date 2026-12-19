@@ -9,9 +9,9 @@ endif
 SUBPROJECTS       += librsvg
 LIBRSVG_MAJOR_V   := 2.56
 LIBRSVG_VERSION   := $(LIBRSVG_MAJOR_V).6
-DEB_LIBRSVG_V     ?= $(LIBRSVG_VERSION)+ios2
+DEB_LIBRSVG_V     ?= $(LIBRSVG_VERSION)+ios3
 LIBRSVG_BIN       := $(BUILD_WORK)/librsvg/.bin
-LIBRSVG_RUSTFLAGS := -Clink-arg=-B$(LIBRSVG_BIN)/ -Clink-arg=-isysroot -Clink-arg=$(TARGET_SYSROOT) -Clink-arg=-miphoneos-version-min=16.0
+LIBRSVG_RUSTFLAGS := -Clink-arg=-B$(LIBRSVG_BIN)/ -Clink-arg=-isysroot -Clink-arg=$(TARGET_SYSROOT) -Clink-arg=$(PLATFORM_VERSION_MIN)
 
 librsvg-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://download.gnome.org/sources/librsvg/$(LIBRSVG_MAJOR_V)/librsvg-$(LIBRSVG_VERSION).tar.xz)
@@ -34,6 +34,7 @@ librsvg: librsvg-setup glib2.0 gdk-pixbuf cairo pango harfbuzz freetype libxml2 
 		export CARGO_TARGET_AARCH64_APPLE_IOS_LINKER=$(GNU_HOST_TRIPLE)-clang; \
 		export CARGO_TARGET_AARCH64_APPLE_IOS_RUSTFLAGS="$(LIBRSVG_RUSTFLAGS)"; \
 		export RUST_TARGET=aarch64-apple-ios; \
+		export $(MEMO_DEPLOYMENT); \
 		export CC_aarch64_apple_ios="$(CC)"; \
 		export CFLAGS_aarch64_apple_ios="$(CFLAGS)"; \
 		export AR_aarch64_apple_ios="$(GNU_HOST_TRIPLE)-ar"; \
@@ -52,6 +53,7 @@ librsvg: librsvg-setup glib2.0 gdk-pixbuf cairo pango harfbuzz freetype libxml2 
 		export CARGO_TARGET_AARCH64_APPLE_IOS_LINKER=$(GNU_HOST_TRIPLE)-clang; \
 		export CARGO_TARGET_AARCH64_APPLE_IOS_RUSTFLAGS="$(LIBRSVG_RUSTFLAGS)"; \
 		export RUST_TARGET=aarch64-apple-ios; \
+		export $(MEMO_DEPLOYMENT); \
 		export CC_aarch64_apple_ios="$(CC)"; \
 		export CFLAGS_aarch64_apple_ios="$(CFLAGS)"; \
 		export AR_aarch64_apple_ios="$(GNU_HOST_TRIPLE)-ar"; \
@@ -62,6 +64,7 @@ librsvg: librsvg-setup glib2.0 gdk-pixbuf cairo pango harfbuzz freetype libxml2 
 		export CARGO_TARGET_AARCH64_APPLE_IOS_LINKER=$(GNU_HOST_TRIPLE)-clang; \
 		export CARGO_TARGET_AARCH64_APPLE_IOS_RUSTFLAGS="$(LIBRSVG_RUSTFLAGS)"; \
 		export RUST_TARGET=aarch64-apple-ios; \
+		export $(MEMO_DEPLOYMENT); \
 		$(MAKE) install DESTDIR=$(BUILD_STAGE)/librsvg
 	$(call AFTER_BUILD,copy)
 endif
