@@ -5,7 +5,7 @@ Maintainer: @DEB_MAINTAINER@
 Section: Libraries
 Priority: optional
 Homepage: https://www.gtkmm.org/
-Depends: libgtk-3-0, libcairomm-1.0-1v5, libpangomm-1.4-1v5, libatkmm-1.6-1v5, libglibmm-2.4-1v5
+Depends: libgtk-3-0, libcairomm-1.0-1v5, libpangomm-1.4-1v5, libatkmm-1.6-1v5, libglibmm-2.4-1v5, libgdk-pixbuf-2.0-0, libglib2.0-0, libsigc++-2.0-0v5
 Description: C++ wrappers for GTK 3
  gtkmm provides C++ bindings for the GTK 3 widget toolkit.
  .
