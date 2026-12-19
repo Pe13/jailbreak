@@ -1,3 +1,23 @@
+xios-audio-server (0.1.10-1) iphoneos-arm64-rootless; urgency=medium
+
+  * xios-audiod's audio session is mixable (Playback with MixWithOthers). A
+    desktop program that plays through its own session, Mixxx on PortAudio's
+    "iOS Audio" host, no longer interrupts the desktop's output or is
+    interrupted by it.
+
+ -- Xios <root@localhost>  Sat, 05 Dec 2026 15:55:00 +0100
+
+xios-audio-server (0.1.9-1) iphoneos-arm64-rootless; urgency=medium
+
+  * xios-audiod restarts its output when iOS stops it: while clients send
+    audio and the RemoteIO unit has made no render call for 500 ms, the unit
+    is stopped and started again (1 s, doubling to 30 s on repeated stalls).
+    Another process activating its own audio session (Firefox's AudioUnit
+    backend) had silenced the desktop until it was restarted, because a
+    client that keeps streaming (Mixxx) never let the idle stop fire.
+
+ -- Xios <root@localhost>  Fri, 04 Dec 2026 18:00:00 +0100
+
 xios-audio-server (0.1.8-1) iphoneos-arm64-rootless; urgency=medium
 
   * The underrun counter only counts clients that are themselves sending, so an

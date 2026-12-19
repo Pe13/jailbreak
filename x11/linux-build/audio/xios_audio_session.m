@@ -18,7 +18,12 @@ int xios_audio_session_activate(char *route, size_t route_len, int *out_channels
         AVAudioSession *session = [AVAudioSession sharedInstance];
         NSError *err = nil;
 
-        if (![session setCategory:AVAudioSessionCategoryPlayback error:&err]) {
+        /* MixWithOthers: a desktop program with its own session (Mixxx on PortAudio's
+         * "iOS Audio" host) plays next to us instead of being interrupted when we
+         * activate, and we keep playing when it does. */
+        if (![session setCategory:AVAudioSessionCategoryPlayback
+                      withOptions:AVAudioSessionCategoryOptionMixWithOthers
+                            error:&err]) {
             fprintf(stderr, "xios-audiod: setCategory(Playback) failed: %s\n",
                     err ? err.localizedDescription.UTF8String : "unknown");
             return -1;

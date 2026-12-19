@@ -51,6 +51,18 @@ static size_t g_start_backlog_frames = XIOS_AUDIO_DEFAULT_RATE * START_BACKLOG_D
 /* Backoff between start attempts while audio keeps arriving and starts fail. */
 #define START_RETRY_MIN_MS 1000u
 #define START_RETRY_MAX_MS 30000u
+/* Stall watchdog. iOS can stop our RemoteIO unit without telling this process: another
+ * process that activates its own audio session interrupts ours (Firefox did, through
+ * cubeb's AudioUnit backend). The unit then makes no render calls although it is
+ * "running", and a client that keeps streaming (Mixxx) never lets the idle stop fire,
+ * so the desktop stayed silent until it was restarted. While clients are sending, no
+ * render call for STALL_NS means the output is gone: stop it and start it again. A
+ * restart takes the output back from whoever interrupted us, so repeated stalls back
+ * off (1 s doubling to 30 s), and the backoff resets once a start has rendered for
+ * STALL_RESET_NS. */
+#define STALL_CHECK_NS 250000000ull  /* 250 ms */
+#define STALL_NS 500000000ull        /* 500 ms; a render call comes every 5-21 ms */
+#define STALL_RESET_NS 10000000000ull /* 10 s */
 
 typedef struct client {
     int fd;
@@ -520,6 +532,10 @@ static void *unit_thread(void *arg) {
 
     unsigned retry_ms = 0;
     uint64_t retry_at = 0;
+    unsigned stall_ms = 0;          /* backoff after a stall, 0 = none pending */
+    uint64_t started_at = 0;        /* now_ns() of the last successful start */
+    uint64_t seen_calls = 0;        /* g_render_calls at seen_at */
+    uint64_t seen_at = 0;
 
     pthread_mutex_lock(&g_lock);
     while (!g_unit_quit) {
@@ -527,8 +543,32 @@ static void *unit_thread(void *arg) {
 
         if (g_unit_running) {
             uint64_t idle_at = g_last_data_ns + IDLE_STOP_NS;
+            if (g_render_calls != seen_calls) {
+                seen_calls = g_render_calls;
+                seen_at = now;
+                if (stall_ms && now - started_at >= STALL_RESET_NS) stall_ms = 0;
+            } else if (now - seen_at >= STALL_NS && now - g_last_data_ns < STALL_NS) {
+                /* Clients are sending and nothing renders: iOS stopped the unit. */
+                pthread_mutex_unlock(&g_lock);
+                output_stop();
+                pthread_mutex_lock(&g_lock);
+                g_unit_running = 0;
+                g_unit_wanted = 1;
+                stall_ms = stall_ms ? stall_ms * 2 : START_RETRY_MIN_MS;
+                if (stall_ms > START_RETRY_MAX_MS) stall_ms = START_RETRY_MAX_MS;
+                retry_ms = stall_ms;
+                retry_at = now_ns() + (uint64_t)stall_ms * 1000000ull;
+                pthread_mutex_unlock(&g_lock);
+                fprintf(stderr,
+                        "xios-audiod: unit stalled: no render call for %llu ms while clients send "
+                        "(session interrupted?), restarting in %u ms\n",
+                        (unsigned long long)((now - seen_at) / 1000000ull), stall_ms);
+                pthread_mutex_lock(&g_lock);
+                continue;
+            }
             if (now < idle_at) {
-                unit_wait_locked(idle_at - now);
+                uint64_t wait = idle_at - now;
+                unit_wait_locked(wait < STALL_CHECK_NS ? wait : STALL_CHECK_NS);
                 continue;
             }
             uint64_t last = g_last_data_ns;
@@ -579,6 +619,8 @@ static void *unit_thread(void *arg) {
             g_unit_wanted = 0;
             retry_ms = 0;
             retry_at = 0;
+            started_at = seen_at = now_ns();
+            seen_calls = g_render_calls;
             /* Keep the audio that queued up during the start, minus any
              * excess a slow or retried start piled up. */
             rings_trim_locked(START_BACKLOG_FRAMES);
