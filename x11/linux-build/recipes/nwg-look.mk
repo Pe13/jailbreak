@@ -12,7 +12,7 @@ endif
 
 SUBPROJECTS        += nwg-look
 NWG-LOOK_VERSION   := 1.1.1
-DEB_NWG-LOOK_V     ?= $(NWG-LOOK_VERSION)+ios1
+DEB_NWG-LOOK_V     ?= $(NWG-LOOK_VERSION)+ios2
 
 nwg-look-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://github.com/nwg-piotr/nwg-look/archive/refs/tags/v$(NWG-LOOK_VERSION).tar.gz)
@@ -27,8 +27,7 @@ else
 nwg-look: nwg-look-setup gtk+3.0
 	cd $(BUILD_WORK)/nwg-look && \
 		PKG_CONFIG="$(BUILD_TOOLS)/cross-pkg-config" \
-		CGO_ENABLED=1 GOOS=ios GOARCH=arm64 \
-		CC="$(CC)" CXX="$(CXX)" \
+		$(DEFAULT_GOLANG_FLAGS) \
 		go build -trimpath -buildvcs=false -o bin/nwg-look .
 	DESTDIR="$(BUILD_STAGE)/nwg-look" \
 		$(MAKE) -C $(BUILD_WORK)/nwg-look \

@@ -1,0 +1,8 @@
+nwg-look (1.1.1+ios2) iphoneos-arm64-rootless; urgency=medium
+
+  * Built with the shared Go flags: its C code was compiled for iOS 16.5
+    instead of 16.0.
+  * Earlier versions have no changelog entries.
+  * Declares every library it links, also those another dependency brings in.
+
+ -- Xios <root@localhost>  Sat, 19 Dec 2026 16:06:36 +0100

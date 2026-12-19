@@ -5,7 +5,7 @@ Maintainer: @DEB_MAINTAINER@
 Section: X11/Wayland Apps
 Priority: optional
 Homepage: https://github.com/nwg-piotr/nwg-look
-Depends: libglib2.0-0, libgtk-3-0, gsettings-desktop-schemas, dconf
+Depends: libglib2.0-0, libgtk-3-0, gsettings-desktop-schemas, dconf, libatk1.0-0, libcairo-gobject2, libcairo2, libfontconfig1, libfreetype6, libgdk-pixbuf-2.0-0, libgtkintl, libharfbuzz0b, libpango-1.0-0
 Description: GTK settings editor for Wayland desktops
  nwg-look edits GTK theme, icon, cursor and font settings. Cursor previews are
  shown when the optional xcur2png helper is installed.
