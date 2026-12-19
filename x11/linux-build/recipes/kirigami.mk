@@ -14,10 +14,9 @@ SUBPROJECTS += kirigami
 KIRIGAMI_VERSION = $(KF6_VERSION)
 DEB_KIRIGAMI_V ?= $(KIRIGAMI_VERSION)+ios1
 
-kirigami-setup: setup
+kirigami-setup: setup host-qttools
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),$(call KF6_URL,kirigami))
 	$(call EXTRACT_TAR,kirigami-$(KF6_VERSION).tar.xz,kirigami-$(KF6_VERSION),kirigami)
-	sed -i '/^[[:space:]]*ecm_install_po_files_as_qm(/s/^/# ios-bringup-no-linguist: /' $(BUILD_WORK)/kirigami/CMakeLists.txt
 	$(call QT6_WRITE_IOSEXEC_FIXUP)
 	$(call QT6_RM_SHADOW_HEADERS)
 
