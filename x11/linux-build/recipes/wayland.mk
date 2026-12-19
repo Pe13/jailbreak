@@ -8,12 +8,11 @@ endif
 #   recipe        -> Procursus/makefiles/wayland.mk
 #   control files -> Procursus/build_info/libwayland0.control, libwayland-dev.control
 #
-# Two findings from inspecting wayland 1.23.1 make this small:
-#   * 1.23.1 is already Darwin-aware everywhere EXCEPT the epoll dependency: it has a
-#     `struct xucred`/LOCAL_PEERCRED credentials branch (src/wayland-os.c), and accept4 /
-#     memfd_create / MSG_CMSG_CLOEXEC are feature-detected with portable fallbacks. The
-#     ONLY source change needed is to pull epoll-shim on darwin too — upstream meson only
-#     does so for freebsd/openbsd (see the sed below).
+# Two findings make this small:
+#   * Upstream is nearly Darwin-aware: accept4 / memfd_create are feature-detected with
+#     portable fallbacks. ports/wayland/patches has the rest: epoll-shim on darwin (upstream
+#     meson pulls it only for freebsd/openbsd), SOCK_CLOEXEC / MSG_CMSG_CLOEXEC fallbacks,
+#     LOCAL_PEERCRED + LOCAL_PEERPID credentials, struct itimerspec, and poll() for ppoll().
 #   * Cross-compiling, wayland needs a *native, version-matched* wayland-scanner to codegen
 #     its own protocol headers (`dependency('wayland-scanner', native:true, version:...)`,
 #     src/meson.build). A host scanner from Debian's libwayland-bin won't version-match, so
