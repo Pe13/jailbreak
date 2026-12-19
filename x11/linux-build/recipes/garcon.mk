@@ -7,7 +7,7 @@ endif
 SUBPROJECTS    += garcon
 GARCON_MAJOR_V := 4.16
 GARCON_VERSION := $(GARCON_MAJOR_V).1
-DEB_GARCON_V   ?= $(GARCON_VERSION)+ios1
+DEB_GARCON_V   ?= $(GARCON_VERSION)+ios2
 
 garcon-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://archive.xfce.org/src/xfce/garcon/$(GARCON_MAJOR_V)/garcon-$(GARCON_VERSION).tar.bz2)
@@ -31,8 +31,8 @@ endif
 
 garcon-package: garcon-stage
 	rm -rf $(BUILD_DIST)/libgarcon-1-0
-	mkdir -p $(BUILD_DIST)/libgarcon-1-0
-	cp -a $(BUILD_STAGE)/garcon/$(MEMO_PREFIX) $(BUILD_DIST)/libgarcon-1-0/
+	mkdir -p $(BUILD_DIST)/libgarcon-1-0$(MEMO_PREFIX)
+	cp -a $(BUILD_STAGE)/garcon$(MEMO_PREFIX)/. $(BUILD_DIST)/libgarcon-1-0$(MEMO_PREFIX)/
 
 	rm -rf $(BUILD_DIST)/libgarcon-1-0/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/include \
 		$(BUILD_DIST)/libgarcon-1-0/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/pkgconfig \
