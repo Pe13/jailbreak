@@ -251,7 +251,7 @@ parec -d xios.monitor --format=s16le --rate=48000 --channels=2 --raw > mon.raw  
 
 ### Logs and crash reports (`/var/jb/tmp/` unless noted)
 - `kde-plasma.log`, `iosc.log`, `iosc-<slot>.log`, `ioscd.log`, `ioscd-client.log`, `xios-session.log`, `xios-session-client.log`.
-- `xios-status.d/iosc.status` reports pacing, e.g. `vblank fps=60 range=30-60`. `event-loop (no display clock from the app)` means that compositor isn't on screen.
+- `xios-status.d/iosc.status` reports pacing, e.g. `vblank fps=60 range=30-60`. `background fps=2 (no app attached)` means that compositor isn't on screen: after 5 s without the app, iosc limits its frame rate. **For a performance test in a slot without the app attached, lift the limit first** (`iosc -background-fps 0`, or `xios-background-fps off` and `default` afterwards). `event-loop (no display clock from the app)` is the unlimited state: the first 5 s, the limit turned off, or an app that sends no clock.
 - `xios-geom.txt` has the screen geometry. `xios-session-status.json` has the session state.
 - Crashes: `/var/mobile/Library/Logs/CrashReporter/<proc>-<date>.ips`. The first line is a JSON header and the rest is one JSON document. For the stack, parse it: `threads[faultingThread].frames`, with each frame's `imageIndex` pointing into `usedImages`.
 - Noise to ignore:

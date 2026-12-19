@@ -236,11 +236,27 @@ Xios       upscale=1440x1080->2160x1620 metalfx-spatial direct
 
 `pacing` says whether the repaint is pinned to the display refresh (`vblank`) or falling
 back to the event loop, and the frame-rate range CoreAnimation is allowed to settle in,
-so a 30fps desktop reads as a decision rather than a stutter. `upscale` says whether the
+so a 30fps desktop reads as a decision rather than a stutter. `background fps=2 (no app
+attached)` means the Xios app is in the background (see below). `upscale` says whether the
 desktop is being composited below the panel's resolution and scaled up on present; `off`
 is the default. Both keys also appear in the logs as `[status]` lines, and
 `xios-status <key>` filters. This is distinct from `xios-session status`, which reports
 which flavor is up rather than how it is behaving.
+
+**Battery and heat while Xios is in the background.** Five seconds after you leave the app,
+the desktop redraws only twice a second, so an animated web page doesn't keep a core busy for
+a screen nobody sees. Apps, downloads and sound keep running. To change the rate, open
+**Background Frame Rate** in the desktop's launcher, or use a shell:
+
+```bash
+xios-background-fps            # show the setting
+xios-background-fps 10         # 1 to 120 frames per second
+xios-background-fps off        # no limit
+xios-background-fps default    # back to 2
+```
+
+It applies at once, also to desktops that are already running. GNOME doesn't use it: it has
+its own compositor.
 
 **Making it faster on an older iPad.** The A10 iPads are thermally limited before the
 desktop does anything, and the 2160x1620 panel is a lot of pixels for them.

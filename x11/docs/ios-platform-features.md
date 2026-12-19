@@ -163,6 +163,14 @@ turn but never pinned to display refresh. Now:
   iosc's coalesced repaint is vblank-paced (`pacing=vblank`). Until an app offers a
   clock, iosc reports `pacing=event-loop (no display clock from the app)`. That is
   the normal start of the state machine, not a warning.
+- With no app attached, iosc runs repaints and the frame clock at a low rate after a
+  5 s grace period (`pacing=background fps=2 (no app attached)`, 2026-12-19). Painting
+  on the next event-loop turn let one animated client drive itself, a nested niri and
+  iosc at 57-96% of a core with the app in the background. The rate is `fps=N` (0 = no
+  limit) in `<prefix>/var/mobile/.config/xios/background-fps`, re-read while iosc runs;
+  `iosc -background-fps N` overrides it for one run. An app that attaches gets its
+  frame at once. Code: `background_period_ms` in `iosc.c`; not in native mode, and
+  Mutter's iOS backend has no equivalent. Measurements: `handoff/niri-noctalia.md`.
 - The `presentedTime` ack comes from `MTLDrawable.addPresentedHandler`, so the
   Wayland presentation-time feedback reports when the frame actually reached the
   panel instead of the post-repaint moment. There is deliberately no second ack
