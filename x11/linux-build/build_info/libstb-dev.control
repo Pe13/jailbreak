@@ -1,0 +1,10 @@
+Package: libstb-dev
+Version: @DEB_STB_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Section: Development
+Priority: optional
+Homepage: https://github.com/nothings/stb
+Description: single-file image and utility libraries (headers)
+ stb headers (image load/write/resize, truetype, vorbis and others) under
+ include/stb, with an stb.pc pkg-config file.
