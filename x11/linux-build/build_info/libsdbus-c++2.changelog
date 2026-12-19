@@ -1,0 +1,6 @@
+libsdbus-c++2 (2.4.0+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * First packaging of sdbus-c++ 2.4.0 for Xios, on basu (ROADMAP R29, dependency of
+    noctalia). Patch 0001: wake-up fds are pipes on Darwin (no eventfd).
+
+ -- Xios <root@localhost>  Tue, 08 Dec 2026 13:45:00 +0100

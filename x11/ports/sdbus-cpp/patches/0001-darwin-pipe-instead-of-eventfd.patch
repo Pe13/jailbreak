@@ -1,0 +1,98 @@
+Subject: [PATCH] sdbus-c++: use a pipe for the wake-up fds on Darwin
+
+Symptom: Connection.cpp does not compile for iOS: <sys/eventfd.h> does not exist.
+Cause: sdbus-c++ wakes the caller's poll loop with two eventfds (loop exit and "poll data
+changed"), and Darwin has no eventfd. epoll-shim's eventfd would compile, but its fds only
+work with epoll-shim's own poll wrapper, and sdbus-c++ hands the fd to the caller's poll
+(noctalia's main loop), which uses the system poll.
+Fix: on __APPLE__ the fd is the read end of a non-blocking, close-on-exec pipe; notify
+writes one byte (a full pipe is already readable), clear drains it. Same poll semantics.
+Other platforms unchanged. Expiry: drop if upstream gains a non-Linux wake-up.
+
+diff -ruN a/src/Connection.cpp b/src/Connection.cpp
+--- a/src/Connection.cpp	2026-11-27 16:09:02.000000000 +0100
++++ b/src/Connection.cpp	2026-12-08 13:17:33.531186473 +0100
+@@ -48,7 +48,11 @@
+ #include <memory>
+ #include <poll.h>
+ #include <string>
++#if defined(__APPLE__)
++#include <fcntl.h>
++#else
+ #include <sys/eventfd.h>
++#endif
+ #include SDBUS_HEADER
+ #ifndef SDBUS_basu // sd_event integration is not supported in basu-based sdbus-c++
+ #include <systemd/sd-event.h>
+@@ -969,6 +973,50 @@
+     return ok ? 1 : -1;
+ }
+ 
++#if defined(__APPLE__)
++// Darwin has no eventfd: a non-blocking pipe gives the same poll semantics. fd is the
++// read end (what PollData hands to the caller's poll), writeFd the write end.
++Connection::EventFd::EventFd()
++{
++    int fds[2];
++    auto r = pipe(fds);
++    SDBUS_THROW_ERROR_IF(r < 0, "Failed to create event object", -errno);
++    for (int i = 0; i < 2; ++i)
++    {
++        fcntl(fds[i], F_SETFD, FD_CLOEXEC);
++        fcntl(fds[i], F_SETFL, fcntl(fds[i], F_GETFL) | O_NONBLOCK);
++    }
++    fd = fds[0];
++    writeFd = fds[1];
++}
++
++Connection::EventFd::~EventFd()
++{
++    assert(fd >= 0);
++    close(fd);
++    close(writeFd);
++}
++
++void Connection::EventFd::notify() // NOLINT(readability-make-member-function-const)
++{
++    assert(writeFd >= 0);
++    const char byte = 1;
++    auto r = write(writeFd, &byte, 1);
++    // A full pipe already wakes the reader, like a saturated eventfd counter.
++    SDBUS_THROW_ERROR_IF(r < 0 && errno != EAGAIN, "Failed to notify event descriptor", -errno);
++}
++
++bool Connection::EventFd::clear() // NOLINT(readability-make-member-function-const)
++{
++    assert(fd >= 0);
++
++    char buf[64];
++    bool any = false;
++    while (read(fd, buf, sizeof(buf)) > 0)
++        any = true;
++    return any;
++}
++#else
+ Connection::EventFd::EventFd()
+     : fd(eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK))
+ {
+@@ -996,6 +1044,7 @@
+     auto r = eventfd_read(fd, &value);
+     return r >= 0;
+ }
++#endif
+ 
+ } // namespace sdbus::internal
+ 
+diff -ruN a/src/Connection.h b/src/Connection.h
+--- a/src/Connection.h	2026-11-27 16:09:02.000000000 +0100
++++ b/src/Connection.h	2026-12-08 13:17:33.531409009 +0100
+@@ -232,6 +232,9 @@
+             bool clear();
+ 
+             int fd{-1};
++#if defined(__APPLE__)
++            int writeFd{-1};
++#endif
+         };
+ 
+         struct MatchInfo

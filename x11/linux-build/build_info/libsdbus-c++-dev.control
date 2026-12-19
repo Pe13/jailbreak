@@ -1,0 +1,10 @@
+Package: libsdbus-c++-dev
+Version: @DEB_SDBUS_CPP_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Depends: libsdbus-c++2 (= @DEB_SDBUS_CPP_V@), basu
+Section: Development
+Priority: optional
+Homepage: https://github.com/Kistler-Group/sdbus-cpp
+Description: high-level C++ D-Bus library - development files
+ Headers, pkg-config and CMake files for sdbus-c++.
