@@ -1,0 +1,10 @@
+qdbusviewer (6.10.3+ios4) iphoneos-arm64-rootless; urgency=medium
+
+  * First package. Built from qttools 6.10.3 as a plain executable with its
+    XDG desktop entry, metainfo and icon (qttools patch 0003). Its install
+    used to fail in Qt's SBOM step, which looks for the macOS bundle layout
+    (.app/Contents/MacOS) while CMake builds the flat iOS-style bundle
+    against the iPhoneOS SDK. Signed with the GPU client entitlements, like
+    the other Qt Widgets programs.
+
+ -- Xios <root@localhost>  Mon, 07 Dec 2026 20:30:00 +0100

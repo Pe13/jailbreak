@@ -1,0 +1,42 @@
+Subject: qdbusviewer: option to build it as a plain executable on Apple targets
+
+The install failed with "Cannot find 'bin/qdbusviewer.app/Contents/MacOS/qdbusviewer' to compute
+its checksum" from Qt's SBOM step. On APPLE qdbusviewer is a MACOSX_BUNDLE. With the iPhoneOS
+SDK as sysroot CMake builds a shallow (iOS-style) bundle, bin/qdbusviewer.app/qdbusviewer, but
+Qt's _qt_internal_get_executable_bundle_info() always assumes the macOS layout
+(.app/Contents/MacOS), so the SBOM looks for a file that is not there.
+
+A bundle in bin/ is also the wrong form for the Xios desktop, which is a Linux-style desktop:
+add QT_TOOLS_APPLE_BUNDLES (default ON, upstream behaviour). The recipe sets it OFF together
+with QT_INSTALL_XDG_DESKTOP_ENTRIES=ON, so qdbusviewer is a plain bin/qdbusviewer and installs
+its desktop file, AppStream metainfo and 128 px icon as on Linux. The SBOM then hashes the real
+path. Nothing is lost. Expiry: when Qt's SBOM code knows the shallow bundle layout and the
+desktop no longer wants XDG entries on this target.
+
+--- a/src/qdbus/qdbusviewer/CMakeLists.txt	2026-12-07 19:56:13.928258243 +0100
++++ b/src/qdbus/qdbusviewer/CMakeLists.txt	2026-12-07 19:56:14.071888388 +0100
+@@ -38,8 +38,14 @@
+ ## Scopes:
+ #####################################################################
+ 
++# Port option: OFF builds qdbusviewer as a plain executable with the XDG desktop entry, for an
++# Apple target that runs a Linux-style desktop (the Xios desktop on iOS). With an iOS SDK CMake
++# lays the bundle out flat (qdbusviewer.app/qdbusviewer) while Qt's SBOM step looks for
++# qdbusviewer.app/Contents/MacOS/qdbusviewer, so the bundle also failed the install there.
++option(QT_TOOLS_APPLE_BUNDLES "Build qdbusviewer as an app bundle on Apple platforms" ON)
++
+ if(QT_INSTALL_XDG_DESKTOP_ENTRIES)
+-    if(UNIX AND NOT APPLE)
++    if(UNIX AND (NOT APPLE OR NOT QT_TOOLS_APPLE_BUNDLES))
+         qt_path_join(xdg_install_dir ${QT_INSTALL_DIR} ${CMAKE_INSTALL_DATAROOTDIR})
+ 
+         qt_install(FILES qdbusviewer.desktop
+@@ -56,7 +62,7 @@
+     endif()
+ endif()
+ 
+-if(APPLE)
++if(APPLE AND QT_TOOLS_APPLE_BUNDLES)
+     set_target_properties(qdbusviewer PROPERTIES
+         MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/Info_mac.plist"
+         MACOSX_BUNDLE TRUE

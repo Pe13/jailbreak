@@ -1,0 +1,19 @@
+Subject: qtdiag: probe the Metal RHI backend only when Qt has it
+
+qtdiag guards its Metal section with Q_OS_MACOS || Q_OS_IOS, but
+QRhiMetalInitParams is declared only when QT_CONFIG(metal) (rhi/qrhi_platform.h).
+qt6-base here is built with FEATURE_metal=OFF (Qt Quick draws through OpenGL on
+ANGLE), so qtdiag failed with "unknown type name 'QRhiMetalInitParams'". Use the
+same condition as the header. Expiry: none needed, it is right upstream too.
+
+--- a/src/qtdiag/qtdiag.cpp	2026-12-07 19:54:44.570744421 +0100
++++ b/src/qtdiag/qtdiag.cpp	2026-12-07 19:54:44.670123210 +0100
+@@ -420,7 +420,7 @@
+     }
+ #endif
+ 
+-#if defined(Q_OS_MACOS) || defined(Q_OS_IOS)
++#if QT_CONFIG(metal)
+     {
+         QRhiMetalInitParams params;
+         dumpRhiBackendInfo(str, "Metal", QRhi::Metal, &params);

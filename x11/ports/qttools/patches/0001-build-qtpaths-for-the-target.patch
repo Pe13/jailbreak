@@ -1,0 +1,31 @@
+Subject: build qtpaths for the target
+
+qtbase builds qtpaths only as a host tool, so the cross build of Qt installs a wrapper script that runs the build
+machine's copy (build_tools/host-qt-*/bin/qtpaths6): useless on the iPad. qtpaths.cpp uses public QtCore API only, so
+build it as a qttools app; the recipe copies the source from the qtbase tarball (same Qt version).
+Expiry: drop the qtpaths part when qtbase installs a target qtpaths.
+
+--- a/src/CMakeLists.txt	2026-12-07 17:21:40.753525335 +0100
++++ b/src/CMakeLists.txt	2026-12-07 17:21:40.765095393 +0100
+@@ -58,3 +58,4 @@
+ if(QT_FEATURE_qtdiag)
+     add_subdirectory(qtdiag)
+ endif()
++add_subdirectory(qtpaths)
+--- a/src/qtpaths/CMakeLists.txt	1970-01-01 01:00:00.000000000 +0100
++++ b/src/qtpaths/CMakeLists.txt	2026-12-07 17:17:07.635378587 +0100
+@@ -0,0 +1,14 @@
++# qtpaths for the target. qtbase builds it only as a host tool (src/tools/qtpaths), so a cross
++# build installs a wrapper script that runs the build machine's binary. The recipe copies
++# qtpaths.cpp here from the qtbase tarball. It uses only public QtCore API
++# (QLibraryInfo, QStandardPaths, QCommandLineParser), so it links against the installed QtCore.
++
++qt_internal_add_app(qtpaths
++    INSTALL_VERSIONED_LINK
++    SOURCES
++        qtpaths.cpp
++    DEFINES
++        QTPATHS_VERSION_STR="2.0"
++    LIBRARIES
++        Qt::Core
++)

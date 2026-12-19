@@ -6,8 +6,11 @@ Section: Libraries
 Priority: optional
 Homepage: https://www.qt.io/
 Depends: qt6-base
-Description: Minimal Qt 6 tools libraries for the Xios desktop
- QtUiTools runtime pieces from qttools. The target desktop applications from
- qttools are intentionally not shipped in this bring-up package.
+Replaces: qt6-base-dev (<< 6.10.3-2+ios7)
+Breaks: qt6-base-dev (<< 6.10.3-2+ios7)
+Description: Qt 6 tools for the Xios desktop
+ QtUiTools runtime pieces from qttools, and the command-line tools qdbus,
+ qtdiag and qtpaths (also as qdbus6, qtdiag6, qtpaths6). The desktop
+ applications from qttools are intentionally not shipped.
  .
  Required by the KWin layer of the KDE Plasma Mobile flavor of Xios.

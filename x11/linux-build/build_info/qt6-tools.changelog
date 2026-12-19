@@ -1,0 +1,39 @@
+qt6-tools (6.10.3+ios4) iphoneos-arm64-rootless; urgency=medium
+
+  * qtdiag is signed with the GPU client entitlements, so its OpenGL and
+    RHI sections can create a context; qdbus and qtpaths keep the general
+    ones.
+  * qtdiag builds again against qt6-base 6.10.3-2+ios7 and later, which has
+    FEATURE_metal off: its Metal section is now guarded by QT_CONFIG(metal),
+    the condition rhi/qrhi_platform.h uses (patch 0002).
+  * qdbusviewer is built again and ships in its own package, qdbusviewer
+    (patch 0003).
+
+ -- Xios <root@localhost>  Mon, 07 Dec 2026 20:30:00 +0100
+
+qt6-tools (6.10.3+ios3) iphoneos-arm64-rootless; urgency=medium
+
+  * Replaces and Breaks qt6-base-dev (<< 6.10.3-2+ios7) instead of an
+    unversioned Replaces: qt6-base-dev 6.10.3-2+ios7 no longer ships the
+    host-wrapper qtpaths and qtpaths6, so only older versions overlap.
+    Repackaged, no rebuild.
+
+ -- Xios <root@localhost>  Mon, 07 Dec 2026 19:30:00 +0100
+
+qt6-tools (6.10.3+ios2) iphoneos-arm64-rootless; urgency=medium
+
+  * Ships the command-line tools qdbus, qtdiag and qtpaths (and the links
+    qdbus6, qtdiag6, qtpaths6) in /var/jb/usr/bin. qdbus and qtdiag are
+    qttools' own, switched on (FEATURE_qdbus, FEATURE_qtdiag); qdbusviewer is
+    not built.
+  * qtpaths: qtbase builds it only as a host tool, and qt6-base-dev's
+    /var/jb/usr/bin/qtpaths is a wrapper that runs the build machine's copy.
+    Patch 0001 builds qtpaths.cpp (taken from the qtbase tarball, public
+    QtCore API only) as a qttools app, without the qmake-property code:
+    --qt-query and --qtconf report that they are unsupported, the path queries
+    work. The package Replaces qt6-base-dev because both ship
+    /var/jb/usr/bin/qtpaths and qtpaths6.
+  * Tested on the iPad: see PORT_REVIEW.md, "Tools added to the iPad".
+  * Earlier versions (+ios1: QtUiTools and CMake metadata only) have no entry.
+
+ -- Xios <root@localhost>  Mon, 07 Dec 2026 17:30:00 +0100

@@ -1,0 +1,13 @@
+Package: qdbusviewer
+Version: @DEB_QTTOOLS_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Section: Development
+Priority: optional
+Homepage: https://www.qt.io/
+Depends: qt6-base
+Description: Qt D-Bus Viewer for the Xios desktop
+ A graphical browser for the D-Bus session and system buses: lists the
+ services, their objects, interfaces, methods, signals and properties, and
+ can call methods and read properties. From Qt's qttools, built here as a
+ plain executable (qdbusviewer, also qdbusviewer6) with its desktop entry.
