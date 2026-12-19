@@ -8,10 +8,9 @@ SUBPROJECTS += plasma-activities-stats
 PLASMAACTIVITIESSTATS_VERSION = $(PLASMA_VERSION)
 DEB_PLASMAACTIVITIESSTATS_V ?= $(PLASMAACTIVITIESSTATS_VERSION)+ios2
 
-plasma-activities-stats-setup: setup
+plasma-activities-stats-setup: setup host-qttools
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),$(call PLASMA_URL,plasma-activities-stats))
 	$(call EXTRACT_TAR,plasma-activities-stats-$(PLASMA_VERSION).tar.xz,plasma-activities-stats-$(PLASMA_VERSION),plasma-activities-stats)
-	sed -i '/^[[:space:]]*ecm_install_po_files_as_qm(/s/^/# ios-bringup-no-linguist: /' $(BUILD_WORK)/plasma-activities-stats/CMakeLists.txt
 	$(call QT6_WRITE_IOSEXEC_FIXUP)
 	$(call QT6_RM_SHADOW_HEADERS)
 
