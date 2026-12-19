@@ -6,8 +6,8 @@ endif
 
 SUBPROJECTS     += gtkmm3
 GTKMM3_MAJOR_V  := 3.24
-GTKMM3_VERSION  := $(GTKMM3_MAJOR_V).9
-DEB_LIBGTKMM_V  ?= $(GTKMM3_VERSION)+ios2
+GTKMM3_VERSION  := $(GTKMM3_MAJOR_V).11
+DEB_LIBGTKMM_V  ?= $(GTKMM3_VERSION)+ios1
 
 gtkmm3-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://download.gnome.org/sources/gtkmm/$(GTKMM3_MAJOR_V)/gtkmm-$(GTKMM3_VERSION).tar.xz)
