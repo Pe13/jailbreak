@@ -12,10 +12,9 @@ SUBPROJECTS += knighttime
 KNIGHTTIME_VERSION = $(PLASMA_VERSION)
 DEB_KNIGHTTIME_V ?= $(KNIGHTTIME_VERSION)+ios2
 
-knighttime-setup: setup
+knighttime-setup: setup host-qttools
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),$(call PLASMA_URL,knighttime))
 	$(call EXTRACT_TAR,knighttime-$(PLASMA_VERSION).tar.xz,knighttime-$(PLASMA_VERSION),knighttime)
-	sed -i '/^[[:space:]]*ecm_install_po_files_as_qm(/s/^/# ios-bringup-no-linguist: /' $(BUILD_WORK)/knighttime/CMakeLists.txt
 	$(call QT6_WRITE_IOSEXEC_FIXUP)
 	$(call QT6_RM_SHADOW_HEADERS)
 
