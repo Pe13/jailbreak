@@ -1,0 +1,10 @@
+gir1.2-nm-1.0 (1.58.1+ios2) iphoneos-arm64-rootless; urgency=medium
+
+  * NM-1.0 introspection data, scanned on the iPad against libnm0
+    1.58.1+ios1 (x11/linux-build/gir-data/regen.sh, with libnm's .c files
+    for the annotations, as upstream's meson does): NM-1.0.typelib in the
+    new gir1.2-nm-1.0 package, for gnome-shell's Quick Settings, and
+    NM-1.0.gir in libnm-dev. libnm itself is unchanged.
+
+ -- Xios <root@localhost>  Thu, 10 Dec 2026 15:50:00 +0100
+

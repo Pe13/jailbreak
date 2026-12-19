@@ -1,0 +1,13 @@
+Package: gir1.2-nm-1.0
+Version: @DEB_NETWORKMANAGER_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Section: Introspection
+Priority: optional
+Homepage: https://networkmanager.dev/
+Depends: libnm0 (= @DEB_NETWORKMANAGER_V@), gir1.2-glib-2.0 (>= 1.78.0)
+Description: GObject introspection data for libnm
+ The NM-1.0 typelib, which lets GJS programs such as GNOME Shell's Quick
+ Settings use NetworkManager's client library. Generated on the iPad
+ (x11/linux-build/gir-data/regen.sh), as the cross build cannot run the
+ scanner.
