@@ -9,7 +9,7 @@ endif
 SUBPROJECTS       += epiphany
 EPIPHANY_MAJOR_V  := 43
 EPIPHANY_VERSION  := $(EPIPHANY_MAJOR_V).1
-DEB_EPIPHANY_V    ?= $(EPIPHANY_VERSION)+ios7
+DEB_EPIPHANY_V    ?= $(EPIPHANY_VERSION)+ios8
 
 epiphany-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://download.gnome.org/sources/epiphany/$(EPIPHANY_MAJOR_V)/epiphany-$(EPIPHANY_VERSION).tar.xz)
@@ -27,7 +27,6 @@ epiphany-setup: setup
 	needs_exe_wrapper = true\n \
 	[built-in options]\n \
 	prefix ='$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)'\n \
-	c_link_args = ['-L$(BUILD_BASE)/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib', '-Wl,-rpath,$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/epiphany']\n \
 	[binaries]\n \
 	c = '$(CC)'\n \
 	cpp = '$(CXX)'\n \
@@ -40,7 +39,8 @@ epiphany:
 	@echo "Using previously built GNOME Web."
 else
 epiphany: epiphany-setup libhandy libdazzle libportal gcr3 webkitgtk json-glib libarchive libgmp10 libsecret libsoup3 libxml2 nettle sqlite3
-	cd $(BUILD_WORK)/epiphany/build && meson \
+	cd $(BUILD_WORK)/epiphany/build && LDFLAGS="$(LDFLAGS) -Wl,-rpath,$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/epiphany" \
+		meson \
 		--cross-file cross.txt \
 		--buildtype=release \
 		-Dunit_tests=disabled \

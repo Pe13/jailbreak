@@ -1,3 +1,13 @@
+epiphany (43.1+ios8) iphoneos-arm64-rootless; urgency=medium
+
+  * Linked with the shared linker flags plus the port's own, which used to
+    replace them.
+  * Needs GLib 2.84 or newer: it is built against GLib 2.90 and uses functions
+    older versions lack.
+  * Declares every library it links, also those another dependency brings in.
+
+ -- Xios <root@localhost>  Sat, 19 Dec 2026 16:06:36 +0100
+
 epiphany (43.1+ios7) iphoneos-arm64-rootless; urgency=medium
 
   * Patch 0003 is gone. It set AT_SPI_BUS_ADDRESS to a socket that does not
