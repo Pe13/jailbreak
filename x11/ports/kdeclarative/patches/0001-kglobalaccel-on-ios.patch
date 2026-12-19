@@ -1,0 +1,20 @@
+KDeclarative: use KGlobalAccel on iOS.
+
+Upstream skips KF6GlobalAccel on APPLE. The recipe's sed that widened the guard stopped matching
+when KF 6.x added "AND NOT HAIKU", so +ios1 had HAVE_KGLOBALACCEL off: the QML KeySequenceItem
+(shortcut editors in System Settings and Plasma) did not warn about conflicts with global
+shortcuts. kglobalaccel is packaged and kglobalacceld runs in the session.
+
+diff -ruN a/CMakeLists.txt b/CMakeLists.txt
+--- a/CMakeLists.txt	2026-09-04 13:38:04.000000000 +0200
++++ b/CMakeLists.txt	2026-12-06 16:28:18.385689353 +0100
+@@ -32,7 +32,8 @@
+ find_package(KF6GuiAddons ${KF_DEP_VERSION} REQUIRED)
+ 
+ 
+-if(NOT WIN32 AND NOT APPLE AND NOT ANDROID AND NOT HAIKU)
++# xios: kglobalaccel is built and kglobalacceld runs in the KDE session on iOS.
++if(NOT WIN32 AND NOT ANDROID AND NOT HAIKU)
+     find_package(KF6GlobalAccel ${KF_DEP_VERSION} REQUIRED)
+     set(HAVE_KGLOBALACCEL TRUE)
+ else()

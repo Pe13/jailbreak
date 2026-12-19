@@ -7,7 +7,8 @@ endif
 # branch on APPLE (`if(NOT WIN32 AND NOT APPLE AND NOT ANDROID)` around
 # find_package(KF6GlobalAccel...) in the top-level CMakeLists.txt), same guard
 # shape as kguiaddons/kidletime/kio; this repo builds the full
-# kglobalaccel/kglobalacceld chain, so the sed widens it open like those did.
+# kglobalaccel/kglobalacceld chain, so x11/ports/kdeclarative/patches/0001 widens it
+# open (a sed did until +ios1, and matched nothing since 6.x added "AND NOT HAIKU").
 # Audited against v6.3.0: the only consumer is
 # src/qmlcontrols/kquickcontrols/private/keysequencehelper.cpp, which already
 # guards every use behind the generated HAVE_KGLOBALACCEL macro
@@ -19,13 +20,12 @@ endif
 
 SUBPROJECTS += kdeclarative
 KDECLARATIVE_VERSION = $(KF6_VERSION)
-DEB_KDECLARATIVE_V ?= $(KDECLARATIVE_VERSION)+ios1
+DEB_KDECLARATIVE_V ?= $(KDECLARATIVE_VERSION)+ios2
 
-kdeclarative-setup: setup
+kdeclarative-setup: setup host-qttools
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),$(call KF6_URL,kdeclarative))
 	$(call EXTRACT_TAR,kdeclarative-$(KF6_VERSION).tar.xz,kdeclarative-$(KF6_VERSION),kdeclarative)
-	sed -i 's/if(NOT WIN32 AND NOT APPLE AND NOT ANDROID)/if(NOT WIN32 AND NOT ANDROID)/' $(BUILD_WORK)/kdeclarative/CMakeLists.txt
-	sed -i '/^[[:space:]]*ecm_install_po_files_as_qm(/s/^/# ios-bringup-no-linguist: /' $(BUILD_WORK)/kdeclarative/CMakeLists.txt
+	$(call DO_PATCH,kdeclarative,kdeclarative,-p1)
 	$(call QT6_WRITE_IOSEXEC_FIXUP)
 	$(call QT6_RM_SHADOW_HEADERS)
 
@@ -35,7 +35,7 @@ kdeclarative:
 else
 # Deps come pre-staged from build_base (mutter.mk precedent, no make-level
 # prereqs); build-kf6.sh runs the targets in audit wave order.
-kdeclarative: kdeclarative-setup kconfig kguiaddons ki18n kwidgetsaddons
+kdeclarative: kdeclarative-setup kconfig kglobalaccel kguiaddons ki18n kwidgetsaddons
 	mkdir -p $(BUILD_WORK)/kdeclarative/build
 	cd $(BUILD_WORK)/kdeclarative/build && cmake .. \
 		-G Ninja \
