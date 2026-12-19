@@ -10,10 +10,9 @@ SUBPROJECTS += kunitconversion
 KUNITCONVERSION_VERSION = $(KF6_VERSION)
 DEB_KUNITCONVERSION_V ?= $(KUNITCONVERSION_VERSION)+ios2
 
-kunitconversion-setup: setup
+kunitconversion-setup: setup host-qttools
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),$(call KF6_URL,kunitconversion))
 	$(call EXTRACT_TAR,kunitconversion-$(KF6_VERSION).tar.xz,kunitconversion-$(KF6_VERSION),kunitconversion)
-	sed -i '/^[[:space:]]*ecm_install_po_files_as_qm(/s/^/# ios-bringup-no-linguist: /' $(BUILD_WORK)/kunitconversion/CMakeLists.txt
 	$(call QT6_WRITE_IOSEXEC_FIXUP)
 	$(call QT6_RM_SHADOW_HEADERS)
 
