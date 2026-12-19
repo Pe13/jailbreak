@@ -1,0 +1,16 @@
+plasma-mobile (6.7.5+ios25) iphoneos-arm64-rootless; urgency=medium
+
+  * Screenshot quick setting: upstream's KWin ScreenShot2 D-Bus call is back
+    (port review O5, question 22). The grim rewrite could not work, because
+    KWin has no wlr-screencopy. New patch 0001 replaces pipe2(), which iOS
+    lacks, with pipe() and FD_CLOEXEC.
+  * Volume: AudioInfo.qml is upstream's again, using plasma-pa's
+    org.kde.plasma.private.volume binding (libpulse) (question 23). The
+    replacement ran two `sh -lc` pactl probes on plasmashell's GUI thread
+    every 10 s, about 240 ms each.
+  * Home gesture (question 24): the fix script's kill-all-KDE-apps helpers
+    are removed. They targeted Plasma 6.1 file paths and did nothing on
+    6.7.5, so home keeps upstream's WindowUtil.minimizeAll().
+  * Earlier versions have no entries here.
+
+ -- Xios <root@localhost>  Sun, 06 Dec 2026 22:10:00 +0100

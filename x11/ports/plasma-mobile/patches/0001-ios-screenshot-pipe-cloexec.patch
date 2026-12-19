@@ -1,0 +1,28 @@
+diff -ruN a/quicksettings/screenshot/screenshotutil.cpp b/quicksettings/screenshot/screenshotutil.cpp
+--- a/quicksettings/screenshot/screenshotutil.cpp	2026-12-06 22:00:46.440663116 +0100
++++ b/quicksettings/screenshot/screenshotutil.cpp	2026-12-06 22:00:46.453633335 +0100
+@@ -80,10 +80,24 @@
+     // wait ~200 ms to wait for rest of animations
+     QTimer::singleShot(SCREENSHOT_DELAY, [this]() {
+         int lPipeFds[2];
++#if defined(__APPLE__)
++        // xios: Darwin has no pipe2(); set close-on-exec right after pipe().
++        if (pipe(lPipeFds) != 0) {
++            qWarning() << "Could not take screenshot";
++            return;
++        }
++        if (fcntl(lPipeFds[0], F_SETFD, FD_CLOEXEC) != 0 || fcntl(lPipeFds[1], F_SETFD, FD_CLOEXEC) != 0) {
++            close(lPipeFds[0]);
++            close(lPipeFds[1]);
++            qWarning() << "Could not take screenshot";
++            return;
++        }
++#else
+         if (pipe2(lPipeFds, O_CLOEXEC) != 0) {
+             qWarning() << "Could not take screenshot";
+             return;
+         }
++#endif
+ 
+         // We don't have access to the ScreenPool so we'll just take the first screen
+         QVariantMap options;

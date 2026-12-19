@@ -4,11 +4,12 @@ endif
 
 SUBPROJECTS += plasma-mobile
 PLASMAMOBILE_VERSION = $(PLASMA_VERSION)
-DEB_PLASMAMOBILE_V ?= $(PLASMAMOBILE_VERSION)+ios24
+DEB_PLASMAMOBILE_V ?= $(PLASMAMOBILE_VERSION)+ios25
 
 plasma-mobile-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),$(call PLASMA_URL,plasma-mobile))
 	$(call EXTRACT_TAR,plasma-mobile-$(PLASMA_VERSION).tar.xz,plasma-mobile-$(PLASMA_VERSION),plasma-mobile)
+	$(call DO_PATCH,plasma-mobile,plasma-mobile,-p1)
 	bash $(BUILD_FIXES)/run-fixes.sh plasma-mobile-ios-fixes.sh $(BUILD_WORK)/plasma-mobile
 	$(call QT6_WRITE_IOSEXEC_FIXUP)
 	$(call QT6_RM_SHADOW_HEADERS)
