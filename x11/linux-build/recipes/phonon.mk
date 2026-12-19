@@ -8,10 +8,9 @@ SUBPROJECTS += phonon
 PHONON_VERSION = 4.12.0
 DEB_PHONON_V ?= $(PHONON_VERSION)+ios2
 
-phonon-setup: setup
+phonon-setup: setup host-qttools
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://download.kde.org/stable/phonon/$(PHONON_VERSION)/phonon-$(PHONON_VERSION).tar.xz)
 	$(call EXTRACT_TAR,phonon-$(PHONON_VERSION).tar.xz,phonon-$(PHONON_VERSION),phonon)
-	sed -i '/^[[:space:]]*ecm_install_po_files_as_qm(/s/^/# ios-bringup-no-linguist: /' $(BUILD_WORK)/phonon/CMakeLists.txt
 	$(call QT6_WRITE_IOSEXEC_FIXUP)
 	$(call QT6_RM_SHADOW_HEADERS)
 
