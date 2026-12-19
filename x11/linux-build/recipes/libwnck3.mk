@@ -9,7 +9,7 @@ endif
 SUBPROJECTS     += libwnck3
 LIBWNCK3_MAJOR_V := 3.36
 LIBWNCK3_VERSION := $(LIBWNCK3_MAJOR_V).0
-DEB_LIBWNCK3_V   ?= $(LIBWNCK3_VERSION)+ios1
+DEB_LIBWNCK3_V   ?= $(LIBWNCK3_VERSION)+ios2
 
 libwnck3-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://ftp.gnome.org/pub/gnome/sources/libwnck/$(LIBWNCK3_MAJOR_V)/libwnck-$(LIBWNCK3_VERSION).tar.xz)
@@ -51,8 +51,8 @@ endif
 
 libwnck3-package: libwnck3-stage
 	rm -rf $(BUILD_DIST)/libwnck-3-0
-	mkdir -p $(BUILD_DIST)/libwnck-3-0
-	cp -a $(BUILD_STAGE)/libwnck3/$(MEMO_PREFIX) $(BUILD_DIST)/libwnck-3-0/
+	mkdir -p $(BUILD_DIST)/libwnck-3-0$(MEMO_PREFIX)
+	cp -a $(BUILD_STAGE)/libwnck3$(MEMO_PREFIX)/. $(BUILD_DIST)/libwnck-3-0$(MEMO_PREFIX)/
 
 	rm -rf $(BUILD_DIST)/libwnck-3-0/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/include \
 		$(BUILD_DIST)/libwnck-3-0/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/pkgconfig \

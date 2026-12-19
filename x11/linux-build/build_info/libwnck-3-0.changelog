@@ -1,0 +1,10 @@
+libwnck-3-0 (3.36.0+ios2) iphoneos-arm64-rootless; urgency=medium
+
+  * The package rule copied $(BUILD_STAGE)/libwnck3/var/jb into the package root, so the
+    files landed under /jb instead of /var/jb (dpkg-deb -c of +ios1 shows a top-level
+    jb/). It now copies the prefix's contents into $(MEMO_PREFIX). Same fix as
+    xfce4-session +ios2.
+  * Earlier versions have no changelog entries.
+
+ -- Xios <root@localhost>  Sun, 06 Dec 2026 01:20:00 +0100
+
