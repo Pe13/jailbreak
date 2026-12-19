@@ -1,0 +1,41 @@
+From: Xios Project <xios@localhost>
+Subject: [PATCH] Resolve the install prefix before the is-installed check
+
+Symptom: an installed Geary acts as if it runs from its build tree. It logs
+"Attempted to add disallowed path to sandbox: <build dir>/src", looks for
+its WebKit web extension, plugins and GSettings schemas in the build
+directory, and its web views run without the web extension.
+
+Cause: is_installed compares exec_dir, which local_command_line() resolves
+with realpath(), against the compile-time prefix, which is not resolved. On
+rootless jailbreaks the prefix /var/jb is a symlink into /private/preboot,
+so the resolved exec_dir never starts with /var/jb/usr. The same happens
+upstream wherever the prefix contains a symlink.
+
+Fix: resolve the prefix the same way, falling back to the literal path if
+it does not exist.
+
+--- a/src/client/application/application-client.vala
++++ b/src/client/application/application-client.vala
+@@ -238,9 +238,19 @@
+         }
+     }
+ 
+-    /** Returns the compile-time configured installation directory. */
++    /**
++     * Returns the compile-time configured installation directory.
++     *
++     * Resolved with realpath, as exec_dir is, so that a prefix reached
++     * through a symlink still counts as the install directory.
++     */
+     internal GLib.File install_prefix {
+-        get; private set; default = GLib.File.new_for_path(INSTALL_PREFIX);
++        get; private set; default = resolve_install_prefix();
++    }
++
++    private static GLib.File resolve_install_prefix() {
++        string? resolved = Posix.realpath(INSTALL_PREFIX);
++        return GLib.File.new_for_path(resolved ?? INSTALL_PREFIX);
+     }
+ 
+ 

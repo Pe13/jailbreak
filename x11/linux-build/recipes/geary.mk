@@ -8,7 +8,7 @@ endif
 
 SUBPROJECTS   += geary
 GEARY_VERSION := 46.0
-DEB_GEARY_V   ?= $(GEARY_VERSION)+ios1
+DEB_GEARY_V   ?= $(GEARY_VERSION)+ios3
 
 geary-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://download.gnome.org/sources/geary/46/geary-$(GEARY_VERSION).tar.xz)

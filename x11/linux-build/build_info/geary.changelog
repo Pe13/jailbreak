@@ -1,0 +1,22 @@
+geary (46.0+ios3) iphoneos-arm64-rootless; urgency=medium
+
+  * New patch 0005: Geary thought it ran from its build tree, because it
+    compares its realpath'd directory with the unresolved prefix, and
+    /var/jb is a symlink. It looked for its web extension, plugins and
+    settings schemas under the build directory. The prefix is now resolved
+    too. Found on the iPad with 46.0+ios2, which started and showed the
+    account dialog but logged the build path.
+
+ -- Xios <root@localhost>  Tue, 08 Dec 2026 21:00:00 +0100
+
+geary (46.0+ios2) iphoneos-arm64-rootless; urgency=medium
+
+  * Patch 0004 is gone: it called the deprecated run_javascript, but the host
+    Vala bindings have evaluate_javascript, which upstream uses.
+  * Patch 0003 no longer edits util-stream.vala: Geary only takes the GMime
+    string branch for GMime <= 3.2.7, and the sysroot has 3.2.15, so the edit
+    was dead code. Its libhandy part stays.
+  * Built against libwebkit2gtk-4.1-0 2.54.0+ios6. 46.0+ios1 has no entry
+    here.
+
+ -- Xios <root@localhost>  Tue, 08 Dec 2026 14:00:00 +0100
