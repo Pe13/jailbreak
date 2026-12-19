@@ -6,8 +6,8 @@ endif
 
 SUBPROJECTS       += cairomm
 CAIROMM_MAJOR_V   := 1.14
-CAIROMM_VERSION   := $(CAIROMM_MAJOR_V).5
-DEB_LIBCAIROMM_V  ?= $(CAIROMM_VERSION)+ios2
+CAIROMM_VERSION   := $(CAIROMM_MAJOR_V).6
+DEB_LIBCAIROMM_V  ?= $(CAIROMM_VERSION)+ios1
 
 cairomm-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://www.cairographics.org/releases/cairomm-$(CAIROMM_VERSION).tar.xz)
