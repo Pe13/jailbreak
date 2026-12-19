@@ -1,0 +1,89 @@
+Quick Settings network on Xios without libnma, and without the network agent when the
+Shell typelib lacks it
+
+Symptom: with -Dnetworkmanager=true, gnome-shell 46 requires the NMA4 typelib
+(libnma-gtk4) at start (misc/dependencies.js, and a static import in
+misc/modemManager.js, which status/network.js imports), so the Shell does not start
+on the iPad, where libnma is not ported. Its only use is the mobile broadband
+provider database (operator names for modems); xios-nm-bridge exposes no modems.
+The Shell-14 typelib is generated on the iPad and was made before libshell had
+ShellNetworkAgent, so the networkAgent component (password prompts for Wi-Fi and
+VPN secrets) would fail to construct.
+Fix: NMA4 is optional, loaded where it is used; modemManager already copes with
+no provider database. networkAgent is enabled only when Shell.NetworkAgent exists.
+Lost: operator names for mobile broadband; Wi-Fi password prompts from GNOME until
+the Shell typelib is regenerated with NetworkAgent.
+Expiry: when libnma is ported and the Shell typelib includes NetworkAgent.
+
+diff --color -ru a/js/misc/dependencies.js b/js/misc/dependencies.js
+--- a/js/misc/dependencies.js	2026-12-10 15:45:23.349003740 +0100
++++ b/js/misc/dependencies.js	2026-12-10 15:45:29.282962774 +0100
+@@ -47,7 +47,13 @@
+ 
+ if (Config.HAVE_NETWORKMANAGER) {
+     gi.require('NM', '1.0');
+-    gi.require('NMA4', '1.0');
++    // Xios: libnma (NMA4) is not ported. It only supplies the mobile broadband
++    // provider database, which modemManager.js now loads lazily and can do without.
++    try {
++        gi.require('NMA4', '1.0');
++    } catch {
++        console.debug('NMA4 not available: no mobile broadband provider names');
++    }
+ } else {
+     console.debug('GNOME Shell was compiled without Network Manager support');
+ }
+diff --color -ru a/js/misc/modemManager.js b/js/misc/modemManager.js
+--- a/js/misc/modemManager.js	2026-12-10 15:45:23.353003771 +0100
++++ b/js/misc/modemManager.js	2026-12-10 15:45:29.285483989 +0100
+@@ -3,7 +3,7 @@
+ import Gio from 'gi://Gio';
+ import GObject from 'gi://GObject';
+ import NM from 'gi://NM';
+-import NMA4 from 'gi://NMA4';
++import gi from 'gi';
+ 
+ import {loadInterfaceXML} from './fileUtils.js';
+ 
+@@ -20,6 +20,8 @@
+ function _getMobileProvidersDatabase() {
+     if (_mpd == null) {
+         try {
++            // Xios: loaded here, so that a missing NMA4 only loses the provider names.
++            const NMA4 = gi.require('NMA4', '1.0');
+             _mpd = new NMA4.MobileProvidersDatabase();
+             _mpd.init(null);
+         } catch (e) {
+diff --color -ru a/js/ui/sessionMode.js b/js/ui/sessionMode.js
+--- a/js/ui/sessionMode.js	2026-12-10 15:45:23.358003809 +0100
++++ b/js/ui/sessionMode.js	2026-12-10 15:45:41.976358369 +0100
+@@ -1,6 +1,7 @@
+ // -*- mode: js; js-indent-level: 4; indent-tabs-mode: nil -*-
+ 
+ import GLib from 'gi://GLib';
++import Shell from 'gi://Shell';
+ import * as Signals from '../misc/signals.js';
+ 
+ import * as FileUtils from '../misc/fileUtils.js';
+@@ -17,7 +18,11 @@
+     'autorunManager', 'automountManager',
+ ];
+ 
+-if (Config.HAVE_NETWORKMANAGER)
++// Xios: the Shell typelib is generated on the iPad and may predate libshell's
++// NetworkAgent; without it the agent (Wi-Fi and VPN password prompts) is left out.
++const HAVE_NETWORK_AGENT = Config.HAVE_NETWORKMANAGER && 'NetworkAgent' in Shell;
++
++if (HAVE_NETWORK_AGENT)
+     USER_SESSION_COMPONENTS.push('networkAgent');
+ 
+ const _modes = {
+@@ -55,7 +60,7 @@
+         isGreeter: true,
+         isPrimary: true,
+         unlockDialog: LoginDialog,
+-        components: Config.HAVE_NETWORKMANAGER
++        components: HAVE_NETWORK_AGENT
+             ? ['networkAgent', 'polkitAgent']
+             : ['polkitAgent'],
+         panel: {

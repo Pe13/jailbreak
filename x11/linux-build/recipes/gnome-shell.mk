@@ -2,12 +2,15 @@ ifneq ($(PROCURSUS),1)
 $(error Use the main Makefile)
 endif
 
-# Three iOS accommodations (ports/gnome-shell/patches; the same tarball also serves the
-# on-device native gir build):
-#   1. EDS patched out (no ICU yet) -- no calendar-server, empty calendar UI.
-#   2. St/Shell/Shew/Gvc girs are cross-gated, generated on-device afterwards
+# Two iOS accommodations (ports/gnome-shell/patches; the same tarball also serves the
+# on-device native gir build). EDS and the calendar server are built (owner question 26,
+# 2026-12-06; until +ios4 a no-EDS patch flavor removed them):
+#   1. St/Shell/Shew/Gvc girs are cross-gated, generated on-device afterwards
 #      (gir-build-mutter-ondevice.sh pattern; St/Shell build inside this tree).
-#   3. D-Bus services' Exec=gjs path is baked to the device path, not a host gjs.
+#   2. D-Bus services' Exec=gjs path is $(prefix)/bin/gjs, not the host gjs meson finds.
+# NetworkManager is on (+ios6): Quick Settings' network menu talks libnm (NM-1.0 typelib,
+# gir1.2-nm-1.0) to xios-nm-bridge. Patch 0002 makes libnma (NMA4, not ported) optional
+# and leaves the network agent out while the Shell typelib lacks NetworkAgent.
 # gjs/mozjs/gobject-introspection are NOT make prereqs -- they were built on their own
 # track and reconstructed into build_base from the out/ debs; listing them here would
 # trigger a multi-hour rebuild.
@@ -15,15 +18,7 @@ endif
 SUBPROJECTS          += gnome-shell
 GNOME-SHELL_MAJOR_V  := 46
 GNOME-SHELL_VERSION  := $(GNOME-SHELL_MAJOR_V).0
-DEB_GNOME-SHELL_V    ?= $(GNOME-SHELL_VERSION)+ios3
-
-# GNOME_SHELL_WITH_EDS=1 keeps EDS + calendar-server (accommodation #1 above); use via
-# build-shell.sh WITH_EDS=1, which stages ports/gnome-shell/patches-eds. Switching flavors
-# requires re-extracting pristine source -- build-shell.sh handles that.
-GNOME_SHELL_WITH_EDS ?= 0
-ifeq ($(GNOME_SHELL_WITH_EDS),1)
-DEB_GNOME-SHELL_V    := $(GNOME-SHELL_VERSION)-2+ios1
-endif
+DEB_GNOME-SHELL_V    ?= $(GNOME-SHELL_VERSION)+ios6
 
 gnome-shell-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://download.gnome.org/sources/gnome-shell/$(GNOME-SHELL_MAJOR_V)/gnome-shell-$(GNOME-SHELL_VERSION).tar.xz)
@@ -53,11 +48,10 @@ gnome-shell:
 else
 gnome-shell: gnome-shell-setup mutter gtk4 gtk+3.0 gdk-pixbuf gnome-desktop gjs \
 		gsettings-desktop-schemas startup-notification at-spi2-core gcr polkit ibus \
-		pulseaudio libxml2 \
-		$(if $(filter 1,$(GNOME_SHELL_WITH_EDS)),evolution-data-server)
+		pulseaudio libxml2 evolution-data-server networkmanager libsecret
 	cd $(BUILD_WORK)/gnome-shell/build && meson \
 		--cross-file cross.txt \
-		-Dnetworkmanager=false \
+		-Dnetworkmanager=true \
 		-Dcamera_monitor=false \
 		-Dsystemd=false \
 		-Dextensions_tool=false \
@@ -88,17 +82,9 @@ gnome-shell-package: gnome-shell-stage
 	rm -rf $(BUILD_DIST)/gnome-shell$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share/man \
 		$(BUILD_DIST)/gnome-shell$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share/doc
 
+	# SIGN gives every Mach-O executable (bin/, libexec/) iosc-gl-ent.xml; dylibs are signed
+	# plain. A second ldid pass over bin/ and libexec/ with the same file was removed (2026-12-05).
 	$(call SIGN,gnome-shell,iosc-gl-ent.xml,,,nogeneral)
-	for dir in $(BUILD_DIST)/gnome-shell$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/bin \
-		$(BUILD_DIST)/gnome-shell$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/libexec; do \
-		if [ -d "$$dir" ]; then \
-			for f in $$(find "$$dir" -type f); do \
-				if file "$$f" | grep -q 'Mach-O'; then \
-					ldid -Sbuild_misc/entitlements/iosc-gl-ent.xml "$$f"; \
-				fi; \
-			done; \
-		fi; \
-	done
 	$(call PACK,gnome-shell,DEB_GNOME-SHELL_V)
 	rm -rf $(BUILD_DIST)/gnome-shell
 

@@ -1,0 +1,35 @@
+gnome-shell (46.0+ios6) iphoneos-arm64-rootless; urgency=medium
+
+  * Built with NetworkManager (-Dnetworkmanager=true): Quick Settings shows
+    the iPad's Wi-Fi through libnm and xios-nm-bridge. Depends on libnm0,
+    gir1.2-nm-1.0 and libsecret-1-0.
+  * Patch 0002: libnma (NMA4) is optional, since it is not ported and only
+    gives mobile broadband operator names; the network agent (Wi-Fi and VPN
+    password prompts) is enabled only when the Shell typelib has
+    NetworkAgent, which the current on-device Shell-14 typelib lacks.
+
+ -- Xios <root@localhost>  Thu, 10 Dec 2026 16:00:00 +0100
+
+gnome-shell (46.0+ios5) iphoneos-arm64-rootless; urgency=medium
+
+  * Build with evolution-data-server (owner question 26): patch 0001 is now
+    the EDS flavor (formerly ports/gnome-shell/patches-eds), which keeps
+    subdir('calendar-server') and the libecal/libedataserver dependencies.
+    The package ships gnome-shell-calendar-server and its D-Bus service
+    org.gnome.Shell.CalendarServer, and depends on evolution-data-server and
+    libical3. The recipe's GNOME_SHELL_WITH_EDS switch is gone.
+
+ -- Xios <root@localhost>  Sun, 06 Dec 2026 23:59:00 +0100
+
+gnome-shell (46.0+ios4) iphoneos-arm64-rootless; urgency=medium
+
+  * Re-enable atk-bridge (owner question 27): patch 0001 (both the no-EDS
+    and EDS flavors) no longer replaces the atk-bridge-2.0 dependency with an
+    empty one or comments out atk_bridge_adaptor_init. The stated reason
+    (ATK too old for the bridge) is gone: all 170 ATK symbols the bridge
+    imports are in libatk1.0-0 2.52.0. The Shell now registers on the AT-SPI
+    bus at start, so the package depends on at-spi2-core (bus launcher,
+    D-Bus activated as org.a11y.Bus).
+  * Earlier versions have no changelog entries.
+
+ -- Xios <root@localhost>  Sun, 06 Dec 2026 23:35:00 +0100
