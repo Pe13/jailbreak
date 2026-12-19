@@ -1,0 +1,10 @@
+Package: libwireplumber-0.5-0
+Version: @DEB_WIREPLUMBER_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Depends: libpipewire-0.3-0 (>= 1.6.12+ios3), libglib2.0-0, libgtkintl
+Section: Libraries
+Priority: optional
+Homepage: https://pipewire.pages.freedesktop.org/wireplumber/
+Description: WirePlumber client library
+ libwireplumber-0.5, the GObject library WirePlumber and its clients use.

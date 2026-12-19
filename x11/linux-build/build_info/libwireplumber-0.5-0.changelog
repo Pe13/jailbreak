@@ -1,0 +1,12 @@
+libwireplumber-0.5-0 (0.5.20+ios2) iphoneos-arm64-rootless; urgency=medium
+
+  * Version kept in step with wireplumber (same build).
+
+ -- Xios <root@localhost>  Wed, 09 Dec 2026 08:43:40 +0100
+
+libwireplumber-0.5-0 (0.5.20+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * Xios: first build of WirePlumber 0.5.20 for iOS (ROADMAP R29), with the
+    system lua5.4; Darwin port in x11/ports/wireplumber/patches.
+
+ -- Xios <root@localhost>  Wed, 09 Dec 2026 08:39:28 +0100

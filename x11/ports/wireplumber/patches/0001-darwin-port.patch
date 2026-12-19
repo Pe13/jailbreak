@@ -1,0 +1,56 @@
+Subject: [PATCH] WirePlumber on Darwin/iOS (Xios)
+
+ROADMAP R29 (x11/docs/handoff/niri-noctalia.md):
+  - Modules are loaded as .dylib (meson's Darwin suffix), not .so (lib/wp/base-dirs.c).
+  - Log thread id from pthread_threadid_np(): Darwin has no gettid() (lib/wp/log.c).
+  - module-reserve-device: the host's gdbus-codegen (GLib >= 2.84) always emits
+    g_variant_builder_init_static; with a target GLib older than 2.84 it is mapped to
+    g_variant_builder_init. Drop once the target GLib is 2.84 or newer.
+
+--- a/lib/wp/base-dirs.c
++++ b/lib/wp/base-dirs.c
+@@ -42,8 +42,14 @@
+     const gchar *suffix = "";
+     if (!g_str_has_prefix (basename, "lib"))
+       prefix = "lib";
++#ifdef __APPLE__
++    /* meson names Darwin modules .dylib */
++    if (!g_str_has_suffix (basename, ".dylib"))
++      suffix = ".dylib";
++#else
+     if (!g_str_has_suffix (basename, ".so"))
+       suffix = ".so";
++#endif
+     full_filename = g_strconcat (dirname, G_DIR_SEPARATOR_S,
+                                  prefix, basename, suffix, NULL);
+     filename = full_filename;
+--- a/lib/wp/log.c
++++ b/lib/wp/log.c
+@@ -791,7 +791,14 @@
+   g_autofree gchar *full_message = NULL;
+   const gchar *message = lf->message ? lf->message : "";
+   g_autofree gchar *pid = g_strdup_printf("%d", getpid());
++#ifdef __APPLE__
++  /* Darwin has no gettid(); pthread_threadid_np() gives the kernel thread id. */
++  guint64 xios_tid = 0;
++  pthread_threadid_np (NULL, &xios_tid);
++  g_autofree gchar *tid = g_strdup_printf("%" G_GUINT64_FORMAT, xios_tid);
++#else
+   g_autofree gchar *tid = g_strdup_printf("%d", gettid());
++#endif
+ #ifdef HAS_SHORT_NAME
+   const gchar *syslog_identifier = program_invocation_short_name;
+ #else
+--- a/modules/meson.build
++++ b/modules/meson.build
+@@ -43,6 +43,10 @@
+     reserve_device_enums,
+   ],
+   include_directories: reserve_device_includes,
++  # The host's gdbus-codegen (GLib >= 2.84) always emits g_variant_builder_init_static,
++  # which the target GLib may not have; the plain init is equivalent for these builders.
++  c_args : glib_dep.version().version_compare('< 2.84') ?
++    [ '-Dg_variant_builder_init_static=g_variant_builder_init' ] : [],
+   install : true,
+   install_dir : wireplumber_module_dir,
+   dependencies : [wp_dep, giounix_dep],

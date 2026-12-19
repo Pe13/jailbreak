@@ -1,0 +1,10 @@
+Package: libwireplumber-0.5-dev
+Version: @DEB_WIREPLUMBER_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Depends: libwireplumber-0.5-0 (= @DEB_WIREPLUMBER_V@), libpipewire-0.3-dev, libglib2.0-dev
+Section: Development
+Priority: optional
+Homepage: https://pipewire.pages.freedesktop.org/wireplumber/
+Description: WirePlumber client library (development files)
+ Headers and pkg-config file for libwireplumber-0.5.
