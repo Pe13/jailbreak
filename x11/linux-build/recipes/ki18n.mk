@@ -12,7 +12,7 @@ endif
 
 SUBPROJECTS += ki18n
 KI18N_VERSION = $(KF6_VERSION)
-DEB_KI18N_V ?= $(KI18N_VERSION)+ios1
+DEB_KI18N_V ?= $(KI18N_VERSION)+ios2
 
 ki18n-setup: setup host-qttools
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),$(call KF6_URL,ki18n))
@@ -45,7 +45,6 @@ ki18n-package: ki18n-stage
 	$(call SIGN,kf6-i18n-dev,general.xml)
 	$(call PACK,kf6-i18n,DEB_KI18N_V)
 	$(call PACK,kf6-i18n-dev,DEB_KI18N_V)
-	bash $(BUILD_FIXES)/relink-gtkintl.sh $(BUILD_DIST)/../ki18n
 	rm -rf $(BUILD_DIST)/kf6-i18n $(BUILD_DIST)/kf6-i18n-dev
 
 .PHONY: ki18n ki18n-package

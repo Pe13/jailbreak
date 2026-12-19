@@ -1,0 +1,7 @@
+kf6-i18n (6.30.0+ios2) iphoneos-arm64-rootless; urgency=medium
+
+  * The recipe no longer runs relink-gtkintl.sh, which is deleted. It changed
+    nothing: the build links libgtkintl itself and the control declares it.
+  * Earlier versions have no changelog entries.
+
+ -- Xios <root@localhost>  Sat, 19 Dec 2026 14:56:43 +0100
