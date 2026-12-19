@@ -1,0 +1,9 @@
+libpng16-16 (1.6.59+ios3) iphoneos-arm64-rootless; urgency=medium
+
+  * Really 1.6.59. The +ios2 deb was built from a stale 1.6.50 tree left in
+    build_work: EXTRACT_TAR skipped the extraction because the directory existed
+    (FIX_STRATEGIES 8.78). Rebuilt from a fresh 1.6.59 extract.
+  * Earlier versions have no other changelog entries.
+
+ -- Xios <root@localhost>  Sun, 06 Dec 2026 06:00:00 +0100
+
