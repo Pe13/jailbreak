@@ -1,3 +1,4 @@
 0001-xios-glx-on-ios-with-angle.patch
 0002-init-constructor-and-loader-on-xios-x11.patch
 0003-xios-iosurface-present.patch
+0004-xios-iosurface-free-on-context-and-window-teardown.patch

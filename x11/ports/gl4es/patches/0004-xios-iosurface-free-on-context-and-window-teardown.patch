@@ -1,0 +1,64 @@
+gl4es on Xios: free a window's XIOS-IOSURFACE buffers when its context or
+GLX window goes away (port review O7, question 41). Before, nothing called
+xios_iosurface_forget, so each GLX window that was destroyed leaked its three
+window-sized IOSurface pbuffers.
+  - Before an EGL context is destroyed (glXDestroyContext, where it is made
+    current for the teardown; glXMakeCurrent replacing a window's context;
+    pbuffer and pixmap teardown), xios_iosurface_context_gone forgets the
+    windows presented from it and the GL objects queued for it.
+  - glXDestroyWindow forgets the window.
+
+diff -ruN a/src/glx/glx.c b/src/glx/glx.c
+--- a/src/glx/glx.c
++++ b/src/glx/glx.c
+@@ -1034,6 +1034,10 @@
+         if (globals4es.usefbo && ctx->contextType==0) {
+             deleteMainFBO(ctx->glstate);
+         }
++#ifdef XIOS_X11
++        /* the IOSurface buffers of the windows presented from it */
++        xios_iosurface_context_gone(ctx->eglContext);
++#endif
+ 
+         DeleteGLState(ctx->glstate);
+         
+@@ -1350,6 +1354,9 @@
+                         // remove old context before putting PBuffer specific one
+                         LOAD_EGL(eglDestroyContext);
+                         DBG(printf("Remove old Cotnext %p, new is %p\n", context->eglContext, eglCtx);)
++#ifdef XIOS_X11
++                        xios_iosurface_context_gone(context->eglContext);
++#endif
+                         egl_eglDestroyContext(eglDisplay, context->eglContext);
+                     }
+                     context->eglContext = eglCtx;
+@@ -2178,6 +2185,9 @@
+ void gl4es_glXDestroyWindow(Display *display, void *win) {
+     // really wants a GLXWindow
+     DBG(printf("glXDestroyWindow(%p, %p)\n", display, win);)
++#ifdef XIOS_X11
++    xios_iosurface_forget(display, (Window)win);
++#endif
+ } 
+ 
+ GLXDrawable gl4es_glXGetCurrentDrawable() {
+@@ -2423,6 +2433,9 @@
+ static void delPBufferContext(int j)
+ {
+     LOAD_EGL(eglDestroyContext);
++#ifdef XIOS_X11
++    xios_iosurface_context_gone(pbuffersize[j].Context);
++#endif
+     egl_eglDestroyContext(eglDisplay, pbuffersize[j].Context);
+     CheckEGLErrors();
+     // should pack, but I think it's useless for common use 
+@@ -2584,6 +2597,9 @@
+     pbuffersize[j].dpy = 0;
+     pbuffersize[j].gc = 0;
+     pbuffersize[j].Surface = 0;
++#ifdef XIOS_X11
++    xios_iosurface_context_gone(pbuffersize[j].Context);
++#endif
+     egl_eglDestroyContext(eglDisplay, pbuffersize[j].Context);
+     CheckEGLErrors();
+     // should pack, but I think it's useless for common use 

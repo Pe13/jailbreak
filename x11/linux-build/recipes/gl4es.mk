@@ -24,7 +24,7 @@ endif
 SUBPROJECTS     += gl4es
 GL4ES_COMMIT    := 8b1a3da5d2331d0f88b70be25963182d46eed857
 GL4ES_VERSION   := 1.1.6+git20261111.$(shell echo $(GL4ES_COMMIT) | cut -c1-7)
-DEB_GL4ES_V     ?= $(GL4ES_VERSION)+ios6
+DEB_GL4ES_V     ?= $(GL4ES_VERSION)+ios7
 GL4ES_PREFIX    := $(MEMO_PREFIX)$(MEMO_SUB_PREFIX)
 
 gl4es-setup: setup

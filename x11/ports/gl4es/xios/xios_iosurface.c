@@ -31,6 +31,7 @@
 #include <mach/mach.h>
 
 #include <dlfcn.h>
+#include <pthread.h>
 #include <time.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -73,6 +74,8 @@ struct xs_win {
     struct xs_win *next;
     Display *dpy;
     Window win;
+    EGLDisplay edpy;                /* the pbuffers' display */
+    EGLContext ctx;                 /* the context that owns the textures and FBOs */
     int width, height, depth;
     uint32_t eid;
     xcb_special_event_t *special;
@@ -94,6 +97,21 @@ static double xs_now_ms(void)
 }
 static xcb_extension_t s_ext = { XIOS_IOSURFACE_NAME, 0 };
 static struct xs_win *s_wins;
+
+/* Textures and FBOs of forgotten windows whose context was not current then.
+ * They are deleted at the next swap with that context current, or dropped when
+ * the context is destroyed (they go with it: gl4es gives each window's PBuffer
+ * its own unshared context). */
+struct xs_dead {
+    struct xs_dead *next;
+    EGLContext ctx;
+    int n;
+    GLuint texture[XS_NBUF], fbo[XS_NBUF];
+};
+static struct xs_dead *s_dead;
+/* s_wins and s_dead: a window may be forgotten on another thread than the one
+ * that swaps. */
+static pthread_mutex_t s_lock = PTHREAD_MUTEX_INITIALIZER;
 static EGLConfig s_config;
 static void *s_server_event;        /* the server's idle timeline */
 static unsigned char s_server_token[XIOS_IOSURFACE_TOKEN_SIZE];
@@ -110,6 +128,7 @@ static struct {
     PFNEGLCREATESYNCPROC CreateSync;
     PFNEGLDESTROYSYNCPROC DestroySync;
     PFNEGLWAITSYNCPROC WaitSync;
+    PFNEGLGETCURRENTCONTEXTPROC GetCurrentContext;
 } E;
 
 static struct {
@@ -164,6 +183,7 @@ static int xs_load(void)
     LE(ChooseConfig) LE(CreatePbufferFromClientBuffer) LE(DestroySurface)
     LE(BindTexImage) LE(ReleaseTexImage) LE(GetError) LE(QueryString)
     LE(GetProcAddress) LE(CreateSync) LE(DestroySync) LE(WaitSync)
+    LE(GetCurrentContext)
     LG(GenTextures) LG(DeleteTextures) LG(BindTexture) LG(TexParameteri)
     LG(ActiveTexture) LG(GenFramebuffers) LG(DeleteFramebuffers) LG(BindFramebuffer)
     LG(FramebufferTexture2D) LG(CheckFramebufferStatus) LG(GetIntegerv)
@@ -373,13 +393,67 @@ static struct xs_win *xs_win_find(Display *dpy, Window win)
     return NULL;
 }
 
-static void xs_win_free_buffers(xcb_connection_t *c, EGLDisplay d, struct xs_win *w)
+/* Delete the queued textures and FBOs of context cur, which is current. */
+static void xs_flush_dead(EGLContext cur)
 {
-    for (int i = 0; i < XS_NBUF; i++) {
-        if (w->buf[i].idle_cookie_pending)
-            xcb_discard_reply(c, w->buf[i].idle_seq);
-        xs_buf_free(c, d, &w->buf[i]);
+    struct xs_dead **pp = &s_dead, *dd;
+    while ((dd = *pp)) {
+        if (dd->ctx != cur) {
+            pp = &dd->next;
+            continue;
+        }
+        *pp = dd->next;
+        for (int i = 0; i < dd->n; i++) {
+            if (dd->fbo[i])
+                G.DeleteFramebuffers(1, &dd->fbo[i]);
+            if (dd->texture[i])
+                G.DeleteTextures(1, &dd->texture[i]);
+        }
+        free(dd);
     }
+}
+
+/* Free a window's buffers. The pixmaps go with the connection, the pbuffers
+ * belong to the EGL display and go now. The textures and FBOs belong to w->ctx:
+ * deleted now when it is current (cur), else queued for the next swap with it
+ * current. A pbuffer still bound to a texture is freed by EGL when the texture
+ * releases it. Called with s_lock held. */
+static void xs_win_release_buffers(xcb_connection_t *c, struct xs_win *w, EGLContext cur)
+{
+    int now = w->ctx != EGL_NO_CONTEXT && w->ctx == cur;
+    struct xs_dead *dd = NULL;
+    for (int i = 0; i < XS_NBUF; i++) {
+        struct xs_buf *b = &w->buf[i];
+        if (b->idle_cookie_pending)
+            xcb_discard_reply(c, b->idle_seq);
+        if (now) {
+            xs_buf_free(c, w->edpy, b);
+            continue;
+        }
+        if (b->pixmap)
+            xcb_free_pixmap(c, b->pixmap);
+        if (b->pbuffer)
+            E.DestroySurface(w->edpy, b->pbuffer);
+        if ((b->texture || b->fbo) && w->ctx != EGL_NO_CONTEXT) {
+            if (!dd)
+                dd = calloc(1, sizeof(*dd));
+            if (dd) {
+                dd->texture[dd->n] = b->texture;
+                dd->fbo[dd->n] = b->fbo;
+                dd->n++;
+            }
+        }
+        if (b->surface)
+            CFRelease(b->surface);
+        memset(b, 0, sizeof(*b));
+    }
+    if (dd) {
+        dd->ctx = w->ctx;
+        dd->next = s_dead;
+        s_dead = dd;
+    }
+    w->width = w->height = 0;
+    w->ctx = EGL_NO_CONTEXT;
 }
 
 static void xs_handle_event(struct xs_win *w, xcb_connection_t *c,
@@ -404,7 +478,11 @@ static void xs_handle_event(struct xs_win *w, xcb_connection_t *c,
     }
 }
 
-static void xs_pump(struct xs_win *w, xcb_connection_t *c, int block)
+/* Handle the window's queued Present events; with block, wait for one first.
+ * Returns 0, or -1 when the X connection is broken: no event will ever come,
+ * and xcb_wait_for_special_event returns at once, so a caller that waits must
+ * give up instead of calling again. */
+static int xs_pump(struct xs_win *w, xcb_connection_t *c, int block)
 {
     xcb_generic_event_t *ev;
     while ((ev = block ? xcb_wait_for_special_event(c, w->special)
@@ -413,50 +491,84 @@ static void xs_pump(struct xs_win *w, xcb_connection_t *c, int block)
         free(ev);
         block = 0;
     }
+    return xcb_connection_has_error(c) ? -1 : 0;
 }
 
 static struct xs_win *xs_win_get(Display *dpy, xcb_connection_t *c, Window win)
 {
+    pthread_mutex_lock(&s_lock);
     struct xs_win *w = xs_win_find(dpy, win);
-    if (w)
-        return w;
-    w = calloc(1, sizeof(*w));
-    if (!w)
-        return NULL;
-    w->dpy = dpy;
-    w->win = win;
-    w->eid = xcb_generate_id(c);
-    w->special = xcb_register_for_special_xge(c, &xcb_present_id, w->eid, NULL);
-    xcb_present_select_input(c, w->eid, win,
-                             XCB_PRESENT_EVENT_MASK_COMPLETE_NOTIFY |
-                             XCB_PRESENT_EVENT_MASK_IDLE_NOTIFY);
-    w->next = s_wins;
-    s_wins = w;
+    if (!w && (w = calloc(1, sizeof(*w)))) {
+        w->dpy = dpy;
+        w->win = win;
+        w->eid = xcb_generate_id(c);
+        w->special = xcb_register_for_special_xge(c, &xcb_present_id, w->eid, NULL);
+        xcb_present_select_input(c, w->eid, win,
+                                 XCB_PRESENT_EVENT_MASK_COMPLETE_NOTIFY |
+                                 XCB_PRESENT_EVENT_MASK_IDLE_NOTIFY);
+        w->next = s_wins;
+        s_wins = w;
+    }
+    pthread_mutex_unlock(&s_lock);
     return w;
+}
+
+static void xs_win_destroy(struct xs_win *w, EGLContext cur)
+{
+    xcb_connection_t *c = XGetXCBConnection(w->dpy);
+    xs_win_release_buffers(c, w, cur);
+    if (w->special)
+        xcb_unregister_for_special_event(c, w->special);
+    free(w);
 }
 
 void xios_iosurface_forget(Display *dpy, Window win)
 {
+    if (!E.GetCurrentContext)
+        return;                     /* never presented */
+    pthread_mutex_lock(&s_lock);
     struct xs_win **pp = &s_wins, *w;
     while ((w = *pp) && !(w->dpy == dpy && w->win == win))
         pp = &w->next;
-    if (!w)
-        return;
-    *pp = w->next;
-    xcb_connection_t *c = XGetXCBConnection(dpy);
-    /* GL objects go with the context; the pixmaps with the connection if the
-     * window is already gone. */
-    for (int i = 0; i < XS_NBUF; i++) {
-        if (w->buf[i].idle_cookie_pending)
-            xcb_discard_reply(c, w->buf[i].idle_seq);
-        if (w->buf[i].pixmap)
-            xcb_free_pixmap(c, w->buf[i].pixmap);
-        if (w->buf[i].surface)
-            CFRelease(w->buf[i].surface);
+    if (w) {
+        *pp = w->next;
+        xs_win_destroy(w, E.GetCurrentContext());
     }
-    if (w->special)
-        xcb_unregister_for_special_event(c, w->special);
-    free(w);
+    pthread_mutex_unlock(&s_lock);
+}
+
+void xios_iosurface_context_gone(EGLContext ctx)
+{
+    if (!E.GetCurrentContext || ctx == EGL_NO_CONTEXT)
+        return;
+    EGLContext cur = E.GetCurrentContext();
+    pthread_mutex_lock(&s_lock);
+    struct xs_win **pp = &s_wins, *w;
+    while ((w = *pp)) {
+        if (w->ctx == ctx) {
+            *pp = w->next;
+            xs_win_destroy(w, cur);
+        } else {
+            pp = &w->next;
+        }
+    }
+    /* Delete what is queued for ctx if it is current; otherwise its
+     * destruction deletes them. Either way the names must not outlive it: a
+     * later context may get the same handle. */
+    if (cur == ctx) {
+        xs_flush_dead(ctx);
+    } else {
+        struct xs_dead **dp = &s_dead, *dd;
+        while ((dd = *dp)) {
+            if (dd->ctx == ctx) {
+                *dp = dd->next;
+                free(dd);
+            } else {
+                dp = &dd->next;
+            }
+        }
+    }
+    pthread_mutex_unlock(&s_lock);
 }
 
 /* ---- the swap ------------------------------------------------------------ */
@@ -514,22 +626,38 @@ int xios_iosurface_present(Display *dpy, Window win, EGLDisplay d,
         return 0;
 
     xcb_connection_t *c = XGetXCBConnection(dpy);
+    /* A broken connection: fail the swap; the caller's next Xlib call runs the
+     * program's IO error handler. */
+    if (xcb_connection_has_error(c))
+        return 0;
+    EGLContext cur = E.GetCurrentContext();
+    pthread_mutex_lock(&s_lock);
+    xs_flush_dead(cur);
+    pthread_mutex_unlock(&s_lock);
+
     struct xs_win *w = xs_win_get(dpy, c, win);
     if (!w)
         return 0;
     int pdepth = (depth == 32) ? 32 : 24;
 
-    xs_pump(w, c, 0);
+    if (xs_pump(w, c, 0) < 0)
+        return 0;
 
-    if (w->width != width || w->height != height || w->depth != pdepth) {
-        xs_win_free_buffers(c, d, w);
+    if (w->width != width || w->height != height || w->depth != pdepth ||
+        w->ctx != cur) {
+        pthread_mutex_lock(&s_lock);
+        xs_win_release_buffers(c, w, cur);
+        pthread_mutex_unlock(&s_lock);
         w->width = width;
         w->height = height;
         w->depth = pdepth;
+        w->edpy = d;
+        w->ctx = cur;
         for (int i = 0; i < XS_NBUF; i++) {
             if (!xs_buf_create(c, d, w, &w->buf[i])) {
-                xs_win_free_buffers(c, d, w);
-                w->width = w->height = 0;
+                pthread_mutex_lock(&s_lock);
+                xs_win_release_buffers(c, w, cur);
+                pthread_mutex_unlock(&s_lock);
                 xs_disable("could not make IOSurface pixmaps");
                 return 0;
             }
@@ -540,7 +668,8 @@ int xios_iosurface_present(Display *dpy, Window win, EGLDisplay d,
 
     /* Throttle: at most XS_MAX_QUEUED frames the server hasn't completed. */
     while ((int32_t) (w->serial - w->completed) >= XS_MAX_QUEUED)
-        xs_pump(w, c, 1);
+        if (xs_pump(w, c, 1) < 0)
+            return 0;
     if (s_debug)
         t1 = xs_now_ms();
 
@@ -551,7 +680,8 @@ int xios_iosurface_present(Display *dpy, Window win, EGLDisplay d,
                 b = &w->buf[i];
         if (b)
             break;
-        xs_pump(w, c, 1);
+        if (xs_pump(w, c, 1) < 0)
+            return 0;
     }
     if (s_debug)
         t2 = xs_now_ms();
