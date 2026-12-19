@@ -8,7 +8,7 @@ endif
 SUBPROJECTS   += xfwm4
 XFWM4_MAJOR_V := 4.16
 XFWM4_VERSION := $(XFWM4_MAJOR_V).1
-DEB_XFWM4_V   ?= $(XFWM4_VERSION)+ios1
+DEB_XFWM4_V   ?= $(XFWM4_VERSION)+ios2
 
 xfwm4-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://archive.xfce.org/src/xfce/xfwm4/$(XFWM4_MAJOR_V)/xfwm4-$(XFWM4_VERSION).tar.bz2)
@@ -33,8 +33,8 @@ endif
 
 xfwm4-package: xfwm4-stage
 	rm -rf $(BUILD_DIST)/xfwm4
-	mkdir -p $(BUILD_DIST)/xfwm4
-	cp -a $(BUILD_STAGE)/xfwm4/$(MEMO_PREFIX) $(BUILD_DIST)/xfwm4/
+	mkdir -p $(BUILD_DIST)/xfwm4$(MEMO_PREFIX)
+	cp -a $(BUILD_STAGE)/xfwm4$(MEMO_PREFIX)/. $(BUILD_DIST)/xfwm4$(MEMO_PREFIX)/
 
 	rm -rf $(BUILD_DIST)/xfwm4/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/include \
 		$(BUILD_DIST)/xfwm4/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/pkgconfig \
