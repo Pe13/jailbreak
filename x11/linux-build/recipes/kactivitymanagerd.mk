@@ -5,16 +5,21 @@ endif
 # Plasma 6 ships this daemon as a sibling tarball to plasma-activities. Packaged
 # separately so plasmashell can use the real DBus activity service instead of a
 # first-light bypass.
+# 6.7.5 builds unmodified. +ios1 was built from a stale Plasma 6.1 tree (no
+# .xios-source), so the old kactivitymanagerd-ios-fixes.sh edits (KX11Extras
+# guards, a hand-written KDirNotify emitter, a Boost include path) only ever
+# applied to 6.1; 6.7.5 has no KX11Extras use, KIO installs kdirnotify.h, and
+# find_package(Boost) gives the sysroot include. Translations are built again:
+# ki18n_install(po) needs only gettext's msgfmt (pinned in KF6_CMAKE_FLAGS),
+# not Qt Linguist.
 
 SUBPROJECTS += kactivitymanagerd
 KACTIVITYMANAGERD_VERSION = $(PLASMA_VERSION)
-DEB_KACTIVITYMANAGERD_V ?= $(KACTIVITYMANAGERD_VERSION)+ios1
+DEB_KACTIVITYMANAGERD_V ?= $(KACTIVITYMANAGERD_VERSION)+ios2
 
 kactivitymanagerd-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),$(call PLASMA_URL,kactivitymanagerd))
 	$(call EXTRACT_TAR,kactivitymanagerd-$(PLASMA_VERSION).tar.xz,kactivitymanagerd-$(PLASMA_VERSION),kactivitymanagerd)
-	bash $(BUILD_FIXES)/run-fixes.sh kactivitymanagerd-ios-fixes.sh $(BUILD_WORK)/kactivitymanagerd
-	sed -i '/^[[:space:]]*ki18n_install[[:space:]]*(po)/s/^/# ios-bringup-no-linguist: /' $(BUILD_WORK)/kactivitymanagerd/CMakeLists.txt
 	$(call QT6_WRITE_IOSEXEC_FIXUP)
 	$(call QT6_RM_SHADOW_HEADERS)
 

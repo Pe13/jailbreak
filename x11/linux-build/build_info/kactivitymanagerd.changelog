@@ -1,0 +1,14 @@
+kactivitymanagerd (6.7.5+ios2) iphoneos-arm64-rootless; urgency=medium
+
+  * Really 6.7.5: +ios1 was compiled from a stale Plasma 6.1 build tree.
+  * Built from unmodified sources: the old fix script's edits only applied to
+    6.1 (KIO installs kdirnotify.h, 6.7.5 has no KX11Extras use).
+  * Translations are installed again (they need gettext, not Qt Linguist).
+
+ -- Xios <root@localhost>  Sun, 06 Dec 2026 16:45:00 +0100
+
+kactivitymanagerd (6.7.5+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * No changelog was kept for this version.
+
+ -- Xios <root@localhost>  Sun, 06 Dec 2026 16:45:00 +0100
