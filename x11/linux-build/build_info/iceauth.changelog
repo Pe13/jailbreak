@@ -1,0 +1,7 @@
+iceauth (1.0.11+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * New package: iceauth 1.0.11 from x.org, so that xfce4-session's
+    ICEAUTH=/var/jb/usr/bin/iceauth exists. Built with the stock autotools
+    recipe pattern of xauth; the tarball is pinned by sha256.
+
+ -- Xios <root@localhost>  Sun, 06 Dec 2026 23:59:00 +0100

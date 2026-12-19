@@ -1,0 +1,10 @@
+Package: iceauth
+Version: @DEB_ICEAUTH_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Depends: libice6
+Section: X11
+Description: ICE authority file utility
+ iceauth is used to edit and display the authorization information used in
+ connecting with Inter-Client Exchange (ICE). It is run by session managers
+ such as xfce4-session to register their ICE/XSMP authentication cookies.
