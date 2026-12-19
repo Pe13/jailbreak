@@ -16,14 +16,13 @@ SUBPROJECTS += ksvg
 KSVG_VERSION = $(KF6_VERSION)
 DEB_KSVG_V ?= $(KSVG_VERSION)+ios2
 
-ksvg-setup: setup
+ksvg-setup: setup host-qttools
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),$(call KF6_URL,ksvg))
 	$(call EXTRACT_TAR,ksvg-$(KF6_VERSION).tar.xz,ksvg-$(KF6_VERSION),ksvg)
 	if [ ! -e $(BUILD_WORK)/ksvg/.xios-negcache-applied ]; then \
 		patch -p1 -N --no-backup-if-mismatch -d $(BUILD_WORK)/ksvg < $(BUILD_FIXES)/ksvg-ios-negative-cache.patch && \
 		touch $(BUILD_WORK)/ksvg/.xios-negcache-applied; \
 	fi
-	sed -i '/^[[:space:]]*ecm_install_po_files_as_qm(/s/^/# ios-bringup-no-linguist: /' $(BUILD_WORK)/ksvg/CMakeLists.txt
 	$(call QT6_WRITE_IOSEXEC_FIXUP)
 	$(call QT6_RM_SHADOW_HEADERS)
 
