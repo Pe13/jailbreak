@@ -1,0 +1,10 @@
+Package: md4c-tools
+Version: @DEB_MD4C_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Depends: libmd4c-html0 (= @DEB_MD4C_V@)
+Section: Text
+Priority: optional
+Homepage: https://github.com/mity/md4c
+Description: Markdown for C - md2html converter
+ Command line tool converting Markdown to HTML with md4c.

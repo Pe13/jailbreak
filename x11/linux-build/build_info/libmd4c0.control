@@ -1,0 +1,9 @@
+Package: libmd4c0
+Version: @DEB_MD4C_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Section: Libraries
+Priority: optional
+Homepage: https://github.com/mity/md4c
+Description: Markdown for C - CommonMark parser library
+ md4c is a fast CommonMark-compliant Markdown parser written in C.

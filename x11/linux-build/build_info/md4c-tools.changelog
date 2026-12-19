@@ -1,0 +1,5 @@
+md4c-tools (0.6.0+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * First packaging of md4c 0.6.0 for Xios (ROADMAP R29, dependency of noctalia).
+
+ -- Xios <root@localhost>  Tue, 08 Dec 2026 13:30:00 +0100

@@ -1,0 +1,10 @@
+Package: libmd4c-html0
+Version: @DEB_MD4C_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Depends: libmd4c0 (= @DEB_MD4C_V@)
+Section: Libraries
+Priority: optional
+Homepage: https://github.com/mity/md4c
+Description: Markdown for C - HTML renderer library
+ HTML renderer on top of the md4c Markdown parser.
