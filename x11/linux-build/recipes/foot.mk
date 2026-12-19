@@ -8,13 +8,13 @@ endif
 
 SUBPROJECTS  += foot
 FOOT_VERSION := 1.27.0
-DEB_FOOT_V   ?= $(FOOT_VERSION)+ios5
+DEB_FOOT_V   ?= $(FOOT_VERSION)+ios6
 
 foot-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://codeberg.org/dnkl/foot/releases/download/$(FOOT_VERSION)/foot-$(FOOT_VERSION).tar.gz)
 	$(call EXTRACT_TAR,foot-$(FOOT_VERSION).tar.gz,foot-$(FOOT_VERSION),foot)
 	rm -rf $(BUILD_WORK)/foot/build && mkdir -p $(BUILD_WORK)/foot/build
-	# foot-compat.h comes from patch 0005 and is force-included via c_args below: declares
+	# foot-compat.h comes from patch 0005 and is force-included via CFLAGS below: declares
 	# reallocarray, defines struct itimerspec + SOCK_CLOEXEC/NONBLOCK, wraps glibc
 	# pipe2/accept4/mkostemp over their flagless POSIX variants. xios-semaphore.h (shared) stands
 	# in for the unnamed semaphores iOS lacks.
@@ -30,7 +30,6 @@ foot-setup: setup
 	needs_exe_wrapper = true\n \
 	[built-in options]\n \
 	prefix ='$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)'\n \
-	c_args = ['-include', '$(BUILD_WORK)/foot/foot-compat.h', '-include', '$(BUILD_WORK)/foot/xios-semaphore.h', '-Wno-error']\n \
 	[binaries]\n \
 	c = '$(CC)'\n \
 	cpp = '$(CXX)'\n \
@@ -46,7 +45,8 @@ foot: foot-setup wayland wayland-protocols libxkbcommon fcft tllist libpixman fo
 	# build left in WAYLAND_NATIVE_ROOT.
 	cd $(BUILD_WORK)/foot/build && \
 		printf "[binaries]\npkgconfig = 'pkg-config'\n[built-in options]\npkg_config_path = ['$(WAYLAND_NATIVE_ROOT)/lib/pkgconfig']\n" > native.txt && \
-		PATH="$(WAYLAND_NATIVE_ROOT)/bin:$$PATH" meson \
+		PATH="$(WAYLAND_NATIVE_ROOT)/bin:$$PATH" CFLAGS="$(CFLAGS) -include $(BUILD_WORK)/foot/foot-compat.h -include $(BUILD_WORK)/foot/xios-semaphore.h -Wno-error" \
+		meson \
 		--cross-file cross.txt \
 		--native-file native.txt \
 		--buildtype=release \
