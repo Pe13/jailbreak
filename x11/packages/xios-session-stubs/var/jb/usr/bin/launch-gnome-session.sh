@@ -36,6 +36,15 @@ export WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-wayland-0}"
 export HOME="$XS_VAR/mobile"
 unset DISPLAY
 
+# The Xios app's Settings > Desktop Scale: scale=auto or scale=<1 to 4> in this file, the
+# same setting run-kde-plasma.sh and run-niri-session.sh read. Mutter's iOS backend takes
+# it as the logical monitor's scale (snapped to a whole scale in its physical layout mode);
+# auto, missing or invalid leaves its default of 2.
+XIOS_DESKTOP_SCALE="$(sed -n 's/^scale=//p' "$HOME/.config/xios/scale" 2>/dev/null | head -1)"
+case "$XIOS_DESKTOP_SCALE" in
+  ''|auto|*[!0-9.]*|.*|*.*.*) XIOS_DESKTOP_SCALE="" ;;
+esac
+
 if [ -n "${XIOS_SESSION_SLOT:-}" ]; then
   XIOS_JSON_PATH="${XIOS_JSON_PATH:-$XS_TMP/xios-$XIOS_SESSION_SLOT.json}"
   XIOS_DDX_SOCKET="${XIOS_DDX_SOCKET:-$XS_TMP/mutter-$XIOS_SESSION_SLOT-ddx.sock}"
@@ -136,6 +145,7 @@ if [ "$(id -u)" = 0 ]; then
 fi
 
 echo "==> start GNOME session -> $GNOME_SHELL_LOG"
+echo "   desktop scale: ${XIOS_DESKTOP_SCALE:-auto} (Xios setting)"
 "$SETSID" $AS_USER env \
   ${XIOS_TZ:+TZ="$XIOS_TZ"} \
   TZDIR="/usr/share/zoneinfo" \
@@ -151,6 +161,7 @@ echo "==> start GNOME session -> $GNOME_SHELL_LOG"
   XIOS_JSON_PATH="$XIOS_JSON_PATH" \
   XIOS_INPUT_SOCKET="$XIOS_INPUT_SOCKET" \
   XIOS_CLIPBOARD_SOCKET="$XIOS_CLIPBOARD_SOCKET" \
+  XIOS_DESKTOP_SCALE="$XIOS_DESKTOP_SCALE" \
   DYLD_LIBRARY_PATH="$PREFIX/lib:$SHELL_LIB:$PREFIX/lib/mutter-14:$ANGLE" \
   XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=GNOME XDG_SESSION_CLASS=user \
   GDK_BACKEND=wayland CLUTTER_BACKEND=wayland \
