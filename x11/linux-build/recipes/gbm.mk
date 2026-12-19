@@ -8,7 +8,7 @@ endif
 
 SUBPROJECTS += gbm
 GBM_VERSION := 21.0.0
-DEB_GBM_V   ?= $(GBM_VERSION)+ios1
+DEB_GBM_V   ?= $(GBM_VERSION)+ios2
 
 gbm-setup: setup
 	rm -rf $(BUILD_WORK)/gbm
@@ -23,7 +23,7 @@ gbm: gbm-setup
 	mkdir -p $(BUILD_STAGE)/gbm$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/{include,lib/pkgconfig}
 	cp -v $(BUILD_INFO)/gbm-shim.h $(BUILD_STAGE)/gbm$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/include/gbm.h
 	cp -v $(BUILD_INFO)/gbm-shim.c $(BUILD_WORK)/gbm/gbm_stub.c
-	$(CC) -dynamiclib -install_name @rpath/libgbm.dylib \
+	$(CC) $(CFLAGS) $(LDFLAGS) -dynamiclib -install_name @rpath/libgbm.dylib \
 		-current_version $(GBM_VERSION) -compatibility_version 1.0.0 \
 		-o $(BUILD_STAGE)/gbm$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/libgbm.dylib \
 		$(BUILD_WORK)/gbm/gbm_stub.c
