@@ -4,13 +4,13 @@ endif
 
 SUBPROJECTS      += neofetch
 NEOFETCH_VERSION := 7.3.11
-DEB_NEOFETCH_V   ?= $(NEOFETCH_VERSION)+ios2
+DEB_NEOFETCH_V   ?= $(NEOFETCH_VERSION)+ios3
 
 neofetch-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_WORK)/neofetch,https://github.com/hykilpikonna/hyfetch/raw/neofetch-$(NEOFETCH_VERSION)/neofetch{$(comma).1})
 	$(call DO_PATCH,neofetch,neofetch,-p1)
 	mkdir -p $(BUILD_STAGE)/neofetch/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/{bin,share/man/man1}
-	sed -e '31s|=.*|="$(DEB_NEOFETCH_V)"|' -i $(BUILD_WORK)/neofetch/neofetch
+	sed -e 's|^version=.*|version="$(DEB_NEOFETCH_V)"|' -i $(BUILD_WORK)/neofetch/neofetch
 
 ifneq ($(wildcard $(BUILD_WORK)/neofetch/.build_complete),)
 neofetch:

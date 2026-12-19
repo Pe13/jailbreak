@@ -1,0 +1,11 @@
+neofetch (7.3.11+ios3) iphoneos-arm64-rootless; urgency=medium
+
+  * The GPU line no longer prints "prin" on models missing from the table. Known
+    now: iPad 10 (A14), iPhone 13/14 (A15), iPhone 14 Pro and 15 (A16). Any other
+    model gets no GPU line (patch 0002).
+  * Uptime and Memory were wrong with the default PATH (Uptime "20793 days", no Memory
+    line): sysctl is in /var/jb/usr/sbin, which neofetch did not search. It does now
+    (patch 0003); on the +ios2 deb both lines were right once that directory was on PATH,
+    measured on the iPad. The recipe's version edit matches `^version=` instead of line 31.
+
+ -- Xios <root@localhost>  Sun, 06 Dec 2026 01:10:00 +0100

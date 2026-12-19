@@ -1,0 +1,17 @@
+Find sysctl on a rootless jailbreak. neofetch adds /usr/sbin and /sbin to PATH, but
+sysctl lives in /var/jb/usr/sbin, which the default shell PATH does not have. Without
+it the uptime came out as "20793 days" (kern.boottime read as empty, so boot = 0), the
+Memory line was missing (checked on the iPad). @MEMO_PREFIX@ and @MEMO_SUB_PREFIX@ are
+filled in by DO_PATCH.
+
+--- a/neofetch
++++ b/neofetch
+@@ -37,7 +37,7 @@
+ 
+ sys_locale=${LANG:-C}
+ XDG_CONFIG_HOME=${XDG_CONFIG_HOME:-${HOME}/.config}
+-PATH=$PATH:/usr/xpg4/bin:/usr/sbin:/sbin:/usr/etc:/usr/libexec
++PATH=$PATH:/usr/xpg4/bin:/usr/sbin:/sbin:/usr/etc:/usr/libexec:@MEMO_PREFIX@@MEMO_SUB_PREFIX@/sbin
+ reset='\e[0m'
+ shopt -s nocasematch extglob
+ 

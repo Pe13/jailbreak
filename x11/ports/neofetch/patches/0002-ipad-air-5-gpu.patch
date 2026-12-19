@@ -1,9 +1,23 @@
-Name the GPU of the iPad Air 5 (iPad13,16 and iPad13,17). The table has no entry
-for it, so gpu="$_" picks up an unrelated word and neofetch prints "GPU: prin".
+Name the GPU of the iPad Air 5 (iPad13,16 and iPad13,17), the iPad 10 (iPad13,18
+and iPad13,19, A14), and the A15 and A16 iPhones. The table had no entry for
+them, so gpu="$_" picked up an unrelated word and neofetch printed "GPU: prin".
+Any other unknown model now gets no GPU line at all: a catch-all case sets
+gpu to empty, and neofetch skips an empty value.
 
 --- a/neofetch
 +++ b/neofetch
-@@ -3413,7 +3413,7 @@
+@@ -3405,7 +3405,9 @@
+                 "iPhone10,"[1-6]):                            "Apple Designed GPU (A11)" ;;
+                 "iPhone11,"[2468] | "iPad11,"[123467]):       "Apple Designed GPU (A12)" ;;
+                 "iPhone12,"[1358] | "iPad12,"[12]):           "Apple Designed GPU (A13)" ;;
+-                "iPhone13,"[1234] | "iPad13,"[12]):           "Apple Designed GPU (A14)" ;;
++                "iPhone13,"[1234] | "iPad13,"[12] | "iPad13,1"[89]):  "Apple Designed GPU (A14)" ;;
++                "iPhone14,"[2-8]):                            "Apple Designed GPU (A15)" ;;
++                "iPhone15,"[2-5]):                            "Apple Designed GPU (A16)" ;;
+ 
+                 "iPad3,"[1-3]):     "PowerVR SGX534MP4" ;;
+                 "iPad3,"[4-6]):     "PowerVR SGX554MP4" ;;
+@@ -3413,13 +3415,16 @@
                  "iPad6,"[3-8]):     "PowerVR 7XT" ;;
                  "iPad8,"[1-8]):     "Apple Designed GPU (A12X)" ;;
                  "iPad8,9" | "iPad8,1"[0-2]):        "Apple Designed GPU (A12Z)" ;;
@@ -12,3 +26,12 @@ for it, so gpu="$_" picks up an unrelated word and neofetch prints "GPU: prin".
                  "iPad14,"[1-2]):    "Apple Designed GPU (A15)" ;;
                  "iPad14,"[3-6]):    "Apple Designed GPU (M2)" ;;
  
+                 "iPod1,1" | "iPod2,1")
+                     : "PowerVR MBX Lite"
+                 ;;
++
++                # Unknown model: no GPU line, instead of whatever "$_" last held
++                *) : "" ;;
+             esac
+             gpu="$_"
+         ;;
