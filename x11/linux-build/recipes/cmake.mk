@@ -8,7 +8,7 @@ endif
 # Sphinx, which this machine doesn't have (cmake --help-full has the same text).
 SUBPROJECTS   += cmake
 CMAKE_VERSION := 4.5.1
-DEB_CMAKE_V   ?= $(CMAKE_VERSION)+ios1
+DEB_CMAKE_V   ?= $(CMAKE_VERSION)+ios2
 
 ifeq (,$(findstring darwin,$(MEMO_TARGET)))
 CMAKE_CMAKE_ARGS := -DHAVE_CoreServices:INTERNAL=0

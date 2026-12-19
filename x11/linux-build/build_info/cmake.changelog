@@ -1,3 +1,11 @@
+cmake (4.5.1+ios2) iphoneos-arm64-rootless; urgency=medium
+
+  * On iOS, uname -m is the device model (iPad13,16): CMake now takes
+    that as arm64 for CMAKE_HOST_SYSTEM_PROCESSOR and CMAKE_SYSTEM_PROCESSOR
+    (it was iPad13,16 in every project run on the iPad).
+
+ -- Xios <root@localhost>  Thu, 03 Dec 2026 17:00:00 +0100
+
 cmake (4.5.1+ios1) iphoneos-arm64-rootless; urgency=medium
 
   * CMake 4.5.1 (was Procursus's 3.30.2), for building projects on the iPad
