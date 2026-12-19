@@ -13,11 +13,12 @@ endif
 SUBPROJECTS      += papers
 PAPERS_MAJOR_V   := 46
 PAPERS_VERSION   := 46.2
-DEB_PAPERS_V     ?= $(PAPERS_VERSION)+ios3
+DEB_PAPERS_V     ?= $(PAPERS_VERSION)+ios4
 PAPERS_BIN       := $(BUILD_WORK)/papers/.bin
-PAPERS_RUSTFLAGS := -Clink-arg=-B$(PAPERS_BIN)/ -Clink-arg=-isysroot -Clink-arg=$(TARGET_SYSROOT) -Clink-arg=-miphoneos-version-min=16.0 -L$(BUILD_BASE)$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib -Clink-arg=-rpath -Clink-arg=$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib -Clink-arg=-liosexec -Clink-arg=-framework -Clink-arg=CoreFoundation -Clink-arg=-liconv
+PAPERS_RUSTFLAGS := -Clink-arg=-B$(PAPERS_BIN)/ -Clink-arg=-isysroot -Clink-arg=$(TARGET_SYSROOT) -Clink-arg=$(PLATFORM_VERSION_MIN) -L$(BUILD_BASE)$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib -Clink-arg=-rpath -Clink-arg=$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib -Clink-arg=-liosexec -Clink-arg=-framework -Clink-arg=CoreFoundation -Clink-arg=-liconv
 
 PAPERS_ENV := \
+	$(MEMO_DEPLOYMENT) \
 	PATH="$(BUILD_TOOLS):$$PATH" \
 	PKG_CONFIG="$(BUILD_TOOLS)/aarch64-apple-ios-pkg-config" \
 	PKG_CONFIG_aarch64_apple_ios="$(BUILD_TOOLS)/aarch64-apple-ios-pkg-config" \
