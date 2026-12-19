@@ -165,35 +165,60 @@ glibtop_get_proc_argv (glibtop_proc_args *buf, pid_t pid, unsigned int max_len)
   cursor = raw + sizeof argc;
   end = raw + raw_size;
 
-  /* procargs2 starts with the executable path, followed by NUL padding and
-   * then argc NUL-terminated argument strings (argv[0] included). */
-  cursor += strnlen (cursor, (size_t) (end - cursor));
+  /* procargs2 starts with the executable path, then NUL padding, then argc
+   * NUL-terminated argument strings (argv[0] included), then the environment.
+   * An empty argument is legitimate and must be kept, or the loop would run on
+   * into the environment block and return its entries as arguments.
+   *
+   * The kernel pads the path with NULs up to the next pointer-size boundary,
+   * always at least one (measured on iOS 16.6: gtop-procargs.c). Every NUL
+   * beyond that is a leading empty argument, which cannot be told from
+   * padding any other way. */
+  size_t path_len = strnlen (cursor, (size_t) (end - cursor));
+  size_t nuls = 0;
+  size_t pad = sizeof (void *) - path_len % sizeof (void *);
+  size_t pending_empty;
+
+  cursor += path_len;
   while (cursor < end && *cursor == '\0')
-    cursor++;
+    {
+      cursor++;
+      nuls++;
+    }
+  pending_empty = nuls > pad ? nuls - pad : 0;
+  if (pending_empty > (size_t) argc)
+    pending_empty = (size_t) argc;
 
   argv = calloc ((size_t) argc + 1, sizeof *argv);
   if (!argv)
     goto out;
 
-  while (cursor < end && written < (size_t) argc)
+  while (written < (size_t) argc)
     {
-      size_t remaining = (size_t) (end - cursor);
-      size_t length = strnlen (cursor, remaining);
-      if (length == remaining)
-        break;
-      if (length == 0)
+      const char *arg = "";
+      size_t length = 0;
+
+      if (pending_empty)
+        pending_empty--;
+      else
         {
-          cursor++;
-          continue;
+          size_t remaining = (size_t) (end - cursor);
+
+          if (cursor >= end)
+            break;
+          length = strnlen (cursor, remaining);
+          if (length == remaining)
+            break;
+          arg = cursor;
+          cursor += length + 1;
         }
       if (max_len && used + length + 1 > max_len)
         break;
-      argv[written] = strdup (cursor);
+      argv[written] = strdup (arg);
       if (!argv[written])
         break;
       written++;
       used += length + 1;
-      cursor += length + 1;
     }
 
   if (buf)

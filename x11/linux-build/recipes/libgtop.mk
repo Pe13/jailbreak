@@ -9,7 +9,7 @@ endif
 
 SUBPROJECTS     += libgtop
 LIBGTOP_VERSION := 2.41.3
-DEB_LIBGTOP_V   ?= $(LIBGTOP_VERSION)+ios2
+DEB_LIBGTOP_V   ?= $(LIBGTOP_VERSION)+ios4
 
 libgtop-setup: setup
 	mkdir -p $(BUILD_WORK)/libgtop
