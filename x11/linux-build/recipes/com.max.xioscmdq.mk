@@ -12,7 +12,7 @@ endif
 # else that restriction means: no ObjC syntax, Logos or NSLog in the tweak, and no SBS* calls on the main thread.
 
 SUBPROJECTS               += com.max.xioscmdq
-DEB_COM_MAX_XIOSCMDQ_V    ?= 0.2.1
+DEB_COM_MAX_XIOSCMDQ_V    ?= 0.3.0
 COM_MAX_XIOSCMDQ_SRC      := $(XIOS_X11_DIR)/../tweaks/XiosCmdQ
 COM_MAX_XIOSCMDQ_WORK     := $(BUILD_WORK)/com.max.xioscmdq
 # Theos is assumed to be installed at $THEOS on the build host (also what bin/build.sh uses).

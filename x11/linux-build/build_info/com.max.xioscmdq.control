@@ -7,7 +7,7 @@ Author: Max Leiter <maxwell.leiter@gmail.com>
 Depends: mobilesubstrate@XIOSCMDQ_EXTRA_DEPENDS@
 Section: Tweaks
 Priority: optional
-Description: Lets Cmd+Q and Cmd+H reach the Xios desktop
+Description: Lets Cmd+Q and Cmd+H reach the Xios desktop; Cmd+Tab and Cmd+Space by setting
  SpringBoard owns Cmd+Q and Cmd+H as system key commands, so the Xios app never
  receives the key. While Xios is the displayed app, this SpringBoard tweak
  forwards the chord to it instead. Other apps keep the stock behaviour.

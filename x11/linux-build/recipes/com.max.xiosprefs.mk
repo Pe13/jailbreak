@@ -7,7 +7,7 @@ endif
 # caveat applies (AGENT_GUIDE.md section 14): on a non-macOS host the package also depends on `oldabi`.
 
 SUBPROJECTS               += com.max.xiosprefs
-DEB_COM_MAX_XIOSPREFS_V   ?= 0.1.1
+DEB_COM_MAX_XIOSPREFS_V   ?= 0.1.2
 COM_MAX_XIOSPREFS_SRC     := $(XIOS_X11_DIR)/../tweaks/XiosPrefs
 COM_MAX_XIOSPREFS_WORK    := $(BUILD_WORK)/com.max.xiosprefs
 ifeq ($(THEOS),)

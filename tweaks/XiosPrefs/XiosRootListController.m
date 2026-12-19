@@ -54,6 +54,14 @@ static NSString *const XiosPrefsSocketPath = @"/var/jb/tmp/ioscd.sock";
 - (NSMutableArray *)buildSpecifiers {
     NSMutableArray *items = [NSMutableArray array];
 
+    // Read by the XiosCmdQ SpringBoard tweak at each press, so a change applies at once.
+    PSSpecifier *keyboard = [PSSpecifier groupSpecifierWithName:@"Keyboard"];
+    [keyboard setProperty:@"While the Xios desktop is in front. On: the desktop gets Meta+Tab or Meta+Space, and the iPad app switcher or Spotlight doesn't open. Off: the iPad handles the shortcut, and the desktop doesn't react to it."
+                   forKey:PSFooterTextGroupKey];
+    [items addObject:keyboard];
+    [items addObject:[self keyboardSwitchNamed:@"Send Cmd+Tab to the Desktop" key:@"CmdTabToDesktop"]];
+    [items addObject:[self keyboardSwitchNamed:@"Send Cmd+Space to the Desktop" key:@"CmdSpaceToDesktop"]];
+
     PSSpecifier *intro = [PSSpecifier groupSpecifierWithName:@"Home Screen Apps"];
     [intro setProperty:@"Installed desktop .desktop files can be exposed as individual iPad Home Screen apps. This pane talks to ioscd; changes apply on device." forKey:PSFooterTextGroupKey];
     [items addObject:intro];
@@ -100,6 +108,21 @@ static NSString *const XiosPrefsSocketPath = @"/var/jb/tmp/ioscd.sock";
     }
 
     return items;
+}
+
+- (PSSpecifier *)keyboardSwitchNamed:(NSString *)name key:(NSString *)key {
+    PSSpecifier *spec = [PSSpecifier preferenceSpecifierNamed:name
+                                                       target:self
+                                                          set:@selector(setPreferenceValue:specifier:)
+                                                          get:@selector(readPreferenceValue:)
+                                                       detail:nil
+                                                         cell:PSSwitchCell
+                                                         edit:nil];
+    [spec setProperty:@"com.max.xios.keyboard" forKey:@"defaults"];
+    [spec setProperty:key forKey:@"key"];
+    [spec setProperty:@NO forKey:@"default"];
+    [spec setProperty:key forKey:PSIDKey];
+    return spec;
 }
 
 - (PSSpecifier *)buttonNamed:(NSString *)name identifier:(NSString *)identifier selector:(SEL)selector {

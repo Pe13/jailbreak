@@ -1,0 +1,25 @@
+com.max.xioscmdq (0.3.0) iphoneos-arm64-rootless; urgency=medium
+
+  * Cmd+Tab and Cmd+Space (-[SpringBoard _toggleSearch], Spotlight) over Xios
+    follow a setting read at each press (domain com.max.xios.keyboard, keys
+    CmdTabToDesktop and CmdSpaceToDesktop, set in Settings > Xios). On: the
+    stock action is skipped and com.max.xios.cmd-tab / cmd-space make the app
+    send Tab or Space to the desktop while Cmd is held. Off (default): the
+    stock action runs after com.max.xios.cmd-taken, on which the app masks
+    the Cmd release. Owner: Cmd+Space sometimes opened the desktop launcher.
+  * The mask notification is now com.max.xios.cmd-taken (was cmd-tab).
+
+ -- Xios <root@localhost>  Sat, 05 Dec 2026 14:30:00 +0100
+
+com.max.xioscmdq (0.2.2) iphoneos-arm64-rootless; urgency=medium
+
+  * Hook -[SBCommandTabController activateWithKeyCommand:]: while Xios is
+    displayed, post com.max.xios.cmd-tab before the stock app switcher runs,
+    so the app can mask the Cmd release that iPadOS delivers to it after the
+    Tab (the desktop otherwise sees a lone Meta tap and opens its launcher).
+    The selector was read from SpringBoard.framework on the iPad (iOS 16.6);
+    the syslog showed the Tab matched as a system key command before the Cmd
+    release reached the app on every Cmd+Tab.
+  * Earlier versions have no changelog entries.
+
+ -- Xios <root@localhost>  Sat, 05 Dec 2026 13:30:00 +0100
