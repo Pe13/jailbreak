@@ -12,10 +12,9 @@ SUBPROJECTS += attica
 ATTICA_VERSION = $(KF6_VERSION)
 DEB_ATTICA_V ?= $(ATTICA_VERSION)+ios1
 
-attica-setup: setup
+attica-setup: setup host-qttools
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),$(call KF6_URL,attica))
 	$(call EXTRACT_TAR,attica-$(KF6_VERSION).tar.xz,attica-$(KF6_VERSION),attica)
-	sed -i '/^[[:space:]]*ecm_install_po_files_as_qm(/s/^/# ios-bringup-no-linguist: /' $(BUILD_WORK)/attica/CMakeLists.txt
 	$(call QT6_WRITE_IOSEXEC_FIXUP)
 	$(call QT6_RM_SHADOW_HEADERS)
 
