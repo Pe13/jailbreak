@@ -17,7 +17,7 @@ endif
 
 SUBPROJECTS    += waybar
 WAYBAR_VERSION := 0.15.0
-DEB_WAYBAR_V   ?= $(WAYBAR_VERSION)+ios2
+DEB_WAYBAR_V   ?= $(WAYBAR_VERSION)+ios3
 
 waybar-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://github.com/Alexays/Waybar/archive/refs/tags/$(WAYBAR_VERSION).tar.gz)
@@ -34,8 +34,6 @@ waybar-setup: setup
 	needs_exe_wrapper = true\n \
 	[built-in options]\n \
 	prefix ='$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)'\n \
-	cpp_args = ['-D_DARWIN_C_SOURCE', '-Wno-error', '-stdlib=libc++', '-isysroot', '$(TARGET_SYSROOT)', '$(PLATFORM_VERSION_MIN)', '-arch', '$(MEMO_ARCH)', '-isystem$(TARGET_SYSROOT)/usr/include/c++/v1', '-isystem$(BUILD_BASE)$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/include/c++/v1', '-isystem$(BUILD_BASE)$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/include']\n \
-	cpp_link_args = ['-stdlib=libc++', '-isysroot', '$(TARGET_SYSROOT)', '$(PLATFORM_VERSION_MIN)', '-arch', '$(MEMO_ARCH)', '-L$(BUILD_BASE)$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib', '-Wl,-not_for_dyld_shared_cache', '-liosexec']\n \
 	[binaries]\n \
 	c = '$(CC)'\n \
 	cpp = '$(CXX)'\n \
@@ -46,7 +44,8 @@ waybar:
 	@echo "Using previously built waybar."
 else
 waybar: waybar-setup wayland wayland-protocols libxkbcommon gtk+3.0 gtkmm3 gtk-layer-shell libfmt
-	cd $(BUILD_WORK)/waybar/build && meson \
+	cd $(BUILD_WORK)/waybar/build && CXXFLAGS="$(CXXFLAGS) -Wno-error" \
+		meson \
 		--cross-file cross.txt \
 		--buildtype=release \
 		-Dauto_features=disabled \
