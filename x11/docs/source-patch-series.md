@@ -167,7 +167,7 @@ Remaining non-Qt procedural source edits:
   public headers. Keep those procedural unless the owning build system grows a
   stable pre-configure source seam.
 - `audio/build-audio.sh`, `repack-icon-themes.sh`, `tools/weaken-deb.sh`,
-  `recipes/relink-gtkintl.sh`, and package build scripts edit assembled
+  and package build scripts edit assembled
   `DEBIAN/control`, desktop, service, or installed-size metadata. These are
   package artifacts, not dependency source.
 - On-device GIR helpers may apply an already-owned patch stack directly and

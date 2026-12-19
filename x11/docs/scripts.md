@@ -93,7 +93,7 @@ end-to-end):
 - **In-container build scripts** (`build.sh`, `build-gtk/kwin/mutter/qt/qt-modules/
   xwayland.sh`, `build-audio.sh`, legacy `build-bun.sh`, `build-cogl-smoke.sh`,
   `build-gjs-manual.sh`, `build-qt-wayland-gl-smoke.sh`,
-  `packages/xios-fhs/build-hwbridge.sh`, `recipes/relink-gtkintl.sh`,
+  `packages/xios-fhs/build-hwbridge.sh`,
   `wayland/build-session-stubs.sh`, `wayland/build-xios-glue.sh`, ...): their
   `ldid`/`dpkg-deb` run *inside* the container, where `x11/lib` is not mounted, so
   `xlib.sh` cannot be sourced. Their `docker run` mounts would each need

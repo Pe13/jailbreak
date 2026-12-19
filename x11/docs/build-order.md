@@ -68,8 +68,6 @@ the warm GTK volume, made so long-running tracks don't race the active GNOME age
 
 ## Post-build closure passes (host side, after any batch)
 
-- `recipes/relink-gtkintl.sh /out`: idempotent intl relink (already chained in the GNOME
-  drivers).
 - `tools/weaken-deb.sh` (+ `tools/macho-weaken.py`): flip dead X11/xcb `LC_LOAD_DYLIB`
   entries to weak. For libmutter this is now part of `mutter-package`
   (`recipes/mutter.mk`); the standalone script is for other debs.

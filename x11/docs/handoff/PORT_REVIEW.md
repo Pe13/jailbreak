@@ -107,8 +107,9 @@ version, what changed, and how to test it.
   0004). foot-compat.h moved into patch 0005. Test: `foot --server`, then `footclient`.
   - `build_info/foot-compat.h` is now unused, but deleting a tracked file was blocked, so the
     owner should delete it.
-- swaybg 1.2.2+ios2 (S1): built with gdk-pixbuf, so JPEG wallpapers load. Test with
-  `swaybg -i photo.jpg` and with a PNG.
+- swaybg 1.2.2+ios2 (S1): built with gdk-pixbuf, so JPEG wallpapers load. Tested
+  2026-12-19 in a niri session: PNG, JPEG and a JPEG with an orientation tag all draw
+  correctly; a broken file logs an error and leaves swaybg running.
 - nautilus 46.4+ios2 (S2): a new document made from a template now gets the current time
   instead of the template's (patch 0001). Test: New Document from a template, then check its
   mtime.
@@ -611,7 +612,7 @@ there is no bump. `build_info/grim-compat.h` is now unused (see question 9).
        - boost-games: wordexp in libs/process is avoided by the recipe; could use xios-wordexp.
      - Tracked files that become unused, for the owner to delete (agents can't):
        `ports/grim/patches/0002-darwin-wordexp-compat-header.patch` and
-       `ports/fuzzel/patches/0003-darwin-uchar-threads.patch` (both out of their series now),
+       `ports/fuzzel/patches/0003-darwin-uchar-threads.patch` (both out of their series; both deleted, the grim one on 2026-12-19),
        plus `linux-build/build_info/grim-compat.h` and `fuzzel-compat.h` (already in 36).
        `linux-build/recipes/xios-semaphore.h` stays until foot has moved.
   6. 39: rpaths in the crispy-doom, openttd and wesnoth wrappers. The SDL2_mixer rpath order
@@ -760,7 +761,7 @@ Details are in each batch file.
    - `x11/linux-build/recipes/powerdevil-xiosbacklight.cpp` and `x11/linux-build/recipes/powerdevil-xiosbacklight.h`, the pre-6.7 variant. `powerdevil-ios-fixes.sh` no longer uses them (2026-12-06).
    - `x11/ports/transmission/patches/0002-ios-avoid-foundation-utf8-helper.patch` (question 33). It is already out of `series`; transmission +ios2 is built after the deletion.
    - `x11/ports/sdl2/patches/0007-xios-use-platform-display-ext.patch` and `x11/ports/sdl3/patches/0007-xios-use-platform-display-ext.patch` (question 38). They are already out of `series`; xios-sdl2 +ios5 and libsdl3-0 +ios4 are built after the deletion.
-   - `x11/linux-build/recipes/relink-gtkintl.sh` and `x11/linux-build/recipes/ensure-gtkintl-build-shim.sh` (question 42). Only the retired `x11/linux-build/build-*.sh` scripts call them.
+   - `x11/linux-build/recipes/relink-gtkintl.sh` and `x11/linux-build/recipes/ensure-gtkintl-build-shim.sh` (question 42). Deleted 2026-12-19. The retired `x11/linux-build/build-*.sh` scripts weren't the only callers: `ki18n.mk` ran `relink-gtkintl.sh` too, where it changed nothing (the recipe links libgtkintl itself). ki18n +ios2 drops the call.
    - `x11/linux-build/recipes/kactivitymanagerd-ios-fixes.sh` (O12): kactivitymanagerd +ios2 no longer runs it.
    - `x11/ports/mesa/` (the whole directory; question 40). Its only patch is never applied, because Procursus's `mesa.mk` has no DO_PATCH. Two of its four hunks repeat that recipe's own seds, and mesa builds without the other two.
    - Optional: `x11/linux-build/build_info/gnome-session.changelog`, if gnome-session keeps no changelog of its own.
@@ -821,7 +822,7 @@ Details are in each batch file.
 76. (26 follow-up) The GNOME launcher deletes the session's config and data folders (`rm -rf`) at every start, so the local calendar, among other things, is wiped each time GNOME starts. This was read in the script, not tested across a restart. Point those folders at persistent ones under `/var/jb/var/mobile`, after finding out why the launcher wipes them? Recommended: yes.
 77. Files to delete, second batch (tracked files; paths from the repository root):
    - `x11/ports/gnome-shell/patches-eds/` (the whole folder): the EDS flavor is now `x11/ports/gnome-shell/patches/0001-ios-source-port.patch` (gnome-shell +ios5).
-   - `x11/ports/btop/patches/0001-ios-libcxx15-no-expected-no-ranges-to.patch` (question 32): btop +ios6 is built without it; its sensor hunks moved to `0001-ios-sensors-guard-undefined-macos-min.patch`.
+   - `x11/ports/btop/patches/0001-ios-libcxx15-no-expected-no-ranges-to.patch` (question 32): btop +ios6 is built without it; its sensor hunks moved to `0001-ios-sensors-guard-undefined-macos-min.patch`. Deleted 2026-12-19; a rebuild gives the same files as the released deb.
    - Stale, optional: the `WITH_EDS` handling in `x11/linux-build/build-shell.sh` (retired Docker-era script) and the `patches-eds` entry in `x11/linux-build/tools/target-literal-baseline.json`.
 78. (30 follow-up) okular 26.08.1+ios3 registers on the session bus, but `--unique` reuses a window only if the running instance was also started with `--unique`. The `/var/jb/usr/bin/okular` wrapper doesn't pass it, so every open from the file manager starts a new window. Add `--unique` to the wrapper (okular +ios4)? Recommended: yes, if you want one okular window.
 79. (32 follow-up) `btop.mk` is read before `cxx-modern-libcxx.mk` (alphabetical order), so `$(WEBKIT_LIBCXX_DIR)` is still empty when btop's prerequisites are read. The btop agent added a phony `webkit-libcxx` target in `cxx-modern-libcxx.mk`, which btop now depends on. The alternatives are a literal path in `btop.mk`, or moving the variables to a file read before all recipes. Keep the phony target? Recommended: keep it; it also works for future consumers whose names sort before "cxx".
