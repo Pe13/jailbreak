@@ -146,6 +146,20 @@ launch_env() {  # launch_env <app>: run xios_session_app, print the client's env
     printf 'DISPLAY=:7x\n' >"$kde_rt/xios-x11.env"
     env_out="$(launch_env xterm)"
     printf '%s\n' "$env_out" | grep -q '^DISPLAY=' && fail "KDE: malformed display accepted"
+
+    # --- niri: apps go to niri's own socket and bus, not to the iosc under it ---
+    niri_rt="$(xs_niri_runtime_dir)"
+    mkdir -p "$niri_rt"
+    printf 'niri\n' >"$XS_ACTIVE"
+    xios_session_app xterm >/dev/null 2>&1 && fail "niri: app launched before niri was up"
+    printf 'wayland-1\n' >"$niri_rt/niri-wayland-display"
+    printf 'unix:path=/niri-bus\n' >"$niri_rt/niri-session-bus"
+    listen "$niri_rt/wayland-1"
+    env_out="$(launch_env xterm)"
+    for want in "XDG_RUNTIME_DIR=$niri_rt" WAYLAND_DISPLAY=wayland-1 XDG_CURRENT_DESKTOP=niri \
+        DBUS_SESSION_BUS_ADDRESS=unix:path=/niri-bus "PULSE_SERVER=unix:$niri_rt/pulse/native"; do
+        printf '%s\n' "$env_out" | grep -qxF "$want" || fail "niri: app does not get $want"
+    done
     exit 0
 ) || exit 1
 

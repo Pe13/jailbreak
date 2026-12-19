@@ -1818,6 +1818,9 @@ xios_session_app() {
             compositor_sock="$XS_TMP/xios-run${XS_SLOT:+-$XS_SLOT}/$XS_WAYLAND_NAME" ;;
         kde|kde-desktop|kde-nano|kde-mobile|plasma|plasma-desktop|plasma-nano|plasma-mobile)
             compositor_sock="$(xs_kde_runtime_dir)/$XS_KWIN_SOCKET" ;;
+        niri)
+            # niri picks its own socket name and run-niri-session.sh records it.
+            compositor_sock="$(xs_niri_runtime_dir)/$(cat "$(xs_niri_runtime_dir)/niri-wayland-display" 2>/dev/null || echo not-up)" ;;
     esac
     if [ ! -S "$compositor_sock" ]; then
         xs_log "ERROR: no compositor running (no $compositor_sock). Pick iosc/mutter/gnome first."
@@ -1921,6 +1924,22 @@ xios_session_app() {
                     addr="$(cat "$kde_bus_file" 2>/dev/null || true)"
                     [ -n "$addr" ] && dbus_addr=(DBUS_SESSION_BUS_ADDRESS="$addr" DBUS_SYSTEM_BUS_ADDRESS="$addr")
                 fi
+            fi
+            ;;
+        niri)
+            # niri's own environment for its clients (run-niri-session.sh).
+            app_runtime="$(xs_niri_runtime_dir)"
+            app_wayland="${compositor_sock##*/}"
+            app_env=(
+                XDG_CURRENT_DESKTOP=niri
+                XDG_SESSION_TYPE=wayland
+                XDG_DATA_DIRS="$XS_PREFIX/share"
+                XDG_CONFIG_DIRS="$XS_JB/etc/xdg:$XS_PREFIX/etc/xdg"
+                PULSE_SERVER="unix:$app_runtime/pulse/native"
+            )
+            if [ -s "$app_runtime/niri-session-bus" ]; then
+                addr="$(cat "$app_runtime/niri-session-bus" 2>/dev/null || true)"
+                [ -n "$addr" ] && dbus_addr=(DBUS_SESSION_BUS_ADDRESS="$addr" DBUS_SYSTEM_BUS_ADDRESS="$addr")
             fi
             ;;
     esac

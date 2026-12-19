@@ -1,3 +1,10 @@
+xios-session (1.0.86-58) iphoneos-arm64-rootless; urgency=medium
+
+  * Apps opened from the Xios app in a niri desktop start inside niri, on its
+    message bus and audio server. They started on the compositor under it.
+
+ -- Xios <root@localhost>  Sat, 19 Dec 2026 20:08:08 +0100
+
 xios-session (1.0.86-57) iphoneos-arm64-rootless; urgency=medium
 
   * New xios-background-fps: prints or sets how often a desktop redraws while
