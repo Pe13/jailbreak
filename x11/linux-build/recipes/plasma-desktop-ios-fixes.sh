@@ -25,9 +25,6 @@ for old, new in [
     ("find_package(KRunnerAppDBusInterface CONFIG REQUIRED)", "find_package(KRunnerAppDBusInterface CONFIG)"),
     ("find_package(KSMServerDBusInterface CONFIG REQUIRED)", "find_package(KSMServerDBusInterface CONFIG)"),
     ("find_package(KSysGuard CONFIG REQUIRED)", "find_package(KSysGuard CONFIG)"),
-    ("TYPE REQUIRED)\n    PURPOSE \"Collection of Wayland protocols", "TYPE REQUIRED)\n    PURPOSE \"Collection of Wayland protocols"),
-    ("find_package(Canberra)", "find_package(Canberra)"),
-    ("find_package(ICU COMPONENTS i18n uc)", "find_package(ICU COMPONENTS i18n uc)"),
 ]:
     text = text.replace(old, new)
 
@@ -189,36 +186,6 @@ elif "KX11Extras::mapViewport()" in text and "#if HAVE_X11\n        if (KWindowS
 windowmodel.write_text(text)
 PY
 
-python3 - "$src/applets/kicker/main.qml" <<'PY'
-import sys
-from xios_fixlib import Path, todo
-
-path = Path(sys.argv[1])
-text = path.read_text()
-text = text.replace(
-    """    onSystemFavoritesChanged: {
-        systemFavorites.favorites = Plasmoid.configuration.favoriteSystemActions;
-    }
-""",
-    """    onSystemFavoritesChanged: {
-        if (systemFavorites) {
-            systemFavorites.favorites = Plasmoid.configuration.favoriteSystemActions;
-        }
-    }
-""",
-)
-path.write_text(text)
-PY
-
-python3 - "$src/applets/kicker/RunnerResultsList.qml" <<'PY'
-import sys
-from xios_fixlib import Path, todo
-
-path = Path(sys.argv[1])
-text = path.read_text()
-path.write_text(text)
-PY
-
 python3 - "$src" <<'PY'
 import re
 import sys
@@ -246,54 +213,6 @@ replace_default(kickoff, "favorites", favorite_apps)
 replace_default(kickoff, "systemApplications", system_applications)
 PY
 
-python3 - "$src/containments/desktop/CMakeLists.txt" <<'PY'
-import re
-import sys
-from xios_fixlib import Path, todo
-
-path = Path(sys.argv[1])
-text = path.read_text()
-text = re.sub(r"^[ \t]*add_subdirectory\(plugins\)", "add_subdirectory(plugins)", text, flags=re.M)
-path.write_text(text)
-PY
-
-python3 - "$src/containments/desktop/plugins/CMakeLists.txt" <<'PY'
-import re
-import sys
-from xios_fixlib import Path, todo
-
-path = Path(sys.argv[1])
-text = path.read_text()
-text = re.sub(r"^[ \t]*add_subdirectory\(folder\)", "add_subdirectory(folder)", text, flags=re.M)
-path.write_text(text)
-PY
-
-python3 - "$src/containments/desktop/package/contents/ui/main.qml" <<'PY'
-import sys
-from xios_fixlib import Path, todo
-
-path = Path(sys.argv[1])
-text = path.read_text()
-old = """        Layout.minimumWidth: preferredWidth(!isPopup)
-        Layout.minimumHeight: preferredHeight(!isPopup)
-
-        Layout.preferredWidth: preferredWidth(false)
-        Layout.preferredHeight: preferredHeight(false)
-"""
-new = """        // On iOS/QtWayland the desktop containment is anchored to the screen,
-        // not managed by a Qt Quick Layout. Omit the attached layout hints
-        // here; on iOS they feed a startup binding loop in QQuickLayoutAttached
-        // before the real folder containment can finish loading.
-"""
-if old not in text:
-    # Plasma 6.7 sets the Layout bindings from Qt.callLater itself, which is what this hunk emulated.
-    if "not managed by a Qt Quick Layout. Omit the attached layout hints" not in text and "Layout bindings need to be set delayed" not in text:
-        todo("desktop containment layout block not found")
-else:
-    text = text.replace(old, new)
-path.write_text(text)
-PY
-
 python3 - "$src/imports/activitymanager/switcherbackend.cpp" <<'PY'
 import sys
 from xios_fixlib import Path, todo
@@ -308,7 +227,6 @@ text = text.replace("#include <xwindowtasksmodel.h>\n", "#if HAVE_X11\n#include 
 path.write_text(text)
 PY
 
-sed -i '/^[[:space:]]*ecm_install_po_files_as_qm(/s/^/# ios-bringup-no-linguist: /' "$src/CMakeLists.txt"
 
 # kcms/CMakeLists.txt below is a hand-picked subset. Upstream's own guards
 # already drop mouse/touchpad/baloo/gamecontroller, and would drop keyboard, which is listed by hand below; additionally:

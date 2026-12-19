@@ -4,9 +4,9 @@ endif
 
 SUBPROJECTS += plasma-desktop
 PLASMADESKTOP_VERSION = $(PLASMA_VERSION)
-DEB_PLASMADESKTOP_V ?= $(PLASMADESKTOP_VERSION)+ios16
+DEB_PLASMADESKTOP_V ?= $(PLASMADESKTOP_VERSION)+ios17
 
-plasma-desktop-setup: setup
+plasma-desktop-setup: setup host-qttools
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),$(call PLASMA_URL,plasma-desktop))
 	$(call EXTRACT_TAR,plasma-desktop-$(PLASMA_VERSION).tar.xz,plasma-desktop-$(PLASMA_VERSION),plasma-desktop)
 	bash $(BUILD_FIXES)/plasma-desktop-ios-fixes.sh $(BUILD_WORK)/plasma-desktop

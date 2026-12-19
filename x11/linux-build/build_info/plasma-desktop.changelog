@@ -1,0 +1,10 @@
+plasma-desktop (6.7.5+ios17) iphoneos-arm64-rootless; urgency=medium
+
+  * The package no longer ships /var/jb/var/root/Desktop. plasmashell runs as
+    mobile, and the session creates /var/jb/var/mobile/Desktop itself.
+  * The package-time fix script stops with an error when the desktop
+    containment's QML is missing, instead of skipping the desktop:/ default.
+  * Fix scripts: dead edits removed (no change to the built files).
+  * Earlier versions have no changelog entries.
+
+ -- Xios <root@localhost>  Sat, 05 Dec 2026 19:00:00 +0100

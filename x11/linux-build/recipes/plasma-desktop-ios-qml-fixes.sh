@@ -7,36 +7,14 @@ jb="$root/var/jb"
 plasmoid="$jb/usr/share/plasma/plasmoids/org.kde.desktopcontainment"
 qml="$plasmoid/contents/ui/main.qml"
 
-[ -f "$qml" ] || exit 0
-
-python3 - "$qml" <<'PY'
-import sys
-from pathlib import Path
-
-path = Path(sys.argv[1])
-text = path.read_text()
-old = """        Layout.minimumWidth: preferredWidth(!isPopup)
-        Layout.minimumHeight: preferredHeight(!isPopup)
-
-        Layout.preferredWidth: preferredWidth(false)
-        Layout.preferredHeight: preferredHeight(false)
-"""
-new = """        // On iOS/QtWayland the desktop containment is anchored to the screen,
-        // not managed by a Qt Quick Layout. Omit the attached layout hints
-        // here; on iOS they feed a startup binding loop in QQuickLayoutAttached
-        // before the real folder containment can finish loading.
-"""
-if old in text:
-    path.write_text(text.replace(old, new))
-elif "not managed by a Qt Quick Layout. Omit the attached layout hints" not in text and "Layout bindings need to be set delayed" not in text:
-    raise SystemExit(f"desktop containment layout block not found in {path}")
-PY
+[ -f "$qml" ] || { echo "plasma-desktop-ios-qml-fixes: $qml missing; the desktop containment moved?" >&2; exit 1; }
 
 # The folder view defaults to desktop:/, which needs plasma-workspace's kio_desktop worker. That worker is
 # compiled out on iOS (plasma-workspace-ios-fixes.sh), so every fresh desktop showed "Unknown protocol
 # 'desktop'". Default to the plain Desktop folder under the session's $HOME instead (run-kde-plasma.sh runs
-# plasmashell with HOME=<prefix>/var/root; FolderModel expands the leading ~). The directory ships in the
-# package so the folder view finds it on first start.
+# plasmashell as mobile with HOME=<prefix>/var/mobile and creates ~/Desktop before it starts; FolderModel
+# expands the leading ~). Until +ios17 the package shipped <prefix>/var/root/Desktop, from when the session ran
+# as root.
 python3 - "$plasmoid" <<'PY'
 import sys
 from pathlib import Path
@@ -61,4 +39,3 @@ for rel, needle in targets.items():
         raise SystemExit(f"unpatched {OLD} left in {path}")
     path.write_text(text)
 PY
-mkdir -p "$jb/var/root/Desktop"
