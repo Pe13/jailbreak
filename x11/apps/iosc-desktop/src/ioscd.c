@@ -18,6 +18,10 @@
  *         from any other peer, a desktop-file id (the .desktop basename without
  *         ".desktop"), run from that trusted entry's argv. An id that does not
  *         resolve -> ERR unknown app <id>.
+ *     OPEN_URL\t<url>\t<slot>\n          -> OPENING\n | ERR <msg>\n
+ *         Opens a web or mail link with the desktop's default app, by running
+ *         `gio open <url>` the way the "app" preset runs an app in that slot.
+ *         OPENING means it was handed to xios-session, not that a window is up.
  *     APPS_LIST\n                         -> TSV app list + APPS_END\t<status>\n
  *     PRESETS\n                          -> one installed desktop preset per line
  *                                            + PRESETS_END\t<status>\n | ERR <msg>\n
@@ -2442,6 +2446,78 @@ static void handle_launch_request(int fd, const char *verb, char *payload,
     reply(fd, "LAUNCHED\n");
 }
 
+/* http, https and mailto only, in the characters RFC 3986 allows in a URL (the
+ * sender percent-encodes the rest). So it cannot be taken for an option, and
+ * holds no space, control character, double quote, backslash or backtick. */
+static int url_is_openable(const char *url)
+{
+    static const char *const schemes[] = { "http://", "https://", "mailto:" };
+    size_t len = strlen(url);
+    if (len > 2048) return 0;
+    if (strspn(url, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
+                    "-._~:/?#[]@!$&'()*+,;=%") != len) return 0;
+    for (size_t i = 0; i < sizeof(schemes) / sizeof(schemes[0]); i++) {
+        size_t n = strlen(schemes[i]);
+        if (strncasecmp(url, schemes[i], n) == 0 && url[n]) return 1;
+    }
+    return 0;
+}
+
+/* A slot name as xios-session keeps it unchanged (its XS_SLOT filter). */
+static int slot_name_ok(const char *slot)
+{
+    size_t len = strlen(slot);
+    return len <= 48 && *slot != '-' &&
+        strspn(slot, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_.-") == len;
+}
+
+static void handle_open_url_request(int fd, char *payload, const struct peer_info *peer)
+{
+    char gio[PATH_MAX], cmd[XIOS_DESKTOP_ARG_STORAGE];
+    char *rest = payload;
+    rest[strcspn(rest, "\r\n")] = 0;
+    char *url = take_tab_field(&rest);
+    char *slot = rest ? rest : "";
+
+    if (!peer_can_launch(peer)) {
+        reply(fd, "ERR unauthorized peer\n");
+        return;
+    }
+    if (!url_is_openable(url)) {
+        reply(fd, "ERR only http, https and mailto links can be opened\n");
+        return;
+    }
+    if (!slot_name_ok(slot)) {
+        reply(fd, "ERR malformed\n");
+        return;
+    }
+    prefixed_path(gio, sizeof(gio), "/usr/bin/gio");
+    if (access(gio, X_OK) != 0) {
+        reply(fd, "ERR gio is not installed: install libglib2.0-bin\n");
+        return;
+    }
+    if (access(g_xios_session_bin, R_OK) != 0) {
+        reply(fd, "ERR xios-session is not installed\n");
+        return;
+    }
+    if (!*slot && !classic_compositor_socket_live()) {
+        reply(fd, "ERR no desktop is running\n");
+        return;
+    }
+    char *argv[] = { gio, "open", url, NULL };
+    if (!xios_desktop_argv_shell_text(argv, cmd, sizeof(cmd))) {
+        reply(fd, "ERR the link is too long\n");
+        return;
+    }
+    pid_t pid = launch_session_request("app", cmd, "", "", "", slot);
+    if (pid <= 0) {
+        reply(fd, "ERR session start failed\n");
+        return;
+    }
+    fprintf(stderr, "ioscd: open-url slot=%s pid=%d\n", *slot ? slot : "(none)", (int)pid);
+    reply(fd, "OPENING\n");
+}
+
 static void sanitized_copy(char *dst, size_t dst_len, const char *src)
 {
     size_t i;
@@ -2546,6 +2622,10 @@ static void handle_conn(int fd)
     }
     if (strcmp(verb, "A11Y_STATE") == 0) {
         handle_a11y_state(fd, t1 + 1);
+        return;
+    }
+    if (strcmp(verb, "OPEN_URL") == 0) {
+        handle_open_url_request(fd, t1 + 1, &peer);
         return;
     }
 

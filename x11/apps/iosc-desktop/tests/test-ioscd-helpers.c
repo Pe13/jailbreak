@@ -27,6 +27,9 @@
  *   5. The accessibility helper starts as the bus owner: mobile on ioscd's bus
  *      (a root client is refused by that bus), root on a root-owned bus; its
  *      logs, socket and at-spi directories are reachable by mobile.
+ *   6. OPEN_URL hands xios-session one `gio open` command in the named slot, the
+ *      link as a single shell word, and refuses other schemes, characters a URL
+ *      cannot hold, bad slot names and a missing gio.
  *
  * As in test-ioscd-fds.c, "mobile" is the current user.
  */
@@ -556,6 +559,67 @@ static void test_presets(const char *session_src_dir)
     unlink(seen);
 }
 
+static void test_open_url(void)
+{
+    char sock[200], log[200], script[200], gio[200], out[200], body[512], buf[4096], want[512];
+    snprintf(sock, sizeof(sock), "%s/ioscd.sock", t_tmp);
+    snprintf(log, sizeof(log), "%s/ioscd.log", t_root);
+    snprintf(script, sizeof(script), "%s/usr/local/bin/xios-session", t_jb);
+    snprintf(gio, sizeof(gio), "%s/usr/bin/gio", t_jb);
+    snprintf(out, sizeof(out), "%s/open-url.out", t_root);
+    /* What xios-session does with the command: one more shell parses it. */
+    snprintf(body, sizeof(body),
+             "eval \"set -- $1 $2\"\n"
+             "{ printf '%%s|' \"$XIOS_SESSION_SLOT\" \"$#\" \"$@\"; echo; } >%s\n", out);
+    write_script(script, body);
+
+    pid_t daemon = start_daemon(log);
+    request(sock, "OPEN_URL\thttps://a.example/\ts1\n", buf, sizeof(buf));
+    assert(strcmp(buf, "ERR gio is not installed: install libglib2.0-bin\n") == 0);
+    write_script(gio, "exit 0\n");
+
+    static const char *const bad[] = {
+        "file:///etc/passwd", "javascript:alert(1)", "--help", "", "https://", "mailto:",
+        "https://a.example/a b", "https://a.example/`id`", "https://a.example/\"x",
+        "https://a.example/\\x", "https://a.example/\xc3\xa8",
+    };
+    for (size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
+        snprintf(body, sizeof(body), "OPEN_URL\t%s\ts1\n", bad[i]);
+        request(sock, body, buf, sizeof(buf));
+        assert(strcmp(buf, "ERR only http, https and mailto links can be opened\n") == 0);
+    }
+    request(sock, "OPEN_URL\thttps://a.example/\ts 1\n", buf, sizeof(buf));
+    assert(strcmp(buf, "ERR malformed\n") == 0);
+    request(sock, "OPEN_URL\thttps://a.example/\ts1\tx\n", buf, sizeof(buf));
+    assert(strcmp(buf, "ERR malformed\n") == 0);
+    request(sock, "OPEN_URL\thttps://a.example/\t\n", buf, sizeof(buf));
+    assert(strcmp(buf, "ERR no desktop is running\n") == 0);
+    assert(access(out, F_OK) != 0);
+
+    static const char *const good[] = {
+        "https://a.example/p?q=1&r=$(id);x=*#f", "HTTP://a.example/it's", "mailto:a@b.example?subject=x%20y",
+    };
+    for (size_t i = 0; i < sizeof(good) / sizeof(good[0]); i++) {
+        unlink(out);
+        snprintf(body, sizeof(body), "OPEN_URL\t%s\ts1\n", good[i]);
+        request(sock, body, buf, sizeof(buf));
+        assert(strcmp(buf, "OPENING\n") == 0);
+        buf[0] = 0;
+        for (int n = 0; n < 200 && !strchr(buf, '\n'); n++) {
+            usleep(20 * 1000);
+            slurp(out, buf, sizeof(buf));
+        }
+        snprintf(want, sizeof(want), "s1|4|app|%s|open|%s|\n", gio, good[i]);
+        assert(strcmp(buf, want) == 0);
+    }
+    puts("ioscd-helpers: OPEN_URL passes a link as one word and refuses the rest");
+
+    stop_daemon(daemon, sock);
+    unlink(script);
+    unlink(gio);
+    unlink(log);
+}
+
 static void a11y_stub_run(const char *busdir, char *out, size_t len)
 {
     char log[256];
@@ -791,6 +855,7 @@ int main(int argc, char **argv)
     test_helpers(self);
     test_missing_session();
     test_presets(SESSION_SRC_DIR);
+    test_open_url();
     test_a11y();
     test_x11(self);
 
