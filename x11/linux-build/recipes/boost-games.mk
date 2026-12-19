@@ -8,7 +8,7 @@ endif
 
 SUBPROJECTS              += boost-games
 BOOST_GAMES_VERSION       := 1.90.0
-DEB_BOOST_GAMES_V        ?= $(BOOST_GAMES_VERSION)+ios1
+DEB_BOOST_GAMES_V        ?= $(BOOST_GAMES_VERSION)+ios2
 
 boost-games-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://github.com/boostorg/boost/releases/download/boost-$(BOOST_GAMES_VERSION)/boost-$(BOOST_GAMES_VERSION)-cmake.tar.xz)
@@ -44,6 +44,7 @@ else
 boost-games: boost-games-setup icu4c xz zlib zstd
 	cd $(BUILD_WORK)/boost-games/build && cmake .. -G Ninja \
 		$(DEFAULT_CMAKE_FLAGS) \
+		-DCMAKE_ASM_FLAGS="$(ASFLAGS)" \
 		-DCMAKE_BUILD_TYPE=Release \
 		-DCMAKE_INSTALL_PREFIX=$(MEMO_PREFIX)$(MEMO_SUB_PREFIX) \
 		-DBUILD_SHARED_LIBS=ON \
