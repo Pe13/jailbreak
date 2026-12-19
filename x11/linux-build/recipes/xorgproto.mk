@@ -15,7 +15,7 @@ endif
 
 SUBPROJECTS       += xorgproto
 XORGPROTO_VERSION := 2024.1
-DEB_XORGPROTO_V   ?= $(XORGPROTO_VERSION)+ios1
+DEB_XORGPROTO_V   ?= $(XORGPROTO_VERSION)+ios2
 
 xorgproto-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://xorg.freedesktop.org/archive/individual/proto/xorgproto-$(XORGPROTO_VERSION).tar.xz)
@@ -37,6 +37,10 @@ endif
 xorgproto-package: xorgproto-stage
 	rm -rf $(BUILD_DIST)/x11proto-dev
 	cp -a $(BUILD_STAGE)/xorgproto $(BUILD_DIST)/x11proto-dev
+	# --enable-legacy also installs kbproto's old XKBgeom.h, which libX11 1.8 ships
+	# itself (newer): libx11-dev could not be installed next to it. Debian's
+	# x11proto-dev leaves it to libx11-dev too.
+	rm -f $(BUILD_DIST)/x11proto-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/include/X11/extensions/XKBgeom.h
 	$(call PACK,x11proto-dev,DEB_XORGPROTO_V)
 	rm -rf $(BUILD_DIST)/x11proto-dev
 
