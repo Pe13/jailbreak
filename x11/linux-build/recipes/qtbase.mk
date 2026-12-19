@@ -17,8 +17,7 @@ endif
 #     QPA stays offscreen so non-Wayland tools don't accidentally require a compositor.
 #
 # Cross-building qtbase needs moc/rcc/uic/syncqt from a host Qt of the IDENTICAL version via
-# QT_HOST_PATH. Target is 6.6.3, which no Debian release ships, so build-qt.sh bootstraps a
-# native host qtbase 6.6.3 into build_tools/ once, persisted in the volume.
+# QT_HOST_PATH: qt6-common.mk's host-qtbase rule builds it once into build_tools/host-qt-<version>.
 
 SUBPROJECTS    += qtbase
 QTBASE_VERSION := 6.10.3
@@ -30,10 +29,10 @@ QT_MINOR       := 6.10
 # (qprintdialog_unix.cpp needs CUPS, qprintdialog_mac.mm needs AppKit), so the feature turns
 # on but links dead — force printdialog + printpreviewdialog OFF. kxmlgui only wants the
 # module for QPrinter, not the picker UI.
-DEB_QTBASE_V   ?= $(QTBASE_VERSION)-2+ios6
+DEB_QTBASE_V   ?= $(QTBASE_VERSION)-2+ios9
 QTBASE_NINJA_JOBS ?= 12
 
-# Host Qt (QT_HOST_PATH) — built by build-qt.sh stage 1 from the same source tarball.
+# Host Qt (QT_HOST_PATH) — built by qt6-common.mk's host-qtbase rule from the same source tarball.
 QT_HOST_PATH      := $(BUILD_TOOLS)/host-qt-$(QTBASE_VERSION)
 QT_HOST_CMAKE_DIR := $(QT_HOST_PATH)/lib/cmake
 
@@ -67,6 +66,7 @@ qtbase-setup: setup
 	#    which is the correct iOS framework set. `MACOS([^X])` spares MACOSX/NOT MACOS/UIKIT.
 	find $(BUILD_WORK)/qtbase/src -name CMakeLists.txt -exec \
 		sed -i -E 's/CONDITION MACOS([^X])/CONDITION MACOS AND FALSE\1/g; s/CONDITION MACOS$$/CONDITION MACOS AND FALSE/' {} +
+	grep -q 'CONDITION MACOS AND FALSE' $(BUILD_WORK)/qtbase/src/corelib/CMakeLists.txt
 	# 3) build_base's staged stdlib.h/unistd.h force-include libiosexec.h, whose `#define system
 	#    ie_system` mangles C++ members named system() (QRandomGenerator64::system, QLocale::system).
 	#    Force-include this fixup in every C++/ObjC++ TU (see CMAKE_(OBJ)CXX_FLAGS below): C TUs keep
@@ -107,8 +107,6 @@ qtbase-setup: setup
 			'    SOURCES io/qfilesystemwatcher_kqueue.cpp io/qfilesystemwatcher_kqueue_p.h' \
 			')' >> $(BUILD_WORK)/qtbase/src/corelib/CMakeLists.txt ; \
 	fi
-	sed -i 's|SOURCES text/qcollator_macx.cpp io/qfilesystemwatcher_kqueue|SOURCES text/qcollator_posix.cpp io/qfilesystemwatcher_kqueue|' \
-		$(BUILD_WORK)/qtbase/src/corelib/CMakeLists.txt
 	# 6) FEATURE_fontconfig resolves, but src/gui gates the actual implementation
 	#    (qfontconfigdatabase.cpp + the qgenericunixfontdatabase_p.h header sync) behind
 	#    UNIX AND NOT APPLE, so the feature is advertised with nothing behind it and the minimal
@@ -117,6 +115,7 @@ qtbase-setup: setup
 	sed -i -e 's/CONDITION UNIX AND NOT APPLE$$/CONDITION UNIX/' \
 		-e 's/CONDITION QT_FEATURE_fontconfig AND QT_FEATURE_freetype AND UNIX AND NOT APPLE$$/CONDITION QT_FEATURE_fontconfig AND QT_FEATURE_freetype AND UNIX/' \
 		$(BUILD_WORK)/qtbase/src/gui/CMakeLists.txt
+	grep -q 'CONDITION QT_FEATURE_fontconfig AND QT_FEATURE_freetype AND UNIX$$' $(BUILD_WORK)/qtbase/src/gui/CMakeLists.txt
 	# 7) xkbcommon on a headless (X11-off) build hits two problems: Qt gates
 	#    qt_find_package(XKB) behind `X11_SUPPORTED`, which is false here (no xcb); and the stock
 	#    FindXKB is pkg-config-only, but Qt's pkg_config feature is OFF cross, so even un-gated it
@@ -125,6 +124,7 @@ qtbase-setup: setup
 	#    xcb/xkbcommon-x11 blocks gated. NOTE the make-escaped $$1 — a bare $1 is eaten by make.
 	perl -0pi -e 's{if\(\(X11_SUPPORTED\) OR QT_FIND_ALL_PACKAGES_ALWAYS\)\n(\s*qt_find_package\(XKB [0-9.]+ [^\n]*PROVIDED_TARGETS XKB::XKB[^\n]*\n)\s*endif\(\)}{if(TRUE)  # xios: xkbcommon without X11\n$$1endif()}g' \
 		$(BUILD_WORK)/qtbase/src/gui/configure.cmake
+	grep -q 'xios: xkbcommon without X11' $(BUILD_WORK)/qtbase/src/gui/configure.cmake
 	printf '%s\n' \
 		'if(NOT TARGET XKB::XKB)' \
 		'  add_library(XKB::XKB UNKNOWN IMPORTED)' \
@@ -148,13 +148,16 @@ qtbase-setup: setup
 		'    "$(QT_SYSROOT)/include/at-spi-2.0;$(QT_SYSROOT)/include/dbus-1.0;$(QT_SYSROOT)/lib/dbus-1.0/include;$(QT_SYSROOT)/include/glib-2.0;$(QT_SYSROOT)/lib/glib-2.0/include;$(QT_SYSROOT)/include")' \
 		'endif()' \
 		'set(ATSPI2_FOUND 1)' > $(BUILD_WORK)/qtbase/cmake/FindATSPI2.cmake
-	# 9) ANGLE's ES3 headers provide the functions Qt wants, but this staged header set can omit
-	#    GLDEBUGPROC. Upstream only typedefs it for the non-ES3.2 path; make the fallback depend on
-	#    the typedef actually being present so the ES3.2 build can keep going.
+	# 9) GLDEBUGPROC for the ES 3.2 build. qopengl.h takes its Q_OS_IOS branch here and includes Apple's
+	#    OpenGLES/ES3 headers, not ANGLE's Khronos GLES3/gl32.h, and Apple's headers have no GLDEBUGPROC,
+	#    which upstream only typedefs for non-ES3.2 builds. The `#ifndef GLDEBUGPROC` cannot see a typedef,
+	#    so this typedef is unconditional in ES2+ builds; C++ accepts the identical redeclaration when a TU
+	#    also includes gl32.h. (Port review O3, 2026-12-06: the shipped qopengl.h includes OpenGLES/ES3.)
 	if grep -q "QT_CONFIG(opengles2) && !QT_CONFIG(opengles32)" $(BUILD_WORK)/qtbase/src/gui/opengl/qopenglextrafunctions.h; then \
 		perl -0pi -e 's{#if QT_CONFIG\(opengles2\) && !QT_CONFIG\(opengles32\)\ntypedef void \(QOPENGLF_APIENTRY  \*GLDEBUGPROC\)\(GLenum source,GLenum type,GLuint id,GLenum severity,GLsizei length,const GLchar \*message,const void \*userParam\);\n#endif}{#if QT_CONFIG(opengles2)\n#ifndef GLDEBUGPROC\ntypedef void (QOPENGLF_APIENTRY  *GLDEBUGPROC)(GLenum source,GLenum type,GLuint id,GLenum severity,GLsizei length,const GLchar *message,const void *userParam);\n#endif\n#endif}g' \
 			$(BUILD_WORK)/qtbase/src/gui/opengl/qopenglextrafunctions.h ; \
 	fi
+	grep -q '^#ifndef GLDEBUGPROC' $(BUILD_WORK)/qtbase/src/gui/opengl/qopenglextrafunctions.h
 
 	# --- Qt 6.10 lane additions ---
 	# 10) Official Qt CVE diffs (x11/ports/qt610-cve).
@@ -164,19 +167,23 @@ qtbase-setup: setup
 	# 15) In Clang on ARM64, __has_builtin(__yield) is true but requires <arm_acle.h>; prefer __builtin_arm_yield()
 	sed -i 's|#if __has_builtin(__yield)|#if __has_builtin(__builtin_arm_yield)\n    __builtin_arm_yield();\n#elif __has_builtin(__yield)|' \
 		$(BUILD_WORK)/qtbase/src/corelib/thread/qyieldcpu.h
+	grep -q '^#if __has_builtin(__builtin_arm_yield)' $(BUILD_WORK)/qtbase/src/corelib/thread/qyieldcpu.h
 	# 16) build_base's IOKit/IOKitLib.h (an old copy, ahead of the SDK) declares only kIOMasterPortDefault, not
 	#     kIOMainPortDefault; the device exports both (ios-wiki/c-and-cxx-libraries.md, FIX_STRATEGIES 8.18).
 	find $(BUILD_WORK)/qtbase/src -name "*.cpp" -o -name "*.mm" | xargs sed -i 's|kIOMainPortDefault|kIOMasterPortDefault|g'
+	grep -q kIOMasterPortDefault $(BUILD_WORK)/qtbase/src/corelib/global/qsysinfo.cpp
 	# 13) Qt 6.10's fontconfig FEATURE condition itself now says `NOT APPLE AND ...` (6.6 had it only as AUTODETECT);
 	#     forcing it ON under the masquerade then "breaks its condition". Drop the NOT APPLE from the condition.
 	sed -i 's/CONDITION NOT APPLE AND NOT WIN32 AND QT_FEATURE_system_freetype AND Fontconfig_FOUND/CONDITION NOT WIN32 AND QT_FEATURE_system_freetype AND Fontconfig_FOUND/' \
 		$(BUILD_WORK)/qtbase/src/gui/configure.cmake
+	grep -q 'CONDITION NOT WIN32 AND QT_FEATURE_system_freetype AND Fontconfig_FOUND' $(BUILD_WORK)/qtbase/src/gui/configure.cmake
 	# 14) With the Wayland client now in qtbase, QGenericUnixTheme/gnome/kde theme sources become enabled by the
 	#     `... OR QT_FEATURE_wayland` clause, but the QtDBus helpers they include (qdbuslistener, qdbustrayicon) sit
 	#     behind the same condition WITHOUT that clause. Give both the same wayland escape hatch.
 	sed -i -e 's/(QT_FEATURE_xcb OR NOT MACOS)/(QT_FEATURE_xcb OR QT_FEATURE_wayland OR NOT MACOS)/g' \
 		-e 's/(QT_FEATURE_xcb OR NOT UIKIT)/(QT_FEATURE_xcb OR QT_FEATURE_wayland OR NOT UIKIT)/g' \
 		$(BUILD_WORK)/qtbase/src/gui/CMakeLists.txt
+	grep -q 'QT_FEATURE_xcb OR QT_FEATURE_wayland OR NOT MACOS' $(BUILD_WORK)/qtbase/src/gui/CMakeLists.txt
 	# 11) Qt 6.10 moved the Wayland client QPA from the qtwayland module INTO qtbase
 	#     (src/plugins/platforms/wayland). Its Wayland/EGL finds are gated on `LINUX OR FREEBSD`, false under the
 	#     Darwin masquerade, and ECM's FindWayland/FindWaylandScanner are pkg-config-only (Qt's pkg_config is OFF
@@ -184,6 +191,7 @@ qtbase-setup: setup
 	#     Wayland::Scanner from the HOST wayland-scanner (the staged one is arm64-iOS: "Exec format error").
 	sed -i 's/^if(LINUX OR FREEBSD OR QT_FIND_ALL_PACKAGES_ALWAYS)$$/if(TRUE) # xios: wayland client under the Darwin masquerade/' \
 		$(BUILD_WORK)/qtbase/src/gui/configure.cmake
+	grep -q 'xios: wayland client under the Darwin masquerade' $(BUILD_WORK)/qtbase/src/gui/configure.cmake
 	printf '%s\n' \
 		'foreach(_c Client Server Cursor Egl)' \
 		'  string(TOLOWER "$${_c}" _l)' \
@@ -212,9 +220,8 @@ qtbase-setup: setup
 		'set(WaylandScanner_FOUND TRUE)' \
 		'set(WaylandScanner_EXECUTABLE /usr/bin/wayland-scanner)' \
 		> $(BUILD_WORK)/qtbase/cmake/3rdparty/extra-cmake-modules/find-modules/FindWaylandScanner.cmake
-	# 12) Wayland client source edits carried over from the old qtwayland-ios-fixes.sh (popup attach order,
-	#     surfaceRole RTTI across dylibs, qgenericunixthemes hookup nulled), re-homed to the new paths.
-	bash $(XIOS_X11_DIR)/linux-build/recipes/qtbase-wayland-ios-fixes.sh $(BUILD_WORK)/qtbase
+	# 12) The Wayland client source edits (popup attach order, popup role as void *, no generic unix
+	#     theme) are port patches 0006-0008 since +ios7 (they were qtbase-wayland-ios-fixes.sh).
 	# 17) X11 (since +ios6, 2026-11-30): the xcb QPA plugin and QtGui's X11 parts (QX11Info,
 	#     qtx11extras_p.h), which KWindowSystem and KWin need for Xwayland. Qt allows X11 only on
 	#     Linux and the BSDs (X11_SUPPORTED), and xcb is AUTODETECT NOT APPLE, so: count the Darwin
@@ -246,14 +253,20 @@ else
 # probing from exec'ing the hardcoded /usr/bin/xcrun, absent on the Linux host.
 # CMAKE_OBJC(XX)_FLAGS: qtbase enables OBJC/OBJCXX on Apple and DEFAULT_CMAKE_FLAGS only covers
 # C/CXX — without these the .mm/PCH compiles miss the libc++ -isystem paths.
-# No `rm -rf build`: iteration relies on incremental cmake/ninja reruns; wipe manually when the
-# toolchain or cache-poisoning flags change.
+# No `rm -rf build`: iteration relies on incremental cmake/ninja reruns; use
+# `make rebuild-qtbase-package` when the toolchain or cache-poisoning flags change.
 #
 # Remaining OFF flags without inline prose (can't comment inside the backslash-continued args):
-#   - FEATURE_rpath=OFF: LC_RPATH would bake this Docker build's throwaway DESTDIR path into
-#     every dylib/exe; the shipped layout resolves libs via plain install names instead.
+#   - FEATURE_rpath=OFF: Qt adds no LC_RPATH of its own (it would name the build's DESTDIR). The
+#     install names are @rpath/libQt6*.dylib, resolved through the /var/jb/usr/lib and
+#     /var/jb/lib/angle rpaths that $(LDFLAGS) gives every Mach-O (checked with otool, 2026-12-06).
 #   - FEATURE_glib=ON (since +ios5): Qt uses the GLib event dispatcher, so libraries that need a GLib main
 #     loop (PulseAudioQt) work as is. QT_NO_GLIB=1 in the environment falls back to the plain dispatcher.
+#   - FEATURE_metal=OFF (since +ios7): Qt's RHI would otherwise default to Metal on Apple and treat the
+#     window id as a UIView, which a Wayland window isn't; Qt Quick crashed on its first frame in any
+#     process without QSG_RHI_BACKEND=opengl (FIX_STRATEGIES 8.49, 8.68). OpenGL (ANGLE) is the only RHI.
+#     FEATURE_graphicsframecapture=OFF goes with it: on Apple, Qt compiles only its Metal backend
+#     (Xcode frame capture), which does not build without Metal, and RenderDoc is Linux/Windows.
 #   - FEATURE_zstd=OFF: no libzstd is built anywhere in this repo.
 #   - FEATURE_brotli=OFF: libbrotli1 is built only on the separate Ladybird volume, not staged
 #     into this build's sysroot.
@@ -307,6 +320,8 @@ qtbase: qtbase-setup host-qtbase $(QT6_CC_NOUNUSED) mesa wayland glib2.0 \
 		-DGLESv2_INCLUDE_DIR=$(QT_ANGLE_INC) \
 		-DGLESv2_LIBRARY=$(QT_ANGLE_LIB)/libGLESv2.dylib \
 		-DFEATURE_vulkan=OFF \
+		-DFEATURE_metal=OFF \
+		-DFEATURE_graphicsframecapture=OFF \
 		-DFEATURE_icu=ON \
 		-DICU_ROOT=$(QT_SYSROOT) \
 		-DFEATURE_openssl=OFF \
@@ -367,7 +382,7 @@ qtbase-package: qtbase-stage
 
 	# runtime: the Qt6 dylibs + the plugin dir + target libexec (if any)
 	cp -a $(BUILD_STAGE)/qtbase/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/libQt6*.dylib \
-		$(BUILD_DIST)/qt6-base/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib 2>/dev/null || true
+		$(BUILD_DIST)/qt6-base/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib
 	for d in lib/qt6/plugins lib/qt6/libexec; do \
 		if [ -d "$(BUILD_STAGE)/qtbase/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/$$d" ]; then \
 			mkdir -p $(BUILD_DIST)/qt6-base/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/$$(dirname $$d); \
@@ -382,6 +397,12 @@ qtbase-package: qtbase-stage
 			cp -a $(BUILD_STAGE)/qtbase/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/$$d \
 				$(BUILD_DIST)/qt6-base-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/$$d; fi; \
 	done
+	# bin/qmake, qmake6, qtpaths and qtpaths6 are scripts that run the build host's copies through
+	# target_qt.conf (paths under build_tools): useful in build_base for cross builds, dead on the
+	# iPad. qt6-tools ships a real target qtpaths since 6.10.3+ios2 (+ios3 Replaces/Breaks
+	# qt6-base-dev << 6.10.3-2+ios7). qt-cmake, qt-cmake-create and qt-configure-module run cmake
+	# from PATH and stay.
+	cd $(BUILD_DIST)/qt6-base-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/bin && rm -f qmake qmake6 qtpaths qtpaths6 target_qt.conf
 
 	$(call SIGN,qt6-base,general.xml)
 	$(call PACK,qt6-base,DEB_QTBASE_V)

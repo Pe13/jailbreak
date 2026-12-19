@@ -1,0 +1,36 @@
+Return the xdg_popup role as void * so layer-shell-qt can read it.
+
+Symptom: layer-shell-qt (a separate dylib) gets a null xdg_popup from
+QWaylandWindow::surfaceRole<xdg_popup>(), and Plasma popups are not positioned.
+
+Cause: the role is returned in a std::any holding xdg_popup *, a pointer to an
+incomplete type. Its RTTI has internal linkage in every image, and Apple's libc++
+compares type_info by name pointer, so std::any_cast in another image fails
+(probe probes-ios-platform/any-cast-dylib.cpp). Toplevels are affected the same way
+and are not fixed here.
+
+Fix: return the popup as void *, whose type_info is libc++abi's and is the same in
+every image; layer-shell-qt casts it back. Expires with the general fix for
+std::any across images (PORT_REVIEW question 49, QT-FIXES.md question 1).
+Moved from recipes/qtbase-wayland-ios-fixes.sh (2026-12-07).
+
+--- a/src/plugins/platforms/wayland/plugins/shellintegration/xdg-shell/qwaylandxdgshell.cpp	2026-12-07 18:12:37.670705324 +0100
++++ b/src/plugins/platforms/wayland/plugins/shellintegration/xdg-shell/qwaylandxdgshell.cpp	2026-12-07 18:12:29.551802658 +0100
+@@ -480,8 +480,15 @@
+ {
+     if (m_toplevel)
+         return m_toplevel->object();
+-    if (m_popup)
+-        return m_popup->object();
++    if (m_popup) {
++        // iOS/Xios: layer-shell-qt lives in a separate dylib from QtWayland's
++        // xdg-shell plugin. std::any_cast<xdg_popup *> can fail across that
++        // boundary even when type().name() reports P9xdg_popup, because the
++        // generated protocol struct RTTI is not unified. Use a builtin pointer
++        // type for the popup role so layer-shell can recover it without relying
++        // on generated-protocol RTTI.
++        return static_cast<void *>(m_popup->object());
++    }
+     return {};
+ }
+ 

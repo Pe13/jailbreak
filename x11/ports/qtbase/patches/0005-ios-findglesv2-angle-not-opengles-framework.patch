@@ -1,0 +1,64 @@
+Find ANGLE's GLESv2, never Apple's OpenGLES.framework, for every Qt consumer.
+
+Symptom: every program and library that links Qt6::Gui (650 Mach-Os in 89 debs,
+port review O3) links /System/Library/Frameworks/OpenGLES.framework. Mixxx binds
+glClear and glClearColor there, and its waveform background never clears.
+
+Cause: Qt6::Gui carries GLESv2::GLESv2, which each consumer resolves through this
+installed find module. find_library(NAMES GLESv2 OpenGLES) finds the SDK framework,
+because ANGLE lives in <prefix>/lib/angle, outside the default search path. Apple's
+OpenGLES entry points act on the current EAGL context, which an ANGLE process does
+not have, so the calls do nothing and raise no error (probe
+probes-ios-platform/gles-framework-bind.c). qtbase itself is not affected because
+qtbase.mk passes GLESv2_LIBRARY.
+
+Fix: when ANGLE is installed next to this Qt (<prefix>/lib/angle, with this file in
+<prefix>/usr/lib/cmake/Qt6), search only there. Qt module builds (qtdeclarative, ...)
+load this file from the qtbase source tree instead (QT_SOURCE_TREE/cmake), so the
+prefix is also taken from QT_BUILD_INTERNALS_PATH. The test is CMAKE_SYSTEM_NAME
+Darwin, not APPLE, because an app can hide APPLE from its own CMake (Mixxx's
+IOS_DESKTOP does). Inert elsewhere. Expires if ANGLE
+moves into a default library path or Qt gains an ANGLE switch.
+--- a/cmake/FindGLESv2.cmake	2026-03-27 14:51:07.000000000 +0100
++++ b/cmake/FindGLESv2.cmake	2026-12-07 19:28:40.336408055 +0100
+@@ -8,8 +8,38 @@
+ if(EMSCRIPTEN)
+     set(HAVE_GLESv2 ON)
+ else()
+-    find_library(GLESv2_LIBRARY NAMES GLESv2 OpenGLES)
+-    find_path(GLESv2_INCLUDE_DIR NAMES "GLES2/gl2.h" "OpenGLES/ES2/gl.h" DOC "The OpenGLES 2 include path")
++    # Xios (iOS built as Darwin, with ANGLE): GLES is ANGLE's libGLESv2 in <prefix>/lib/angle.
++    # The default search finds Apple's OpenGLES.framework first, and its entry points act on the
++    # current EAGL context, which an ANGLE process does not have: glClear and friends silently do
++    # nothing there. <prefix>/usr/lib can also hold Mesa's libGLESv2. So when ANGLE is installed
++    # next to this Qt, use it and nothing else. <prefix> is found from this file's place in an
++    # installed Qt (<prefix>/usr/lib/cmake/Qt6) or, in Qt module builds, which load this file from
++    # the qtbase source tree, from Qt6BuildInternals in the installed Qt. Inert where
++    # <prefix>/lib/angle does not exist, and when the caller sets GLESv2_LIBRARY (qtbase does).
++    set(_qt_xios_angle "")
++    # CMAKE_SYSTEM_NAME, not APPLE: an app may hide APPLE from its own CMake (Mixxx's IOS_DESKTOP).
++    if(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
++        foreach(_qt_xios_dir "${CMAKE_CURRENT_LIST_DIR}" "${QT_BUILD_INTERNALS_PATH}")
++            if(_qt_xios_dir)
++                get_filename_component(_qt_xios_prefix "${_qt_xios_dir}/../../../.." ABSOLUTE)
++                if(NOT _qt_xios_angle AND EXISTS "${_qt_xios_prefix}/lib/angle/libGLESv2.dylib")
++                    set(_qt_xios_angle "${_qt_xios_prefix}")
++                endif()
++            endif()
++        endforeach()
++    endif()
++    if(_qt_xios_angle)
++        find_library(GLESv2_LIBRARY NAMES GLESv2 PATHS "${_qt_xios_angle}/lib/angle"
++                     NO_DEFAULT_PATH NO_CMAKE_FIND_ROOT_PATH)
++        find_path(GLESv2_INCLUDE_DIR NAMES "GLES2/gl2.h" PATHS "${_qt_xios_angle}/include"
++                  NO_DEFAULT_PATH NO_CMAKE_FIND_ROOT_PATH DOC "The OpenGLES 2 include path")
++    else()
++        find_library(GLESv2_LIBRARY NAMES GLESv2 OpenGLES)
++        find_path(GLESv2_INCLUDE_DIR NAMES "GLES2/gl2.h" "OpenGLES/ES2/gl.h" DOC "The OpenGLES 2 include path")
++    endif()
++    unset(_qt_xios_angle)
++    unset(_qt_xios_dir)
++    unset(_qt_xios_prefix)
+     find_package(EGL)
+     set(_libraries "${CMAKE_REQUIRED_LIBRARIES}")
+     if(GLESv2_LIBRARY)

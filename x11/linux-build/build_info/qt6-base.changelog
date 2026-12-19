@@ -1,3 +1,39 @@
+qt6-base (6.10.3-2+ios9) iphoneos-arm64-rootless; urgency=medium
+
+  * FindGLESv2.cmake (patch 0005) tests CMAKE_SYSTEM_NAME Darwin instead of
+    APPLE before it looks for ANGLE: Mixxx's IOS_DESKTOP option hides APPLE
+    from its CMake, so a Mixxx rebuild against +ios8 still linked
+    OpenGLES.framework. No other source change from +ios8.
+
+ -- Xios <root@localhost>  Mon, 07 Dec 2026 22:00:00 +0100
+
+qt6-base (6.10.3-2+ios8) iphoneos-arm64-rootless; urgency=medium
+
+  * FindGLESv2.cmake (patch 0005) also finds ANGLE inside Qt module builds
+    (qtdeclarative and the other Qt modules), which load it from the qtbase
+    source tree: +ios7's copy only worked from the installed location, and
+    qt6-declarative 6.10.3+ios4 built against it still linked
+    OpenGLES.framework. +ios7 was built on the host and never installed.
+
+ -- Xios <root@localhost>  Mon, 07 Dec 2026 21:30:00 +0100
+
+qt6-base (6.10.3-2+ios7) iphoneos-arm64-rootless; urgency=medium
+
+  * Built with FEATURE_metal off (PORT_REVIEW question 54): Qt's RHI and Qt
+    Quick no longer default to Metal, which crashed a Qt Quick window on its
+    first frame in any process started without QSG_RHI_BACKEND=opengl.
+  * The installed FindGLESv2.cmake (patch 0005, question 50) uses ANGLE's
+    libGLESv2 in /var/jb/lib/angle and never Apple's OpenGLES.framework, whose
+    GL calls do nothing in an ANGLE process. Consumers of Qt6::Gui pick it up
+    when they are next built.
+  * The Wayland client edits of qtbase-wayland-ios-fixes.sh are now port
+    patches 0006-0008, unchanged.
+  * qt6-base-dev no longer ships bin/qmake, qmake6, qtpaths, qtpaths6 and
+    target_qt.conf: they ran the build machine's tools and did nothing on the
+    iPad. qt6-tools ships a real qtpaths.
+
+ -- Xios <root@localhost>  Mon, 07 Dec 2026 19:00:00 +0100
+
 qt6-base (6.10.3-2+ios6) iphoneos-arm64-rootless; urgency=medium
 
   * Built with X11: the xcb platform plugin (libqxcb, libQt6XcbQpa) and

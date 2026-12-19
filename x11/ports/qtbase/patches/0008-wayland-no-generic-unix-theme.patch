@@ -1,0 +1,37 @@
+Do not offer QGenericUnixTheme from the Wayland platform plugin.
+
+Original reason (Qt 6.6): QGenericUnixTheme was not built in this Darwin build
+(gated UNIX AND NOT MACOS), so its private header was not staged and the Wayland
+plugin did not compile. Plasma gets its theme from plasma-integration's
+platformtheme plugin, selected by QT_QPA_PLATFORMTHEME.
+
+Status (2026-12-07): qtbase.mk step 14 now builds QGenericUnixTheme (libQt6Gui
+exports it), so this patch only keeps the old behaviour: without
+QT_QPA_PLATFORMTHEME a Qt app gets no platform theme. Dropping it is
+QT-FIXES.md question 3. Moved from recipes/qtbase-wayland-ios-fixes.sh.
+
+--- a/src/plugins/platforms/wayland/qwaylandintegration.cpp	2026-03-27 14:51:07.000000000 +0100
++++ b/src/plugins/platforms/wayland/qwaylandintegration.cpp	2026-12-07 18:12:29.572912021 +0100
+@@ -26,7 +26,6 @@
+ #  include <QtGui/private/qgenericunixfontdatabase_p.h>
+ #endif
+ #include <QtGui/private/qgenericunixeventdispatcher_p.h>
+-#include <QtGui/private/qgenericunixtheme_p.h>
+ 
+ #include <QtGui/private/qguiapplication_p.h>
+ 
+@@ -284,12 +283,12 @@
+ 
+ QStringList QWaylandIntegration::themeNames() const
+ {
+-    return QGenericUnixTheme::themeNames();
++    return QStringList();
+ }
+ 
+ QPlatformTheme *QWaylandIntegration::createPlatformTheme(const QString &name) const
+ {
+-    return QGenericUnixTheme::createUnixTheme(name);
++    return nullptr;
+ }
+ 
+ QWaylandScreen *QWaylandIntegration::createPlatformScreen(QWaylandDisplay *waylandDisplay, int version, uint32_t id) const

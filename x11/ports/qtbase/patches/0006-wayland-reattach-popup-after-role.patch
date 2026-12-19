@@ -1,0 +1,30 @@
+Tell a layer-shell parent about an xdg_popup again once the role exists.
+
+Symptom: Plasma panel popups (layer-shell parents) did not open as popups.
+
+Cause: QWaylandXdgSurface registers the child popup with its parent shell surface
+before setPopup() has created m_popup, so layer-shell-qt's attachPopup() sees no
+xdg_popup role and does nothing.
+
+Fix: call attachPopup() again right after the role exists, before the child
+commits. The first call still sees no role and does nothing, so the second is safe
+(port review O3). Moved from recipes/qtbase-wayland-ios-fixes.sh (2026-12-07).
+
+--- a/src/plugins/platforms/wayland/plugins/shellintegration/xdg-shell/qwaylandxdgshell.cpp	2026-03-27 14:51:07.000000000 +0100
++++ b/src/plugins/platforms/wayland/plugins/shellintegration/xdg-shell/qwaylandxdgshell.cpp	2026-12-07 18:12:37.670705324 +0100
+@@ -505,6 +505,15 @@
+ 
+     std::unique_ptr<Positioner> positioner = createPositioner(parent);
+     m_popup = new Popup(this, parent, positioner.get());
++
++    // iOS/Xios: QtWayland registers child popups with the parent shell surface
++    // before QWaylandXdgSurface::setPopup() has populated m_popup, so a
++    // layer-shell parent cannot see the xdg_popup role during its first
++    // attachPopup() call. Notify the parent again immediately after the role
++    // exists, before the child surface commits.
++    if (parent && parent->shellSurface()) {
++        parent->shellSurface()->attachPopup(this);
++    }
+ }
+ 
+ void QWaylandXdgSurface::setGrabPopup(QWaylandWindow *parent, QWaylandInputDevice *device, int serial)

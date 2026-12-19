@@ -2,3 +2,7 @@
 0002-ios-plain-key-names-in-qkeysequence.patch
 0003-ios-applications-location.patch
 0004-ios-user-folders-under-home.patch
+0005-ios-findglesv2-angle-not-opengles-framework.patch
+0006-wayland-reattach-popup-after-role.patch
+0007-wayland-popup-role-as-void-pointer.patch
+0008-wayland-no-generic-unix-theme.patch
