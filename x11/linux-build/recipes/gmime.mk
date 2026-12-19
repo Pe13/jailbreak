@@ -8,7 +8,7 @@ endif
 SUBPROJECTS   += gmime
 GMIME_MAJOR_V := 3.2
 GMIME_VERSION := $(GMIME_MAJOR_V).15
-DEB_GMIME_V   ?= $(GMIME_VERSION)+ios1
+DEB_GMIME_V   ?= $(GMIME_VERSION)+ios2
 
 # download.gnome.org stops at 3.2.7; 3.2.8+ are GitHub release assets only.
 gmime-setup: setup

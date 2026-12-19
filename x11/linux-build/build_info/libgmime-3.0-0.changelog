@@ -1,0 +1,9 @@
+libgmime-3.0-0 (3.2.15+ios2) iphoneos-arm64-rootless; urgency=medium
+
+  * Really 3.2.15. The +ios1 deb was built from a stale 3.2.7 tree left in
+    build_work: EXTRACT_TAR skipped the extraction because the directory existed
+    (FIX_STRATEGIES 8.78). Rebuilt from a fresh 3.2.15 extract.
+  * Earlier versions have no other changelog entries.
+
+ -- Xios <root@localhost>  Sun, 06 Dec 2026 06:00:00 +0100
+
