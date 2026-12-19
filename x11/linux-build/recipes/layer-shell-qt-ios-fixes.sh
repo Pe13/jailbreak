@@ -109,19 +109,19 @@ old_create = """QtWaylandClient::QWaylandShellSurface *QWaylandLayerShellIntegra
 new_create = """QtWaylandClient::QWaylandShellSurface *QWaylandLayerShellIntegration::createShellSurface(QtWaylandClient::QWaylandWindow *window)
 {
     const Qt::WindowType type = window->window()->type();
-    qCWarning(LAYERSHELLQT) << "layershellqt-ios createShellSurface" << window->window() << "type" << type << "transient" << bool(window->transientParent()) << "anchorRect" << window->window()->property("_q_waylandPopupAnchorRect").isValid();
+    qCDebug(LAYERSHELLQT) << "layershellqt-ios createShellSurface" << window->window() << "type" << type << "transient" << bool(window->transientParent()) << "anchorRect" << window->window()->property("_q_waylandPopupAnchorRect").isValid();
     if (type == Qt::Popup || type == Qt::ToolTip || window->transientParent()) {
         if (m_xdgWmBase && !m_xdgWmBase->isActive()) {
             m_xdgWmBase->ensureInitialized();
         }
         if (m_xdgWmBase && m_xdgWmBase->isActive()) {
-            qCWarning(LAYERSHELLQT) << "layershellqt-ios create xdg popup shell surface" << window->window();
+            qCDebug(LAYERSHELLQT) << "layershellqt-ios create xdg popup shell surface" << window->window();
             return new QWaylandLayerXdgPopupSurface(this, window);
         }
         qCWarning(LAYERSHELLQT) << "Cannot create layer-shell popup without xdg_wm_base" << type << "transient" << bool(window->transientParent());
         return nullptr;
     }
-    qCWarning(LAYERSHELLQT) << "layershellqt-ios create layer shell surface" << window->window();
+    qCDebug(LAYERSHELLQT) << "layershellqt-ios create layer shell surface" << window->window();
     return new QWaylandLayerSurface(this, window);
 }
 """
@@ -304,7 +304,7 @@ public:
                 xdgParent = popupParent->xdgSurfaceObject();
             }
         }
-        qCWarning(LAYERSHELLQT) << "layershellqt-ios popup ctor" << m_window->window() << "parent" << (m_parent ? m_parent->window() : nullptr) << "layerParent" << bool(layerParent) << "xdgParent" << bool(xdgParent) << "parentShell" << (parentShell ? parentShell->surfaceRole().type().name() : "none");
+        qCDebug(LAYERSHELLQT) << "layershellqt-ios popup ctor" << m_window->window() << "parent" << (m_parent ? m_parent->window() : nullptr) << "layerParent" << bool(layerParent) << "xdgParent" << bool(xdgParent) << "parentShell" << (parentShell ? parentShell->surfaceRole().type().name() : "none");
 
         // wlr-layer-shell requires layer-surface children to be created as
         // xdg_popup with a null xdg parent; QWaylandLayerSurface::attachPopup()
@@ -314,13 +314,13 @@ public:
         m_popup = new Popup(this, get_popup(xdgParent, positioner->object()));
         m_popupObject = m_popup->object();
         if (layerParent) {
-            qCWarning(LAYERSHELLQT) << "layershellqt-ios attach popup to layer parent";
+            qCDebug(LAYERSHELLQT) << "layershellqt-ios attach popup to layer parent";
             layerParent->attachPopup(this);
             m_window->display()->flushRequests();
         } else if (!xdgParent) {
             qCWarning(LAYERSHELLQT) << "Cannot attach layer-shell popup: no layer or xdg parent window";
         } else if (parentShell) {
-            qCWarning(LAYERSHELLQT) << "layershellqt-ios notify xdg popup parent";
+            qCDebug(LAYERSHELLQT) << "layershellqt-ios notify xdg popup parent";
             parentShell->attachPopup(this);
             m_window->display()->flushRequests();
         } else {
@@ -482,7 +482,7 @@ new = """void QWaylandLayerSurface::attachPopup(QtWaylandClient::QWaylandShellSu
     std::any anyRole = popup->surfaceRole();
 
     if (auto role = xdgPopupFromRole(anyRole)) {
-        qCWarning(LAYERSHELLQT) << "layershellqt-ios layer get_popup immediate" << role;
+        qCDebug(LAYERSHELLQT) << "layershellqt-ios layer get_popup immediate" << role;
         get_popup(role);
         window()->display()->flushRequests();
     } else {
@@ -497,7 +497,7 @@ new = """void QWaylandLayerSurface::attachPopup(QtWaylandClient::QWaylandShellSu
             }
             std::any retryRole = guardedPopup->surfaceRole();
             if (auto retry = xdgPopupFromRole(retryRole)) {
-                qCWarning(LAYERSHELLQT) << "layershellqt-ios layer get_popup retry" << retry;
+                qCDebug(LAYERSHELLQT) << "layershellqt-ios layer get_popup retry" << retry;
                 get_popup(retry);
                 window()->display()->flushRequests();
             } else {

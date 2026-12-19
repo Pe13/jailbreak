@@ -1,0 +1,8 @@
+layer-shell-qt (6.7.5+ios2) iphoneos-arm64-rootless; urgency=medium
+
+  * The bring-up trace for every layer surface and popup ("layershellqt-ios
+    ...") is logged at debug level, not as warnings. The "Cannot ..."
+    warnings stay.
+  * Earlier versions have no changelog entries.
+
+ -- Xios <root@localhost>  Sat, 05 Dec 2026 19:00:00 +0100
