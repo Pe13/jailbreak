@@ -1,0 +1,10 @@
+pkill (216.100.1+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * New package: pgrep and pkill from Apple's adv_cmds 216.100.1, which
+    Procursus does not build and the iPad did not have. Apple's code reads the
+    process table through sysmond (private); patch 0001 backs the same calls
+    with sysctl(KERN_PROC_ALL), proc_name() and KERN_PROCARGS2.
+  * pgrep is a link to pkill: the program decides by its name, so call it as
+    pgrep (or through the link), not under another name.
+
+ -- Xios <root@localhost>  Mon, 07 Dec 2026 19:00:00 +0100

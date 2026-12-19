@@ -1,0 +1,11 @@
+Package: pkill
+Version: @DEB_PKILL_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Section: Utilities
+Priority: optional
+Description: Find or signal processes by name (pgrep, pkill)
+ pgrep lists the processes whose name or command line matches a pattern,
+ and pkill sends them a signal. From Apple's adv_cmds, with the process
+ table read through sysctl. Run as root to see the arguments of every
+ process; as mobile, other users' processes are matched by name only.

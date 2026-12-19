@@ -1,0 +1,237 @@
+Subject: pkill/pgrep without sysmon, from sysctl
+
+Apple's pkill reads the process table from sysmond (libsysmon, private) through xpc objects, which iOS does not
+offer to us (no sysmon.h or xpc.h in the SDK, no <sys/user.h> either). sysmon-ios.h provides the handful of
+sysmon_* and xpc_* calls pkill.c makes, backed by sysctl(KERN_PROC_ALL), proc_name() and KERN_PROCARGS2 (declared
+there: libSystem exports proc_name, the SDK has no <libproc.h>). pkill.c itself changes only in its includes.
+A process whose arguments cannot be read is matched by name only. Kernel_task is left out.
+Expiry: none; drop it if the SDK ever gets libsysmon.
+
+--- a/pkill/pkill.c	2026-12-07 17:26:10.742873557 +0100
++++ b/pkill/pkill.c	2026-12-07 17:26:15.537891567 +0100
+@@ -42,7 +42,9 @@
+ #include <sys/queue.h>
+ #include <sys/stat.h>
+ #include <sys/time.h>
++#ifndef __APPLE__
+ #include <sys/user.h>
++#endif
+ 
+ #include <assert.h>
+ #include <stdbool.h>
+@@ -69,10 +71,7 @@
+ #endif
+ 
+ #ifdef __APPLE__
+-#include <xpc/xpc.h>
+-#include <sys/proc_info.h>
+-#include <os/assumes.h>
+-#include <sysmon.h>
++#include "sysmon-ios.h"
+ #endif
+ 
+ #define	STATUS_MATCH	0
+--- a/pkill/sysmon-ios.h	1970-01-01 01:00:00.000000000 +0100
++++ b/pkill/sysmon-ios.h	2026-12-07 17:26:30.830517251 +0100
+@@ -0,0 +1,201 @@
++/*
++ * The process table pkill.c reads through sysmond (libsysmon, private, with xpc objects). iOS
++ * has no usable sysmon, so this header provides the few calls pkill.c makes, backed by
++ * sysctl(KERN_PROC_ALL), proc_name() and KERN_PROCARGS2. Only what pkill.c uses is implemented.
++ * Process arguments need to be readable by the caller (root can); a process whose arguments
++ * cannot be read gets its executable name as its only argument.
++ */
++#ifndef SYSMON_IOS_H
++#define SYSMON_IOS_H
++
++#include <sys/types.h>
++#include <sys/sysctl.h>
++#include <sys/proc.h>
++#include <Block.h>
++#include <dispatch/dispatch.h>
++#include <stdbool.h>
++#include <stdint.h>
++#include <stdlib.h>
++#include <string.h>
++#include <assert.h>
++
++/* The iOS SDK has no <libproc.h>; libSystem exports proc_name (ios-wiki, probes-ios-platform/proc-pidpath.c). */
++extern int proc_name(int pid, void *buffer, uint32_t buffersize);
++
++#define os_assert(x) assert(x)
++
++enum sysmon_attr {
++	SYSMON_ATTR_PROC_PID, SYSMON_ATTR_PROC_FLAGS, SYSMON_ATTR_PROC_UID, SYSMON_ATTR_PROC_COMM,
++	SYSMON_ATTR_PROC_ARGUMENTS, SYSMON_ATTR_PROC_RUID, SYSMON_ATTR_PROC_RGID, SYSMON_ATTR_PROC_PPID,
++	SYSMON_ATTR_PROC_PGID, SYSMON_ATTR_PROC_TDEV, SYSMON_ATTR_PROC_START, SYSMON_ATTR_COUNT
++};
++#define SYSMON_REQUEST_TYPE_PROCESS 0
++#define PROC_FLAG_SYSTEM 0x1
++#define PROC_FLAG_CONTROLT 0x2
++
++/* One value: unset (kind 0), a number, a date (ns since the epoch), a string or an array of strings. */
++struct sysmon_value {
++	enum { SV_NONE, SV_UINT, SV_DATE, SV_STRING, SV_ARRAY } kind;
++	uint64_t u;
++	char *s;
++	char **argv;
++	size_t argc;
++};
++typedef struct sysmon_value *xpc_object_t;
++
++struct sysmon_row { struct sysmon_value v[SYSMON_ATTR_COUNT]; };
++struct sysmon_table { struct sysmon_row *rows; size_t count; };
++struct sysmon_request { void (^done)(struct sysmon_table *, const char *); };
++typedef struct sysmon_row *sysmon_row_t;
++typedef struct sysmon_table *sysmon_table_t;
++typedef struct sysmon_request *sysmon_request_t;
++
++static inline uint64_t xpc_uint64_get_value(xpc_object_t o) { return o ? o->u : 0; }
++static inline int64_t xpc_date_get_value(xpc_object_t o) { return o ? (int64_t)o->u : 0; }
++static inline const char *xpc_string_get_string_ptr(xpc_object_t o) { return o ? o->s : NULL; }
++static inline size_t xpc_array_get_count(xpc_object_t o) { return o ? o->argc : 0; }
++static inline const char *xpc_array_get_string(xpc_object_t o, size_t i) { return (o && i < o->argc) ? o->argv[i] : NULL; }
++
++static inline bool
++xpc_array_apply(xpc_object_t o, bool (^applier)(size_t, xpc_object_t))
++{
++	struct sysmon_value item = { .kind = SV_STRING };
++	for (size_t i = 0; o && i < o->argc; i++) {
++		item.s = o->argv[i];
++		if (!applier(i, &item))
++			return false;
++	}
++	return true;
++}
++
++static inline sysmon_request_t
++sysmon_request_create_with_error(int type, void (^done)(sysmon_table_t, const char *))
++{
++	(void)type;
++	sysmon_request_t r = calloc(1, sizeof(*r));
++	r->done = Block_copy(done);
++	return r;
++}
++
++static inline void sysmon_request_add_attribute(sysmon_request_t r, enum sysmon_attr a) { (void)r; (void)a; }
++static inline sysmon_table_t sysmon_retain(sysmon_table_t t) { return t; }
++static inline size_t sysmon_table_get_count(sysmon_table_t t) { return t->count; }
++static inline sysmon_row_t sysmon_table_get_row(sysmon_table_t t, size_t i) { return &t->rows[i]; }
++
++static inline xpc_object_t
++sysmon_row_get_value(sysmon_row_t row, enum sysmon_attr a)
++{
++	return row->v[a].kind == SV_NONE ? NULL : &row->v[a];
++}
++
++static inline void
++sysmon_release(void *o)
++{
++	sysmon_request_t r = o;
++	Block_release(r->done);
++	free(r);
++}
++
++/* argv of a process from KERN_PROCARGS2: int argc, the executable path, NUL padding, then argc strings. */
++static inline bool
++sysmon_read_args(pid_t pid, struct sysmon_value *out)
++{
++	int mib[3] = { CTL_KERN, KERN_PROCARGS2, pid };
++	size_t size = 0;
++	if (sysctl(mib, 3, NULL, &size, NULL, 0) != 0 || size < sizeof(int))
++		return false;
++	char *buf = malloc(size);
++	if (buf == NULL || sysctl(mib, 3, buf, &size, NULL, 0) != 0 || size < sizeof(int)) {
++		free(buf);
++		return false;
++	}
++	int argc;
++	memcpy(&argc, buf, sizeof(argc));
++	char *p = buf + sizeof(argc), *end = buf + size;
++	while (p < end && *p != '\0')
++		p++;
++	while (p < end && *p == '\0')
++		p++;
++	if (argc <= 0 || p >= end) {
++		free(buf);
++		return false;
++	}
++	out->argv = calloc((size_t)argc, sizeof(char *));
++	for (int i = 0; i < argc && p < end; i++) {
++		out->argv[i] = strndup(p, (size_t)(end - p));
++		out->argc++;
++		p += strlen(p) + 1;
++	}
++	free(buf);
++	return out->argc > 0;
++}
++
++static inline void
++sysmon_request_execute(sysmon_request_t r)
++{
++	int mib[3] = { CTL_KERN, KERN_PROC, KERN_PROC_ALL };
++	size_t size = 0;
++	struct kinfo_proc *kp = NULL;
++
++	/* The table can grow between the two calls: retry with some room. */
++	for (int tries = 0; tries < 5; tries++) {
++		if (sysctl(mib, 3, NULL, &size, NULL, 0) != 0)
++			break;
++		size += size / 8 + sizeof(*kp) * 16;
++		kp = malloc(size);
++		if (kp != NULL && sysctl(mib, 3, kp, &size, NULL, 0) == 0)
++			break;
++		free(kp);
++		kp = NULL;
++	}
++	if (kp == NULL) {
++		r->done(NULL, "sysctl(KERN_PROC_ALL) failed");
++		return;
++	}
++
++	struct sysmon_table *t = calloc(1, sizeof(*t));
++	size_t n = size / sizeof(*kp);
++	t->rows = calloc(n, sizeof(*t->rows));
++	for (size_t i = 0; i < n; i++) {
++		struct kinfo_proc *k = &kp[i];
++		struct sysmon_value *v = t->rows[t->count].v;
++		pid_t pid = k->kp_proc.p_pid;
++		char name[2 * MAXCOMLEN + 1];
++
++		if (pid == 0)
++			continue;	/* kernel_task */
++		if (proc_name(pid, name, sizeof(name)) <= 0)
++			strlcpy(name, k->kp_proc.p_comm, sizeof(name));
++
++		uint64_t flags = 0;
++		if (k->kp_proc.p_flag & P_SYSTEM)
++			flags |= PROC_FLAG_SYSTEM;
++		if (k->kp_proc.p_flag & P_CONTROLT)
++			flags |= PROC_FLAG_CONTROLT;
++
++		v[SYSMON_ATTR_PROC_PID] = (struct sysmon_value){ .kind = SV_UINT, .u = (uint64_t)pid };
++		v[SYSMON_ATTR_PROC_FLAGS] = (struct sysmon_value){ .kind = SV_UINT, .u = flags };
++		v[SYSMON_ATTR_PROC_UID] = (struct sysmon_value){ .kind = SV_UINT, .u = k->kp_eproc.e_ucred.cr_uid };
++		v[SYSMON_ATTR_PROC_RUID] = (struct sysmon_value){ .kind = SV_UINT, .u = k->kp_eproc.e_pcred.p_ruid };
++		v[SYSMON_ATTR_PROC_RGID] = (struct sysmon_value){ .kind = SV_UINT, .u = k->kp_eproc.e_pcred.p_rgid };
++		v[SYSMON_ATTR_PROC_PPID] = (struct sysmon_value){ .kind = SV_UINT, .u = (uint64_t)k->kp_eproc.e_ppid };
++		v[SYSMON_ATTR_PROC_PGID] = (struct sysmon_value){ .kind = SV_UINT, .u = (uint64_t)k->kp_eproc.e_pgid };
++		v[SYSMON_ATTR_PROC_TDEV] = (struct sysmon_value){ .kind = SV_UINT, .u = (uint64_t)(uint32_t)k->kp_eproc.e_tdev };
++		v[SYSMON_ATTR_PROC_START] = (struct sysmon_value){ .kind = SV_DATE,
++		    .u = (uint64_t)k->kp_proc.p_starttime.tv_sec * 1000000000ULL +
++		         (uint64_t)k->kp_proc.p_starttime.tv_usec * 1000ULL };
++		v[SYSMON_ATTR_PROC_COMM] = (struct sysmon_value){ .kind = SV_STRING, .s = strdup(name) };
++
++		v[SYSMON_ATTR_PROC_ARGUMENTS].kind = SV_ARRAY;
++		if (!sysmon_read_args(pid, &v[SYSMON_ATTR_PROC_ARGUMENTS])) {
++			v[SYSMON_ATTR_PROC_ARGUMENTS].argv = calloc(1, sizeof(char *));
++			v[SYSMON_ATTR_PROC_ARGUMENTS].argv[0] = strdup(name);
++			v[SYSMON_ATTR_PROC_ARGUMENTS].argc = 1;
++		}
++		t->count++;
++	}
++	free(kp);
++	r->done(t, NULL);
++}
++
++#endif
