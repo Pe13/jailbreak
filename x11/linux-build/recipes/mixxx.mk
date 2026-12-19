@@ -8,7 +8,7 @@ endif
 # that branch, not port patches.
 SUBPROJECTS    += mixxx
 MIXXX_VERSION  := 2.6.0
-DEB_MIXXX_V    ?= $(MIXXX_VERSION)~alpha+ios14
+DEB_MIXXX_V    ?= $(MIXXX_VERSION)~alpha+ios15
 MIXXX_REPO     ?= $(HOME)/repos/mixxx
 MIXXX_BRANCH   ?= ios-desktop
 
@@ -64,12 +64,13 @@ mixxx-package: mixxx-stage
 	# mixxx.mk Wrapper. Mixxx finds its resources (../share/mixxx) relative to the executable,
 	# so the real binary stays in bin/ as mixxx.real and bin/mixxx becomes a launcher that sets
 	# what a Qt GL client needs in this session: ANGLE's EGL shim first on the library path (the
-	# Mesa libEGL cannot make a Wayland display), Qt's wayland-egl integration, the OpenGL RHI
-	# (Qt defaults to Metal on Darwin) and enough descriptors for iOS's default of 256.
+	# Mesa libEGL cannot make a Wayland display), Qt's Wayland platform with EGL buffers (named
+	# "wayland": KDE code tests for that exact name), the OpenGL RHI (qt6-base before
+	# 6.10.3-2+ios7 defaulted to Metal) and enough descriptors for iOS's default of 256.
 	mv $(BUILD_DIST)/mixxx/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/bin/mixxx $(BUILD_DIST)/mixxx/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/bin/mixxx.real
 	printf '%s\n' \
 		'#!/bin/sh' \
-		'export QT_QPA_PLATFORM="$${QT_QPA_PLATFORM:-wayland-egl}"' \
+		'export QT_QPA_PLATFORM="$${QT_QPA_PLATFORM:-wayland}"' \
 		'export QT_WAYLAND_CLIENT_BUFFER_INTEGRATION="$${QT_WAYLAND_CLIENT_BUFFER_INTEGRATION:-wayland-egl}"' \
 		'export QSG_RHI_BACKEND="$${QSG_RHI_BACKEND:-opengl}"' \
 		'export QT_PLUGIN_PATH="$${QT_PLUGIN_PATH:-$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/qt6/plugins}"' \

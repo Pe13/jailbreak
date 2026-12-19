@@ -1,3 +1,15 @@
+mixxx (2.6.0~alpha+ios15) iphoneos-arm64-rootless; urgency=medium
+
+  * Relinked against qt6-base 6.10.3-2+ios7, whose FindGLESv2 picks ANGLE:
+    mixxx.real linked Apple's OpenGLES.framework, where its glClear and
+    glClearColor did nothing in an ANGLE process, so the waveform background
+    was never cleared (port review O3, PORT_REVIEW question 50).
+  * The wrapper sets QT_QPA_PLATFORM=wayland instead of wayland-egl, like the
+    session (question 63); QT_WAYLAND_CLIENT_BUFFER_INTEGRATION=wayland-egl
+    stays.
+
+ -- Xios <root@localhost>  Mon, 07 Dec 2026 19:30:00 +0100
+
 mixxx (2.6.0~alpha+ios14) iphoneos-arm64-rootless; urgency=medium
 
   * Rebuilt against ffmpeg 7.1. No source change.
