@@ -1,0 +1,190 @@
+From: Xios <root@localhost>
+Subject: Parse floats without std::from_chars on Apple platforms before 26
+
+Symptom: "'from_chars' is unavailable: introduced in iOS 26.0" in string_utils.h, color.cpp,
+ui_tree_reconciler.cpp and screenshot_service.cpp (building for iOS 16.3).
+Cause: Apple's libc++ ships the floating-point std::from_chars overloads only from iOS/macOS
+26; the integer overloads are older and stay.
+Fix: lib/util/float_from_chars.h, noctalia_compat::fromCharsFloat: on __APPLE__ it parses with
+strtof_l/strtod_l in the C locale under from_chars' rules (no whitespace, '+' or hex prefix;
+value untouched on error); elsewhere it is std::from_chars. Used at the six float sites.
+std::print/println need nothing: libc++ 23's <print> is header-only on POSIX.
+Expires when the deployment target reaches iOS 26.
+
+diff --git a/lib/render/core/color.cpp b/lib/render/core/color.cpp
+index ce376e4..f18688a 100644
+--- a/lib/render/core/color.cpp
++++ b/lib/render/core/color.cpp
+@@ -1,4 +1,5 @@
+ #include "render/core/color.h"
++#include "util/float_from_chars.h"
+ 
+ #include <algorithm>
+ #include <cctype>
+@@ -298,7 +299,7 @@ static bool parseCssColor(std::string_view text, Color& out, bool allowNamedColo
+   auto parseAlpha = [&](std::string_view& sv, float& result) -> bool {
+     skipSpaces(sv);
+     float v = 0.0F;
+-    const auto [ptr, ec] = std::from_chars(sv.data(), sv.data() + sv.size(), v);
++    const auto [ptr, ec] = noctalia_compat::fromCharsFloat(sv.data(), sv.data() + sv.size(), v);
+     if (ec != std::errc{}) {
+       return false;
+     }
+@@ -322,7 +323,7 @@ static bool parseCssColor(std::string_view text, Color& out, bool allowNamedColo
+     auto parseChannel = [&](std::string_view& sv, float& result) -> bool {
+       skipSpaces(sv);
+       float v = 0.0F;
+-      const auto [ptr, ec] = std::from_chars(sv.data(), sv.data() + sv.size(), v);
++      const auto [ptr, ec] = noctalia_compat::fromCharsFloat(sv.data(), sv.data() + sv.size(), v);
+       if (ec != std::errc{}) {
+         return false;
+       }
+@@ -374,7 +375,7 @@ static bool parseCssColor(std::string_view text, Color& out, bool allowNamedColo
+     auto parseHue = [&](std::string_view& sv, float& result) -> bool {
+       skipSpaces(sv);
+       float v = 0.0F;
+-      const auto [ptr, ec] = std::from_chars(sv.data(), sv.data() + sv.size(), v);
++      const auto [ptr, ec] = noctalia_compat::fromCharsFloat(sv.data(), sv.data() + sv.size(), v);
+       if (ec != std::errc{}) {
+         return false;
+       }
+@@ -399,7 +400,7 @@ static bool parseCssColor(std::string_view text, Color& out, bool allowNamedColo
+     auto parsePercent = [&](std::string_view& sv, float& result) -> bool {
+       skipSpaces(sv);
+       float v = 0.0F;
+-      const auto [ptr, ec] = std::from_chars(sv.data(), sv.data() + sv.size(), v);
++      const auto [ptr, ec] = noctalia_compat::fromCharsFloat(sv.data(), sv.data() + sv.size(), v);
+       if (ec != std::errc{}) {
+         return false;
+       }
+diff --git a/lib/util/float_from_chars.h b/lib/util/float_from_chars.h
+new file mode 100644
+index 0000000..73484df
+--- /dev/null
++++ b/lib/util/float_from_chars.h
+@@ -0,0 +1,65 @@
++#pragma once
++
++// Floating-point std::from_chars for libc++ versions that lack it.
++//
++// Apple's libc++ marks the floating-point overloads of std::from_chars as introduced in
++// iOS 26 / macOS 26, so a build for an older OS cannot call them. On Apple platforms this
++// parses with strtof_l/strtod_l/strtold_l in the "C" locale and follows from_chars' rules:
++// no leading whitespace or '+', no "0x" prefix, value left untouched on error,
++// result_out_of_range on overflow/underflow. Elsewhere it is std::from_chars itself.
++
++#include <charconv>
++#include <system_error>
++
++#if defined(__APPLE__)
++#include <cctype>
++#include <cerrno>
++#include <cstdlib>
++#include <string>
++#include <type_traits>
++#include <xlocale.h>
++#endif
++
++namespace noctalia_compat {
++
++  template <typename T>
++  inline std::from_chars_result fromCharsFloat(const char* first, const char* last, T& value,
++                                               std::chars_format fmt = std::chars_format::general) {
++    static_assert(std::is_floating_point_v<T>);
++#if defined(__APPLE__)
++    (void)fmt;
++    if (first == last || *first == '+' || std::isspace(static_cast<unsigned char>(*first)) != 0) {
++      return {first, std::errc::invalid_argument};
++    }
++    std::string text(first, last);
++    // from_chars never reads a hex prefix: "0x1" parses as "0".
++    const std::size_t digits = text[0] == '-' ? 1 : 0;
++    if (text.size() > digits + 1 && text[digits] == '0' && (text[digits + 1] == 'x' || text[digits + 1] == 'X')) {
++      text.resize(digits + 1);
++    }
++    static const locale_t cLocale = newlocale(LC_ALL_MASK, "C", nullptr);
++    char* end = nullptr;
++    errno = 0;
++    T parsed{};
++    if constexpr (std::is_same_v<T, float>) {
++      parsed = strtof_l(text.c_str(), &end, cLocale);
++    } else if constexpr (std::is_same_v<T, double>) {
++      parsed = strtod_l(text.c_str(), &end, cLocale);
++    } else {
++      parsed = strtold_l(text.c_str(), &end, cLocale);
++    }
++    if (end == text.c_str()) {
++      return {first, std::errc::invalid_argument};
++    }
++    const char* ptr = first + (end - text.c_str());
++    if (errno == ERANGE) {
++      return {ptr, std::errc::result_out_of_range};
++    }
++    value = parsed;
++    return {ptr, std::errc{}};
++#else
++    return std::from_chars(first, last, value, fmt);
++#endif
++  }
++
++} // namespace noctalia_compat
+diff --git a/lib/util/string_utils.h b/lib/util/string_utils.h
+index 7284ef5..b77f7c7 100644
+--- a/lib/util/string_utils.h
++++ b/lib/util/string_utils.h
+@@ -1,5 +1,6 @@
+ #pragma once
+ 
++#include "util/float_from_chars.h"
+ #include <algorithm>
+ #include <array>
+ #include <cctype>
+@@ -70,7 +71,7 @@ namespace StringUtils {
+     T value{};
+     const char* begin = trimmed.data();
+     const char* end = begin + trimmed.size();
+-    const auto [ptr, ec] = std::from_chars(begin, end, value, std::chars_format::general);
++    const auto [ptr, ec] = noctalia_compat::fromCharsFloat(begin, end, value, std::chars_format::general);
+     if (ec != std::errc{} || ptr != end || !std::isfinite(value)) {
+       return std::nullopt;
+     }
+diff --git a/src/capture/screenshot_service.cpp b/src/capture/screenshot_service.cpp
+index c3c3cbf..64d7594 100644
+--- a/src/capture/screenshot_service.cpp
++++ b/src/capture/screenshot_service.cpp
+@@ -30,6 +30,7 @@
+ #include "shell/wayland/foreign_toplevels.h"
+ #include "time/time_format.h"
+ #include "util/file_utils.h"
++#include "util/float_from_chars.h"
+ #include "util/string_utils.h"
+ #include "wayland/wayland_connection.h"
+ #include "wayland/wayland_seat.h"
+@@ -67,7 +68,7 @@ namespace {
+   std::optional<double> parseDouble(std::string_view text) {
+     double value = 0.0;
+     const auto* end = text.data() + text.size();
+-    const auto result = std::from_chars(text.data(), end, value);
++    const auto result = noctalia_compat::fromCharsFloat(text.data(), end, value);
+     if (result.ec != std::errc{} || result.ptr != end || !std::isfinite(value)) {
+       return std::nullopt;
+     }
+diff --git a/src/scripting/ui/ui_tree_reconciler.cpp b/src/scripting/ui/ui_tree_reconciler.cpp
+index 2122dda..c706b4d 100644
+--- a/src/scripting/ui/ui_tree_reconciler.cpp
++++ b/src/scripting/ui/ui_tree_reconciler.cpp
+@@ -1,4 +1,5 @@
+ #include "scripting/ui/ui_tree_reconciler.h"
++#include "util/float_from_chars.h"
+ 
+ #include "core/input/key_chord.h"
+ #include "core/input/key_modifiers.h"
+@@ -192,7 +193,7 @@ namespace ui {
+         const std::string_view alphaText = base.substr(slash + 1);
+         base = base.substr(0, slash);
+         const auto* end = alphaText.data() + alphaText.size();
+-        if (const auto res = std::from_chars(alphaText.data(), end, alpha);
++        if (const auto res = noctalia_compat::fromCharsFloat(alphaText.data(), end, alpha);
+             res.ec != std::errc{} || res.ptr != end || alpha < 0.0F || alpha > 1.0F) {
+           kLog.warn(
+               "ui node '{}': invalid alpha '{}' in color '{}' for prop '{}' (expected 0.0-1.0)", node.type, alphaText,

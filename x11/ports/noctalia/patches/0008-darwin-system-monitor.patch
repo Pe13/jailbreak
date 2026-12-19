@@ -1,0 +1,848 @@
+From: Xios <root@localhost>
+Subject: System monitor and System card on Darwin (Mach, sysctl, IOKit, IOHID)
+
+Symptom (iOS): the control center's System tab, the bar and desktop sysmon widgets show CPU 0%,
+memory 0.0 GiB, no network or load, a fixed "40°C" placeholder, no GPU card, no disks, and the
+System card reads "Unknown CPU", "Unknown GPU", "Unknown distro", "Up unknown".
+Cause: every reader parses Linux /proc and /sys (/proc/stat, /proc/meminfo, /proc/net/dev,
+/proc/loadavg, /proc/mounts, /proc/cpuinfo, /proc/uptime, /etc/os-release, hwmon, thermal zones,
+DRM sysfs); Darwin has none of them, so each one returned nothing.
+Fix: src/system/darwin_sysinfo.{h,cpp}, used under __APPLE__ where the Linux readers are:
+CPU from host_processor_info(PROCESSOR_CPU_LOAD_INFO) (aggregate and per core; a fixture path
+still parses a file, for the tests); memory from hw.memsize and host_statistics64 (used = app
+memory + wired + compressed, as Activity Monitor counts it), swap from vm.swapusage; load from
+getloadavg; network from the 64-bit counters of sysctl NET_RT_IFLIST2 (enN and pdp_ipN count as
+physical); disks from getmntinfo, one per APFS container; CPU temperature from the IOHID event
+system (the hottest "PMU tdieN"/"PMU2 tdieN" SoC die sensor, private API also used by Chromium's
+m1_sensors_mac.mm); GPU usage and memory in use from the IOGPU service's PerformanceStatistics
+(total = hw.memsize, unified memory); System card from machdep.cpu.brand_string + perflevel core
+counts, the AGX class and core count, kern.osproductversion/osversion and kern.boottime.
+Measured on iOS 16.6 as mobile with no entitlements (probe sysmon-darwin.c in the Xios tree).
+Lost: CPU frequency (no sysctl on Apple silicon; stays hidden), a GPU temperature (the SoC has
+no separate one; stays hidden). Expires when upstream gains a Darwin backend.
+
+diff --git a/meson.build b/meson.build
+index 6121f4f..99517dc 100644
+--- a/meson.build
++++ b/meson.build
+@@ -97,6 +97,8 @@ dl_dep              = cpp.find_library('dl', required: false)
+ inotify_dep         = host_machine.system() == 'linux' ? declare_dependency() : dependency('libinotify')
+ # ... and epoll/eventfd from epoll-shim (on kqueue).
+ epoll_dep           = host_machine.system() == 'linux' ? declare_dependency() : dependency('epoll-shim')
++# Darwin's system monitor sources (src/system/darwin_sysinfo.cpp): Mach, sysctl, IOKit, IOHID.
++darwin_frameworks_dep = is_darwin ? dependency('appleframeworks', modules: ['CoreFoundation', 'IOKit']) : declare_dependency()
+ 
+ jemalloc_option = get_option('jemalloc')
+ # Darwin has no <features.h>; get_define on a missing header is an error, not ''.
+@@ -901,6 +903,7 @@ _noctalia_sources = files(
+   'src/system/rfkill_helper.cpp',
+   'src/system/screen_time_service.cpp',
+   'src/system/cpu_stat.cpp',
++  'src/system/darwin_sysinfo.cpp',
+   'src/system/cpu_freq.cpp',
+   'src/system/cpu_temp_sensor.cpp',
+   'src/system/intel_gpu.cpp',
+@@ -1061,6 +1064,7 @@ _noctalia_system_dependencies = [
+   sndfile_dep,
+   inotify_dep,
+   epoll_dep,
++  darwin_frameworks_dep,
+ ] + jemalloc_deps + (dl_dep.found() ? [dl_dep] : [])
+ 
+ _noctalia_dependencies = _noctalia_system_dependencies + [
+diff --git a/src/system/cpu_stat.cpp b/src/system/cpu_stat.cpp
+index 8513ba7..69629a6 100644
+--- a/src/system/cpu_stat.cpp
++++ b/src/system/cpu_stat.cpp
+@@ -1,5 +1,6 @@
+ #include "system/cpu_stat.h"
+ 
++#include "system/darwin_sysinfo.h"
+ #include "util/sys_utils.h"
+ 
+ #include <algorithm>
+@@ -60,7 +61,42 @@ namespace noctalia::system::cpu_stat {
+     return std::clamp(100.0 * busy, 0.0, 100.0);
+   }
+ 
++#if defined(__APPLE__)
++  namespace {
++    // Darwin has no /proc/stat: the live path reads the Mach per-core tick counters instead.
++    // A fixture path (tests) is still parsed as a file.
++    bool isLiveStat(const std::filesystem::path& statPath) { return statPath == "/proc/stat"; }
++
++    std::optional<std::vector<Totals>> darwinCoreTotals() {
++      const auto ticks = darwin::cpuCoreTicks();
++      if (!ticks.has_value()) {
++        return std::nullopt;
++      }
++      std::vector<Totals> cores;
++      cores.reserve(ticks->size());
++      for (const auto& core : *ticks) {
++        cores.push_back(Totals{.total = core.total, .idle = core.idle});
++      }
++      return cores;
++    }
++  } // namespace
++#endif
++
+   std::optional<Totals> readTotals(const std::filesystem::path& statPath) {
++#if defined(__APPLE__)
++    if (isLiveStat(statPath)) {
++      const auto cores = darwinCoreTotals();
++      if (!cores.has_value()) {
++        return std::nullopt;
++      }
++      Totals sum{};
++      for (const auto& core : *cores) {
++        sum.total += core.total;
++        sum.idle += core.idle;
++      }
++      return sum;
++    }
++#endif
+     std::ifstream file{statPath};
+     if (!file.is_open()) {
+       return std::nullopt;
+@@ -75,6 +111,11 @@ namespace noctalia::system::cpu_stat {
+   }
+ 
+   std::optional<std::vector<Totals>> readCoreTotals(const std::filesystem::path& statPath) {
++#if defined(__APPLE__)
++    if (isLiveStat(statPath)) {
++      return darwinCoreTotals();
++    }
++#endif
+     std::ifstream file{statPath};
+     if (!file.is_open()) {
+       return std::nullopt;
+diff --git a/src/system/darwin_sysinfo.cpp b/src/system/darwin_sysinfo.cpp
+new file mode 100644
+index 0000000..ecc2e26
+--- /dev/null
++++ b/src/system/darwin_sysinfo.cpp
+@@ -0,0 +1,392 @@
++#include "system/darwin_sysinfo.h"
++
++#if defined(__APPLE__)
++
++#include <CoreFoundation/CoreFoundation.h>
++#include <IOKit/IOKitLib.h>
++#include <algorithm>
++#include <cstring>
++#include <mach/mach.h>
++#include <mach/mach_host.h>
++#include <mutex>
++#include <net/if.h>
++#include <sys/mount.h>
++#include <sys/socket.h>
++#include <sys/sysctl.h>
++#include <sys/time.h>
++#include <format>
++#include <ctime>
++
++#ifndef RTM_IFINFO2
++#define RTM_IFINFO2 0x12 // <net/route.h>, which the iOS SDK does not ship
++#endif
++
++// The IOHID event system client is private API (exported by IOKit.framework, no SDK header);
++// the same prototypes are used by Chromium (components/power_metrics/m1_sensors_mac.mm).
++extern "C" {
++  typedef struct __IOHIDEventSystemClient* IOHIDEventSystemClientRef;
++  typedef struct __IOHIDServiceClient* IOHIDServiceClientRef;
++  typedef struct __IOHIDEvent* IOHIDEventRef;
++  IOHIDEventSystemClientRef IOHIDEventSystemClientCreate(CFAllocatorRef allocator);
++  int IOHIDEventSystemClientSetMatching(IOHIDEventSystemClientRef client, CFDictionaryRef match);
++  CFArrayRef IOHIDEventSystemClientCopyServices(IOHIDEventSystemClientRef client);
++  IOHIDEventRef IOHIDServiceClientCopyEvent(IOHIDServiceClientRef service, int64_t type, int32_t options, int64_t timestamp);
++  CFTypeRef IOHIDServiceClientCopyProperty(IOHIDServiceClientRef service, CFStringRef key);
++  double IOHIDEventGetFloatValue(IOHIDEventRef event, int32_t field);
++}
++
++namespace noctalia::system::darwin {
++
++  namespace {
++
++    constexpr std::int64_t kIOHIDEventTypeTemperature = 15;
++    constexpr int kAppleVendorUsagePage = 0xff00;
++    constexpr int kTemperatureSensorUsage = 5;
++
++    template <typename T> std::optional<T> sysctlValue(const char* name) {
++      T value{};
++      std::size_t len = sizeof value;
++      if (::sysctlbyname(name, &value, &len, nullptr, 0) != 0 || len != sizeof value) {
++        return std::nullopt;
++      }
++      return value;
++    }
++
++    std::string sysctlString(const char* name) {
++      char buf[256] = {};
++      std::size_t len = sizeof buf - 1;
++      if (::sysctlbyname(name, buf, &len, nullptr, 0) != 0) {
++        return {};
++      }
++      return buf;
++    }
++
++    std::string cfString(CFTypeRef value) {
++      if (value == nullptr || CFGetTypeID(value) != CFStringGetTypeID()) {
++        return {};
++      }
++      char buf[256];
++      if (!CFStringGetCString(static_cast<CFStringRef>(value), buf, sizeof buf, kCFStringEncodingUTF8)) {
++        return {};
++      }
++      return buf;
++    }
++
++    std::optional<double> cfNumber(CFTypeRef value) {
++      double d = 0.0;
++      if (value == nullptr || CFGetTypeID(value) != CFNumberGetTypeID()
++          || !CFNumberGetValue(static_cast<CFNumberRef>(value), kCFNumberDoubleType, &d)) {
++        return std::nullopt;
++      }
++      return d;
++    }
++
++    bool isDieSensor(const std::string& name) {
++      return name.starts_with("PMU tdie") || name.starts_with("PMU2 tdie");
++    }
++
++    // One event-system client and its die sensors, found once: the sensor set is fixed hardware.
++    struct HidSensors {
++      std::mutex mutex;
++      bool initialized = false;
++      IOHIDEventSystemClientRef client = nullptr;
++      CFArrayRef services = nullptr;
++      std::vector<std::pair<IOHIDServiceClientRef, std::string>> dies;
++
++      void init() {
++        initialized = true;
++        client = IOHIDEventSystemClientCreate(kCFAllocatorDefault);
++        if (client == nullptr) {
++          return;
++        }
++        const int page = kAppleVendorUsagePage;
++        const int usage = kTemperatureSensorUsage;
++        CFNumberRef pageNumber = CFNumberCreate(nullptr, kCFNumberIntType, &page);
++        CFNumberRef usageNumber = CFNumberCreate(nullptr, kCFNumberIntType, &usage);
++        const void* keys[] = {CFSTR("PrimaryUsagePage"), CFSTR("PrimaryUsage")};
++        const void* values[] = {pageNumber, usageNumber};
++        CFDictionaryRef match = CFDictionaryCreate(
++            nullptr, keys, values, 2, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks
++        );
++        IOHIDEventSystemClientSetMatching(client, match);
++        CFRelease(match);
++        CFRelease(pageNumber);
++        CFRelease(usageNumber);
++        services = IOHIDEventSystemClientCopyServices(client);
++        const CFIndex count = services != nullptr ? CFArrayGetCount(services) : 0;
++        for (CFIndex i = 0; i < count; ++i) {
++          auto* service = static_cast<IOHIDServiceClientRef>(const_cast<void*>(CFArrayGetValueAtIndex(services, i)));
++          CFTypeRef product = IOHIDServiceClientCopyProperty(service, CFSTR("Product"));
++          std::string name = cfString(product);
++          if (product != nullptr) {
++            CFRelease(product);
++          }
++          if (isDieSensor(name)) {
++            dies.emplace_back(service, std::move(name));
++          }
++        }
++      }
++    };
++
++    HidSensors& hidSensors() {
++      static HidSensors sensors; // never destroyed before exit; the client lives as long as the process
++      return sensors;
++    }
++
++  } // namespace
++
++  std::optional<std::vector<CpuTicks>> cpuCoreTicks() {
++    natural_t cpuCount = 0;
++    processor_info_array_t info = nullptr;
++    mach_msg_type_number_t infoCount = 0;
++    if (host_processor_info(mach_host_self(), PROCESSOR_CPU_LOAD_INFO, &cpuCount, &info, &infoCount) != KERN_SUCCESS) {
++      return std::nullopt;
++    }
++    std::vector<CpuTicks> cores;
++    cores.reserve(cpuCount);
++    for (natural_t i = 0; i < cpuCount; ++i) {
++      const auto* ticks = reinterpret_cast<const unsigned*>(&info[i * CPU_STATE_MAX]);
++      CpuTicks core;
++      core.idle = ticks[CPU_STATE_IDLE];
++      core.total = static_cast<std::uint64_t>(ticks[CPU_STATE_USER]) + ticks[CPU_STATE_SYSTEM] + ticks[CPU_STATE_NICE]
++                   + ticks[CPU_STATE_IDLE];
++      cores.push_back(core);
++    }
++    vm_deallocate(mach_task_self(), reinterpret_cast<vm_address_t>(info), infoCount * sizeof(integer_t));
++    if (cores.empty()) {
++      return std::nullopt;
++    }
++    return cores;
++  }
++
++  std::optional<Memory> memory() {
++    const auto memsize = sysctlValue<std::uint64_t>("hw.memsize");
++    if (!memsize.has_value() || *memsize == 0) {
++      return std::nullopt;
++    }
++    vm_size_t pageSize = 0;
++    vm_statistics64_data_t vm{};
++    mach_msg_type_number_t count = HOST_VM_INFO64_COUNT;
++    if (host_page_size(mach_host_self(), &pageSize) != KERN_SUCCESS
++        || host_statistics64(mach_host_self(), HOST_VM_INFO64, reinterpret_cast<host_info64_t>(&vm), &count)
++               != KERN_SUCCESS) {
++      return std::nullopt;
++    }
++    const std::uint64_t page = pageSize;
++    const std::uint64_t internal = vm.internal_page_count;
++    const std::uint64_t purgeable = vm.purgeable_count;
++    const std::uint64_t usedPages
++        = (internal > purgeable ? internal - purgeable : 0) + vm.wire_count + vm.compressor_page_count;
++    Memory mem;
++    mem.totalKb = *memsize / 1024;
++    mem.usedKb = std::min(usedPages * page / 1024, mem.totalKb);
++    if (const auto swap = sysctlValue<xsw_usage>("vm.swapusage"); swap.has_value()) {
++      mem.swapTotalKb = swap->xsu_total / 1024;
++      mem.swapUsedKb = swap->xsu_used / 1024;
++    }
++    return mem;
++  }
++
++  std::optional<std::unordered_map<std::string, NetBytes>> netBytes() {
++    int mib[6] = {CTL_NET, PF_ROUTE, 0, 0, NET_RT_IFLIST2, 0};
++    std::size_t len = 0;
++    if (::sysctl(mib, 6, nullptr, &len, nullptr, 0) != 0) {
++      return std::nullopt;
++    }
++    std::vector<char> buf(len);
++    if (::sysctl(mib, 6, buf.data(), &len, nullptr, 0) != 0) {
++      return std::nullopt;
++    }
++    std::unordered_map<std::string, NetBytes> result;
++    for (std::size_t off = 0; off + sizeof(if_msghdr) <= len;) {
++      const auto* header = reinterpret_cast<const if_msghdr*>(buf.data() + off);
++      if (header->ifm_msglen == 0) {
++        break;
++      }
++      if (header->ifm_type == RTM_IFINFO2 && off + sizeof(if_msghdr2) <= len) {
++        const auto* info = reinterpret_cast<const if_msghdr2*>(header);
++        char name[IF_NAMESIZE] = {};
++        if (if_indextoname(info->ifm_index, name) != nullptr
++            && (info->ifm_data.ifi_ibytes != 0 || info->ifm_data.ifi_obytes != 0)) {
++          result[name] = NetBytes{.rx = info->ifm_data.ifi_ibytes, .tx = info->ifm_data.ifi_obytes};
++        }
++      }
++      off += header->ifm_msglen;
++    }
++    return result;
++  }
++
++  bool isPhysicalInterface(const std::string& name) { return name.starts_with("en") || name.starts_with("pdp_ip"); }
++
++  std::optional<Temperature> cpuTemperature() {
++    HidSensors& sensors = hidSensors();
++    std::scoped_lock lock{sensors.mutex};
++    if (!sensors.initialized) {
++      sensors.init();
++    }
++    std::optional<Temperature> hottest;
++    for (const auto& [service, name] : sensors.dies) {
++      IOHIDEventRef event = IOHIDServiceClientCopyEvent(service, kIOHIDEventTypeTemperature, 0, 0);
++      if (event == nullptr) {
++        continue;
++      }
++      const double celsius = IOHIDEventGetFloatValue(event, static_cast<int32_t>(kIOHIDEventTypeTemperature << 16));
++      CFRelease(event);
++      // A sensor that is off or not calibrated reads 0 or nonsense; skip it.
++      if (celsius <= 0.0 || celsius > 150.0) {
++        continue;
++      }
++      if (!hottest.has_value() || celsius > hottest->celsius) {
++        hottest = Temperature{.celsius = celsius, .source = "IOHID " + name};
++      }
++    }
++    return hottest;
++  }
++
++  std::optional<GpuStats> gpuStats() {
++    for (const char* className : {"IOGPU", "IOAccelerator"}) {
++      io_iterator_t iterator = 0;
++      if (IOServiceGetMatchingServices(MACH_PORT_NULL, IOServiceMatching(className), &iterator) != KERN_SUCCESS) {
++        continue;
++      }
++      std::optional<GpuStats> stats;
++      while (io_object_t entry = IOIteratorNext(iterator)) {
++        CFTypeRef perf = IORegistryEntryCreateCFProperty(entry, CFSTR("PerformanceStatistics"), nullptr, 0);
++        IOObjectRelease(entry);
++        if (perf == nullptr) {
++          continue;
++        }
++        if (!stats.has_value() && CFGetTypeID(perf) == CFDictionaryGetTypeID()) {
++          const auto dict = static_cast<CFDictionaryRef>(perf);
++          GpuStats gpu;
++          gpu.utilizationPercent = cfNumber(CFDictionaryGetValue(dict, CFSTR("Device Utilization %")));
++          if (const auto inUse = cfNumber(CFDictionaryGetValue(dict, CFSTR("In use system memory"))); inUse.has_value()) {
++            gpu.inUseBytes = static_cast<std::uint64_t>(*inUse);
++          }
++          gpu.memoryBytes = sysctlValue<std::uint64_t>("hw.memsize").value_or(0);
++          stats = gpu;
++        }
++        CFRelease(perf);
++      }
++      IOObjectRelease(iterator);
++      if (stats.has_value()) {
++        return stats;
++      }
++    }
++    return std::nullopt;
++  }
++
++  std::vector<Mount> mounts() {
++    struct statfs* entries = nullptr;
++    const int count = ::getmntinfo(&entries, MNT_NOWAIT);
++    // Container (diskN) -> shortest mount path. "/" is a sealed snapshot whose source reads
++    // "com.apple.os.update-<hash>@/dev/disk1s1".
++    std::unordered_map<std::string, Mount> byContainer;
++    for (int i = 0; i < count; ++i) {
++      const struct statfs& fs = entries[i];
++      if ((fs.f_flags & MNT_DONTBROWSE) != 0 || (fs.f_flags & MNT_LOCAL) == 0) {
++        continue;
++      }
++      const std::string source = fs.f_mntfromname;
++      const auto dev = source.find("/dev/disk");
++      if (dev == std::string::npos) {
++        continue;
++      }
++      std::string container = source.substr(dev + 5); // "diskNsM"
++      if (const auto slice = container.find('s', 4); slice != std::string::npos) {
++        container.resize(slice);
++      }
++      Mount mount{.path = fs.f_mntonname, .source = source.substr(dev), .filesystem = fs.f_fstypename};
++      const auto it = byContainer.find(container);
++      if (it == byContainer.end() || mount.path.size() < it->second.path.size()) {
++        byContainer[container] = std::move(mount);
++      }
++    }
++    std::vector<Mount> result;
++    result.reserve(byContainer.size());
++    for (auto& [container, mount] : byContainer) {
++      (void)container;
++      result.push_back(std::move(mount));
++    }
++    std::ranges::sort(result, {}, &Mount::path);
++    return result;
++  }
++
++  std::string cpuLabel() {
++    std::string brand = sysctlString("machdep.cpu.brand_string");
++    if (brand.empty()) {
++      brand = sysctlString("hw.machine");
++    }
++    const auto levels = sysctlValue<int>("hw.nperflevels").value_or(0);
++    if (levels == 2) {
++      const auto p = sysctlValue<int>("hw.perflevel0.physicalcpu");
++      const auto e = sysctlValue<int>("hw.perflevel1.physicalcpu");
++      if (p.has_value() && e.has_value()) {
++        return std::format("{} ({}P + {}E cores)", brand, *p, *e);
++      }
++    }
++    if (const auto n = sysctlValue<int>("hw.physicalcpu"); n.has_value()) {
++      return std::format("{} ({} cores)", brand, *n);
++    }
++    return brand;
++  }
++
++  std::string gpuLabel() {
++    io_service_t gpu = IOServiceGetMatchingService(MACH_PORT_NULL, IOServiceMatching("IOGPU"));
++    if (gpu == 0) {
++      gpu = IOServiceGetMatchingService(MACH_PORT_NULL, IOServiceMatching("IOAccelerator"));
++    }
++    if (gpu == 0) {
++      return {};
++    }
++    io_name_t className = {};
++    IOObjectGetClass(gpu, className);
++    // "AGXAcceleratorG13G_B0" -> "G13G"
++    std::string family = className;
++    if (family.starts_with("AGXAccelerator")) {
++      family = family.substr(14);
++      if (const auto underscore = family.find('_'); underscore != std::string::npos) {
++        family.resize(underscore);
++      }
++    }
++    std::string label = family.empty() ? std::string("Apple GPU") : "Apple " + family + " GPU";
++    CFTypeRef config = IORegistryEntryCreateCFProperty(gpu, CFSTR("GPUConfigurationVariable"), nullptr, 0);
++    if (config != nullptr) {
++      if (CFGetTypeID(config) == CFDictionaryGetTypeID()) {
++        if (const auto cores = cfNumber(CFDictionaryGetValue(static_cast<CFDictionaryRef>(config), CFSTR("num_cores")));
++            cores.has_value() && *cores > 0) {
++          label += std::format(" ({} cores)", static_cast<int>(*cores));
++        }
++      }
++      CFRelease(config);
++    }
++    IOObjectRelease(gpu);
++    return label;
++  }
++
++  std::string osLabel() {
++    const std::string version = sysctlString("kern.osproductversion");
++    if (version.empty()) {
++      return {};
++    }
++    const std::string machine = sysctlString("hw.machine");
++    const char* name = machine.starts_with("iPad") ? "iPadOS" : machine.starts_with("iPhone") ? "iOS" : "Darwin";
++    const std::string build = sysctlString("kern.osversion");
++    return build.empty() ? std::format("{} {}", name, version) : std::format("{} {} ({})", name, version, build);
++  }
++
++  std::optional<std::int64_t> uptimeSeconds() {
++    const auto boot = sysctlValue<timeval>("kern.boottime");
++    if (!boot.has_value() || boot->tv_sec <= 0) {
++      return std::nullopt;
++    }
++    const std::time_t now = std::time(nullptr);
++    if (now <= boot->tv_sec) {
++      return std::nullopt;
++    }
++    return static_cast<std::int64_t>(now - boot->tv_sec);
++  }
++
++} // namespace noctalia::system::darwin
++
++#endif
+diff --git a/src/system/darwin_sysinfo.h b/src/system/darwin_sysinfo.h
+new file mode 100644
+index 0000000..42197c5
+--- /dev/null
++++ b/src/system/darwin_sysinfo.h
+@@ -0,0 +1,81 @@
++#pragma once
++
++// Darwin (iOS, macOS) sources for the system monitor, which reads Linux /proc and /sys
++// elsewhere. Each function returns nullopt (or an empty result) when its source fails, as the
++// Linux readers do when a file is missing. Measured on iOS 16.6 as mobile with no entitlements:
++// x11/linux-build/probes-ios-platform/sysmon-darwin.c in the Xios tree.
++
++#if defined(__APPLE__)
++
++#include <cstdint>
++#include <optional>
++#include <string>
++#include <unordered_map>
++#include <vector>
++
++namespace noctalia::system::darwin {
++
++  // Ticks per core from host_processor_info(PROCESSOR_CPU_LOAD_INFO), core order.
++  struct CpuTicks {
++    std::uint64_t total{0};
++    std::uint64_t idle{0};
++  };
++  std::optional<std::vector<CpuTicks>> cpuCoreTicks();
++
++  // hw.memsize; used = app memory (internal - purgeable) + wired + compressed, as Activity
++  // Monitor counts it; swap from vm.swapusage.
++  struct Memory {
++    std::uint64_t totalKb{0};
++    std::uint64_t usedKb{0};
++    std::uint64_t swapTotalKb{0};
++    std::uint64_t swapUsedKb{0};
++  };
++  std::optional<Memory> memory();
++
++  // 64-bit byte counters per interface (sysctl NET_RT_IFLIST2); interfaces with no traffic
++  // are left out, as the /proc/net/dev reader does.
++  struct NetBytes {
++    std::uint64_t rx{0};
++    std::uint64_t tx{0};
++  };
++  std::optional<std::unordered_map<std::string, NetBytes>> netBytes();
++
++  // Wi-Fi/Ethernet (enN) and cellular (pdp_ipN) interfaces; not lo0, utun (VPNs), awdl, llw,
++  // bridge, ipsec.
++  bool isPhysicalInterface(const std::string& name);
++
++  // Hottest SoC die sensor of the power management units ("PMU tdieN", "PMU2 tdieN") through
++  // the IOHID event system; source names the sensor.
++  struct Temperature {
++    double celsius{0.0};
++    std::string source;
++  };
++  std::optional<Temperature> cpuTemperature();
++
++  // The GPU's own "PerformanceStatistics" in the IORegistry (IOGPU/IOAccelerator service).
++  struct GpuStats {
++    std::optional<double> utilizationPercent;
++    std::optional<std::uint64_t> inUseBytes;
++    std::uint64_t memoryBytes{0}; // unified memory: the machine's RAM
++  };
++  std::optional<GpuStats> gpuStats();
++
++  // Mounted local volumes from getmntinfo (/dev/diskN sources, not MNT_DONTBROWSE), one per
++  // APFS container (volumes of a container share its space), shortest mount path first.
++  struct Mount {
++    std::string path;
++    std::string source;
++    std::string filesystem;
++  };
++  std::vector<Mount> mounts();
++
++  // System card labels: "Apple processor (4P + 4E cores)", "Apple G13G GPU (8 cores)",
++  // "iPadOS 16.6 (20G75)"; empty when the source is missing. Uptime from kern.boottime.
++  std::string cpuLabel();
++  std::string gpuLabel();
++  std::string osLabel();
++  std::optional<std::int64_t> uptimeSeconds();
++
++} // namespace noctalia::system::darwin
++
++#endif
+diff --git a/src/system/disk_mounts.cpp b/src/system/disk_mounts.cpp
+index fb4395e..9908810 100644
+--- a/src/system/disk_mounts.cpp
++++ b/src/system/disk_mounts.cpp
+@@ -1,5 +1,7 @@
+ #include "system/disk_mounts.h"
+ 
++#include "system/darwin_sysinfo.h"
++
+ #include <algorithm>
+ #include <cctype>
+ #include <fstream>
+@@ -32,6 +34,17 @@ namespace {
+ } // namespace
+ 
+ std::vector<DiskMount> physicalDiskMounts(const std::filesystem::path& mountsFile) {
++#if defined(__APPLE__)
++  // No /proc/mounts on Darwin: getmntinfo, one entry per APFS container. A fixture path (tests)
++  // is still parsed as a file.
++  if (mountsFile == "/proc/mounts") {
++    std::vector<DiskMount> mounts;
++    for (auto& mount : noctalia::system::darwin::mounts()) {
++      mounts.push_back(DiskMount{.path = std::move(mount.path), .source = std::move(mount.source), .filesystem = std::move(mount.filesystem)});
++    }
++    return mounts;
++  }
++#endif
+   std::ifstream file{mountsFile};
+   if (!file.is_open()) {
+     return {};
+diff --git a/src/system/distro_info.cpp b/src/system/distro_info.cpp
+index 0e21830..a2e62dc 100644
+--- a/src/system/distro_info.cpp
++++ b/src/system/distro_info.cpp
+@@ -1,4 +1,5 @@
+ #include "system/distro_info.h"
++#include "system/darwin_sysinfo.h"
+ 
+ #include "i18n/i18n.h"
+ #include "util/string_utils.h"
+@@ -124,6 +125,12 @@ std::optional<DistroInfo> DistroDetector::detect() {
+ }
+ 
+ std::string distroLabel() {
++#if defined(__APPLE__)
++  // No os-release on iOS: the OS name and version from sysctl.
++  if (auto label = noctalia::system::darwin::osLabel(); !label.empty()) {
++    return label;
++  }
++#endif
+   if (const auto distro = DistroDetector::detect(); distro.has_value()) {
+     if (!distro->prettyName.empty()) {
+       return distro->prettyName;
+@@ -230,6 +237,11 @@ std::string hostName() {
+ }
+ 
+ std::optional<std::chrono::seconds> systemUptime() {
++#if defined(__APPLE__)
++  if (const auto up = noctalia::system::darwin::uptimeSeconds(); up.has_value()) {
++    return std::chrono::seconds{*up};
++  }
++#endif
+   std::ifstream in{"/proc/uptime"};
+   double up = 0.0;
+   double idleDummy = 0.0;
+diff --git a/src/system/hardware_info.cpp b/src/system/hardware_info.cpp
+index 847bbbb..8a2c1a3 100644
+--- a/src/system/hardware_info.cpp
++++ b/src/system/hardware_info.cpp
+@@ -5,6 +5,7 @@
+ #include "i18n/i18n.h"
+ #include "system/disk_mounts.h"
+ #include "system/format_units.h"
++#include "system/darwin_sysinfo.h"
+ #include "system/process.h"
+ #include "util/string_utils.h"
+ 
+@@ -24,6 +25,11 @@
+ namespace {
+ 
+   std::string readCpuModel() {
++#if defined(__APPLE__)
++    if (auto label = noctalia::system::darwin::cpuLabel(); !label.empty()) {
++      return label;
++    }
++#endif
+     std::ifstream file{"/proc/cpuinfo"};
+     if (!file.is_open()) {
+       return i18n::tr("system.hardware.unknown-cpu");
+@@ -206,6 +212,11 @@ namespace {
+ 
+   std::string detectGpu() {
+     namespace fs = std::filesystem;
++#if defined(__APPLE__)
++    if (auto label = noctalia::system::darwin::gpuLabel(); !label.empty()) {
++      return label;
++    }
++#endif
+ 
+     const fs::path drmRoot{"/sys/class/drm"};
+     if (!fs::exists(drmRoot) || !fs::is_directory(drmRoot)) {
+diff --git a/src/system/system_monitor_service.cpp b/src/system/system_monitor_service.cpp
+index 3f95e4b..f9f0fb5 100644
+--- a/src/system/system_monitor_service.cpp
++++ b/src/system/system_monitor_service.cpp
+@@ -4,6 +4,7 @@
+ #include "system/cpu_freq.h"
+ #include "system/cpu_stat.h"
+ #include "system/cpu_temp_sensor.h"
++#include "system/darwin_sysinfo.h"
+ #include "system/format_units.h"
+ #include "system/intel_gpu.h"
+ #include "util/file_utils.h"
+@@ -143,6 +144,9 @@ namespace {
+ 
+   // Tunnels, bridges and VLANs have no device link; their traffic also crosses a physical interface.
+   bool isPhysicalInterface(const std::string& iface) {
++#if defined(__APPLE__)
++    return noctalia::system::darwin::isPhysicalInterface(iface);
++#endif
+     std::error_code ec;
+     return std::filesystem::exists(std::filesystem::path{"/sys/class/net"} / iface / "device", ec);
+   }
+@@ -411,6 +415,16 @@ namespace {
+   }
+ 
+   noctalia::system::cpu_temp::ProbeResult readCpuTempSensor(const SystemConfig::MonitorConfig& config) {
++#if defined(__APPLE__)
++    // No hwmon or thermal zones: the SoC die sensors through the IOHID event system.
++    (void)config;
++    if (const auto temp = noctalia::system::darwin::cpuTemperature(); temp.has_value()) {
++      return noctalia::system::cpu_temp::ProbeResult{
++          .reading = noctalia::system::cpu_temp::Reading{.tempC = temp->celsius, .source = temp->source}, .error = {}
++      };
++    }
++    return noctalia::system::cpu_temp::ProbeResult{.reading = std::nullopt, .error = "no IOHID die temperature sensor"};
++#endif
+     try {
+       return noctalia::system::cpu_temp::read("/sys/class/hwmon", "/sys/class/thermal", config.cpuTempSensorPath);
+     } catch (...) {
+@@ -1238,9 +1252,15 @@ void SystemMonitorService::logDetectedSources() {
+ 
+   kLog.info(
+       "detected stats sources: cpu={} memory={} network={} load={} disk=statvfs",
++#if defined(__APPLE__)
++      cpu.has_value() ? "host_processor_info" : "unavailable", mem.has_value() ? "host_statistics64" : "unavailable",
++      net.has_value() ? std::format("NET_RT_IFLIST2 ({} active)", net->size()) : std::string{"unavailable"},
++      load.has_value() ? "getloadavg" : "unavailable"
++#else
+       cpu.has_value() ? "/proc/stat" : "unavailable", mem.has_value() ? "/proc/meminfo" : "unavailable",
+       net.has_value() ? std::format("/proc/net/dev ({} active)", net->size()) : std::string{"unavailable"},
+       load.has_value() ? "/proc/loadavg" : "unavailable"
++#endif
+   );
+ 
+   const auto cpuTemp = readCpuTempSensor(pollCfg);
+@@ -1604,6 +1624,12 @@ void SystemMonitorService::releaseGpuReaders() {
+ }
+ 
+ std::optional<SystemMonitorService::MemData> SystemMonitorService::readMemoryKb() {
++#if defined(__APPLE__)
++  if (const auto mem = noctalia::system::darwin::memory(); mem.has_value()) {
++    return MemData{.totalKb = mem->totalKb, .usedKb = mem->usedKb, .swapTotalKb = mem->swapTotalKb, .swapUsedKb = mem->swapUsedKb};
++  }
++  return std::nullopt;
++#endif
+   std::ifstream file{"/proc/meminfo"};
+   if (!file.is_open()) {
+     return std::nullopt;
+@@ -1713,6 +1739,11 @@ SystemMonitorService::IntelGpuReader& SystemMonitorService::ensureIntelGpuReader
+ }
+ 
+ SystemMonitorService::GpuTempData SystemMonitorService::readGpuTempData(NvidiaDisplayDeviceState nvidiaDisplayState) {
++#if defined(__APPLE__)
++  // The SoC has no GPU-only sensor; the die sensors go to the CPU reading.
++  (void)nvidiaDisplayState;
++  return GpuTempData{.tempC = std::nullopt, .source = {}, .detail = "no separate GPU sensor on this SoC"};
++#endif
+   switch (nvidiaDisplayState) {
+   case NvidiaDisplayDeviceState::Active: {
+     const auto nvml = ensureNvmlReader().readGpuTempSensor();
+@@ -1790,6 +1821,13 @@ SystemMonitorService::GpuTempData SystemMonitorService::readGpuTempData(NvidiaDi
+ }
+ 
+ SystemMonitorService::GpuUsageData SystemMonitorService::readGpuUsageData(NvidiaDisplayDeviceState nvidiaDisplayState) {
++#if defined(__APPLE__)
++  (void)nvidiaDisplayState;
++  if (const auto gpu = noctalia::system::darwin::gpuStats(); gpu.has_value() && gpu->utilizationPercent.has_value()) {
++    return GpuUsageData{.percent = std::clamp(*gpu->utilizationPercent, 0.0, 100.0), .source = "IORegistry PerformanceStatistics"};
++  }
++  return GpuUsageData{};
++#endif
+   switch (nvidiaDisplayState) {
+   case NvidiaDisplayDeviceState::Active:
+     if (const auto gpuUsage = ensureNvmlReader().readGpuUsagePercent(); gpuUsage.has_value()) {
+@@ -1860,6 +1898,17 @@ std::optional<SystemMonitorService::GpuVramData> SystemMonitorService::readIntel
+ 
+ std::optional<SystemMonitorService::GpuVramData>
+ SystemMonitorService::readGpuVramData(NvidiaDisplayDeviceState nvidiaDisplayState) {
++#if defined(__APPLE__)
++  // Unified memory: what the GPU has in use, out of the machine's RAM.
++  (void)nvidiaDisplayState;
++  if (const auto gpu = noctalia::system::darwin::gpuStats();
++      gpu.has_value() && gpu->inUseBytes.has_value() && gpu->memoryBytes > 0) {
++    return GpuVramData{
++        .usedBytes = std::min(*gpu->inUseBytes, gpu->memoryBytes), .totalBytes = gpu->memoryBytes, .source = "IORegistry PerformanceStatistics"
++    };
++  }
++  return std::nullopt;
++#endif
+   switch (nvidiaDisplayState) {
+   case NvidiaDisplayDeviceState::Active: {
+     const auto nvml = ensureNvmlReader().readGpuVram();
+@@ -1930,6 +1979,17 @@ std::optional<SystemMonitorService::GpuVramData> SystemMonitorService::readGpuVr
+ 
+ std::optional<std::unordered_map<std::string, SystemMonitorService::NetIfaceBytes>>
+ SystemMonitorService::readNetBytes() {
++#if defined(__APPLE__)
++  const auto darwinBytes = noctalia::system::darwin::netBytes();
++  if (!darwinBytes.has_value()) {
++    return std::nullopt;
++  }
++  std::unordered_map<std::string, NetIfaceBytes> darwinResult;
++  for (const auto& [iface, bytes] : *darwinBytes) {
++    darwinResult[iface] = {bytes.rx, bytes.tx};
++  }
++  return darwinResult;
++#endif
+   std::ifstream file{"/proc/net/dev"};
+   if (!file.is_open()) {
+     return std::nullopt;
+@@ -1974,6 +2034,13 @@ SystemMonitorService::readNetBytes() {
+ }
+ 
+ std::optional<std::array<double, 3>> SystemMonitorService::readLoadAvg() {
++#if defined(__APPLE__)
++  std::array<double, 3> darwinLoad{};
++  if (::getloadavg(darwinLoad.data(), 3) != 3) {
++    return std::nullopt;
++  }
++  return darwinLoad;
++#endif
+   std::ifstream file{"/proc/loadavg"};
+   if (!file.is_open()) {
+     return std::nullopt;

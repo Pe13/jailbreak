@@ -1,0 +1,76 @@
+From: Xios <root@localhost>
+Subject: meson: build on Darwin (iOS)
+
+Symptoms on an iOS cross build: meson stops at the glibc probe ("features.h" not found is an
+error for get_define); the link fails on -lc++experimental (not shipped with the OS libc++)
+and on GNU ld's --gc-sections/--as-needed (ld64); every file that includes <sys/inotify.h>
+fails.
+Fix: probe features.h before asking for __GLIBC__; no -fexperimental-library and
+-lc++experimental on Darwin (nothing Noctalia uses needs them with the libc++ 23 headers);
+-Wl,-dead_strip instead of the GNU ld flags; outside Linux, inotify comes from the
+libinotify pkg-config package (libinotify-kqueue, as on the BSDs), and epoll/eventfd from
+epoll-shim, for the shell and lib/.
+Linux builds are unchanged. Upstreamable.
+
+diff --git a/lib/meson.build b/lib/meson.build
+index f8300c2..76ae8d0 100644
+--- a/lib/meson.build
++++ b/lib/meson.build
+@@ -60,6 +60,8 @@ _noctalia_ui_system_dependencies = [
+   dependency('glib-2.0'),
+   dependency('gio-2.0'),
+   dependency('nlohmann_json'),
++  host_machine.system() == 'linux' ? declare_dependency() : dependency('libinotify'),
++  host_machine.system() == 'linux' ? declare_dependency() : dependency('epoll-shim'),
+ ]
+ 
+ # ── Compile arguments ─────────────────────────────────────────────────────────
+diff --git a/meson.build b/meson.build
+index 5a76c8d..6121f4f 100644
+--- a/meson.build
++++ b/meson.build
+@@ -17,7 +17,9 @@ cpp = meson.get_compiler('cpp')
+ # GCC/libstdc++ doesn't need this since these libraries are unconditionally
+ # exposed.
+ is_libcxx = cpp.get_define('_LIBCPP_VERSION', prefix: '#include <version>' ) != ''
+-if is_libcxx
++is_darwin = host_machine.system() == 'darwin'
++# Darwin: the OS libc++ ships no libc++experimental, and nothing Noctalia uses needs it there.
++if is_libcxx and not is_darwin
+   add_project_arguments('-fexperimental-library', language: 'cpp')
+   add_project_link_arguments('-lc++experimental', language: 'cpp')
+ endif
+@@ -53,7 +55,7 @@ if get_option('buildtype') == 'release'
+     language: ['c', 'cpp'],
+   )
+   add_project_link_arguments(
+-    '-Wl,--gc-sections', '-Wl,--as-needed',
++    is_darwin ? ['-Wl,-dead_strip'] : ['-Wl,--gc-sections', '-Wl,--as-needed'],
+     language: ['c', 'cpp'],
+   )
+ endif
+@@ -91,9 +93,14 @@ tomlplusplus_dep    = dependency('tomlplusplus')
+ libical_dep         = dependency('libical')
+ pam_dep             = cc.find_library('pam')
+ dl_dep              = cpp.find_library('dl', required: false)
++# Outside Linux, inotify comes from libinotify-kqueue (as on the BSDs).
++inotify_dep         = host_machine.system() == 'linux' ? declare_dependency() : dependency('libinotify')
++# ... and epoll/eventfd from epoll-shim (on kqueue).
++epoll_dep           = host_machine.system() == 'linux' ? declare_dependency() : dependency('epoll-shim')
+ 
+ jemalloc_option = get_option('jemalloc')
+-is_glibc = cpp.get_define('__GLIBC__', prefix: '#include <features.h>') != ''
++# Darwin has no <features.h>; get_define on a missing header is an error, not ''.
++is_glibc = cpp.has_header('features.h') and cpp.get_define('__GLIBC__', prefix: '#include <features.h>') != ''
+ jemalloc_deps = []
+ jemalloc_cpp_args = []
+ 
+@@ -1052,6 +1059,8 @@ _noctalia_system_dependencies = [
+   tomlplusplus_dep,
+   libwebp_dep,
+   sndfile_dep,
++  inotify_dep,
++  epoll_dep,
+ ] + jemalloc_deps + (dl_dep.found() ? [dl_dep] : [])
+ 
+ _noctalia_dependencies = _noctalia_system_dependencies + [

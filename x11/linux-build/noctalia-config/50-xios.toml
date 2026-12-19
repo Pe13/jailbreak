@@ -1,0 +1,16 @@
+# Noctalia defaults for the Xios niri desktop on the iPad, installed as
+# /var/jb/etc/xdg/noctalia/50-xios.toml by the noctalia package. Noctalia merges every
+# *.toml of $XDG_CONFIG_DIRS/noctalia first and the user's own config on top, so anything
+# here can be overridden in ~/.config/noctalia.
+
+# The iPad's power belongs to iOS. Shutdown and reboot end this desktop, as they do in KDE:
+# they quit niri, and the niri session (run-niri-session.sh) then stops its slot through
+# xios-session. Logout already quits niri. Without these, Noctalia would try its Linux
+# list, which on the iPad reaches /var/jb/usr/sbin/reboot and `sudo -n reboot`.
+[shell.session.power]
+shutdown = "niri msg action quit --skip-confirmation"
+reboot = "niri msg action quit --skip-confirmation"
+
+# No external monitors with DDC/CI here (Noctalia's default, stated so it stays off).
+[brightness]
+enable_ddcutil = false

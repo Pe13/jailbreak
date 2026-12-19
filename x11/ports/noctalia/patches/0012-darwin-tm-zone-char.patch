@@ -1,0 +1,20 @@
+From: Xios <root@localhost>
+Subject: Darwin: struct tm's tm_zone is char *
+
+Symptom: "assigning to 'char *' from 'const value_type *'" in src/time/time_format.cpp.
+Cause: Darwin declares tm_zone as char *, glibc as const char *.
+Fix: const_cast; strftime only reads it. (Was part of patch 0003, dropped in +ios7.)
+
+diff -urN a/src/time/time_format.cpp b/src/time/time_format.cpp
+--- a/src/time/time_format.cpp	2026-12-13 05:58:05.278976102 +0100
++++ b/src/time/time_format.cpp	2026-12-13 05:58:05.312813753 +0100
+@@ -379,7 +379,8 @@
+   tm.tm_yday = static_cast<int>((localDays - local_days{ymd.year() / January / 1}).count());
+   tm.tm_isdst = zoneInfo.save != minutes::zero();
+   tm.tm_gmtoff = static_cast<long>(zoneInfo.offset.count());
+-  tm.tm_zone = zoneInfo.abbrev.c_str();
++  // Darwin's tm_zone is char*, glibc's const char*; strftime only reads it.
++  tm.tm_zone = const_cast<char*>(zoneInfo.abbrev.c_str());
+ 
+   if (auto compat = formatStrftimeCompat(normalizedFmt, tm, unixSeconds)) {
+     return *compat;

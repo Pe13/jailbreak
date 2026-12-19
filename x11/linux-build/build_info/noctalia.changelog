@@ -1,0 +1,75 @@
+noctalia (5.6.0+ios7) iphoneos-arm64-rootless; urgency=medium
+
+  * Time zones from libc++'s C++20 time zone database (libc++experimental1,
+    on the system's tzdata) instead of port patch 0003's localtime_r/TZ
+    stand-in, which is dropped: exact DST offsets for named zones in the
+    clock and calendar.
+
+ -- Xios <root@localhost>  Sun, 13 Dec 2026 05:35:37 +0100
+
+noctalia (5.6.0+ios6) iphoneos-arm64-rootless; urgency=medium
+
+  * Port patch 0011: on Darwin the icon theme's directories are not watched
+    one by one (libinotify-kqueue holds an fd per file in a watched
+    directory); with Breeze (+ios5 and xios-session 1.0.86-50) Noctalia ran
+    out of files, lost D-Bus and aborted at start. Icon changes are seen by
+    the 60 s theme check instead.
+
+ -- Xios <root@localhost>  Thu, 10 Dec 2026 15:15:00 +0100
+
+noctalia (5.6.0+ios5) iphoneos-arm64-rootless; urgency=medium
+
+  * Port patch 0010: NOCTALIA_ICON_THEME, if set and installed, is the icon
+    theme, before GSettings and the GTK settings files. The niri session sets
+    it to KDE's theme (xios-session 1.0.86-50).
+
+ -- Xios <root@localhost>  Thu, 10 Dec 2026 14:40:00 +0100
+
+noctalia (5.6.0+ios4) iphoneos-arm64-rootless; urgency=medium
+
+  * Port patch 0008: the system monitor reads Darwin sources instead of Linux
+    /proc and /sys: CPU (host_processor_info), memory and swap
+    (host_statistics64, hw.memsize, vm.swapusage), load (getloadavg), network
+    (NET_RT_IFLIST2), disks (getmntinfo, one per APFS container), CPU
+    temperature (hottest SoC die sensor through IOHID), GPU usage and memory
+    (IOGPU PerformanceStatistics); the System card names the CPU, GPU, iPadOS
+    version and uptime. CPU frequency and GPU temperature stay hidden (no
+    source). Tested on the iPad: values move under a CPU load.
+  * Port patch 0009: icons no longer go blank (plugin store back, open page,
+    open source, thumb-up, sort, Categories chevron): the icon renderer no
+    longer resizes the FreeType face cairo owns.
+
+ -- Xios <root@localhost>  Thu, 10 Dec 2026 09:03:39 +0100
+
+noctalia (5.6.0+ios3) iphoneos-arm64-rootless; urgency=medium
+
+  * /var/jb/etc/xdg/noctalia/50-xios.toml: shutdown and reboot quit niri, which
+    ends the desktop through xios-session as KDE's do (Noctalia's Linux list would
+    have tried /var/jb/usr/sbin/reboot and sudo -n reboot); DDC brightness off.
+    Logout already quits niri. Lock stays Noctalia's own lock screen.
+
+ -- Xios <root@localhost>  Wed, 09 Dec 2026 20:00:00 +0100
+
+noctalia (5.6.0+ios2) iphoneos-arm64-rootless; urgency=medium
+
+  * Patch 0006: the EGL display is made with eglGetPlatformDisplayEXT(
+    EGL_PLATFORM_WAYLAND_KHR); ios1 exited at start ("eglGetDisplay failed
+    (EGL_BAD_PARAMETER)"), the iosc EGL shim does not guess a native pointer.
+  * Patch 0007: commands run through /var/jb/bin/sh (NOCTALIA_SHELL_PATH); ios1
+    logged "failed to execute '/bin/sh'".
+  * Tested on the iPad (hand-built binary with 0006, inside a niri slot): bar,
+    wallpaper and welcome dialog drawn through iosc_iosurface; PipeWire and
+    WirePlumber connected, the bar's volume followed wpctl.
+
+ -- Xios <root@localhost>  Wed, 09 Dec 2026 14:00:00 +0100
+
+noctalia (5.6.0+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * First packaging of Noctalia 5.6.0 for Xios (ROADMAP R29). Deployment target
+    16.3 (owner answer 9); port patches 0001-0005 in x11/ports/noctalia: meson on
+    Darwin, float from_chars, time zones on localtime_r/TZ, per-file Darwin fixes,
+    IN_CLOSE_WRITE emulated from IN_MODIFY (libinotify-kqueue). Socket flags,
+    pipe2 and memfd_create from xios-compat. Signed with the GPU client
+    entitlements.
+
+ -- Xios <root@localhost>  Wed, 09 Dec 2026 13:45:00 +0100

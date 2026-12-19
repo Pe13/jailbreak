@@ -1,0 +1,28 @@
+From: Xios <root@localhost>
+Subject: Icon glyphs: don't resize the FT_Face cairo-ft owns
+
+Symptom (iPad, cairo 1.16): some Tabler icons draw nothing although their button is there and
+highlights on hover: in the plugin store the back chevron, "open page" (external-link),
+"open source" (brand-git), the thumb-up, the sort button and the Categories chevron. Which
+glyphs fail depends on the order icons were first drawn at each size.
+Cause: lookupOrRasterize calls FT_Set_Pixel_Sizes on the FT_Face it handed to
+cairo_ft_font_face_create_for_ft_face. cairo-ft remembers the scale it last set on that face
+and skips setting it again when the scale matches, so after the app has resized the face
+behind its back cairo 1.16 renders some glyphs at the wrong size or empty (measured: the
+glyph's ink extents read 0.5 x 0.5 and the A8 raster is all zero; with the call removed every
+icon of the store rasterizes and draws). The size was only set for that FT call; the glyph
+index lookup does not need it, and cairo sets the size it renders at.
+Fix: drop the FT_Set_Pixel_Sizes call. Right upstream too (cairo owns the face's size).
+
+diff --git a/lib/render/text/cairo_glyph_renderer.cpp b/lib/render/text/cairo_glyph_renderer.cpp
+index b067da8..4b4303a 100644
+--- a/lib/render/text/cairo_glyph_renderer.cpp
++++ b/lib/render/text/cairo_glyph_renderer.cpp
+@@ -229,7 +229,6 @@ CairoGlyphRenderer::lookupOrRasterize(float contentScale, char32_t codepoint, fl
+   }
+ 
+   const float rasterSize = std::max(1.0F, fontSize * contentScale);
+-  FT_Set_Pixel_Sizes(m_face, 0, static_cast<FT_UInt>(std::round(rasterSize)));
+ 
+   const FT_UInt glyphIndex = FT_Get_Char_Index(m_face, codepoint);
+   if (glyphIndex == 0) {

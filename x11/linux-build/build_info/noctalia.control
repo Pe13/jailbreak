@@ -1,0 +1,12 @@
+Package: noctalia
+Version: @DEB_NOCTALIA_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Depends: firmware (>= 16.3), libinotify0, libsdbus-c++2, libpipewire-0.3-0, libwireplumber-0.5-0, libqalculate23, libmd4c0, libjxl0.13, libhwy1, libsecret-1-0, libsodium23, libical3, librsvg2-2, libwebp7, libsndfile1, libcurl4, libxml2, libpolkit-agent-1-0, libpolkit-gobject-1-0, libpam2, libwebpdemux2, libepoll-shim0, libc++experimental1 (>= 22.1.6+ios2), libxkbcommon0, libcairo2, libpango-1.0-0, libglib2.0-0, fontconfig, angle
+Recommends: niri, pipewire-pulse, wireplumber
+Section: X11
+Priority: optional
+Homepage: https://github.com/noctalia-dev/noctalia
+Description: Noctalia desktop shell (Wayland, layer-shell)
+ Native C++ Wayland shell: bar, dock, panels, launcher, notifications, lock
+ screen. Used by the niri session of Xios. Built for iOS 16.3 and later.

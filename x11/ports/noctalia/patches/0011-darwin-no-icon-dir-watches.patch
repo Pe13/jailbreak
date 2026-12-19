@@ -1,0 +1,37 @@
+From: Xios <root@localhost>
+Subject: Darwin: don't put an inotify watch on every icon directory
+
+Symptom: with Breeze as the icon theme (patch 0010, xios-session 1.0.86-50) Noctalia logged
+"failed to watch directory" for icon directories, then "dbus disabled: EMFILE (Too many
+open files)", and aborted in libsodium's sodium_init (it couldn't open /dev/urandom).
+Cause: Darwin's inotify is libinotify-kqueue, which keeps an open fd for each watched
+directory and for every file in it, so watching each icon directory of Breeze, Breeze Dark
+and hicolor needs thousands of fds (iOS's soft limit is 256, kern.maxfilesperproc 10240).
+With Adwaita (26 small directories) it had stayed under the limit.
+Fix: on __APPLE__ the icon directories are not watched. Base dirs, theme roots and the
+settings files still are (a few entries each), and the periodic checkThemeChanged() (every
+60 s) sees icon changes.
+Lost: on Darwin an icon added to an existing theme directory shows up within 60 s instead
+of at once (packages are installed by apt on the iPad, so this is rare).
+
+diff --git a/src/system/icon_theme_poll_source.cpp b/src/system/icon_theme_poll_source.cpp
+index e5e16b7..631edfd 100644
+--- a/src/system/icon_theme_poll_source.cpp
++++ b/src/system/icon_theme_poll_source.cpp
+@@ -79,9 +79,16 @@ struct IconThemePollSource::Impl {
+     for (const auto& path : paths.themeRoots) {
+       desired[path].roles |= WatchThemeRoot;
+     }
++#if !defined(__APPLE__)
++    // Darwin: inotify is libinotify-kqueue, which holds an open fd for every file in a watched
++    // directory. A full theme (Breeze: thousands of icons) exhausts the process's files and
++    // then D-Bus, /dev/urandom and the IPC socket fail. Icon directories are not watched
++    // there; theme roots, base dirs and settings still are, and the periodic
++    // checkThemeChanged() picks up icons added to an existing directory.
+     for (const auto& path : paths.iconDirs) {
+       desired[path].roles |= WatchIconDir;
+     }
++#endif
+     for (const auto& path : paths.settingsFiles) {
+       const fs::path settingsPath(path);
+       auto& watch = desired[settingsPath.parent_path().string()];

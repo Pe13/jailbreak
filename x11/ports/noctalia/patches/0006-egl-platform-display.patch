@@ -1,0 +1,36 @@
+From: Xios <root@localhost>
+Subject: Create the EGL display with eglGetPlatformDisplayEXT(EGL_PLATFORM_WAYLAND_KHR)
+
+Symptom (iOS, iosc EGL shim over ANGLE): noctalia exits at start with "fatal: eglGetDisplay
+failed (EGL_BAD_PARAMETER / 0x300c)"; the shim logs "eglGetDisplay cannot carry a Wayland
+pointer; use eglGetPlatformDisplay*".
+Cause: eglGetDisplay(native) has to guess the platform of the pointer it is given; the shim
+does not guess. EGL_EXT_platform_wayland's eglGetPlatformDisplayEXT is the documented call
+for Wayland clients and is what GTK, Qt and niri use here.
+Fix: try eglGetPlatformDisplayEXT(EGL_PLATFORM_WAYLAND_KHR, wl_display) first, fall back to
+eglGetDisplay when the extension is absent. Upstreamable; nothing lost.
+
+diff --git a/lib/render/gl_shared_context.cpp b/lib/render/gl_shared_context.cpp
+index dcaeb21..9791aaa 100644
+--- a/lib/render/gl_shared_context.cpp
++++ b/lib/render/gl_shared_context.cpp
+@@ -177,7 +177,18 @@ void GlSharedContext::initialize(wl_display* display, bool createSharedContext)
+   }
+ 
+   dlerror();
+-  m_display = eglGetDisplay(reinterpret_cast<EGLNativeDisplayType>(display));
++  // Ask for the Wayland platform explicitly (EGL_EXT_platform_wayland). eglGetDisplay has to
++  // guess what a native display pointer is, and some EGL implementations (the iOS ANGLE shim)
++  // refuse to; the platform call is the documented way for Wayland clients.
++  m_display = EGL_NO_DISPLAY;
++  if (auto getPlatformDisplay = reinterpret_cast<PFNEGLGETPLATFORMDISPLAYEXTPROC>(
++          eglGetProcAddress("eglGetPlatformDisplayEXT"));
++      getPlatformDisplay != nullptr) {
++    m_display = getPlatformDisplay(EGL_PLATFORM_WAYLAND_KHR, display, nullptr);
++  }
++  if (m_display == EGL_NO_DISPLAY) {
++    m_display = eglGetDisplay(reinterpret_cast<EGLNativeDisplayType>(display));
++  }
+   if (m_display == EGL_NO_DISPLAY) {
+     const char* loaderError = dlerror();
+     const std::string loaderDetail = loaderError != nullptr ? loaderError : "";

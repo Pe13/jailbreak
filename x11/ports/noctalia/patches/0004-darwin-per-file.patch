@@ -1,0 +1,331 @@
+From: Xios <root@localhost>
+Subject: Darwin fixes for Linux-only calls, file by file
+
+Symptoms (iOS build): 'linux/rfkill.h', 'linux/magic.h', 'sys/vfs.h' and 'malloc.h' not
+found; undeclared statx/STATX_BTIME, st_mtim, environ, CLOCK_BOOTTIME, SO_PEERCRED/ucred,
+MSG_CMSG_CLOEXEC, F_GET_SEALS; "expected unqualified-id" at ::sigemptyset (a macro on Darwin)
+and no sigtimedwait; "no member named 'epoll_shim_write' in 'std::ofstream'".
+Fixes, each guarded so Linux is unchanged:
+- rfkill_helper.cpp: compiled for Linux only; elsewhere "no rfkill switch" (iOS has none).
+- distro_info.cpp: OS age from stat's st_birthtimespec instead of statx.
+- desktop_entry.cpp: st_mtimespec for st_mtim.
+- process.cpp: declare environ (Darwin headers don't).
+- lock_screen.cpp: CLOCK_MONOTONIC, which on Darwin counts sleep like CLOCK_BOOTTIME.
+- greeter_appearance_sync.cpp: statfs from <sys/mount.h>, FUSE recognised by f_fstypename.
+- application.cpp: <malloc.h> only with glibc (its only user, malloc_trim, already is).
+- pam_authenticator.cpp: Darwin has no sigtimedwait to consume a SIGPIPE; set
+  F_SETNOSIGPIPE on the pipe so a failed write is only EPIPE.
+- pixel_stream_client.cpp: the companion protocol needs AF_UNIX SOCK_SEQPACKET, which Darwin
+  lacks, so it does not connect there (debug log); getpeereid, no MSG_CMSG_CLOEXEC and no
+  seal check on such platforms so the file compiles. Lost on iOS: pixel-stream companions.
+- thumbnail_service.cpp, brightness_service.cpp: epoll-shim's <sys/eventfd.h>/<sys/epoll.h>
+  define read/write/close as function-like macros on Darwin (its eventfd needs them in the
+  file that reads it); the std::ofstream member calls are parenthesized to escape them.
+
+diff --git a/lib/render/codecs/thumbnail_service.cpp b/lib/render/codecs/thumbnail_service.cpp
+index 4a4d38c..7fc83f5 100644
+--- a/lib/render/codecs/thumbnail_service.cpp
++++ b/lib/render/codecs/thumbnail_service.cpp
+@@ -96,7 +96,8 @@ namespace {
+     if (!file) {
+       return false;
+     }
+-    file.write(reinterpret_cast<const char*>(data), static_cast<std::streamsize>(size));
++    // Parenthesized: epoll-shim's <sys/eventfd.h> defines write(...) as a macro on Darwin.
++    (file.write)(reinterpret_cast<const char*>(data), static_cast<std::streamsize>(size));
+     return static_cast<bool>(file);
+   }
+ 
+diff --git a/src/app/application.cpp b/src/app/application.cpp
+index b718157..f92290e 100644
+--- a/src/app/application.cpp
++++ b/src/app/application.cpp
+@@ -62,7 +62,9 @@
+ 
+ #include <chrono>
+ #include <cstring>
++#if defined(__GLIBC__)
+ #include <malloc.h>
++#endif
+ #ifdef NOCTALIA_USE_JEMALLOC
+ #include <jemalloc/jemalloc.h>
+ #endif
+diff --git a/src/auth/pam_authenticator.cpp b/src/auth/pam_authenticator.cpp
+index 451fc66..87ae828 100644
+--- a/src/auth/pam_authenticator.cpp
++++ b/src/auth/pam_authenticator.cpp
+@@ -69,6 +69,17 @@ namespace {
+   }
+ 
+   [[nodiscard]] bool sendPassword(int fd, std::string_view password) {
++#if defined(__APPLE__)
++    // Darwin has no sigtimedwait() to consume the SIGPIPE a failed write raises. Ask the
++    // kernel not to raise it for this pipe instead: the write then fails EPIPE, nothing else.
++    if (::fcntl(fd, F_SETNOSIGPIPE, 1) != 0) {
++      return false;
++    }
++    const auto len = static_cast<std::uint32_t>(password.size());
++    return pam_helper::writeAll(fd, &pam_helper::kProtocolVersion, sizeof(pam_helper::kProtocolVersion))
++        && pam_helper::writeAll(fd, &len, sizeof(len))
++        && (len == 0 || pam_helper::writeAll(fd, password.data(), len));
++#else
+     sigset_t pipeMask;
+     sigset_t previousMask;
+     sigset_t pendingMask;
+@@ -109,6 +120,7 @@ namespace {
+       return false;
+     }
+     return sent;
++#endif
+   }
+ 
+   struct HelperReply {
+diff --git a/src/ipc/pixel_stream_client.cpp b/src/ipc/pixel_stream_client.cpp
+index eca1323..559fcfe 100644
+--- a/src/ipc/pixel_stream_client.cpp
++++ b/src/ipc/pixel_stream_client.cpp
+@@ -96,6 +96,12 @@ void PixelStreamClient::connect() {
+   address.sun_family = AF_UNIX;
+   std::memcpy(address.sun_path, m_path.c_str(), m_path.size() + 1);
+ 
++#if defined(__APPLE__)
++  // The protocol is message-based over AF_UNIX SOCK_SEQPACKET, which Darwin does not offer
++  // (socket() fails EPROTONOSUPPORT), so no companion can be reached; retry quietly.
++  kLog.debug("pixel streams need AF_UNIX SOCK_SEQPACKET, not available on this platform");
++  return;
++#endif
+   const int fd = ::socket(AF_UNIX, SOCK_SEQPACKET | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
+   if (fd < 0) {
+     kLog.warn("socket() failed: {}", std::strerror(errno));
+@@ -107,9 +113,15 @@ void PixelStreamClient::connect() {
+     ::close(fd);
+     return;
+   }
++#if defined(SO_PEERCRED)
+   ucred peer{};
+   socklen_t size = sizeof(peer);
+   if (::getsockopt(fd, SOL_SOCKET, SO_PEERCRED, &peer, &size) != 0 || peer.uid != ::geteuid()) {
++#else
++  uid_t peerUid = 0;
++  gid_t peerGid = 0;
++  if (::getpeereid(fd, &peerUid, &peerGid) != 0 || peerUid != ::geteuid()) {
++#endif
+     kLog.warn("refusing '{}': companion runs as another user", m_path);
+     ::close(fd);
+     return;
+@@ -186,7 +198,11 @@ bool PixelStreamClient::readMessage() {
+   message.msg_control = control.data();
+   message.msg_controllen = control.size();
+ 
++#if defined(MSG_CMSG_CLOEXEC)
+   const ssize_t count = ::recvmsg(m_fd, &message, MSG_DONTWAIT | MSG_CMSG_CLOEXEC);
++#else
++  const ssize_t count = ::recvmsg(m_fd, &message, MSG_DONTWAIT);
++#endif
+   if (count < 0) {
+     if (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR) {
+       return false;
+@@ -266,11 +282,17 @@ void PixelStreamClient::attachBuffer(std::uint32_t id, std::uint32_t width, std:
+     return;
+   }
+   // A shrinkable mapping could SIGBUS the shell; require the companion to seal it.
++#if defined(F_GET_SEALS)
+   const int seals = ::fcntl(fd, F_GET_SEALS);
+   if (seals < 0 || (seals & F_SEAL_SHRINK) == 0) {
+     fail("BUFFER memfd is not sealed against shrinking");
+     return;
+   }
++#else
++  // No file seals on this platform: a companion could shrink the file under the mapping.
++  fail("BUFFER cannot be checked for shrinking (no file seals)");
++  return;
++#endif
+   void* data = ::mmap(nullptr, bytes, PROT_READ, MAP_SHARED, fd, 0);
+   if (data == MAP_FAILED) {
+     fail("BUFFER mmap failed");
+diff --git a/src/shell/greeter/greeter_appearance_sync.cpp b/src/shell/greeter/greeter_appearance_sync.cpp
+index 20bb732..75ae77b 100644
+--- a/src/shell/greeter/greeter_appearance_sync.cpp
++++ b/src/shell/greeter/greeter_appearance_sync.cpp
+@@ -24,14 +24,20 @@
+ #include <filesystem>
+ #include <format>
+ #include <fstream>
++#if defined(__linux__)
+ #include <linux/magic.h>
++#endif
+ #include <memory>
+ #include <optional>
+ #include <sstream>
+ #include <string>
+ #include <string_view>
+ #include <sys/stat.h>
++#if defined(__linux__)
+ #include <sys/vfs.h>
++#else
++#include <sys/mount.h>
++#endif
+ #include <system_error>
+ #include <toml++/toml.hpp>
+ #include <unistd.h>
+@@ -112,6 +118,14 @@ namespace {
+     return ec ? std::string{} : canonical.string();
+   }
+ 
++  bool isFuseFilesystem([[maybe_unused]] const struct statfs& state) {
++#if defined(__linux__)
++    return state.f_type == FUSE_SUPER_MAGIC;
++#else
++    return std::string_view(state.f_fstypename).find("fuse") != std::string_view::npos;
++#endif
++  }
++
+   bool isTrustedPrivilegeExecutable(const std::filesystem::path& executable) {
+     struct stat executableState{};
+     if (::stat(executable.c_str(), &executableState) != 0
+@@ -122,7 +136,7 @@ namespace {
+     }
+ 
+     struct statfs filesystemState{};
+-    if (::statfs(executable.c_str(), &filesystemState) != 0 || filesystemState.f_type == FUSE_SUPER_MAGIC) {
++    if (::statfs(executable.c_str(), &filesystemState) != 0 || isFuseFilesystem(filesystemState)) {
+       return false;
+     }
+ 
+diff --git a/src/shell/lockscreen/lock_screen.cpp b/src/shell/lockscreen/lock_screen.cpp
+index 32fb894..215adf1 100644
+--- a/src/shell/lockscreen/lock_screen.cpp
++++ b/src/shell/lockscreen/lock_screen.cpp
+@@ -41,7 +41,12 @@ namespace {
+   // can never push an expired grace deadline back into the future.
+   std::int64_t bootTimeMillis() {
+     timespec ts{};
++#if defined(__APPLE__)
++    // Darwin's CLOCK_MONOTONIC keeps counting while asleep, which is CLOCK_BOOTTIME's meaning.
++    clock_gettime(CLOCK_MONOTONIC, &ts);
++#else
+     clock_gettime(CLOCK_BOOTTIME, &ts);
++#endif
+     return static_cast<std::int64_t>(ts.tv_sec) * 1000 + static_cast<std::int64_t>(ts.tv_nsec) / 1000000;
+   }
+ 
+diff --git a/src/system/brightness_service.cpp b/src/system/brightness_service.cpp
+index 9a6e9fa..2587413 100644
+--- a/src/system/brightness_service.cpp
++++ b/src/system/brightness_service.cpp
+@@ -1510,7 +1510,8 @@ struct BrightnessService::Impl {
+       return false;
+     }
+     file << rawValue;
+-    file.close();
++    // Parenthesized: epoll-shim's <sys/epoll.h> defines close(...) as a macro on Darwin.
++    (file.close)();
+     if (file.fail()) {
+       kLog.warn("failed to write brightness to '{}'", brightnessPath);
+       return false;
+diff --git a/src/system/desktop_entry.cpp b/src/system/desktop_entry.cpp
+index fde02e0..35c3e88 100644
+--- a/src/system/desktop_entry.cpp
++++ b/src/system/desktop_entry.cpp
+@@ -22,6 +22,13 @@
+ #include <unordered_map>
+ #include <unordered_set>
+ 
++// Darwin names the nanosecond mtime st_mtimespec.
++#if defined(__APPLE__)
++#define NOCTALIA_ST_MTIM(st) (st).st_mtimespec
++#else
++#define NOCTALIA_ST_MTIM(st) (st).st_mtim
++#endif
++
+ namespace fs = std::filesystem;
+ 
+ namespace {
+@@ -700,9 +707,9 @@ namespace {
+           sig += ':';
+           sig += std::to_string(static_cast<unsigned long long>(st.st_ino));
+           sig += ':';
+-          sig += std::to_string(static_cast<long long>(st.st_mtim.tv_sec));
++          sig += std::to_string(static_cast<long long>(NOCTALIA_ST_MTIM(st).tv_sec));
+           sig += ':';
+-          sig += std::to_string(static_cast<long long>(st.st_mtim.tv_nsec));
++          sig += std::to_string(static_cast<long long>(NOCTALIA_ST_MTIM(st).tv_nsec));
+         } else {
+           sig += ":missing";
+         }
+diff --git a/src/system/distro_info.cpp b/src/system/distro_info.cpp
+index 5e6a277..0e21830 100644
+--- a/src/system/distro_info.cpp
++++ b/src/system/distro_info.cpp
+@@ -153,6 +153,16 @@ std::string osAgeLabel() {
+   std::uint64_t oldest = 0;
+ 
+   for (const char* path : {"/", "/etc", "/var", "/home"}) {
++#if defined(__APPLE__)
++    // Darwin has no statx; stat reports the birth time directly.
++    struct stat sb{};
++    if (lstat(path, &sb) == 0 && sb.st_birthtimespec.tv_sec > 0) {
++      const auto birth = static_cast<std::uint64_t>(sb.st_birthtimespec.tv_sec);
++      if (oldest == 0 || birth < oldest) {
++        oldest = birth;
++      }
++    }
++#else
+     struct statx sx{};
+     if (statx(AT_FDCWD, path, AT_SYMLINK_NOFOLLOW, STATX_BTIME, &sx) == 0
+         && (sx.stx_mask & STATX_BTIME) != 0
+@@ -162,6 +172,7 @@ std::string osAgeLabel() {
+         oldest = birth;
+       }
+     }
++#endif
+   }
+ 
+   if (oldest == 0) {
+diff --git a/src/system/process.cpp b/src/system/process.cpp
+index d4e46e6..4b17c78 100644
+--- a/src/system/process.cpp
++++ b/src/system/process.cpp
+@@ -33,6 +33,11 @@
+ #include <unistd.h>
+ #include <utility>
+ 
++#if defined(__APPLE__)
++// Darwin declares environ in no header (<crt_externs.h> has _NSGetEnviron); the symbol exists.
++extern "C" char** environ;
++#endif
++
+ namespace {
+ 
+   constexpr Logger kLog("process");
+diff --git a/src/system/rfkill_helper.cpp b/src/system/rfkill_helper.cpp
+index 4107eae..9a77b01 100644
+--- a/src/system/rfkill_helper.cpp
++++ b/src/system/rfkill_helper.cpp
+@@ -1,5 +1,20 @@
+ #include "system/rfkill_helper.h"
+ 
++#if !defined(__linux__)
++
++// rfkill (/dev/rfkill, /sys/class/rfkill) is Linux-only; elsewhere there are no switches.
++RfkillSwitchResult setRfkillSoftBlocked(RfkillDeviceType, bool) {
++  return {.success = false, .detail = "rfkill is not available on this platform"};
++}
++
++RfkillSwitchResult setRfkillSoftBlockedForNetInterface(std::string_view, bool) {
++  return {.success = false, .detail = "rfkill is not available on this platform"};
++}
++
++bool isRfkillSoftBlocked(RfkillDeviceType) { return false; }
++
++#else
++
+ #include "core/log.h"
+ 
+ #include <algorithm>
+@@ -253,3 +268,5 @@ RfkillSwitchResult setRfkillSoftBlockedForNetInterface(std::string_view ifname,
+ 
+ // A radio is blocked when any of its switches blocks it.
+ bool isRfkillSoftBlocked(RfkillDeviceType type) { return std::ranges::any_of(findEntries(type), &RfkillEntry::soft); }
++
++#endif // __linux__

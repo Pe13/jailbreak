@@ -1,0 +1,111 @@
+From: Xios <root@localhost>
+Subject: Inotify: stand IN_MODIFY in for IN_CLOSE_WRITE where it is never delivered
+
+Symptom: on iOS (libinotify-kqueue) config hot reload, the theme/Firefox watchers, desktop
+entries, icon themes, the calculator and the calendar never react to a file being saved in
+place: they wait for IN_CLOSE_WRITE.
+Cause: kqueue has no close events outside FreeBSD (NOTE_CLOSE_WRITE), so libinotify-kqueue
+cannot produce IN_CLOSE_WRITE (or IN_OPEN/IN_CLOSE_NOWRITE); a write still gives IN_MODIFY.
+Measured on the iPad: x11/linux-build/probes-ios-platform/inotify-kqueue.c and the library's
+own test suite (results 2026-12-09).
+Fix, in the one class every watcher goes through (lib/core/inotify): outside Linux, a watch
+asking for IN_CLOSE_WRITE also asks for IN_MODIFY, and drain() reports IN_MODIFY on such a
+watch as IN_CLOSE_WRITE (dropping IN_MODIFY when the caller did not ask for it). Lost: an
+event per write rather than one at close, so a reader may see a file mid-write; the users
+that matter debounce (config_service). Linux is unchanged. Expires if libinotify-kqueue
+gains close events on Darwin (it cannot without kernel support).
+
+diff --git a/lib/core/inotify/inotify.cpp b/lib/core/inotify/inotify.cpp
+index d88ee75..17634aa 100644
+--- a/lib/core/inotify/inotify.cpp
++++ b/lib/core/inotify/inotify.cpp
+@@ -34,12 +34,31 @@ std::optional<int> Inotify::watch(const std::filesystem::path& path, Inotify::Wa
+ 
+   auto dir = path.string();
+ 
++#if !defined(__linux__)
++  // libinotify-kqueue never delivers IN_CLOSE_WRITE (kqueue has no close event outside
++  // FreeBSD), so watch IN_MODIFY too and report it as IN_CLOSE_WRITE in drain(). Callers that
++  // wait for IN_CLOSE_WRITE then see each write instead of the final close, so a file may be
++  // read mid-write; the config, theme and desktop-entry users already debounce.
++  const bool wantsCloseWrite = (mask & IN_CLOSE_WRITE) != 0;
++  const bool wantsModify = (mask & IN_MODIFY) != 0;
++  if (wantsCloseWrite) {
++    mask |= IN_MODIFY;
++  }
++#endif
++
+   int wd = inotify_add_watch(m_inotifyFd, dir.c_str(), mask);
+   if (wd < 0) {
+     kLog.warn("failed to watch directory '{}'", dir);
+     return std::nullopt;
+   }
+   m_watchDescriptors.insert(wd);
++#if !defined(__linux__)
++  if (wantsCloseWrite) {
++    m_closeWriteFromModify[wd] = wantsModify;
++  } else {
++    m_closeWriteFromModify.erase(wd);
++  }
++#endif
+ 
+   return wd;
+ }
+@@ -49,6 +68,9 @@ void Inotify::unwatch(int wd) {
+     inotify_rm_watch(m_inotifyFd, wd);
+   }
+   m_watchDescriptors.erase(wd);
++#if !defined(__linux__)
++  m_closeWriteFromModify.erase(wd);
++#endif
+ }
+ 
+ void Inotify::drain(std::optional<Callback> global_callback) noexcept {
+@@ -66,11 +88,24 @@ void Inotify::drain(std::optional<Callback> global_callback) noexcept {
+ 
+     std::size_t offset = 0;
+     while (offset < static_cast<std::size_t>(n)) {
+-      const auto* event = reinterpret_cast<inotify_event*>(buf + offset);
++      auto* event = reinterpret_cast<inotify_event*>(buf + offset);
++#if !defined(__linux__)
++      if ((event->mask & IN_MODIFY) != 0) {
++        if (const auto it = m_closeWriteFromModify.find(event->wd); it != m_closeWriteFromModify.end()) {
++          event->mask |= IN_CLOSE_WRITE;
++          if (!it->second) {
++            event->mask &= ~static_cast<std::uint32_t>(IN_MODIFY);
++          }
++        }
++      }
++#endif
+ 
+       if ((event->mask & IN_IGNORED) != 0) {
+         // watch was removed somehow => remove watch id
+         m_watchDescriptors.erase(event->wd);
++#if !defined(__linux__)
++        m_closeWriteFromModify.erase(event->wd);
++#endif
+       } else if (
+           global_callback.has_value() && ((event->mask & IN_Q_OVERFLOW) != 0 || m_watchDescriptors.contains(event->wd))
+       ) {
+diff --git a/lib/core/inotify/inotify.h b/lib/core/inotify/inotify.h
+index d75d257..efc404b 100644
+--- a/lib/core/inotify/inotify.h
++++ b/lib/core/inotify/inotify.h
+@@ -3,6 +3,7 @@
+ #include <cstdint>
+ #include <filesystem>
+ #include <functional>
++#include <map>
+ #include <optional>
+ #include <set>
+ #include <sys/inotify.h>
+@@ -35,4 +36,9 @@ public:
+ private:
+   int m_inotifyFd = -1;
+   std::set<int> m_watchDescriptors;
++#if !defined(__linux__)
++  // Watches that asked for IN_CLOSE_WRITE, with whether they also asked for IN_MODIFY. kqueue
++  // (libinotify-kqueue) reports no close events, so IN_MODIFY stands in for IN_CLOSE_WRITE.
++  std::map<int, bool> m_closeWriteFromModify;
++#endif
+ };

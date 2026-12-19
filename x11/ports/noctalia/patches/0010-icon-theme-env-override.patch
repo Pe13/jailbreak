@@ -1,0 +1,35 @@
+From: Xios <root@localhost>
+Subject: Let the session choose Noctalia's icon theme (NOCTALIA_ICON_THEME)
+
+Symptom: in the Xios niri session Konsole and KDE System Settings show a generic icon in
+the launcher and dock, unlike KDE (owner report 2026-12-10).
+Cause: Noctalia takes the icon theme from GSettings org.gnome.desktop.interface icon-theme,
+then gtk-3.0/gtk-4.0 settings.ini. On the iPad that key is unset, so it is GSettings'
+default "Adwaita", which has no colour utilities-terminal or preferences-system; the lookup
+ends in hicolor and the generic fallback. KDE on the same iPad uses breeze-dark (kdeglobals
+[Icons] Theme). GSettings is shared with the GNOME desktop, which should keep Adwaita, so
+the niri session can't change it there.
+Fix: an environment override, NOCTALIA_ICON_THEME, tried before GSettings (still only if
+the theme exists, with hicolor last as before). run-niri-session.sh sets it from KDE's
+kdeglobals.
+Lost: nothing when the variable is unset.
+
+diff --git a/src/system/icon_resolver.cpp b/src/system/icon_resolver.cpp
+index 74c8660..04179e1 100644
+--- a/src/system/icon_resolver.cpp
++++ b/src/system/icon_resolver.cpp
+@@ -337,6 +337,14 @@ namespace {
+   std::vector<std::string> readGtkThemeCandidates() {
+     std::vector<std::string> candidates;
+ 
++    // 0. NOCTALIA_ICON_THEME, set by a session that wants Noctalia on a theme other than the
++    //    GTK one (Xios: KDE's icon theme, while GSettings stays GNOME's).
++    if (const char* forced = std::getenv("NOCTALIA_ICON_THEME"); forced != nullptr) {
++      if (std::string theme = trimAndUnquote(forced); !theme.empty()) {
++        candidates.emplace_back(std::move(theme));
++      }
++    }
++
+     if (auto value = readGSettingsIconTheme(); value.has_value()) {
+       candidates.emplace_back(std::move(*value));
+     }

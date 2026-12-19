@@ -1,0 +1,11 @@
+0001-darwin-build.patch
+0002-float-from-chars.patch
+0004-darwin-per-file.patch
+0005-inotify-close-write-from-modify.patch
+0006-egl-platform-display.patch
+0007-shell-path.patch
+0008-darwin-system-monitor.patch
+0009-icon-raster-no-ft-set-size.patch
+0010-icon-theme-env-override.patch
+0011-darwin-no-icon-dir-watches.patch
+0012-darwin-tm-zone-char.patch

@@ -1,0 +1,278 @@
+From: Xios <root@localhost>
+Subject: Time zones without the C++20 tz database (localtime_r/TZ)
+
+Symptom: "use of undeclared identifier 'current_zone'" / 'locate_zone' / 'time_zone' /
+'choose' in the clock widget, time formatting and calendar code (iOS build).
+Cause: libc++ on Apple platforms is built without the time zone database
+(_LIBCPP_HAS_TIME_ZONE_DATABASE 0), and iOS 16's libc++ dylib has none, so
+std::chrono::current_zone() and friends do not exist.
+Fix: src/time/tz_compat.h, used only where the standard library has no tz database. The
+current zone is the C library's (tzset + localtime_r, as formatLocalUnixTime already does);
+a named zone (desktop clock / bar clock "timezone" setting) is converted with TZ set to it
+under a process-wide lock; to_sys handles gaps and overlaps with choose::earliest/latest
+through two mktime readings; locate_zone accepts names present under $TZDIR or
+/usr/share/zoneinfo (iOS: /var/db/timezone/zoneinfo) and throws otherwise, as std does.
+The five files that use the tz database pull the names in with NOCTALIA_TZ_COMPAT_USING,
+empty on platforms with a tz database. Lost: nothing for the uses here; time_zone::get_info
+reports save as 60 minutes whenever DST is on. Expires when libc++ ships a tz database for
+the target. Also: Darwin's tm_zone is char*, so the abbreviation is const_cast (strftime only reads it).
+
+diff --git a/src/calendar/calendar_reminders.cpp b/src/calendar/calendar_reminders.cpp
+index bf148d6..026c4a0 100644
+--- a/src/calendar/calendar_reminders.cpp
++++ b/src/calendar/calendar_reminders.cpp
+@@ -8,6 +8,9 @@
+ #include <functional>
+ #include <ranges>
+ #include <utility>
++#include "time/tz_compat.h"
++
++NOCTALIA_TZ_COMPAT_USING
+ 
+ namespace calendar {
+ 
+diff --git a/src/calendar/google_client.cpp b/src/calendar/google_client.cpp
+index ab32efb..af423f9 100644
+--- a/src/calendar/google_client.cpp
++++ b/src/calendar/google_client.cpp
+@@ -16,6 +16,9 @@
+ #include <nlohmann/json.hpp>
+ #include <optional>
+ #include <vector>
++#include "time/tz_compat.h"
++
++NOCTALIA_TZ_COMPAT_USING
+ 
+ namespace calendar {
+ 
+diff --git a/src/calendar/ical_parser.cpp b/src/calendar/ical_parser.cpp
+index 7ee9e36..a4670af 100644
+--- a/src/calendar/ical_parser.cpp
++++ b/src/calendar/ical_parser.cpp
+@@ -16,6 +16,9 @@
+ #include <string>
+ #include <unordered_map>
+ #include <vector>
++#include "time/tz_compat.h"
++
++NOCTALIA_TZ_COMPAT_USING
+ 
+ namespace calendar {
+ 
+diff --git a/src/shell/desktop/widgets/desktop_clock_widget.cpp b/src/shell/desktop/widgets/desktop_clock_widget.cpp
+index ff34b19..53ab991 100644
+--- a/src/shell/desktop/widgets/desktop_clock_widget.cpp
++++ b/src/shell/desktop/widgets/desktop_clock_widget.cpp
+@@ -15,6 +15,9 @@
+ #include <memory>
+ #include <numbers>
+ #include <utility>
++#include "time/tz_compat.h"
++
++NOCTALIA_TZ_COMPAT_USING
+ 
+ namespace {
+ 
+diff --git a/src/time/time_format.cpp b/src/time/time_format.cpp
+index 92c9c2d..1d6fe39 100644
+--- a/src/time/time_format.cpp
++++ b/src/time/time_format.cpp
+@@ -17,6 +17,9 @@
+ #include <sstream>
+ #include <string>
+ #include <string_view>
++#include "time/tz_compat.h"
++
++NOCTALIA_TZ_COMPAT_USING
+ 
+ namespace {
+ 
+@@ -334,7 +337,7 @@ bool isValidTimezone(std::string_view tzName) {
+     return true;
+   }
+   try {
+-    return std::chrono::locate_zone(tzName) != nullptr;
++    return locate_zone(tzName) != nullptr;
+   } catch (...) {
+     return false;
+   }
+@@ -379,7 +382,8 @@ std::string formatTimezoneUnixTime(std::int64_t unixSeconds, std::string_view fm
+   tm.tm_yday = static_cast<int>((localDays - local_days{ymd.year() / January / 1}).count());
+   tm.tm_isdst = zoneInfo.save != minutes::zero();
+   tm.tm_gmtoff = static_cast<long>(zoneInfo.offset.count());
+-  tm.tm_zone = zoneInfo.abbrev.c_str();
++  // Darwin's tm_zone is char*, glibc's const char*; strftime only reads it.
++  tm.tm_zone = const_cast<char*>(zoneInfo.abbrev.c_str());
+ 
+   if (auto compat = formatStrftimeCompat(normalizedFmt, tm, unixSeconds)) {
+     return *compat;
+diff --git a/src/time/tz_compat.h b/src/time/tz_compat.h
+new file mode 100644
+index 0000000..fa2aadd
+--- /dev/null
++++ b/src/time/tz_compat.h
+@@ -0,0 +1,164 @@
++#pragma once
++
++// A small stand-in for the C++20 time zone database (std::chrono::current_zone, locate_zone,
++// time_zone, choose) where the standard library is built without one, as libc++ is on Apple
++// platforms (_LIBCPP_HAS_TIME_ZONE_DATABASE 0; iOS 16's libc++ has no tzdb at all).
++//
++// It covers what Noctalia uses: to_local, to_sys (with choose) and get_info (offset, save,
++// abbrev). The current zone is the C library's (localtime_r after tzset); a named zone is the
++// C library's with TZ set to that name for the conversion, under a process-wide lock.
++// locate_zone() accepts the names present under $TZDIR or /usr/share/zoneinfo and throws
++// std::runtime_error for others, as std::chrono::locate_zone does.
++//
++// Files that need it add, after their includes:
++//   #include "time/tz_compat.h"
++//   NOCTALIA_TZ_COMPAT_USING
++// which is empty when the standard library has a time zone database.
++
++#include <chrono>
++
++#if defined(_LIBCPP_VERSION) && defined(_LIBCPP_HAS_TIME_ZONE_DATABASE) && !_LIBCPP_HAS_TIME_ZONE_DATABASE
++
++#include <cstdlib>
++#include <ctime>
++#include <map>
++#include <memory>
++#include <mutex>
++#include <stdexcept>
++#include <string>
++#include <string_view>
++#include <sys/stat.h>
++#include <type_traits>
++
++namespace noctalia_compat::tz {
++
++  enum class choose { earliest, latest };
++
++  struct sys_info {
++    std::chrono::seconds offset{0};
++    std::chrono::minutes save{0};
++    std::string abbrev;
++  };
++
++  inline std::mutex& tzMutex() {
++    static std::mutex m;
++    return m;
++  }
++
++  // Runs fn() with TZ set to `name` (or as it is, for an empty name), then restores TZ.
++  template <typename Fn> auto withTz(const std::string& name, Fn&& fn) {
++    std::lock_guard lock(tzMutex());
++    if (name.empty()) {
++      ::tzset();
++      return fn();
++    }
++    const char* old = std::getenv("TZ");
++    const std::string saved = old != nullptr ? old : "";
++    const bool hadOld = old != nullptr;
++    ::setenv("TZ", name.c_str(), 1);
++    ::tzset();
++    auto result = fn();
++    if (hadOld) {
++      ::setenv("TZ", saved.c_str(), 1);
++    } else {
++      ::unsetenv("TZ");
++    }
++    ::tzset();
++    return result;
++  }
++
++  class time_zone {
++  public:
++    explicit time_zone(std::string name) : m_name(std::move(name)) {}
++
++    std::string_view name() const noexcept { return m_name.empty() ? std::string_view{"localtime"} : m_name; }
++
++    template <typename Duration> sys_info get_info(std::chrono::sys_time<Duration> tp) const {
++      const std::time_t t = static_cast<std::time_t>(std::chrono::floor<std::chrono::seconds>(tp).time_since_epoch().count());
++      return withTz(m_name, [&] {
++        std::tm tm{};
++        ::localtime_r(&t, &tm);
++        sys_info info;
++        info.offset = std::chrono::seconds{tm.tm_gmtoff};
++        info.save = tm.tm_isdst > 0 ? std::chrono::minutes{60} : std::chrono::minutes{0};
++        info.abbrev = tm.tm_zone != nullptr ? tm.tm_zone : "";
++        return info;
++      });
++    }
++
++    template <typename Duration>
++    std::chrono::local_time<std::common_type_t<Duration, std::chrono::seconds>> to_local(std::chrono::sys_time<Duration> tp) const {
++      using Out = std::common_type_t<Duration, std::chrono::seconds>;
++      const auto info = get_info(tp);
++      return std::chrono::local_time<Out>{Out{tp.time_since_epoch()} + info.offset};
++    }
++
++    template <typename Duration>
++    std::chrono::sys_time<std::common_type_t<Duration, std::chrono::seconds>>
++    to_sys(std::chrono::local_time<Duration> lt, choose z = choose::earliest) const {
++      using Out = std::common_type_t<Duration, std::chrono::seconds>;
++      const auto whole = std::chrono::floor<std::chrono::seconds>(lt);
++      const Out frac = Out{lt.time_since_epoch()} - Out{whole.time_since_epoch()};
++      const std::chrono::local_days day = std::chrono::floor<std::chrono::days>(whole);
++      const std::chrono::year_month_day ymd{day};
++      const std::chrono::hh_mm_ss hms{whole - day};
++      const auto convert = [&](int isdst) {
++        std::tm tm{};
++        tm.tm_year = static_cast<int>(ymd.year()) - 1900;
++        tm.tm_mon = static_cast<int>(static_cast<unsigned>(ymd.month())) - 1;
++        tm.tm_mday = static_cast<int>(static_cast<unsigned>(ymd.day()));
++        tm.tm_hour = static_cast<int>(hms.hours().count());
++        tm.tm_min = static_cast<int>(hms.minutes().count());
++        tm.tm_sec = static_cast<int>(hms.seconds().count());
++        tm.tm_isdst = isdst;
++        return static_cast<long long>(::mktime(&tm));
++      };
++      // Both readings: they differ only in an overlap (fall back) or a gap (spring forward).
++      const auto [a, b] = withTz(m_name, [&] { return std::pair{convert(0), convert(1)}; });
++      const long long t = z == choose::earliest ? std::min(a, b) : std::max(a, b);
++      return std::chrono::sys_time<Out>{Out{std::chrono::seconds{t}} + frac};
++    }
++
++  private:
++    std::string m_name;
++  };
++
++  inline const time_zone* current_zone() {
++    static const time_zone zone{""};
++    return &zone;
++  }
++
++  inline const time_zone* locate_zone(std::string_view name) {
++    static std::mutex mutex;
++    static std::map<std::string, std::unique_ptr<time_zone>, std::less<>> zones;
++    std::lock_guard lock(mutex);
++    if (const auto it = zones.find(name); it != zones.end()) {
++      return it->second.get();
++    }
++    const std::string key{name};
++    bool known = key == "UTC" || key == "GMT";
++    if (!known && !key.empty() && key.front() != '/' && key.find("..") == std::string::npos) {
++      const char* dir = std::getenv("TZDIR");
++      const std::string path = std::string(dir != nullptr && *dir != '\0' ? dir : "/usr/share/zoneinfo") + "/" + key;
++      struct stat st{};
++      known = ::stat(path.c_str(), &st) == 0 && S_ISREG(st.st_mode);
++    }
++    if (!known) {
++      throw std::runtime_error("tz: unknown time zone " + key);
++    }
++    return zones.emplace(key, std::make_unique<time_zone>(key)).first->second.get();
++  }
++
++} // namespace noctalia_compat::tz
++
++#define NOCTALIA_TZ_COMPAT_USING                                                                       \
++  using noctalia_compat::tz::choose;                                                                   \
++  using noctalia_compat::tz::current_zone;                                                             \
++  using noctalia_compat::tz::locate_zone;                                                              \
++  using noctalia_compat::tz::time_zone;
++
++#else
++
++#define NOCTALIA_TZ_COMPAT_USING
++
++#endif

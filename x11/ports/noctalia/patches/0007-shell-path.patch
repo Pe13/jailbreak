@@ -1,0 +1,114 @@
+From: Xios <root@localhost>
+Subject: Run commands with a configurable shell path (NOCTALIA_SHELL_PATH)
+
+Symptom (iOS rootless): "[process] failed to execute '/bin/sh': No such file or directory";
+launcher commands, hooks, Luau plugin commands and screenshot commands fail.
+Cause: the shell is hard-coded as /bin/sh, and a rootless iOS has none (it is
+/var/jb/bin/sh; ios-wiki filesystem-and-users.md "There is no /bin/sh").
+Fix: src/system/shell_path.h, NOCTALIA_SHELL: "/bin/sh" unless the build defines
+NOCTALIA_SHELL_PATH (unquoted, stringified here so it survives meson's flag splitting).
+The recipe passes $(MEMO_PREFIX)/bin/sh. Upstreamable (Nix, Termux have the same issue).
+
+diff --git a/src/capture/screenshot_service.cpp b/src/capture/screenshot_service.cpp
+index 64d7594..41fa549 100644
+--- a/src/capture/screenshot_service.cpp
++++ b/src/capture/screenshot_service.cpp
+@@ -1,4 +1,5 @@
+ #include "capture/screenshot_service.h"
++#include "system/shell_path.h"
+ 
+ #include "capture/screenshot_region_overlay.h"
+ #include "cli/help.h"
+@@ -358,8 +359,8 @@ namespace {
+         // Restore default SIGPIPE handling for the spawned command.
+         ::signal(SIGPIPE, SIG_DFL);
+         pthread_sigmask(SIG_UNBLOCK, &pipeMask, nullptr);
+-        const char* argv[] = {"/bin/sh", "-lc", command.c_str(), nullptr};
+-        ::execv("/bin/sh", const_cast<char* const*>(argv));
++        const char* argv[] = {NOCTALIA_SHELL, "-lc", command.c_str(), nullptr};
++        ::execv(NOCTALIA_SHELL, const_cast<char* const*>(argv));
+         ::_exit(127);
+       }
+ 
+diff --git a/src/scripting/luau_host.cpp b/src/scripting/luau_host.cpp
+index dfaae81..2268247 100644
+--- a/src/scripting/luau_host.cpp
++++ b/src/scripting/luau_host.cpp
+@@ -1,4 +1,5 @@
+ #include "scripting/luau_host.h"
++#include "system/shell_path.h"
+ 
+ #include "compositors/compositor_detect.h"
+ #include "compositors/compositor_event_subscriptions.h"
+@@ -302,7 +303,7 @@ namespace {
+       size_t len = 0;
+       const char* cmd = lua_tolstring(L, 1, &len);
+       if (len != 0) {
+-        args = {"/bin/sh", "-c", std::string(cmd, len)};
++        args = {NOCTALIA_SHELL, "-c", std::string(cmd, len)};
+       }
+     } else if (lua_type(L, 1) == LUA_TTABLE) {
+       args = processArgsFromLua(L, 1);
+@@ -3289,7 +3290,7 @@ bool LuauHost::startStream(std::string command, int callbackRef) {
+   process::RunOptions options;
+   options.cancel = std::move(cancel);
+   options.maxOutputBytes = 0; // stream only; do not accumulate for onExit
+-  if (!process::runAsync({"/bin/sh", "-c", std::move(command)}, std::move(callbacks), std::move(options))) {
++  if (!process::runAsync({NOCTALIA_SHELL, "-c", std::move(command)}, std::move(callbacks), std::move(options))) {
+     m_streams.pop_back();
+     return false;
+   }
+diff --git a/src/system/process.cpp b/src/system/process.cpp
+index 4b17c78..9395c01 100644
+--- a/src/system/process.cpp
++++ b/src/system/process.cpp
+@@ -1,4 +1,5 @@
+ #include "system/process.h"
++#include "system/shell_path.h"
+ 
+ #include "core/log.h"
+ #include "util/string_utils.h"
+@@ -928,14 +929,14 @@ namespace process {
+     if (command.empty()) {
+       return false;
+     }
+-    return runAsync(std::vector<std::string>{"/bin/sh", "-lc", command});
++    return runAsync(std::vector<std::string>{NOCTALIA_SHELL, "-lc", command});
+   }
+ 
+   bool runAsync(const std::string& command, RunCallbacks callbacks, RunOptions options) {
+     if (command.empty()) {
+       return false;
+     }
+-    return runAsync(std::vector<std::string>{"/bin/sh", "-lc", command}, std::move(callbacks), std::move(options));
++    return runAsync(std::vector<std::string>{NOCTALIA_SHELL, "-lc", command}, std::move(callbacks), std::move(options));
+   }
+ 
+   std::optional<int> launchDetachedTracked(const std::vector<std::string>& args) {
+@@ -1053,7 +1054,7 @@ namespace process {
+     if (command.empty()) {
+       return {-1, {}, {}};
+     }
+-    return runSyncProcess(std::vector<std::string>{"/bin/sh", "-lc", command}, options);
++    return runSyncProcess(std::vector<std::string>{NOCTALIA_SHELL, "-lc", command}, options);
+   }
+ 
+   bool launchFirstAvailable(std::initializer_list<std::initializer_list<const char*>> commandVariants) {
+diff --git a/src/system/shell_path.h b/src/system/shell_path.h
+new file mode 100644
+index 0000000..8faa603
+--- /dev/null
++++ b/src/system/shell_path.h
+@@ -0,0 +1,12 @@
++#pragma once
++
++// The POSIX shell Noctalia runs commands with. "/bin/sh" unless the build passes
++// -DNOCTALIA_SHELL_PATH=<absolute path> (unquoted), for systems whose shell lives under a
++// prefix (iOS rootless: /var/jb/bin/sh; there is no /bin/sh).
++#ifdef NOCTALIA_SHELL_PATH
++#define NOCTALIA_SHELL_STR2(x) #x
++#define NOCTALIA_SHELL_STR(x) NOCTALIA_SHELL_STR2(x)
++#define NOCTALIA_SHELL NOCTALIA_SHELL_STR(NOCTALIA_SHELL_PATH)
++#else
++#define NOCTALIA_SHELL "/bin/sh"
++#endif
