@@ -5,7 +5,7 @@ endif
 SUBPROJECTS   += portmidi
 PORTMIDI_VERSION := 2.0.4
 PORTMIDI_COMMIT := 928520f7b79f371854387cb480b4e3b5bf5dac95
-DEB_PORTMIDI_V   ?= $(PORTMIDI_VERSION)+ios2
+DEB_PORTMIDI_V   ?= $(PORTMIDI_VERSION)+ios3
 
 portmidi-setup: setup
 	$(call GITHUB_ARCHIVE,PortMidi,portmidi,$(PORTMIDI_COMMIT),$(PORTMIDI_COMMIT))
@@ -21,12 +21,14 @@ portmidi: portmidi-setup
 	# static library first, so the shared build's cmake and pkg-config files are the ones left installed
 	cmake -S $(BUILD_WORK)/portmidi -B $(BUILD_WORK)/portmidi/build-static \
 		$(DEFAULT_CMAKE_FLAGS) \
+		-DCMAKE_OSX_DEPLOYMENT_TARGET=$(IPHONEOS_DEPLOYMENT_TARGET) \
 		-DBUILD_SHARED_LIBS=OFF
 	+$(MAKE) -C $(BUILD_WORK)/portmidi/build-static
 	+$(MAKE) -C $(BUILD_WORK)/portmidi/build-static install \
 		DESTDIR="$(BUILD_STAGE)/portmidi"
 	cd $(BUILD_WORK)/portmidi/build && cmake . \
 		$(DEFAULT_CMAKE_FLAGS) \
+		-DCMAKE_OSX_DEPLOYMENT_TARGET=$(IPHONEOS_DEPLOYMENT_TARGET) \
 		-DBUILD_SHARED_LIBS=ON \
 		..
 	+$(MAKE) -C $(BUILD_WORK)/portmidi/build
