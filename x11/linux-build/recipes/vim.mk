@@ -6,8 +6,8 @@ endif
 
 SUBPROJECTS += vim
 # Per homebrew, vim should only be updated every 50 releases on multiples of 50
-VIM_VERSION := 9.2.1541
-DEB_VIM_V   ?= $(VIM_VERSION)+ios2
+VIM_VERSION := 9.2.1547
+DEB_VIM_V   ?= $(VIM_VERSION)+ios1
 
 vim-setup: setup
 	$(call GITHUB_ARCHIVE,vim,vim,$(VIM_VERSION),v$(VIM_VERSION))

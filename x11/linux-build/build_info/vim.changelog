@@ -1,3 +1,15 @@
+vim (9.2.1547+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * Update to 9.2.1547. Security fixes: CVE-2026-155335 (9.2.1542: crash reading a crafted
+    spell file), CVE-2026-155336 (9.2.1543: out-of-bounds read from a crafted spell file),
+    CVE-2026-155337 (9.2.1544: netrw ran Ex commands from directory names in its
+    Bookmarks, History and Targets menus) and CVE-2026-155333 (9.2.1545: the Hare
+    module check in filetype detection ran backticks in a directory name).
+  * 9.2.1546: tabline no longer hides trailing tabs; 9.2.1547: spellsuggest() finds
+    suggestions with a shared lead byte.
+
+ -- Xios <root@localhost>  Sat, 19 Dec 2026 03:00:00 +0100
+
 vim (9.2.1541+ios2) iphoneos-arm64-rootless; urgency=medium
 
   * Python 3 and Lua scripting (:python3, :lua, has('python3')), which plugins use. The
