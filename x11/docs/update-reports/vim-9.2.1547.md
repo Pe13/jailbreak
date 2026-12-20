@@ -1,7 +1,7 @@
 # vim 9.2.1541 -> 9.2.1547
 
-Status: awaiting-device-test
-Date: 2026-12-19  Commit: none
+Status: committed
+Date: 2026-12-19, tested 2026-12-20  Commit: 7f7ea6a
 
 ## Why
 Four security fixes (patch 9.2.1542 to 9.2.1545), each with a GitHub advisory:
@@ -26,9 +26,15 @@ Source: https://github.com/vim/vim/commits/v9.2.1547 (each patch is the tag `v9.
 - The older debs are still in `build_dist`.
 
 ## Tests on the iPad
-**Not run.** Both addresses were unreachable tonight: 192.168.1.8 gave "No route to host" and 100.94.183.71 timed out. The shell smoke test, the baseline on 9.2.1541+ios2 and the install test are all still to do. The only checks so far were on the host, as listed above.
+Run on 2026-12-20 (iPad at 192.168.1.8), first on 9.2.1541+ios2, then on 9.2.1547+ios1. apt upgraded `vim` and `xxd` and removed nothing. Both stay installed.
 
-For the retest: run `ssh mobile@<ip> sh < x11/tools/nightly-updates/shell-smoke.sh` before and after. Test `vim` with `$SHELL` set and unset (`:!echo hi`, `:r !echo hi`, `:terminal`). Test `:python3 print(1)` and `:lua print(1)`, and open a file in netrw. Also test `xxd` on a small file.
+- **Shell smoke test:** 64 of 64 before and after. I then added a check for vim's `:terminal` and `:python3` shell commands; 66 of 66 on the new version.
+- **vim, with `$SHELL` set and unset:** `system()`, `:r !`, `:%!sort`, `:!`, `:w !`, `:terminal`, jobs, `:grep`, `:make`, `:python3` (also `shell=True`), `:lua`, the tar and zip plugins, opening a file from netrw, the spell check, `vimdiff`. **xxd:** dump, reverse, `-p`, `-i`.
+- The output is the same before and after, apart from the version numbers. No crash reports.
+- Gzip files open correctly in an interactive vim. In batch mode (`vim -es`) the buffer stays empty; the Linux vim on the host does the same, so it isn't an iOS fault.
+- Not tested: the four security fixes themselves (no crafted spell files or hostile directory names were tried).
+
+**One fault found, not from this update:** in vim, `:lua io.popen(...)` returns nil, on the old and new version alike. `liblua5.4-0` calls the system's `popen()`, which needs `/bin/sh`. `os.execute` works. On the iPad, `vim` and `wireplumber` are what depend on that library.
 
 ## For the owner
-Nothing. The bump is uncommitted: the files to commit are `x11/linux-build/recipes/vim.mk`, `x11/linux-build/build_info/vim.changelog`, `x11/linux-build/build_info/xxd.changelog` and this report.
+1. Should `liblua5.4-0` be fixed so that Lua's `io.popen` works? I recommend yes: build it with `xios-popen.h`, as other packages are, and add a check to the shell smoke test. It's a separate package from this update, so I left it unchanged.
