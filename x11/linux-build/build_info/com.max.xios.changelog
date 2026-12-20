@@ -1,3 +1,14 @@
+com.max.xios (0.2.2+ios42) iphoneos-arm64-rootless; urgency=medium
+
+  * The app can be the iPad's default browser (Settings > Safari > Default Browser
+    App): links from iPad apps then open in a desktop.
+  * A link starts the desktop used last when none is running, and opens once it
+    is up.
+  * Settings & Debug > Web Links: choose the desktops' default browser.
+  * Links can be up to 6000 characters long (was about 1800).
+
+ -- Xios <root@localhost>  Sun, 20 Dec 2026 14:15:50 +0100
+
 com.max.xios (0.2.2+ios41) iphoneos-arm64-rootless; urgency=medium
 
   * Show the app in the share sheet also when more than the link is shared, as

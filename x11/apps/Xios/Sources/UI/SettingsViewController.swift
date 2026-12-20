@@ -51,6 +51,7 @@ final class SettingsViewController: FormViewController, PHPickerViewControllerDe
         }
 
         buildDesktopScale()
+        buildBrowser()
 
         section("Apps")
         _ = row(title: "Home Screen Apps", detail: "Choose which desktop apps get an iOS icon",
@@ -176,6 +177,30 @@ final class SettingsViewController: FormViewController, PHPickerViewControllerDe
                 self?.dismissToLauncherThen { SessionManager.shared.resize(live, to: size) }
             }
         }
+    }
+
+    private func buildBrowser() {
+        section("Web Links")
+        let (browsers, current) = DesktopBrowser.load()
+        for browser in browsers {
+            _ = row(title: browser.name, detail: browser.id == current ? "Default browser" : nil,
+                    symbol: "globe", selected: browser.id == current) { [weak self] in
+                if let error = DesktopBrowser.setDefault(browser.id) {
+                    self.map { Toast.show(error, in: $0.view) }
+                }
+                self?.build()
+            }
+        }
+        note(browsers.isEmpty ? "No desktop browser is installed."
+                              : "The browser links open in, on every desktop.")
+        _ = row(title: "Open the iPad's Links Here",
+                detail: "In the iPad's Safari settings, set Default Browser App to X11",
+                symbol: "gear") {
+            // This app has no page of its own there.
+            guard let url = URL(string: "App-prefs:SAFARI") else { return }
+            UIApplication.shared.open(url)
+        }
+        note("Links from iPad apps then open in the desktop used last, which starts if none is running.")
     }
 
     private func chooseScale(_ value: Double?) {

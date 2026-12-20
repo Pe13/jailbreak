@@ -347,6 +347,13 @@ browser list and fixed socket paths; here `gio open` finds the default app and `
 
 - **Path of a link:** share sheet (`Share/`, `XiosShare.appex`) -> `xios://open?url=` -> `AppDelegate` ->
   `SessionManager.openLink` (the desktop on screen, else the last one) -> ioscd `OPEN_URL` -> `xios-session app`.
+- **Default browser of the iPad** (0.2.2+ios42): the `com.apple.developer.web-browser` entitlement plus the http and
+  https schemes are enough for iOS 16.6 to list "X11" in Settings > Safari > Default Browser App. The app has no page
+  of its own in Settings. iOS then passes web links to `AppDelegate` as they are, without `xios://`.
+- **No desktop running:** `openLink` starts the desktop shown last, at its last size (`LastDesktop`), else the first
+  installed one, and opens the link when the registry says it is running. More links meanwhile join the wait (120 s).
+- **Default browser of the desktops:** Settings & Debug > Web Links (`DesktopBrowser.swift`) lists the visible entries
+  that handle https and writes `~/.config/mimeapps.list`, which `gio open` and the desktops' own apps read.
 - **Shortcuts actions:** Open Desktop, Open App on Desktop, Open Link on Desktop, Desktop Status.
   No Siri phrases: they need a second file that only Xcode makes.
 - **Found on the way:** apps opened into a niri desktop started on the iosc under niri, on the wrong message bus.
@@ -356,6 +363,9 @@ browser list and fixed socket paths; here `gio open` finds the default app and `
 - **Verified on the iPad (ios41):** `xios://` into niri, GNOME and KDE, also as a cold launch; the share sheet from Firefox;
   all four actions listed in Shortcuts; Desktop Status, Open Link and Open Desktop run, the last also starting GNOME and KDE.
   The app's tests and the ioscd link tests pass there.
+- **Verified on the iPad (ios42, xios-launcher-tools 0.1.15-14):** X11 chosen in iOS Settings; a web link into a running
+  niri, GNOME and KDE, and with the app closed and no desktop (handed over after 13, 14 and 20 s); two links at once
+  start one desktop; browser changed in the app (with a stand-in second browser); links of up to 5950 characters.
 - **Open: "Open App" is refused on the owner's iPad**: `ERR unknown app foot`. Seen from Shortcuts; the app's own menu sends
   the same request, so it should fail too (not tried).
   `/var/jb/usr/share/applications` belongs to `mobile` there, and ioscd trusts only a root-owned folder, because these

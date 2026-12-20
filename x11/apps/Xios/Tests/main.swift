@@ -159,15 +159,53 @@ do {
         check(LinkHandoff.appURL(for: good).flatMap { LinkHandoff.link(fromAppURL: $0) } == good, "round trip \(good)")
     }
     for bad in ["file:///etc/passwd", "javascript:alert(1)", "xios://open?url=x", "https://", "https:///x",
-                "mailto:", "https://a.example/" + String(repeating: "a", count: 2048)] {
+                "mailto:", "https://a.example/" + String(repeating: "a", count: 6000)] {
         check(accepted(bad) == nil, "refuses \(bad.prefix(40))")
     }
-    for bad in ["xios://open", "xios://stop?url=https%3A%2F%2Fa.example", "https://open?url=https%3A%2F%2Fa.example",
+    for bad in ["xios://open", "xios://stop?url=https%3A%2F%2Fa.example", "mailto:a@b.example",
                 "xios://open?url=file%3A%2F%2F%2Fetc%2Fpasswd", "xios://open?url=https%3A%2F%2Fa.example%09x"] {
         check(URL(string: bad).flatMap { LinkHandoff.link(fromAppURL: $0) } == nil, "refuses \(bad)")
     }
     check(IOSCDProtocol.openURLLine("https://a.example", slot: "s") == "OPEN_URL\thttps://a.example\ts\n", "link line")
     check(IOSCDProtocol.openURLLine("https://a.example", slot: nil) == "OPEN_URL\thttps://a.example\t\n", "link line, Main")
+    // As the iPad's default browser the app gets the web link itself.
+    check(URL(string: "https://a.example/?q=1").flatMap { LinkHandoff.link(fromAppURL: $0) }
+            == "https://a.example/?q=1", "a web link sent to the default browser")
+}
+
+// MARK: the desktop's default browser
+
+do {
+    let dir = NSTemporaryDirectory() + "xios-browsers-\(getpid())"
+    let user = dir + "/user", system = dir + "/system", list = dir + "/config/mimeapps.list"
+    for d in [user, system] { try! FileManager.default.createDirectory(atPath: d, withIntermediateDirectories: true) }
+    defer { try? FileManager.default.removeItem(atPath: dir) }
+    func entry(_ path: String, _ body: String) {
+        try! "[Desktop Entry]\nType=Application\n\(body)\n".write(toFile: path, atomically: true, encoding: .utf8)
+    }
+    let web = "MimeType=text/html;x-scheme-handler/https;"
+    entry(system + "/firefox.desktop", "Name=Firefox\nExec=firefox %u\n\(web)\n[Desktop Action new]\nName=New Window")
+    entry(system + "/web.desktop", "Name=Web\nExec=epiphany %U\n\(web)")
+    entry(system + "/hidden.desktop", "Name=Hidden\nNoDisplay=true\nExec=hidden %u\n\(web)")
+    entry(system + "/viewer.desktop", "Name=Viewer\nExec=viewer\nMimeType=text/html;")
+    entry(user + "/userapp-F.desktop", "Name=Nightly\nNoDisplay=true\nExec=/opt/firefox/firefox %u")
+    func load() -> (browsers: [DesktopBrowser], current: String?) {
+        DesktopBrowser.load(folders: [user, system], listPath: list)
+    }
+    check(load().browsers.map(\.name) == ["Firefox", "Web"] && load().current == nil, "browsers listed, none chosen")
+    check(DesktopBrowser.setDefault("web.desktop", listPath: list) == nil && load().current == "web.desktop",
+          "a default is saved where there was no list")
+    let old = "# mine\n[Added Associations]\ntext/html=a.desktop;\n\n[Default Applications]\n"
+        + "image/png=b.desktop\nx-scheme-handler/https=userapp-F.desktop\n"
+    try! old.write(toFile: list, atomically: true, encoding: .utf8)
+    check(load().current == "firefox.desktop", "Firefox's own hidden entry counts as Firefox")
+    let new = DesktopBrowser.settingDefault("web.desktop", in: old)
+    check(new == "# mine\n[Added Associations]\ntext/html=a.desktop;\n\n[Default Applications]\n"
+          + "x-scheme-handler/http=web.desktop\nx-scheme-handler/https=web.desktop\ntext/html=web.desktop\n"
+          + "image/png=b.desktop\n", "only the browser's keys change")
+    check(DesktopBrowser.settingDefault("web.desktop", in: new) == new, "setting it again changes nothing")
+    try! "[Default Applications]\nx-scheme-handler/https=gone.desktop\n".write(toFile: list, atomically: true, encoding: .utf8)
+    check(load().current == nil, "a default that is not installed is no default")
 }
 
 do {

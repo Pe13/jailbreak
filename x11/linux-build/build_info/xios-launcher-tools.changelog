@@ -1,3 +1,10 @@
+xios-launcher-tools (0.1.15-14) iphoneos-arm64-rootless; urgency=medium
+
+  * ioscd: OPEN_URL takes links of up to 6000 characters (the limit was 2048,
+    but anything over about 1800 was refused).
+
+ -- Xios <root@localhost>  Sun, 20 Dec 2026 14:15:50 +0100
+
 xios-launcher-tools (0.1.15-13) iphoneos-arm64-rootless; urgency=medium
 
   * ioscd: `OPEN_URL\t<url>\t<slot>` opens a web or mail link with the

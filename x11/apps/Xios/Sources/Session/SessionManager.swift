@@ -34,6 +34,8 @@ final class SessionManager {
     private(set) var presented: SessionConnection?
     /// The desktop that was on screen last, for a link that names none.
     private var lastPresentedSlot: String?
+    /// Links waiting for the desktop in `slot` to come up.
+    private var waitingLinks: (slot: String, links: [String])?
     private var hasSnapshot = false
     /// The slots in the registry's latest snapshot. A presented desktop that left
     /// it is kept until we go home, then dropped.
@@ -185,6 +187,8 @@ final class SessionManager {
             $0.info.preset == preset && ($0.info.state == .starting || $0.info.state == .running) }) {
             startingPresets[preset] = nil
         }
+        rememberPresented()
+        openWaitingLinks()
         reviewPresentedEnd()
         syncAppearanceTargets()
         writeLauncherStatus()
@@ -258,6 +262,7 @@ final class SessionManager {
         presented?.detach(captureThumbnail: true)
         presented = target
         lastPresentedSlot = target.slot
+        rememberPresented()
         presenter?.presenterDidPresent(target)
         if !isBackgrounded { target.attach() }
         syncAppearanceTargets()
@@ -382,9 +387,12 @@ final class SessionManager {
     private func perform(_ description: String, preset: String, app: String? = nil,
                          display: DisplayProfile? = nil, slot: String?,
                          watchPreset: String? = nil,
+                         failure: ((String) -> Void)? = nil,
                          success: @escaping () -> Void = {}) {
         guard !requestInFlight else {
-            onMessage?("A desktop request is already being sent.")
+            let why = "A desktop request is already being sent."
+            onMessage?(why)
+            failure?(why)
             return
         }
         requestInFlight = true
@@ -407,6 +415,7 @@ final class SessionManager {
                 success()
             case .failed(let why):
                 self.onMessage?("Request failed: \(why)")
+                failure?("Request failed: \(why)")
             }
             self.registry.refreshNow()
         }
@@ -417,27 +426,34 @@ final class SessionManager {
     /// when it registers, no "already starting" for the next attempt.
     private func startFailed(slot: String, preset: String, _ why: String) {
         if pendingPresent?.slot == slot { pendingPresent = nil }
+        if waitingLinks?.slot == slot { waitingLinks = nil }
         startingPresets[preset] = nil
         onMessage?(why)
         onSessionsChanged?()
     }
 
     /// Start a new desktop in its own slot and present it as soon as it registers.
-    func startDesktop(preset: String, display: DisplayProfile?) {
+    /// `completion` gets the slot it starts in, or why it does not start.
+    func startDesktop(preset: String, display: DisplayProfile?,
+                      completion: ((Result<String, DesktopStartError>) -> Void)? = nil) {
         // Reuse the slot of a dead desktop of this preset instead of leaving a
         // stale card beside the new one.
         let reusable = sessions.first {
             $0.info.preset == preset && !$0.info.isLegacyMain && $0.info.state.isTerminal
         }
         guard !isStarting(preset: preset) else {
-            onMessage?("\(DesktopCatalog.label(for: preset)) is already starting.")
+            let why = "\(DesktopCatalog.label(for: preset)) is already starting."
+            onMessage?(why)
+            completion?(.failure(DesktopStartError(message: why)))
             return
         }
         let slot = reusable?.slot ?? DesktopCatalog.newSlot(for: preset, taken: Set(connections.keys))
         perform("Starting \(DesktopCatalog.label(for: preset))...", preset: preset,
-                display: display, slot: slot, watchPreset: preset) { [weak self] in
+                display: display, slot: slot, watchPreset: preset,
+                failure: { completion?(.failure(DesktopStartError(message: $0))) }) { [weak self] in
             self?.pendingPresent = (slot, Date().addingTimeInterval(30))
             self?.startingPresets[preset] = Date().addingTimeInterval(Self.startingWindow)
+            completion?(.success(slot))
         }
     }
 
@@ -530,27 +546,126 @@ final class SessionManager {
             ?? running.first { $0.slot == lastPresentedSlot } ?? running.first
     }
 
-    /// Open a link (see LinkHandoff) with the current desktop's default app, and show
-    /// that desktop. `completion` gets nil when ioscd took it, else the reason.
+    /// Open a link (see LinkHandoff) in the current desktop's browser or mail app, and
+    /// show that desktop. Without a desktop, start the one used last and open the link
+    /// when it is up. `completion` gets nil when the link is on its way, else the reason.
     func openLink(_ link: String, completion: @escaping (String?) -> Void = { _ in }) {
         // A cold launch by the link has not read the desktops yet.
         registry.readOnce { [weak self] in
             guard let self else { return }
-            func fail(_ why: String) { self.onMessage?(why); completion(why) }
-            guard let target = self.currentDesktop else {
-                fail("No desktop is running. Start one, then open the link again.")
-                return
-            }
-            self.present(target)
-            IOSCDClient.shared.openURL(link, slot: target.info.ioscdSlot) { why in
-                if let why { fail("The link was not opened: \(why)"); return }
-                self.onMessage?("Opening the link...")
+            if let target = self.currentDesktop {
+                self.present(target)
+                self.send(link, to: target, completion: completion)
+            } else if let waiting = self.waitingLinks {
+                self.waitingLinks = (waiting.slot, waiting.links + [link])
                 completion(nil)
+            } else if let coming = self.sessions.first(where: { $0.info.state == .starting }) {
+                self.present(coming)
+                self.wait(for: coming.slot, link: link)
+                completion(nil)
+            } else {
+                self.startDesktop(for: link, completion: completion)
             }
         }
     }
 
+    private func send(_ link: String, to target: SessionConnection, completion: @escaping (String?) -> Void) {
+        IOSCDClient.shared.openURL(link, slot: target.info.ioscdSlot) { [weak self] why in
+            let why = why.map { "The link was not opened: \($0)" }
+            self?.onMessage?(why ?? "Opening the link...")
+            completion(why)
+        }
+    }
+
+    private func startDesktop(for link: String, completion: @escaping (String?) -> Void) {
+        func fail(_ why: String) { onMessage?(why); completion(why) }
+        // Links that arrive before the start is accepted join this one.
+        waitingLinks = ("", [link])
+        IOSCDClient.shared.presets { [weak self] result in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                let last = LastDesktop.load()
+                let installed: [PresetEntry]
+                switch result {
+                case .success(let entries): installed = entries.filter(\.installed)
+                case .failure(let error): self.waitingLinks = nil; return fail(error.message)
+                }
+                guard let preset = installed.first(where: { $0.id == last?.preset })?.id
+                    ?? DesktopCatalog.ordered(installed.filter { $0.kind == .desktop }).first?.id else {
+                    self.waitingLinks = nil
+                    return fail("No desktop is installed.")
+                }
+                let display = last?.preset == preset ? last?.display : nil
+                self.startDesktop(preset: preset, display: display ?? .landscape) { [weak self] result in
+                    guard let self else { return }
+                    switch result {
+                    case .success(let slot):
+                        for link in self.waitingLinks?.links ?? [] { self.wait(for: slot, link: link) }
+                        completion(nil)
+                    case .failure(let error):
+                        self.waitingLinks = nil
+                        completion(error.message)
+                    }
+                }
+            }
+        }
+    }
+
+    private func wait(for slot: String, link: String) {
+        let links = waitingLinks?.slot == slot ? waitingLinks?.links ?? [] : []
+        waitingLinks = (slot, links + [link])
+        guard links.isEmpty else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 120) { [weak self] in
+            guard let self, self.waitingLinks?.slot == slot else { return }
+            self.waitingLinks = nil
+            self.onMessage?("The desktop took too long to start. Open the link again.")
+        }
+    }
+
+    private func openWaitingLinks() {
+        guard let waiting = waitingLinks, let target = connections[waiting.slot],
+              target.info.state == .running else { return }
+        waitingLinks = nil
+        for link in waiting.links { send(link, to: target) { _ in } }
+    }
+
+    /// What a link starts when no desktop is running.
+    private func rememberPresented() {
+        guard let info = presented?.info, info.state == .running, !info.preset.isEmpty else { return }
+        LastDesktop(preset: info.preset, display: info.requestedProfile).save()
+    }
+
     func dismiss(_ c: SessionConnection) {
         registry.dismiss(slot: c.slot, stamp: c.info.stamp)
+    }
+}
+
+struct DesktopStartError: Error { let message: String }
+
+/// The desktop shown last and its size.
+struct LastDesktop {
+    let preset: String
+    let display: DisplayProfile?
+    private static let key = "XiosLastDesktop"
+
+    static func load() -> LastDesktop? {
+        guard let saved = UserDefaults.standard.dictionary(forKey: key),
+              let preset = saved["preset"] as? String else { return nil }
+        var display: DisplayProfile?
+        if let width = saved["width"] as? Int, let height = saved["height"] as? Int {
+            display = DisplayProfile(name: "Last", width: width, height: height, dpi: saved["dpi"] as? Int ?? 0)
+        }
+        return LastDesktop(preset: preset, display: display)
+    }
+
+    func save() {
+        var value: [String: Any] = ["preset": preset]
+        if let display {
+            value["width"] = display.width
+            value["height"] = display.height
+            value["dpi"] = display.dpi
+        }
+        if let old = UserDefaults.standard.dictionary(forKey: Self.key), NSDictionary(dictionary: old).isEqual(to: value) { return }
+        UserDefaults.standard.set(value, forKey: Self.key)
     }
 }

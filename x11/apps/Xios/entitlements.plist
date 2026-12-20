@@ -12,6 +12,10 @@
          mach port (zero-copy framebuffer rendezvous; see XSurface.c). -->
     <key>get-task-allow</key>
     <true/>
+    <!-- Makes the app a choice for the iPad's default browser, with the http and https
+         schemes the package adds to Info.plist. -->
+    <key>com.apple.developer.web-browser</key>
+    <true/>
     <key>com.apple.private.avfoundation.capture.nonstandard-client.allow</key>
     <true/>
     <key>com.apple.private.avfoundation.capture.allow</key>

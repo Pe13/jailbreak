@@ -8,7 +8,7 @@ endif
 # Editing Shaders.metal fails this build, because the pinned metallib would no longer match it.
 
 SUBPROJECTS          += com.max.xios
-DEB_COM_MAX_XIOS_V   ?= 0.2.2+ios41
+DEB_COM_MAX_XIOS_V   ?= 0.2.2+ios42
 COM_MAX_XIOS_DEB     := com.max.xios_0.2.2_iphoneos-arm64.deb
 COM_MAX_XIOS_SHA256  := 4d72517188873e2f55e4cd2772e84be06ba146a682619147b4560fe6e39d4f0d
 COM_MAX_XIOS_SHADERS := e742e49c565eca0cf3a77eb2140135ae2f0262973dc66e09b196fbfc6607ba1c
@@ -77,9 +77,11 @@ com.max.xios-package: com.max.xios com.max.xioscmdq
 		-e 's/iosc (>= [^)]*)/iosc (>= 0.9.54-25)/' \
 		-e 's/^Depends: \(.*\)$$/Depends: \1, xios-launcher-tools (>= $(DEB_XIOS_LAUNCHER_TOOLS_V)), xios-session (>= $(DEB_XIOS_SESSION_V)), com.max.xioscmdq (>= $(DEB_COM_MAX_XIOSCMDQ_V))/' $(BUILD_DIST)/com.max.xios-repack/DEBIAN/control
 	install -m 0755 $(COM_MAX_XIOS_WORK)/Xios $(BUILD_DIST)/com.max.xios-repack$(MEMO_PREFIX)/Applications/Xios.app/Xios
-	# The published Info.plist has no URL scheme. xios://open?url=... opens a link on a desktop.
+	# The published Info.plist has no URL scheme. xios://open?url=... opens a link on a desktop;
+	# http and https let the app be the iPad's default browser.
 	python3 -c 'import plistlib,sys; p=sys.argv[1]; d=plistlib.load(open(p,"rb")); \
-		d["CFBundleURLTypes"]=[{"CFBundleURLName":"com.max.xios.open","CFBundleTypeRole":"Viewer","CFBundleURLSchemes":["xios"]}]; \
+		d["CFBundleURLTypes"]=[{"CFBundleURLName":"com.max.xios.open","CFBundleTypeRole":"Viewer","CFBundleURLSchemes":["xios"]}, \
+			{"CFBundleURLName":"com.max.xios.web","CFBundleTypeRole":"Viewer","CFBundleURLSchemes":["http","https"]}]; \
 		plistlib.dump(d,open(p,"wb"),fmt=plistlib.FMT_BINARY)' $(BUILD_DIST)/com.max.xios-repack$(MEMO_PREFIX)/Applications/Xios.app/Info.plist
 	aarch64-apple-darwin-nm $(COM_MAX_XIOS_WORK)/Xios > $(COM_MAX_XIOS_WORK)/symbols.txt
 	$(COM_MAX_XIOS_SRC)/make-intents-metadata.py $(BUILD_DIST)/com.max.xios-repack$(MEMO_PREFIX)/Applications/Xios.app $(COM_MAX_XIOS_WORK)/symbols.txt

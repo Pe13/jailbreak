@@ -2453,7 +2453,7 @@ static int url_is_openable(const char *url)
 {
     static const char *const schemes[] = { "http://", "https://", "mailto:" };
     size_t len = strlen(url);
-    if (len > 2048) return 0;
+    if (len > 6000) return 0;
     if (strspn(url, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
                     "-._~:/?#[]@!$&'()*+,;=%") != len) return 0;
     for (size_t i = 0; i < sizeof(schemes) / sizeof(schemes[0]); i++) {
@@ -2473,7 +2473,7 @@ static int slot_name_ok(const char *slot)
 
 static void handle_open_url_request(int fd, char *payload, const struct peer_info *peer)
 {
-    char gio[PATH_MAX], cmd[XIOS_DESKTOP_ARG_STORAGE];
+    char gio[PATH_MAX], cmd[XIOS_DESKTOP_ARG_STORAGE * 4];
     char *rest = payload;
     rest[strcspn(rest, "\r\n")] = 0;
     char *url = take_tab_field(&rest);

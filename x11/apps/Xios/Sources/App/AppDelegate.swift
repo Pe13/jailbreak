@@ -29,11 +29,14 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         return true
     }
 
-    /// `xios://open?url=...`. Also called after a cold launch by such a URL, so
-    /// didFinishLaunching must not handle launchOptions[.url] too.
+    /// `xios://open?url=...`, or any web link when the app is the iPad's default browser.
+    /// Also called after a cold launch by such a URL, so didFinishLaunching must not handle launchOptions[.url] too.
     func application(_ app: UIApplication, open url: URL,
                      options: [UIApplication.OpenURLOptionsKey: Any] = [:]) -> Bool {
-        guard let link = LinkHandoff.link(fromAppURL: url) else { return false }
+        guard let link = LinkHandoff.link(fromAppURL: url) else {
+            SessionManager.shared.onMessage?("This link can't be opened on a desktop.")
+            return false
+        }
         SessionManager.shared.openLink(link)
         return true
     }

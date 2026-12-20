@@ -561,7 +561,7 @@ static void test_presets(const char *session_src_dir)
 
 static void test_open_url(void)
 {
-    char sock[200], log[200], script[200], gio[200], out[200], body[512], buf[4096], want[512];
+    char sock[200], log[200], script[200], gio[200], out[200], body[8192], buf[8192], want[8192], longest[6001];
     snprintf(sock, sizeof(sock), "%s/ioscd.sock", t_tmp);
     snprintf(log, sizeof(log), "%s/ioscd.log", t_root);
     snprintf(script, sizeof(script), "%s/usr/local/bin/xios-session", t_jb);
@@ -596,8 +596,13 @@ static void test_open_url(void)
     assert(strcmp(buf, "ERR no desktop is running\n") == 0);
     assert(access(out, F_OK) != 0);
 
-    static const char *const good[] = {
+    /* The longest link, all characters the shell text has to escape. */
+    memset(longest, '\'', sizeof(longest) - 1);
+    memcpy(longest, "https://a.example/", 18);
+    longest[sizeof(longest) - 1] = 0;
+    const char *const good[] = {
         "https://a.example/p?q=1&r=$(id);x=*#f", "HTTP://a.example/it's", "mailto:a@b.example?subject=x%20y",
+        longest,
     };
     for (size_t i = 0; i < sizeof(good) / sizeof(good[0]); i++) {
         unlink(out);

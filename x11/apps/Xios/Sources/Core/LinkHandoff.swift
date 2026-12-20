@@ -13,7 +13,7 @@ enum LinkHandoff {
     static func link(_ url: URL) -> String? {
         guard let scheme = url.scheme?.lowercased(), schemes.contains(scheme) else { return nil }
         let text = url.absoluteString
-        guard text.utf8.count <= 2048, text.utf8.count > scheme.utf8.count + 1,
+        guard text.utf8.count <= 6000, text.utf8.count > scheme.utf8.count + 1,
               text.utf8.allSatisfy({ allowed.contains($0) }) else { return nil }
         if scheme != "mailto" {
             guard let host = url.host, !host.isEmpty else { return nil }
@@ -21,8 +21,10 @@ enum LinkHandoff {
         return text
     }
 
-    /// The link inside an `xios://open?url=` URL.
+    /// The link iOS opened the app with: a web link itself, when the app is the iPad's
+    /// default browser, or the one inside an `xios://open?url=` URL.
     static func link(fromAppURL url: URL) -> String? {
+        if let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" { return link(url) }
         guard url.scheme?.lowercased() == scheme, url.host?.lowercased() == "open",
               let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems,
               let value = items.first(where: { $0.name == "url" })?.value,
