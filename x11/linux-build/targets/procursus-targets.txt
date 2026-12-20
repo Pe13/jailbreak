@@ -25,6 +25,7 @@ noctalia-package
 xios-niri-package
 luciole-package
 desktop-file-utils-package
+xdg-utils-package
 ffmpegthumbnailer-package
 zsh-package
 bash-package

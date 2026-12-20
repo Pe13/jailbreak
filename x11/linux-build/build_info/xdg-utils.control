@@ -1,0 +1,14 @@
+Package: xdg-utils
+Version: @DEB_XDG-UTILS_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Section: Utilities
+Priority: optional
+Homepage: https://www.freedesktop.org/wiki/Software/xdg-utils/
+Depends: dash, coreutils, sed, grep, gawk, file, libglib2.0-bin, desktop-file-utils
+Recommends: uikittools
+Description: Open links and files from the command line
+ xdg-open opens a link or a file in the default application of the running
+ desktop. From a terminal outside a desktop it gives links to iOS, which opens
+ them in the iPad's default browser. xdg-settings and xdg-mime show and change
+ the desktop's default browser and applications.

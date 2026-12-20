@@ -1,0 +1,61 @@
+Subject: [PATCH] xdg-utils: open things with GLib on iOS
+
+uname says Darwin, so a desktop these scripts do not know by name (niri) was taken for macOS:
+xdg-open ran macOS's open(1), which iOS does not have, and then started Firefox whatever the
+default browser was, and xdg-settings refused ("unknown desktop environment"). Use gio open,
+which reads mimeapps.list, and the generic xdg-settings code.
+
+Without a display (an iOS terminal app, ssh) no desktop browser can start, yet gio open still
+reports success. Hand links to iOS with uiopen there: they open in the iPad's default browser,
+which can be Xios.
+
+Plasma's kde-open and kmimetypefinder come from kde-cli-tools, which may not be installed; fall
+back to gio and file.
+
+--- a/scripts/xdg-mime.in
++++ b/scripts/xdg-mime.in
+@@ -73,6 +73,7 @@
+           kmimetypefinder5 "$1" 2>/dev/null | head -n 1
+         ;;
+         6)
++          command -v kmimetypefinder > /dev/null || info_generic "$1"
+           DEBUG 1 "Running kmimetypefinder \"$1\""
+           kmimetypefinder "$1" 2>/dev/null | head -n 1
+         ;;
+--- a/scripts/xdg-open.in
++++ b/scripts/xdg-open.in
+@@ -134,7 +134,13 @@
+ 
+ open_darwin()
+ {
+-    open "$1"
++    # Outside a desktop (an iOS terminal app, ssh) iOS opens the link.
++    if ! has_display && ! is_file_url_or_path "$1" && command -v uiopen > /dev/null; then
++        uiopen "$1" && exit_success
++        exit_failure_operation_failed
++    fi
++
++    gio open "$1"
+ 
+     if [ $? -eq 0 ]; then
+         exit_success
+@@ -154,7 +160,7 @@
+           "kde-open${KDE_SESSION_VERSION}" "$1"
+         ;;
+         6)
+-          kde-open "$1"
++          if command -v kde-open > /dev/null; then kde-open "$1"; else gio open "$1"; fi
+         ;;
+       esac
+     else
+--- a/scripts/xdg-settings.in
++++ b/scripts/xdg-settings.in
+@@ -1016,7 +1016,7 @@
+     dispatch_specific xfce "$@"
+     ;;
+ 
+-    generic|enlightenment)
++    generic|enlightenment|darwin)
+     dispatch_specific generic "$@"
+     ;;
+ 

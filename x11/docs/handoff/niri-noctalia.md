@@ -1982,7 +1982,7 @@ Tested on the iPad, niri slot: a scratch build, then the installed deb launched 
 surface ... 3 IOSurface buffers`, zsh starts and draws (fastfetch output). **Keyboard input
 works** (owner, 2026-12-11, with the desktop attached in the app). iosc-input-test into the
 detached slot reached neither alacritty nor foot, so injected keys need the desktop attached.
-**Not tested:** the clipboard, URL hints (no `xdg-open` on the iPad), resizing, the KDE desktop. The alacritty window I started is still
+**Not tested:** the clipboard, URL hints (no `xdg-open` on the iPad then; `xdg-utils` added 2026-12-20, hints still untested), resizing, the KDE desktop. The alacritty window I started is still
 open in the niri slot (pid 18242 at the time).
 
 Side effect: niri's Mod+Return list puts alacritty before foot, so with alacritty installed it

@@ -1,0 +1,7 @@
+xdg-utils (1.2.1+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * First iOS build. xdg-open uses gio in every desktop, so it follows the
+    default browser chosen in Xios, and gives links to iOS when run outside a
+    desktop. xdg-settings also works in niri.
+
+ -- Xios <root@localhost>  Sun, 20 Dec 2026 15:10:00 +0100
