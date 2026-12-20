@@ -1,3 +1,13 @@
+vim (9.2.1559+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * Update to 9.2.1559. Upstream announces no security fix in 9.2.1548 to 9.2.1559.
+  * 9.2.1548: formatting no longer joins a non-comment line into a "//" comment;
+    9.2.1549: *.sarif files are detected as json; 9.2.1550 and 9.2.1553: fixes to
+    virtual text with 'rightleft' and to multi-line completion preinsert;
+    9.2.1551, 1552, 1554 to 1559: out-of-memory handling.
+
+ -- Xios <root@localhost>  Sun, 20 Dec 2026 03:00:00 +0100
+
 vim (9.2.1547+ios1) iphoneos-arm64-rootless; urgency=medium
 
   * Update to 9.2.1547. Security fixes: CVE-2026-155335 (9.2.1542: crash reading a crafted
