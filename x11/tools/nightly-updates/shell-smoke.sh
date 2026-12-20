@@ -67,6 +67,8 @@ ok" "python3 -c 'import subprocess as s; s.run([\"./direct-sh\"]); s.run([\"./di
 	check python3 "subprocess shell=True" ok "python3 -c 'import subprocess; print(subprocess.check_output(\"echo ok; true\", shell=True, text=True).strip())'"
 	check python3 "os.popen, os.system" "ok
 ok" "python3 -c 'import os; print(os.popen(\"echo ok; true\").read().strip(), flush=True); os.system(\"echo ok; true\")'"
+	check gjs "GLib spawn" "ok
+ok" "printf '#!/bin/sh\necho ok\n' > glib-sh; chmod +x glib-sh; gjs -c 'const G = imports.gi.GLib; for (const c of [\"echo ok\", \"./glib-sh\"]) print(new TextDecoder().decode(G.spawn_command_line_sync(c)[1]).trim())'"
 	check find "-exec" ok "find d -exec echo ok ';'"
 	check fish "LC_CTYPE" UTF-8 "env -u LC_CTYPE fish -c 'echo \$LC_CTYPE'"
 	# nano needs a terminal: ^T runs a command and inserts its output.
