@@ -13,7 +13,7 @@ client of iosc, like KWin in the Xios KDE session, and serves GPU clients.
     done event into niri's queue and leaves the socket unreadable; a calloop ping after
     every swap dispatches that queue (without it, client commits waited for the next
     input event: Noctalia's clock froze until a tap). Input: wl_keyboard keys (evdev + 8; niri keeps its own
-    keymap and repeat), wl_pointer motion/buttons/axis frames, wl_touch, as one Smithay
+    keymap and repeat), wl_pointer motion/buttons/axis frames and pinches, wl_touch, as one Smithay
     input device; the host cursor is hidden on enter; keys held on focus loss are released.
     Chosen for nested runs when built in (before winit).
   - src/protocols/iosc_iosurface.rs: the iosc_iosurface global (resources/
@@ -62,7 +62,7 @@ es2gears_wayland and gnome-calculator (GTK4 GL) all draw.
  wayland-backend = "0.3.15"
 +wayland-client = { version = "0.31.14", features = ["system"], optional = true }
 +wayland-egl = { version = "0.32.11", optional = true }
-+wayland-protocols = { version = "0.32.12", features = ["client"], optional = true }
++wayland-protocols = { version = "0.32.12", features = ["client", "unstable"], optional = true }
  wayland-scanner = "0.31.10"
  wayland-server = "0.31.13"
  xcursor = "0.3.10"
@@ -556,7 +556,7 @@ es2gears_wayland and gnome-calculator (GTK4 GL) all draw.
          .and_then(|x| x.runtime_dir())
 --- /dev/null
 +++ b/src/backend/iosc.rs
-@@ -0,0 +1,1584 @@
+@@ -0,0 +1,1745 @@
 +//! Backend that runs niri as a window of the Xios iosc compositor on iOS.
 +//!
 +//! iosc owns the screen, the app link, iOS input and clipboard; niri runs inside it as an
@@ -590,7 +590,9 @@ es2gears_wayland and gnome-calculator (GTK4 GL) all draw.
 +use smithay::backend::egl::{ffi, EGLContext, EGLDisplay, EGLError, EGLSurface, SwapBuffersError};
 +use smithay::backend::input::{
 +    AbsolutePositionEvent, Axis, AxisRelativeDirection, AxisSource, ButtonState, Device,
-+    DeviceCapability, Event, InputBackend, InputEvent, KeyState, KeyboardKeyEvent, Keycode,
++    DeviceCapability, Event, GestureBeginEvent, GestureEndEvent, GesturePinchBeginEvent,
++    GesturePinchEndEvent, GesturePinchUpdateEvent, InputBackend, InputEvent, KeyState,
++    KeyboardKeyEvent, Keycode,
 +    PointerAxisEvent, PointerButtonEvent, PointerMotionAbsoluteEvent, TouchCancelEvent,
 +    TouchDownEvent, TouchEvent, TouchFrameEvent, TouchMotionEvent, TouchSlot, TouchUpEvent,
 +    UnusedEvent,
@@ -611,6 +613,9 @@ es2gears_wayland and gnome-calculator (GTK4 GL) all draw.
 +    wl_seat, wl_surface, wl_touch,
 +};
 +use wayland_client::{Connection, Dispatch, EventQueue, Proxy, QueueHandle, WEnum};
++use wayland_protocols::wp::pointer_gestures::zv1::client::{
++    zwp_pointer_gesture_pinch_v1, zwp_pointer_gestures_v1,
++};
 +use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base};
 +
 +use super::{IpcOutputMap, OutputId, RenderResult};
@@ -671,6 +676,9 @@ es2gears_wayland and gnome-calculator (GTK4 GL) all draw.
 +    _toplevel: xdg_toplevel::XdgToplevel,
 +    _seat: Option<wl_seat::WlSeat>,
 +    pointer: Option<wl_pointer::WlPointer>,
++    gestures: Option<zwp_pointer_gestures_v1::ZwpPointerGesturesV1>,
++    /// The pinch of `pointer`. The Xios app sends no other trackpad gesture.
++    pinch: Option<zwp_pointer_gesture_pinch_v1::ZwpPointerGesturePinchV1>,
 +    keyboard: Option<wl_keyboard::WlKeyboard>,
 +    touch: Option<wl_touch::WlTouch>,
 +    outputs: HashMap<u32, HostOutput>,
@@ -727,6 +735,7 @@ es2gears_wayland and gnome-calculator (GTK4 GL) all draw.
 +        let wm_base: xdg_wm_base::XdgWmBase =
 +            globals.bind(&qh, 1..=5, ()).context("iosc has no xdg_wm_base")?;
 +        let seat: Option<wl_seat::WlSeat> = globals.bind(&qh, 1..=8, ()).ok();
++        let gestures = globals.bind(&qh, 1..=3, ()).ok();
 +
 +        let surface = compositor.create_surface(&qh, ());
 +        let xdg_surface = wm_base.get_xdg_surface(&surface, &qh, ());
@@ -745,6 +754,8 @@ es2gears_wayland and gnome-calculator (GTK4 GL) all draw.
 +            _toplevel: toplevel,
 +            _seat: seat,
 +            pointer: None,
++            gestures,
++            pinch: None,
 +            keyboard: None,
 +            touch: None,
 +            outputs: HashMap::new(),
@@ -1508,9 +1519,17 @@ es2gears_wayland and gnome-calculator (GTK4 GL) all draw.
 +
 +        if caps.contains(wl_seat::Capability::Pointer) {
 +            if state.pointer.is_none() {
-+                state.pointer = Some(seat.get_pointer(qh, ()));
++                let pointer = seat.get_pointer(qh, ());
++                state.pinch = state
++                    .gestures
++                    .as_ref()
++                    .map(|gestures| gestures.get_pinch_gesture(&pointer, qh, ()));
++                state.pointer = Some(pointer);
 +            }
 +        } else if let Some(pointer) = state.pointer.take() {
++            if let Some(pinch) = state.pinch.take() {
++                pinch.destroy();
++            }
 +            if pointer.version() >= 3 {
 +                pointer.release();
 +            }
@@ -1644,6 +1663,64 @@ es2gears_wayland and gnome-calculator (GTK4 GL) all draw.
 +                }
 +            }
 +            wl_pointer::Event::Frame => state.flush_axis(),
++            _ => (),
++        }
++    }
++}
++
++impl Dispatch<zwp_pointer_gestures_v1::ZwpPointerGesturesV1, ()> for Host {
++    fn event(
++        _: &mut Self,
++        _: &zwp_pointer_gestures_v1::ZwpPointerGesturesV1,
++        _: zwp_pointer_gestures_v1::Event,
++        _: &(),
++        _: &Connection,
++        _: &QueueHandle<Self>,
++    ) {
++    }
++}
++
++impl Dispatch<zwp_pointer_gesture_pinch_v1::ZwpPointerGesturePinchV1, ()> for Host {
++    fn event(
++        state: &mut Self,
++        _: &zwp_pointer_gesture_pinch_v1::ZwpPointerGesturePinchV1,
++        event: zwp_pointer_gesture_pinch_v1::Event,
++        _: &(),
++        _: &Connection,
++        _: &QueueHandle<Self>,
++    ) {
++        match event {
++            zwp_pointer_gesture_pinch_v1::Event::Begin { time, fingers, .. } => {
++                state.push_input(InputEvent::GesturePinchBegin {
++                    event: IoscPinchBegin { time, fingers },
++                });
++            }
++            zwp_pointer_gesture_pinch_v1::Event::Update {
++                time,
++                dx,
++                dy,
++                scale,
++                rotation,
++            } => {
++                state.push_input(InputEvent::GesturePinchUpdate {
++                    event: IoscPinchUpdate {
++                        time,
++                        delta: (dx, dy),
++                        scale,
++                        rotation,
++                    },
++                });
++            }
++            zwp_pointer_gesture_pinch_v1::Event::End {
++                time, cancelled, ..
++            } => {
++                state.push_input(InputEvent::GesturePinchEnd {
++                    event: IoscPinchEnd {
++                        time,
++                        cancelled: cancelled != 0,
++                    },
++                });
++            }
 +            _ => (),
 +        }
 +    }
@@ -2030,6 +2107,90 @@ es2gears_wayland and gnome-calculator (GTK4 GL) all draw.
 +}
 +
 +#[derive(Debug)]
++pub struct IoscPinchBegin {
++    time: u32,
++    fingers: u32,
++}
++
++impl Event<IoscInput> for IoscPinchBegin {
++    fn time(&self) -> u64 {
++        usec(self.time)
++    }
++
++    fn device(&self) -> IoscDevice {
++        IoscDevice
++    }
++}
++
++impl GestureBeginEvent<IoscInput> for IoscPinchBegin {
++    fn fingers(&self) -> u32 {
++        self.fingers
++    }
++}
++
++impl GesturePinchBeginEvent<IoscInput> for IoscPinchBegin {}
++
++#[derive(Debug)]
++pub struct IoscPinchUpdate {
++    time: u32,
++    delta: (f64, f64),
++    scale: f64,
++    rotation: f64,
++}
++
++impl Event<IoscInput> for IoscPinchUpdate {
++    fn time(&self) -> u64 {
++        usec(self.time)
++    }
++
++    fn device(&self) -> IoscDevice {
++        IoscDevice
++    }
++}
++
++impl GesturePinchUpdateEvent<IoscInput> for IoscPinchUpdate {
++    fn delta_x(&self) -> f64 {
++        self.delta.0
++    }
++
++    fn delta_y(&self) -> f64 {
++        self.delta.1
++    }
++
++    fn scale(&self) -> f64 {
++        self.scale
++    }
++
++    fn rotation(&self) -> f64 {
++        self.rotation
++    }
++}
++
++#[derive(Debug)]
++pub struct IoscPinchEnd {
++    time: u32,
++    cancelled: bool,
++}
++
++impl Event<IoscInput> for IoscPinchEnd {
++    fn time(&self) -> u64 {
++        usec(self.time)
++    }
++
++    fn device(&self) -> IoscDevice {
++        IoscDevice
++    }
++}
++
++impl GestureEndEvent<IoscInput> for IoscPinchEnd {
++    fn cancelled(&self) -> bool {
++        self.cancelled
++    }
++}
++
++impl GesturePinchEndEvent<IoscInput> for IoscPinchEnd {}
++
++#[derive(Debug)]
 +pub struct IoscTouch {
 +    time: u32,
 +    id: i32,
@@ -2121,9 +2282,9 @@ es2gears_wayland and gnome-calculator (GTK4 GL) all draw.
 +    type GestureSwipeBeginEvent = UnusedEvent;
 +    type GestureSwipeUpdateEvent = UnusedEvent;
 +    type GestureSwipeEndEvent = UnusedEvent;
-+    type GesturePinchBeginEvent = UnusedEvent;
-+    type GesturePinchUpdateEvent = UnusedEvent;
-+    type GesturePinchEndEvent = UnusedEvent;
++    type GesturePinchBeginEvent = IoscPinchBegin;
++    type GesturePinchUpdateEvent = IoscPinchUpdate;
++    type GesturePinchEndEvent = IoscPinchEnd;
 +    type GestureHoldBeginEvent = UnusedEvent;
 +    type GestureHoldEndEvent = UnusedEvent;
 +

@@ -81,6 +81,7 @@ ROADMAP item R26 points here.
 | 0014 | gl: on Darwin, the Wayland EGL display through `eglGetPlatformDisplay(EGL_PLATFORM_WAYLAND_KHR)` (the shim refuses `eglGetDisplay(wl_display)`); `gfxtest` doesn't print an empty DRM render node (ANGLE reports `""`; the empty line made GfxInfo read `TEST_TYPE` as the device path, so the probe counted as failed and every GPU feature was blocklisted with `FEATURE_FAILURE_GLXTEST_FAILED`). Device-checked 2026-12-01. |
 | 0019 | widget/gtk: `BufferSurface.cpp` includes `WidgetUtilsGtk.h` (162 calls `GdkIsWaylandDisplay` there and only got the declaration from Linux's unified build). |
 | 0020 | uniffi: build the desktop app-services components (search, suggest, logins, autofill, tabs) for GTK on iOS; 162 left them out on every iOS target, and the search service failed to start. |
+| 0021 | widget: the GTK pinch delta, not the macOS one `XP_DARWIN` picked: every update of a trackpad pinch came out as 0 and was dropped, so nothing zoomed. |
 
 ## Audio (2026-12-04, `+ios9`)
 

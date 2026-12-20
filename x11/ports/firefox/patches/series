@@ -18,3 +18,4 @@
 0018-cubeb-pulseaudio-for-gtk-on-ios.patch
 0019-widget-gtk-buffersurface-includes-widgetutilsgtk.patch
 0020-uniffi-desktop-components-for-gtk-on-ios.patch
+0021-widget-pinch-delta-for-gtk-on-darwin.patch

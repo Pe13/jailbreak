@@ -19,7 +19,7 @@ SUBPROJECTS     += niri
 NIRI_VERSION    := 26.04
 NIRI_SHA256     := 134c602d8e0d53413a52d6cd58f9ce7e79a07d03288ee0a51ba1abd5db1b1ad9
 NIRI_VENDOR_SHA256 := 407c525cd78710e72455c48741756857ca47dc32910a42f82cd40992a34beed6
-DEB_NIRI_V      ?= $(NIRI_VERSION)+ios10
+DEB_NIRI_V      ?= $(NIRI_VERSION)+ios11
 NIRI_BIN        := $(BUILD_WORK)/niri/.bin
 NIRI_PATCHED_CRATES := wayland-backend calloop calloop-0.13.0 zbus smithay
 NIRI_RUSTFLAGS  := -Clink-arg=-B$(NIRI_BIN)/ -Clink-arg=-isysroot -Clink-arg=$(TARGET_SYSROOT) -Clink-arg=-miphoneos-version-min=16.0 -L$(BUILD_BASE)$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib -Clink-arg=-liosexec

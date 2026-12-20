@@ -2644,3 +2644,11 @@ the first check.
 
 The `-background-fps` switch was run on a separate iosc. Not tested: `IOSC_BACKGROUND_FPS` through a
 full session start, KDE, and GNOME (Mutter has its own iOS backend, which this change does not touch).
+
+## Trackpad pinch (2026-12-20)
+
+niri's iosc backend had no gesture events, so a pinch ended at niri. 26.04+ios11 takes the pinch from iosc
+(`zwp_pointer_gesture_pinch_v1`) and passes it to the app. Swipe and hold are still left out: the Xios app sends
+neither. Firefox had a second fault of its own (its patch 0021, `+ios3`).
+
+Test without a trackpad: `iosc-input-test --socket /var/jb/tmp/iosc-<slot>-input.sock -g x y scale`.

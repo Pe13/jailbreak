@@ -11,7 +11,7 @@ endif
 
 SUBPROJECTS      += firefox
 FIREFOX_VERSION  := 162.0.1
-DEB_FIREFOX_V    ?= $(FIREFOX_VERSION)+ios2
+DEB_FIREFOX_V    ?= $(FIREFOX_VERSION)+ios3
 FIREFOX_WORK     := $(BUILD_WORK)/firefox
 FIREFOX_OBJ      := $(FIREFOX_WORK)/obj
 FIREFOX_IOS_SDK  ?= $(HOME)/xios-toolchains/swift-6.4.3/sdk/iPhoneOS27.2.sdk

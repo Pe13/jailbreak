@@ -1,3 +1,10 @@
+niri (26.04+ios11) iphoneos-arm64-rootless; urgency=medium
+
+  * Trackpad pinches reach the apps (patch 0004), so they zoom PDFs and pages
+    in Firefox. niri dropped them.
+
+ -- Xios <root@localhost>  Sun, 20 Dec 2026 14:33:25 +0100
+
 niri (26.04+ios10) iphoneos-arm64-rootless; urgency=medium
 
   * Patch 0005: the Mod+Return overlay title is "Open Terminal" (was

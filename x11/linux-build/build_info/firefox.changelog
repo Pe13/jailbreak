@@ -1,3 +1,10 @@
+firefox (162.0.1+ios3) iphoneos-arm64-rootless; urgency=medium
+
+  * Pinching on a trackpad zooms PDFs and pages (patch 0021). On niri this
+    also needs niri 26.04+ios11.
+
+ -- Xios <root@localhost>  Sun, 20 Dec 2026 14:40:28 +0100
+
 firefox (162.0.1+ios2) iphoneos-arm64-rootless; urgency=medium
 
   * The Rust code is compiled for iOS 16.0, like the rest, instead of

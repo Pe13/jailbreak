@@ -1,0 +1,22 @@
+From: Xios Project <xios@localhost>
+Subject: [PATCH] widget: use the GTK pinch delta for GTK on Darwin
+
+A trackpad pinch zoomed nothing, neither PDFs nor pages: only the start of
+the gesture became an event. ComputeDeltaY picks its formula by XP_DARWIN,
+and the Darwin one needs spans from the macOS widget code, where the current
+one is always 100. nsWindow.cpp (GTK) sends the scale since the start, so the
+first update gave a delta of 0 and was dropped before its scale was stored,
+and then so was every later one. Pick the formula by toolkit.
+
+diff --git a/widget/InputData.cpp b/widget/InputData.cpp
+--- a/widget/InputData.cpp
++++ b/widget/InputData.cpp
+@@ -718,7 +718,7 @@
+ }
+ 
+ double PinchGestureInput::ComputeDeltaY(nsIWidget* aWidget) const {
+-#if defined(XP_DARWIN)
++#if defined(XP_DARWIN) && !defined(MOZ_WIDGET_GTK)
+   // This converts the pinch gesture value to a fake wheel event that has the
+   // control key pressed so that pages can implement custom pinch gesture
+   // handling. It may seem strange that this doesn't use a wheel event with
