@@ -106,8 +106,7 @@ flavor package is `xios-native`: `xios-runtime` + `xios-launcher-tools` +
    `mobile`, so `ioscd` refuses every app in it ("application root is not
    trusted", replied as `ERR app not installed`): Home Screen icons can't launch
    apps through it. dpkg lists the directory under ~40 packages; what changed its
-   owner is unknown. Left as found. Question for the owner: chown it back to
-   root:wheel, and find what changes it?
+   owner is unknown. Owner 2026-12-21: leave it as it is, only note the gap.
 
 ## History (short)
 - 2026-07-01: per-window host prototype and protocol; hardening (reader-thread
