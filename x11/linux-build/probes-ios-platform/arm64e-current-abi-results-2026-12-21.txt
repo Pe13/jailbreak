@@ -1,0 +1,30 @@
+# arm64e-current-abi-run.sh on the iPad (iPad Pro M1, iOS 16.5.1, Dopamine, ElleKit), 2026-12-21.
+# Built on the host: aarch64-apple-darwin-clang (clang 23.1.5) -arch arm64e, ld64-955.13.
+# otool -hv XiosABITest.dylib: MH_MAGIC_64 ARM64 E USR00 DYLIB
+moved aside: OldABI.dylib XiosCmdQ.dylib XiosCmdQ.plist 
+== SpringBoard 86873, ElleKit images loaded:
+libellekit.dylib
+ellekit/libinjector.dylib
+ellekit/MobileSafety.dylib
+TweakInject/   Choicy.dylib
+TweakInject/Adytum.dylib
+TweakInject/AntiDarkSwordUI.dylib
+TweakInject/AppData.dylib
+TweakInject/ChoicySB.dylib
+TweakInject/Jikan.dylib
+TweakInject/NextUp3.dylib
+TweakInject/Shijima.dylib
+TweakInject/ShijimaInApp.dylib
+TweakInject/XiosABITest.dylib
+== results
+loaded into SpringBoard (pid 86867)
+hooked -[SpringBoard frontDisplayDidChange:]
+loaded into SpringBoard (pid 86873)
+hooked -[SpringBoard frontDisplayDidChange:]
+hook call 1: frontDisplayDidChange: (null)
+block on main queue after 5 s: front app (null)
+== SpringBoard crash reports since: 0
+== restoring
+after restore, SpringBoard 86911 loads: OldABI.dylib XiosCmdQ.dylib
+# Two "loaded into" lines: sbreload starts SpringBoard twice. The front app reads (null) in the
+# tweak because SpringBoard had not finished launching apps; the hook and block ran either way.

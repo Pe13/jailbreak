@@ -31,6 +31,7 @@ while porting, and says which. Read it before patching a port around a guess.
 | build_base headers break a newer SDK (`time.h:198`) | [sdk-availability.md](sdk-availability.md) |
 | `ld: undefined symbol` that a Linux link resolves transitively; `aliases are not supported on darwin`; `unknown option: --version-script` | [linking-and-dyld.md](linking-and-dyld.md) |
 | `dyld: Library not loaded: @rpath/...` | [linking-and-dyld.md](linking-and-dyld.md) |
+| ``Option `-stack_size' is not yet implemented``; `lld does not support linking for platform iOS`; a tweak needs `oldabi` | [linking-and-dyld.md](linking-and-dyld.md) |
 | `dyld: Symbol not found` for a program that linked cleanly | [sdk-availability.md](sdk-availability.md) |
 | Linux code takes the macOS branch: undefined `osx_*`, AppKit, AVAudioSession, `UIView` | [apple-target-in-upstream-code.md](apple-target-in-upstream-code.md) |
 | A KDE tool "doesn't exist" (`.app` bundle), settings apply only after restart, no `.desktop` file installed | [apple-target-in-upstream-code.md](apple-target-in-upstream-code.md) |
@@ -75,7 +76,7 @@ while porting, and says which. Read it before patching a port around a guess.
 | [apple-target-in-upstream-code.md](apple-target-in-upstream-code.md) | How macros, CMake, Meson, ECM and Qt treat an iOS target, and what that breaks |
 | [sdk-availability.md](sdk-availability.md) | The SDKs in use, wrong availability annotations, header gaps, how the SDK is patched |
 | [c-and-cxx-libraries.md](c-and-cxx-libraries.md) | libc and libc++ gaps of the iOS 16 SDKs, the `UTF-8` locale |
-| [linking-and-dyld.md](linking-and-dyld.md) | ld64 versus GNU ld, `@rpath`, `DYLD_LIBRARY_PATH`, apt versus dyld, tools |
+| [linking-and-dyld.md](linking-and-dyld.md) | ld64 versus GNU ld, lld's gaps, current-ABI arm64e, `@rpath`, `DYLD_LIBRARY_PATH`, apt versus dyld, tools |
 | [gpu-and-egl.md](gpu-and-egl.md) | GPU through ANGLE (Metal) and IOSurface: no DRM, no dmabuf, fences, entitlements |
 | [jit-memory.md](jit-memory.md) | Executable memory for JITs: W^X flips, dual mapping, RWX, `MAP_JIT`, code remapping, decommit |
 | [signals-and-exceptions.md](signals-and-exceptions.md) | POSIX signals for faults and traps, Mach exception ports (EXC_GUARD) |

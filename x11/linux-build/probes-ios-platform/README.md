@@ -24,6 +24,8 @@ raw results (`*-results-<date>.txt` next to each source).
 | `sys-fs.c` | prefix, read-only root, sticky `/var/jb/tmp`, binaries killed in `/var/jb/tmp` | `filesystem-and-users.md` |
 | `sys-dyld.c`, `sys-dyld-run.sh` | `DYLD_LIBRARY_PATH`, `DYLD_INSERT_LIBRARIES` | `linking-and-dyld.md` |
 | `sys-link.sh` (host) | ld64 versus GNU ld/lld on undefined symbols | `linking-and-dyld.md` |
+| `lld-macho-gaps.sh` (host) | `-stack_size` and `-r` with cctools ld64, upstream lld and the Apple fork's lld (results 2026-12-21) | `linking-and-dyld.md` |
+| `arm64e-current-abi-tweak.m`, `arm64e-current-abi-run.sh`, `arm64e-current-abi-regions.c` | a current-ABI (USR00) tweak built on Linux, in SpringBoard with ElleKit's OldABI.dylib moved aside (results 2026-12-21) | `linking-and-dyld.md` |
 | `sys-exc.c` | own Mach exception ports; thread ports in messages | `signals-and-exceptions.md`, `processes-and-ipc.md` |
 | `machtrap.c` | Firefox's Mach trap route: handler rewrites the faulting thread's PC | `signals-and-exceptions.md` |
 | `sys-ipc.c` | socket flags, `shm_open` across processes | `processes-and-ipc.md` |

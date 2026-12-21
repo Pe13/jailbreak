@@ -1,0 +1,21 @@
+# lld-macho-gaps.sh on the build host (CachyOS), 2026-12-21
+host: clang version 23.1.5; PROJECT:ld64-955.13; LLD 23.1.5
+== cctools-ld64 (/home/pi/cctools/bin/aarch64-apple-darwin-ld)
+  link with -stack_size 0x800000: rc=0 
+  LC_MAIN stacksize 8388608
+  -r: rc=0 | ld: warning: /home/pi/cctools/SDK/iPhoneOS.sdk/usr/lib/libSystem.tbd, ignoring unexpected dylib text stub file 
+  symbols: _a _b 
+== upstream-ld64.lld (/usr/bin/ld64.lld)
+  link with -stack_size 0x800000: rc=0 | ld64.lld: warning: Option `-stack_size' is not yet implemented. Stay tuned... 
+  LC_MAIN stacksize 0
+  -r: rc=1 | ld64.lld: warning: Option `-r' is not yet implemented. Stay tuned... ld64.lld: error: undefined symbol: main 
+== apple-fork-ld64.lld (/home/pi/xios-toolchains/swift-6.4.3/usr/bin/ld64.lld)
+  does not start: /home/pi/xios-toolchains/swift-6.4.3/usr/bin/ld64.lld: error while loading shared libraries: libxml2.so.2: cannot open shared object file: No such file or directory
+
+# The same -stack_size link on the iPad (clang-21 21.1.6+ios12, as mobile), by hand:
+#   clang -Wl,-stack_size,0x800000 ss.c            -> LC_MAIN stacksize 8388608 (ld64)
+#   clang -fuse-ld=lld -Wl,-stack_size,0x800000    -> warning: Option `-stack_size' is not yet
+#                                                     implemented. Stay tuned...; stacksize 0
+# The Swift toolchain on the host (swift-6.4.3, the Apple fork's lld 21) does not start here
+# (libxml2.so.2 missing on this distro). On the iPad its unpatched lld refused every iOS
+# object: "This version of lld does not support linking for platform iOS" (patch 0012).

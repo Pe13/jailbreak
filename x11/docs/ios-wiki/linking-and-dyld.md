@@ -5,7 +5,8 @@ than GNU ld and ld.so in ways Linux build systems don't expect.
 
 **Short version:** a dylib may not have undefined symbols, so name every library it uses on
 its link line; no ELF symbol aliases or version scripts; every `@rpath` library needs an
-`-rpath`; `DYLD_LIBRARY_PATH` works and beats rpaths. apt checks only `Depends:`, never what
+`-rpath`; `DYLD_LIBRARY_PATH` works and beats rpaths. lld is no drop-in for ld64 (no `-r`, `-stack_size`
+ignored). Current-ABI arm64e tweaks build on Linux with clang and cctools' ld64. apt checks only `Depends:`, never what
 dyld will load. Inspect with `aarch64-apple-darwin-otool` or `llvm-objdump`.
 
 ## ld64 doesn't allow undefined symbols in a dylib
@@ -80,6 +81,42 @@ dyld will load. Inspect with `aarch64-apple-darwin-otool` or `llvm-objdump`.
 - **In code:** scan with `x11/tools/scan-deb-links.py` and `scan-device-links.py` (8.46).
   Libraries loaded at run time (typelibs' `shared-library=`, plugins) are invisible to the
   scan (8.58).
+
+## lld is not a drop-in for ld64
+
+- **Fact:** LLVM's Mach-O lld (`ld64.lld`) links iOS programs, but it does not implement `-r`
+  (relocatable links) and it ignores `-stack_size`, both with a warning ("Option `-r' is not
+  yet implemented. Stay tuned..."). A `-stack_size` program links fine and gets
+  `stacksize 0` in `LC_MAIN`, which means iOS's default main stack of about 1 MiB
+  ([platform-basics.md](platform-basics.md#thread-stacks)), so code that needed a bigger one
+  overflows at run time with nothing at link time to warn. Same in upstream lld 23 and in the
+  Apple fork's lld 21. Apple's fork (the Swift toolchain's) also refuses every input that
+  records a platform, "This version of lld does not support linking for platform iOS": Apple
+  disabled Mach-O linking in it on purpose, so Apple platforms link only with Xcode's ld
+  ([swiftlang/llvm-project#8119](https://github.com/swiftlang/llvm-project/pull/8119)); a
+  change limiting that to Apple hosts was proposed
+  ([#9698](https://github.com/swiftlang/llvm-project/pull/9698)) but Swift 6.4.3's lld still
+  refuses on Linux.
+- **Source:** `lld-macho-gaps.sh`, `lld-macho-gaps-results-2026-12-21.txt`.
+- **In code:** link with ld64 (cctools on the host, the `ld64` package on the iPad). The
+  iPad toolchain's ld wrapper runs ld64 for `-r` and `-stack_size` links even when lld is
+  asked for (`ports/swift-toolchain/patches/0013`), and its lld carries patch 0012, which
+  drops the fork's refusal.
+
+## Current-ABI arm64e builds on Linux
+
+- **Fact:** arm64e code built on Linux with upstream clang (23) and cctools' ld64 (955.13) has
+  the current pointer-authentication ABI (`otool -hv`: `E USR00`), and a tweak built that way
+  runs in SpringBoard with ElleKit's `OldABI.dylib` absent: ObjC string literals, `NSLog`, a
+  method hook and a block all work. Theos's Linux toolchain (clang 13) gives the old ABI
+  (`caps 0x00`), which is where "the new ABI needs macOS" comes from (Theos's
+  [rootless docs](https://theos.dev/docs/rootless) still say so). Pass `-arch arm64e`: the
+  cctools wrapper overrides `-target arm64e-apple-ios...` with its own deployment target and the
+  object comes out old ABI.
+- **Source:** `arm64e-current-abi-tweak.m`, `arm64e-current-abi-run.sh`,
+  `arm64e-current-abi-results-2026-12-21.txt`.
+- **In code:** build tweaks with `aarch64-apple-darwin-clang -arch arm64e` (plus `-arch arm64`
+  for a fat dylib); no `Depends: oldabi`.
 
 ## Inspecting Mach-O on the host
 
