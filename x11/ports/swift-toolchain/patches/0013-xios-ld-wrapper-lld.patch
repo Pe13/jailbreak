@@ -4,7 +4,8 @@ Installed a second time as ld64.lld (in place of the link to lld), so clang -fus
 reaches it: called by that name, or with XIOS_LD=lld, it runs `lld -flavor darwin` instead
 of ld64, and adds the rpath and signs as for ld64. Before, -fuse-ld=lld ran lld directly,
 whose programs had neither, and lld could not link for iOS at all (patch 0012). ld64 stays
-the default. A relocatable link (-r) always runs ld64, because lld cannot do one.
+the default. A relocatable link (-r) and one with -stack_size always run ld64: lld cannot do the first
+and ignores the second.
 
 --- a/xios/ld-wrapper.c	2026-12-20 23:19:43.658181513 +0100
 +++ b/xios/ld-wrapper.c	2026-12-20 23:19:57.139408066 +0100
@@ -19,15 +20,22 @@ the default. A relocatable link (-r) always runs ld64, because lld cannot do one
   * A compiled program, not a script: iOS refuses to posix_spawn a #! script (EPERM), and
   * clang spawns the linker directly, without libiosexec.
   *
-@@ -56,11 +60,22 @@
+@@ -56,11 +60,29 @@
  			library = 1;
  	}
  
 -	char **ld = calloc(argc + 3, sizeof *ld);
-+	/* lld: when called as ld64.lld, or asked for with XIOS_LD=lld. Never for -r: lld's Mach-O port does not implement it ("not yet implemented"), so relocatable links stay with ld64. */
++	/* lld: when called as ld64.lld, or asked for with XIOS_LD=lld. Never for -r, which lld's
++	 * Mach-O port does not implement, nor for -stack_size, which it ignores ("not yet
++	 * implemented"): the program would get iOS's default main stack of about 1 MiB. Those links
++	 * stay with ld64. */
 +	const char *base = strrchr(argv[0], '/');
 +	const char *want = getenv("XIOS_LD");
-+	int lld = !relocatable && (!strcmp(base ? base + 1 : argv[0], "ld64.lld") || (want && !strcmp(want, "lld")));
++	int stack = 0;
++	for (int i = 1; i < argc; i++)
++		if (!strcmp(argv[i], "-stack_size"))
++			stack = 1;
++	int lld = !relocatable && !stack && (!strcmp(base ? base + 1 : argv[0], "ld64.lld") || (want && !strcmp(want, "lld")));
 +
 +	char **ld = calloc(argc + 5, sizeof *ld);
  	if (!ld)

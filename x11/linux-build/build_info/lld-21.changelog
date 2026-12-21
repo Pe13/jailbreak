@@ -1,3 +1,11 @@
+lld-21 (21.1.6+ios13) iphoneos-arm64-rootless; urgency=medium
+
+  * The linker wrapper sends a link with -stack_size to ld64 even when lld was asked for:
+    lld ignores -stack_size ("not yet implemented"), and the program got iOS's default
+    main stack of about 1 MiB instead of the size asked for (patch 0013).
+
+ -- Xios <root@localhost>  Mon, 21 Dec 2026 17:00:00 +0100
+
 lld-21 (21.1.6+ios12) iphoneos-arm64-rootless; urgency=medium
 
   * The linker wrapper (ld64.lld, and ld in libclang-common-21-dev) sends a relocatable
