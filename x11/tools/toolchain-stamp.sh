@@ -12,7 +12,17 @@ ld=$(aarch64-apple-darwin-ld -v 2>&1)
 first() { grep -oE '[0-9]+(\.[0-9]+)+' | head -n1; }
 add() { [ -z "$2" ] || out+="${out:+ }$1=$2"; }
 out=
-add clang "$(aarch64-apple-darwin-clang --version 2>/dev/null | first)"
+# Upstream LLVM's clang is recorded as its version; another vendor's with a prefix, because
+# version numbers don't compare across them (Apple's swiftlang fork says 21.0.0, Xcode's clang
+# 17.0.0): clang=swift-21.0.0, clang=apple-17.0.0.
+cv=$(aarch64-apple-darwin-clang --version 2>/dev/null | head -n1)
+case $cv in
+*swiftlang*|*apple/llvm-project*|*swift-*) cvendor=swift- ;;
+"Apple clang"*) cvendor=apple- ;;
+*) cvendor= ;;
+esac
+cnum=$(first <<<"$cv")
+add clang "${cnum:+$cvendor$cnum}"
 add ld64 "$(sed -n 's/.*PROJECT:ld64-//p' <<<"$ld")"
 add ld64-llvm "$(sed -n 's/^LTO support using: LLVM version \([0-9.]*\).*/\1/p' <<<"$ld")"
 add ios-sdk "$(sed -n 's/.*"Version":"\([0-9.]*\)".*/\1/p' "${TARGET_SYSROOT:-$HOME/cctools/SDK/iPhoneOS.sdk}/SDKSettings.json" 2>/dev/null)"

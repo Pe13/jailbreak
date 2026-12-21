@@ -179,6 +179,17 @@ def version_key(v):
     return [int(x) for x in re.findall(r"\d+", v)]
 
 
+def vendor(v):
+    """'swift' for swift-21.0.0, 'apple' for apple-17.0.0, '' for a plain version (upstream)."""
+    m = re.match(r"([a-z]+)-\d", v)
+    return m.group(1) if m else ""
+
+
+def older_than(v, than):
+    """Built with another vendor's tool, or an older version of the same one."""
+    return vendor(v) != vendor(than) or version_key(v) < version_key(than)
+
+
 def toolchain_records():
     """{recipe: {tool: version}} for every packaged recipe; {} when nothing was recorded."""
     out = os.path.join("iphoneos-arm64-rootless", "1900")
@@ -223,7 +234,7 @@ def cmd_toolchain(args):
 
     def split(tool, than):
         users = sorted(r for r in records if re.search(TOOL_USE[tool], texts[r]))
-        older = [r for r in users if tool in records[r] and version_key(records[r][tool]) < version_key(than)]
+        older = [r for r in users if tool in records[r] and older_than(records[r][tool], than)]
         return users, older, [r for r in users if tool not in records[r]]
 
     if not args.tool:
@@ -232,7 +243,7 @@ def cmd_toolchain(args):
             if tool in now:
                 users, older, unknown = split(tool, now[tool])
                 print(f"{tool:10} {now[tool]:10} {len(users):8} {len(older):6} {len(unknown):13}")
-        print("\nolder: last built with an older version. It doesn't mean broken, only not tried yet.")
+        print("\nolder: last built with an older version, or another vendor's (clang=swift-..., apple-...). It doesn't mean broken, only not tried yet.")
         return
     than = args.version or now.get(args.tool) or sys.exit(f"{args.tool} is not installed; give a version")
     users, older, unknown = split(args.tool, than)
