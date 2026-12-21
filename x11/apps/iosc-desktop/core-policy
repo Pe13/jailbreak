@@ -1,0 +1,29 @@
+# Which programs run on which kind of CPU core: /var/jb/etc/xios/core-policy
+#
+# Desktop sessions run on the performance cores. List a program here to keep it off them
+# and save battery. One entry per line:
+#
+#   <match> <class>
+#
+# match   a program's file name, as ps shows it (baloo_file); a desktop entry id
+#         (org.kde.kate), for apps started from their Home Screen icon; or
+#         session:<preset> (session:kde) for a whole desktop session.
+# class   efficient    efficiency cores at their full clock (2.06 GHz on the M1, against
+#                      3.2 GHz). Applied when ioscd starts the app or session, and
+#                      inherited by everything it starts. iOS can't move a program that is
+#                      already running, so a program started any other way (a desktop's
+#                      menu, D-Bus, a terminal) is not affected: start it with
+#                      `taskpolicy -c utility <command>` instead.
+#         background   efficiency cores at their lowest clock (about 0.6 GHz), disk and
+#                      network throttled. For indexers and other work nobody waits for.
+#                      Applied however the program was started, within 5 seconds
+#                      (xios-core-policyd), and inherited by what it starts afterwards.
+#
+# The first matching line wins. Changes apply without a restart: to newly started apps and
+# sessions for efficient, within 5 seconds for background. Nothing is listed by default.
+#
+# Examples:
+# baloo_file              background
+# tracker-miner-fs-3      background
+# org.kde.kate            efficient
+# session:xfce            efficient

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Install the ioscd launch daemon to the device. Builds the binary host-side, then
-# scp's it + the LaunchDaemon plist and bootstraps it. Run by the LEAD (touches the
+# scp's it + its launchd job and submits that. Run by the LEAD (touches the
 # device); the generator + build are host-side and don't need this.
 #
 #   x11/apps/iosc-desktop/install-ioscd.sh
@@ -29,13 +29,16 @@ scp_ "$HERE/out/ioscd" "root@$IP:$XIOS_PREFIX/usr/local/bin/ioscd"
 scp_ "$HERE/xios-start-a11y" "root@$IP:$XIOS_PREFIX/usr/local/bin/xios-start-a11y"
 ssh_ "chmod 0755 $XIOS_PREFIX/usr/local/bin/ioscd $XIOS_PREFIX/usr/local/bin/xios-start-a11y"
 
-echo "==> install LaunchDaemon + (re)bootstrap"
-scp_ "$HERE/com.max.ioscd.plist" \
-    "root@$IP:$XIOS_PREFIX/Library/LaunchDaemons/com.max.ioscd.plist"
-ssh_ "chown root:wheel $XIOS_PREFIX/Library/LaunchDaemons/com.max.ioscd.plist; \
-      chmod 0644 $XIOS_PREFIX/Library/LaunchDaemons/com.max.ioscd.plist; \
+echo "==> install the job and (re)submit it"
+# ioscd is a submitted launchd job, not a LaunchDaemon (com.max.ioscd.plist explains why);
+# xios-launchd-submit comes with the xios-launcher-tools package.
+J=$XIOS_PREFIX/usr/share/xios/launchd/com.max.ioscd.plist
+ssh_ "mkdir -p $XIOS_PREFIX/usr/share/xios/launchd"
+scp_ "$HERE/com.max.ioscd.plist" "root@$IP:$J"
+ssh_ "chown root:wheel $J; chmod 0644 $J; \
       launchctl bootout system $XIOS_PREFIX/Library/LaunchDaemons/com.max.ioscd.plist 2>/dev/null; \
-      launchctl bootstrap system $XIOS_PREFIX/Library/LaunchDaemons/com.max.ioscd.plist; \
+      rm -f $XIOS_PREFIX/Library/LaunchDaemons/com.max.ioscd.plist; \
+      $XIOS_PREFIX/usr/local/bin/xios-launchd-submit $J || echo 'xios-launchd-submit missing: install xios-launcher-tools'; \
       sleep 1; ls -l $XIOS_PREFIX/tmp/ioscd.sock 2>&1; \
       echo '--- ioscd.log ---'; tail -5 $XIOS_PREFIX/tmp/ioscd.log 2>/dev/null"
 echo "==> ioscd installed. Control socket should be $XIOS_PREFIX/tmp/ioscd.sock"

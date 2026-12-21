@@ -1,14 +1,15 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!--
-  LaunchDaemon for ioscd, the iosc desktop launch daemon. Runs on the DEVICE as
-  root, started by launchd. Keeps the control socket /var/jb/tmp/ioscd.sock up so
-  home-screen launcher icons can request app launches into the iosc desktop.
+  launchd job for ioscd, the iosc desktop launch daemon. Runs on the DEVICE as
+  root. Keeps the control socket /var/jb/tmp/ioscd.sock up so home-screen
+  launcher icons can request app launches into the iosc desktop.
 
-  Install (run on-device, see install-ioscd.sh):
-    cp com.max.ioscd.plist /var/jb/Library/LaunchDaemons/
-    launchctl bootstrap system /var/jb/Library/LaunchDaemons/com.max.ioscd.plist
-  KeepAlive restarts it if it ever exits; RunAtLoad starts it at boot.
+  Not a LaunchDaemon: it lives in /var/jb/usr/share/xios/launchd/ and is
+  submitted to launchd by xios-launchd-submit (at boot by
+  com.max.ioscd-submit.plist; by hand: xios-launchd-submit <this file>, and
+  xios-launchd-submit -r com.max.ioscd to stop it). Only a submitted job may
+  carry _JetsamPropertiesIdentifier, below. KeepAlive restarts it if it exits.
 -->
 <plist version="1.0">
 <dict>
@@ -34,6 +35,16 @@
          and the Metal event broker. -->
     <key>ProcessType</key>
     <string>Interactive</string>
+
+    <!-- The jetsam properties (Apple's per-label table) of com.dropbear.sshd:
+         energy mode UserInterface, band 180, no memory limit. A job not in the
+         table is "efficient", and the scheduler keeps its whole tree, every
+         desktop session included, on the efficiency cores: 2.06 GHz instead of
+         3.2 GHz on the M1, clang 2.5x slower (docs/ios-wiki/cpu-cores.md).
+         Which programs should run on the efficiency cores anyway is up to
+         /var/jb/etc/xios/core-policy. -->
+    <key>_JetsamPropertiesIdentifier</key>
+    <string>com.dropbear.sshd</string>
 
     <key>StandardOutPath</key>
     <string>/var/jb/tmp/ioscd.log</string>

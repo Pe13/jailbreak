@@ -1,6 +1,9 @@
 #!/bin/sh
 set -e
 if command -v launchctl >/dev/null 2>&1; then
-  launchctl bootout system /var/jb/Library/LaunchDaemons/com.max.ioscd.plist 2>/dev/null || true
+  for d in com.max.ioscd-submit com.max.xios.core-policyd; do
+    launchctl bootout system /var/jb/Library/LaunchDaemons/$d.plist 2>/dev/null || true
+  done
 fi
+/var/jb/usr/local/bin/xios-launchd-submit -r com.max.ioscd 2>/dev/null || true
 exit 0

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Starts ioscd at boot by submitting its job (/var/jb/usr/share/xios/launchd/com.max.ioscd.plist)
+  to launchd, then exits. A job loaded from LaunchDaemons gets an "efficient" coalition, and its
+  whole process tree, every desktop session included, then runs on the efficiency cores; a
+  submitted job can borrow another label's energy mode with _JetsamPropertiesIdentifier
+  (xios-launchd-submit.c, docs/ios-wiki/cpu-cores.md). Submitted jobs don't survive a reboot,
+  so this runs at every boot.
+-->
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.max.ioscd-submit</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/var/jb/usr/local/bin/xios-launchd-submit</string>
+        <string>/var/jb/usr/share/xios/launchd/com.max.ioscd.plist</string>
+    </array>
+    <key>RunAtLoad</key>
+    <true/>
+    <key>StandardErrorPath</key>
+    <string>/var/jb/tmp/ioscd.log</string>
+</dict>
+</plist>

@@ -60,12 +60,14 @@ flavor package is `xios-native`: `xios-runtime` + `xios-launcher-tools` +
   `xios-launcher-sync --sync`.
 
 ## Home Screen app sync
-- `xios-launcher-tools` ships `ioscd` (LaunchDaemon `com.max.ioscd`),
+- `xios-launcher-tools` ships `ioscd` (launchd job `com.max.ioscd`, submitted at boot by
+  `com.max.ioscd-submit` so desktops get the performance cores; `docs/ios-wiki/cpu-cores.md`),
   `xios-icon-render` (theme icon to SpringBoard PNG sizes through gdk-pixbuf),
   `xios-launcher-sync`, `IOSCLaunch`, `IOSCHost`, `default.metallib` and the
-  entitlements. Sources: `apps/iosc-desktop/src/`; package:
-  `apps/iosc-desktop/package-launcher-tools.sh` (version in its `VER`).
-- Postinst only fixes modes and re-bootstraps ioscd. It does not run a mass sync;
+  entitlements, plus the core policy (`/var/jb/etc/xios/core-policy`, `xios-core-policyd`).
+  Sources: `apps/iosc-desktop/src/`; package: `linux-build/recipes/xios-launcher-tools.mk`
+  (`apps/iosc-desktop/package-launcher-tools.sh` is the old, superseded path).
+- Postinst only fixes modes and resubmits ioscd. It does not run a mass sync;
   bundles are created from Settings or the Xios panel, and `xios-launcher-sync`
   signs each bundle executable (`ldid -S` with the shipped entitlements).
 - ioscd verbs on `/var/jb/tmp/ioscd.sock`: `APPS_LIST`,
@@ -100,6 +102,12 @@ flavor package is `xios-native`: `xios-runtime` + `xios-launcher-tools` +
 3. Give the session-lock surface a canvas in native mode.
 4. Decide whether native mode should keep the single output IOSurface (tooling)
    or drop it to save memory.
+5. Found 2026-12-21: on the iPad `/var/jb/usr/share/applications` is owned by
+   `mobile`, so `ioscd` refuses every app in it ("application root is not
+   trusted", replied as `ERR app not installed`): Home Screen icons can't launch
+   apps through it. dpkg lists the directory under ~40 packages; what changed its
+   owner is unknown. Left as found. Question for the owner: chown it back to
+   root:wheel, and find what changes it?
 
 ## History (short)
 - 2026-07-01: per-window host prototype and protocol; hardening (reader-thread

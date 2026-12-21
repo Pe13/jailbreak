@@ -1,3 +1,27 @@
+xios-launcher-tools (0.1.15-16) iphoneos-arm64-rootless; urgency=medium
+
+  * xios-core-policyd handles each process once. It couldn't tell a process
+    it had already put in background, so it did it again and logged it every
+    5 seconds.
+
+ -- Xios <root@localhost>  Mon, 21 Dec 2026 20:10:00 +0100
+
+xios-launcher-tools (0.1.15-15) iphoneos-arm64-rootless; urgency=medium
+
+  * Desktops run on the performance cores. ioscd was a LaunchDaemon, and iOS
+    keeps a daemon's whole process tree on the efficiency cores (2.06 GHz
+    against 3.2 GHz on the M1): clang compiled 2.5x slower in a desktop
+    terminal than over SSH. ioscd is now a job submitted to launchd at boot
+    (xios-launchd-submit, com.max.ioscd-submit) with the energy mode of
+    Apple's com.dropbear.sshd entry.
+  * /var/jb/etc/xios/core-policy chooses programs to keep on the efficiency
+    cores, to save battery: "efficient" (full clock, for apps and sessions
+    ioscd starts) or "background" (lowest clock, disk and network throttled,
+    for any matching process, applied by the new xios-core-policyd). Nothing
+    is listed by default.
+
+ -- Xios <root@localhost>  Mon, 21 Dec 2026 19:30:00 +0100
+
 xios-launcher-tools (0.1.15-14) iphoneos-arm64-rootless; urgency=medium
 
   * ioscd: OPEN_URL takes links of up to 6000 characters (the limit was 2048,

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  xios-core-policyd: puts the programs that /var/jb/etc/xios/core-policy lists as
+  "background" into Darwin background, however they were started. Root, because it changes
+  other users' processes. It wakes every 5 seconds and does little, so it is left on the
+  efficiency cores like any LaunchDaemon.
+-->
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.max.xios.core-policyd</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/var/jb/usr/local/libexec/xios-core-policyd</string>
+    </array>
+    <key>RunAtLoad</key>
+    <true/>
+    <key>KeepAlive</key>
+    <true/>
+    <key>StandardErrorPath</key>
+    <string>/var/jb/tmp/xios-core-policyd.log</string>
+</dict>
+</plist>

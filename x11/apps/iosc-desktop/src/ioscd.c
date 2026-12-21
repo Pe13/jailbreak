@@ -100,6 +100,9 @@
 
 #include "xios-desktop-entry.h"
 #include "xios-iosexec.h"
+#include "xios-core-policy.h"
+
+extern char **environ;
 
 #if defined(__has_include)
 #  if __has_include(<libproc.h>)
@@ -149,6 +152,7 @@ static char g_iosc_wm_sock[PATH_MAX];
 static char g_active_session[PATH_MAX];
 static char g_iosc_bin[PATH_MAX];
 static char g_xios_session_bin[PATH_MAX];
+static char g_core_policy[PATH_MAX]; /* etc/xios/core-policy, see xios-core-policy.h */
 static char g_xios_launcher_sync[PATH_MAX];
 static char g_uiopen_bin[PATH_MAX];
 static char g_bash_bin[PATH_MAX];
@@ -262,6 +266,7 @@ static void init_paths(void)
 
     prefixed_path(g_iosc_bin, sizeof(g_iosc_bin), "/usr/local/bin/iosc");
     prefixed_path(g_xios_session_bin, sizeof(g_xios_session_bin), "/usr/local/bin/xios-session");
+    prefixed_path(g_core_policy, sizeof(g_core_policy), "/etc/xios/core-policy");
     prefixed_path(g_xios_launcher_sync, sizeof(g_xios_launcher_sync), "/usr/local/bin/xios-launcher-sync");
     prefixed_path(g_uiopen_bin, sizeof(g_uiopen_bin), "/usr/bin/uiopen");
     prefixed_path(g_bash_bin, sizeof(g_bash_bin), "/usr/bin/bash");
@@ -1754,6 +1759,30 @@ static pid_t launch_client(const char *app_id, char *const app_argv[], int nativ
             unsetenv("DISPLAY");
         }
         if (drop_to_mobile() != 0) _exit(126);
+        /* Core policy, by desktop entry id or program name. "efficient" re-execs
+         * through bash under a utility clamp (bash resolves the program as execvp
+         * would, scripts included); everything the app starts inherits it. */
+        const char *policy_keys[] = { app_id, xios_core_basename(app_argv[0]), NULL };
+        int core = xios_core_policy_class(g_core_policy, policy_keys);
+        if (core == XIOS_CORE_BACKGROUND)
+            xios_core_background_self();
+        if (core == XIOS_CORE_EFFICIENT) {
+            char *clamp_argv[XIOS_DESKTOP_ARG_MAX + 8];
+            size_t n = 0;
+            clamp_argv[n++] = "bash";
+            clamp_argv[n++] = "-c";
+            clamp_argv[n++] = "exec \"$@\"";
+            clamp_argv[n++] = "bash";
+            if (!have_bus) {
+                clamp_argv[n++] = g_dbus_run;
+                clamp_argv[n++] = "--";
+            }
+            for (size_t i = 0; app_argv[i] && n + 1 < sizeof(clamp_argv) / sizeof(clamp_argv[0]); i++)
+                clamp_argv[n++] = app_argv[i];
+            clamp_argv[n] = NULL;
+            fprintf(stderr, "ioscd: app_id=%s efficient (core policy)\n", app_id);
+            xios_core_exec_efficient(g_bash_bin, clamp_argv, environ);
+        }
         if (!have_bus) {
             char *run_argv[XIOS_DESKTOP_ARG_MAX + 3];
             size_t n = 0;
@@ -1825,6 +1854,20 @@ static pid_t launch_session_request(const char *preset, const char *app,
                 g_bash_bin, g_xios_session_bin);
         fflush(stderr);
         set_session_request_env(width, height, dpi, slot);
+
+        /* Core policy for a whole session: session:<preset>. */
+        char session_key[96];
+        snprintf(session_key, sizeof(session_key), "session:%s", preset);
+        const char *policy_keys[] = { session_key, NULL };
+        int core = xios_core_policy_class(g_core_policy, policy_keys);
+        if (core == XIOS_CORE_BACKGROUND)
+            xios_core_background_self();
+        if (core == XIOS_CORE_EFFICIENT) {
+            char *clamp_argv[] = { "bash", g_xios_session_bin, (char *)preset,
+                                   (char *)((app && *app) ? app : NULL), NULL };
+            fprintf(stderr, "ioscd: session %s efficient (core policy)\n", preset);
+            xios_core_exec_efficient(g_bash_bin, clamp_argv, environ);
+        }
 
         /* bash runs the script, so a missing script is bash's exit 127, not
          * an exec failure here: handle_session_request checks it exists
