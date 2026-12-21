@@ -2,16 +2,18 @@ ifneq ($(PROCURSUS),1)
 $(error Use the main Makefile)
 endif
 
-# Override of the stock Procursus lua5.4 (5.4.2) for the niri/PipeWire track: WirePlumber needs
+# Override of the stock Procursus lua5.4 for the niri/PipeWire track: WirePlumber needs
 # Lua >= 5.3 (LuaJIT does not qualify) and finds it through pkg-config. Changes from stock: the
-# source is pinned by sha256 (the digest lua.org publishes for 5.4.2), and a lua5.4.pc with a
+# source is pinned by sha256 (the digest lua.org publishes), and a lua5.4.pc with a
 # lua-5.4.pc alias is written into the stage and liblua5.4-dev (no lua.pc, so nothing that asks
 # for any Lua starts picking this one). Debian names and the shared library are unchanged.
+# io.popen runs the jailbreak's shell (patch 0001, xios-popen.h from xios-compat); stock
+# Procursus's shared.patch builds the dylib.
 
 SUBPROJECTS    += lua5.4
-LUA5.4_VERSION := 5.4.2
-DEB_LUA5.4_V   ?= $(LUA5.4_VERSION)-2
-LUA5.4_SHA256  := 11570d97e9d7303c0a59567ed1ac7c648340cd0db10d5fd594c09223ef2f524f
+LUA5.4_VERSION := 5.4.9
+DEB_LUA5.4_V   ?= $(LUA5.4_VERSION)+ios1
+LUA5.4_SHA256  := 2335b6c582a52654f94612bf10d2f4672805d05329aa6568b1d8cd9e5c6fb8e6
 
 lua5.4-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://www.lua.org/ftp/lua-$(LUA5.4_VERSION).tar.gz)
@@ -23,11 +25,12 @@ ifneq ($(wildcard $(BUILD_WORK)/lua5.4/.build_complete),)
 lua5.4:
 	@echo "Using previously built lua5.4."
 else
-lua5.4: lua5.4-setup readline
+lua5.4: lua5.4-setup readline xios-compat
 	+$(MAKE) -C $(BUILD_WORK)/lua5.4 macosx \
 		CC="$(CC)" \
-		MYCFLAGS="$(CFLAGS) -fPIC -DLUA_COMPAT_5_3" \
+		MYCFLAGS="$(CFLAGS) -fPIC -DLUA_COMPAT_5_3 $(XIOS_SHELL_CFLAGS)" \
 		MYLDFLAGS="$(LDFLAGS)" \
+		MYLIBS="$(XIOS_SHELL_LIBS)" \
 		AR="$(AR) rcu" \
 		RANLIB="$(RANLIB)" \
 		LUA_T="lua5.4" \

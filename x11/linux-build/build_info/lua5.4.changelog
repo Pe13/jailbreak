@@ -1,3 +1,11 @@
+lua5.4 (5.4.9+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * Update to Lua 5.4.9 (from 5.4.2): upstream's bug-fix releases 5.4.3 to 5.4.9.
+  * io.popen runs the jailbreak's shell (patch 0001, xios-compat's xios-popen.h). Before,
+    it read nothing and returned exit status 127 on rootless iOS, which has no /bin/sh.
+
+ -- Xios <root@localhost>  Mon, 21 Dec 2026 15:00:00 +0100
+
 lua5.4 (5.4.2-2) iphoneos-arm64-rootless; urgency=medium
 
   * Xios: source pinned by sha256; lua5.4.pc and lua-5.4.pc for pkg-config

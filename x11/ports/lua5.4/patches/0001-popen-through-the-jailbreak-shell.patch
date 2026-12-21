@@ -1,0 +1,22 @@
+Run io.popen through the jailbreak's shell.
+
+Symptom (rootless iPad): io.popen("cmd") returns a file that reads nothing, and its close()
+reports exit status 127, with $SHELL set or unset; os.execute works. Seen from vim's :lua
+(vim 9.2.1547 nightly report).
+Cause: libSystem's popen() spawns /bin/sh, which rootless and roothide don't have;
+libiosexec wraps system() (os.execute) but not popen().
+Fix: xios-compat's popen()/pclose() (xios-popen.h), only when the recipe passes
+$(XIOS_SHELL_CFLAGS). Rootful builds keep libSystem's. Needed until iOS has a /bin/sh.
+
+--- a/src/liolib.c	2026-12-21 14:24:32.859858578 +0100
++++ b/src/liolib.c	2026-12-21 14:24:32.874047485 +0100
+@@ -14,6 +14,9 @@
+ #include <errno.h>
+ #include <locale.h>
+ #include <stdio.h>
++#if defined XIOS_SHELL_PREFIX || defined XIOS_SHELL_PATH_JBROOT
++#include <xios-compat/xios-popen.h>
++#endif
+ #include <stdlib.h>
+ #include <string.h>
+ 
