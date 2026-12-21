@@ -1,0 +1,64 @@
+== 2026-12-21 15:35:07 iPad13,16 16.6
+-- 1. SSH session, as mobile
+ssh-mobile                   wall 0.770 s  cpu 0.770 s  3.20 GHz  IPC 1.14  performance
+ssh-mobile                   wall 0.769 s  cpu 0.769 s  3.20 GHz  IPC 1.14  performance
+-- 2. SSH session, as root
+ssh-root                     wall 0.769 s  cpu 0.769 s  3.20 GHz  IPC 1.14  performance
+ssh-root                     wall 0.769 s  cpu 0.769 s  3.20 GHz  IPC 1.14  performance
+-- 3. SSH session, QoS clamped (taskpolicy -c utility / background)
+ssh+utility                  wall 1.203 s  cpu 1.194 s  2.06 GHz  IPC 1.14  efficiency
+ssh+background               wall 3.819 s  cpu 3.773 s  0.66 GHz  IPC 1.14  efficiency
+-- 4. launchd job, ProcessType Interactive, as mobile
+launchd: 0 lines left for test.xios.cpuc.a
+launchd-interactive          wall 1.196 s  cpu 1.194 s  2.06 GHz  IPC 1.14  efficiency
+launchd-interactive          wall 1.197 s  cpu 1.194 s  2.06 GHz  IPC 1.14  efficiency
+-- 5. same, plus POSIXSpawnType Interactive, EnergyEfficiencyMode UserInterface, JetsamPriority 180 in the plist
+launchd: 0 lines left for test.xios.cpuc.b
+launchd+plist-keys           wall 1.195 s  cpu 1.194 s  2.06 GHz  IPC 1.14  efficiency
+launchd+plist-keys           wall 1.195 s  cpu 1.193 s  2.06 GHz  IPC 1.14  efficiency
+-- 6. job 4's plist under the label com.dropbear.sshd2 (UserInterface in Apple's database)
+launchd: 0 lines left for com.dropbear.sshd2
+launchd-label-sshd2          wall 0.772 s  cpu 0.772 s  3.19 GHz  IPC 1.14  performance
+launchd-label-sshd2          wall 0.768 s  cpu 0.768 s  3.20 GHz  IPC 1.14  performance
+-- 7. job 4 with 8 copies at once (4 efficiency + 4 performance cores on the M1)
+launchd: 0 lines left for test.xios.cpuc.c
+launchd-x8                   wall 2.511 s  cpu 1.195 s  2.06 GHz  IPC 1.14  efficiency
+launchd-x8                   wall 2.541 s  cpu 1.195 s  2.06 GHz  IPC 1.14  efficiency
+launchd-x8                   wall 2.525 s  cpu 1.195 s  2.06 GHz  IPC 1.14  efficiency
+launchd-x8                   wall 2.548 s  cpu 1.195 s  2.06 GHz  IPC 1.14  efficiency
+launchd-x8                   wall 2.509 s  cpu 1.194 s  2.06 GHz  IPC 1.14  efficiency
+launchd-x8                   wall 2.562 s  cpu 1.195 s  2.06 GHz  IPC 1.14  efficiency
+launchd-x8                   wall 2.530 s  cpu 1.195 s  2.06 GHz  IPC 1.14  efficiency
+launchd-x8                   wall 2.518 s  cpu 1.195 s  2.06 GHz  IPC 1.14  efficiency
+launchd-x8                   wall 2.519 s  cpu 1.195 s  2.06 GHz  IPC 1.14  efficiency
+launchd-x8                   wall 2.531 s  cpu 1.195 s  2.06 GHz  IPC 1.14  efficiency
+launchd-x8                   wall 2.532 s  cpu 1.195 s  2.06 GHz  IPC 1.14  efficiency
+launchd-x8                   wall 2.539 s  cpu 1.195 s  2.06 GHz  IPC 1.14  efficiency
+launchd-x8                   wall 2.510 s  cpu 1.195 s  2.06 GHz  IPC 1.14  efficiency
+launchd-x8                   wall 2.542 s  cpu 1.195 s  2.06 GHz  IPC 1.14  efficiency
+launchd-x8                   wall 2.507 s  cpu 1.195 s  2.06 GHz  IPC 1.14  efficiency
+launchd-x8                   wall 2.539 s  cpu 1.195 s  2.06 GHz  IPC 1.14  efficiency
+-- 8. 8 copies at once from SSH
+ssh-x8                       wall 1.113 s  cpu 0.980 s  2.51 GHz  IPC 1.14  mixed
+ssh-x8                       wall 1.037 s  cpu 0.990 s  2.49 GHz  IPC 1.14  mixed
+ssh-x8                       wall 1.036 s  cpu 0.936 s  2.63 GHz  IPC 1.14  mixed
+ssh-x8                       wall 0.988 s  cpu 0.940 s  2.62 GHz  IPC 1.14  mixed
+ssh-x8                       wall 1.091 s  cpu 0.972 s  2.53 GHz  IPC 1.14  mixed
+ssh-x8                       wall 0.991 s  cpu 0.947 s  2.60 GHz  IPC 1.14  mixed
+ssh-x8                       wall 1.047 s  cpu 0.934 s  2.63 GHz  IPC 1.14  mixed
+ssh-x8                       wall 1.025 s  cpu 0.971 s  2.53 GHz  IPC 1.14  mixed
+ssh-x8                       wall 1.085 s  cpu 0.959 s  2.56 GHz  IPC 1.14  mixed
+ssh-x8                       wall 0.956 s  cpu 0.916 s  2.69 GHz  IPC 1.14  mixed
+ssh-x8                       wall 1.108 s  cpu 0.982 s  2.51 GHz  IPC 1.14  mixed
+ssh-x8                       wall 1.041 s  cpu 0.987 s  2.50 GHz  IPC 1.14  mixed
+ssh-x8                       wall 1.053 s  cpu 0.934 s  2.63 GHz  IPC 1.14  mixed
+ssh-x8                       wall 1.037 s  cpu 0.970 s  2.54 GHz  IPC 1.14  mixed
+ssh-x8                       wall 1.041 s  cpu 0.924 s  2.66 GHz  IPC 1.14  mixed
+ssh-x8                       wall 0.974 s  cpu 0.941 s  2.61 GHz  IPC 1.14  mixed
+-- 9. spawned by niri (desktop session started by ioscd)
+niri-spawn                   wall 1.287 s  cpu 1.201 s  2.06 GHz  IPC 1.13  efficiency
+niri-spawn                   wall 1.283 s  cpu 1.200 s  2.06 GHz  IPC 1.13  efficiency
+-- 10. jetsam band and launchd view of the daemons involved
+com.openssh.sshd:  spawn type = interactive (4); jetsam priority = 180;
+com.max.ioscd:  spawn type = interactive (4); jetsam priority = 40;
+wiki.qaq.ighostvtd:  spawn type = interactive (4); jetsam priority = 40;

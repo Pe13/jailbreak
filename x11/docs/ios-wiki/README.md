@@ -63,6 +63,7 @@ while porting, and says which. Read it before patching a port around a guess.
 | `-12906` (`kVTCouldNotFindVideoDecoderErr`) for VP9; `-12900` asking whether decode is in hardware | [videotoolbox.md](videotoolbox.md) |
 | "Allow Paste" for every copy; `pbpaste` prints `(null)`; `pasteboard name ... is not valid` | [pasteboard.md](pasteboard.md) |
 | A sandboxed helper can't `poll`/`kevent` or look up its app's Mach service | [sandbox-profiles.md](sandbox-profiles.md) |
+| A program is much slower in a desktop terminal or iGhostVT than over SSH (more user time); `make -j8` doesn't use the performance cores | [cpu-cores.md](cpu-cores.md) |
 
 ## Pages
 
@@ -82,6 +83,7 @@ while porting, and says which. Read it before patching a port around a guess.
 | [videotoolbox.md](videotoolbox.md) | Hardware video decode: codecs, the VP9 entitlement, hardware-selection keys |
 | [pasteboard.md](pasteboard.md) | Reading and writing the iOS pasteboard from the app and from tools |
 | [sandbox-profiles.md](sandbox-profiles.md) | What named sandbox profiles allow a helper process |
+| [cpu-cores.md](cpu-cores.md) | Performance and efficiency cores: launchd's efficient mode for daemons and their children, QoS clamps, processes started by apps |
 
 ## Writing a fact
 

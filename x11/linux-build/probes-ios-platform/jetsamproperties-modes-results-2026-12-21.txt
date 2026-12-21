@@ -1,0 +1,25 @@
+# iPad13,16 (board J408), iOS 16.6, 2026-12-21: /System/Library/LaunchDaemons/com.apple.jetsamproperties.J408.plist
+SystemXPCService  Default      3 labels  EnergyEfficiencyMode: none
+SystemXPCService  Override    26 labels  EnergyEfficiencyMode: {'UserInterface': 2, 'Efficient': 1}
+System            Default      1 labels  EnergyEfficiencyMode: none
+System            Override     1 labels  EnergyEfficiencyMode: none
+Extension         Default      1 labels  EnergyEfficiencyMode: none
+Extension         Override   120 labels  EnergyEfficiencyMode: none
+Daemon            Default    123 labels  EnergyEfficiencyMode: none
+Daemon            Override   543 labels  EnergyEfficiencyMode: {'UserInterface': 50, 'Efficient': 1}
+Angel             Default      1 labels  EnergyEfficiencyMode: none
+Angel             Override    15 labels  EnergyEfficiencyMode: none
+SystemApp         Default      1 labels  EnergyEfficiencyMode: none
+SystemApp         Override     5 labels  EnergyEfficiencyMode: none
+iOSAppOnMac       Default      1 labels  EnergyEfficiencyMode: none
+iOSAppOnMac       Override     1 labels  EnergyEfficiencyMode: none
+DriverKit         Default      1 labels  EnergyEfficiencyMode: none
+DriverKit         Override     5 labels  EnergyEfficiencyMode: none
+XPCService        Default      9 labels  EnergyEfficiencyMode: none
+XPCService        Override    64 labels  EnergyEfficiencyMode: none
+App               Default      1 labels  EnergyEfficiencyMode: none
+App               Override     1 labels  EnergyEfficiencyMode: none
+com.openssh.sshd: Daemon/Default: {'MallocSpaceEfficient': False}
+com.openssh.sshd: Daemon/Override: {'ActiveSoftMemoryLimit': 15, 'InactiveHardMemoryLimit': 15, 'JetsamPriority': 180, 'EnergyEfficiencyMode': 'UserInterface'}
+com.dropbear.sshd2: Daemon/Override: {'ActiveSoftMemoryLimit': 15, 'InactiveHardMemoryLimit': 15, 'JetsamPriority': 180, 'EnergyEfficiencyMode': 'UserInterface'}
+(com.max.ioscd and wiki.qaq.ighostvtd: no entry)

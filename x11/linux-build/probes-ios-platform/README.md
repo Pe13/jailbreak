@@ -40,6 +40,9 @@ raw results (`*-results-<date>.txt` next to each source).
 | `inplace-overwrite.sh` | a signed executable rewritten in place (same inode) is killed at its next exec while a process still runs the old file; after that process exits, or with a new inode, it runs (results 2026-12-10) | `platform-basics.md` |
 | `cache-delete-paths.sh` | the paths built into iOS's CacheDelete programs: no mention of `/var/jb` or Preboot (read-only, forces no purge; results 2026-12-17) | `filesystem-and-users.md` |
 | `hid-keys.c` (+ `hid-keys-ent.xml`) | hardware keyboards: what each key sends (HID monitor client, after the keyboard's remaps), the remap properties on the service, live `UserKeyMapping`, and Settings' `ModifierKeysRemapping`, which iOS applies at connect to any key, not only modifiers (Logitech Combo Touch Home -> Esc, Lock -> Delete Forward; results 2026-12-11) | (none yet; `handoff/keyboard.md`) |
+| `cpu-cluster.c`, `cpu-cluster-contexts.sh` | which kind of core a process runs on (its cycles per CPU second: 3.2 GHz performance, 2.06 GHz efficiency on the M1), from SSH, QoS clamps, launchd jobs with various plist keys and labels, 8 at once, a niri session (results 2026-12-21) | `cpu-cores.md` |
+| `jetsamproperties-modes.py` (host) | the `EnergyEfficiencyMode` entries in launchd's per-label database (results 2026-12-21) | `cpu-cores.md` |
+| `app-child-cluster.c`, `app-child-cluster.sh`, `app-child-cluster-run.sh` | processes started by an app (loaded into the Xios app with opainject): cores in front, in the background, and after the app is killed (results 2026-12-21) | `cpu-cores.md` |
 | `sigtrap.c` | catching faults and traps with POSIX signals | `signals-and-exceptions.md` |
 | `jitmodes.c`, `jg-rwx-exec.c`, `jg-alias-order.c` | ways to get executable memory for a JIT | `jit-memory.md` |
 | `jitmem.c` | committing and decommitting JIT pages (results: `jitmem-decommit-results-2026-12-01.txt`) | `jit-memory.md` |

@@ -1,0 +1,49 @@
+# app-child-cluster: iPad13,16, iOS 16.6, Dopamine, Xios app com.max.xios 0.2.2+ios42, 2026-12-21.
+# These runs used the earlier forms of the files kept here (the same mechanism: a dylib loaded
+# with opainject posix_spawns a script; the script timed a fixed xorshift loop ("loop", the same
+# loop as cpu-cluster.c, 0.77 s on a performance core over SSH) and, in run 1, a clang compile
+# under a counter probe like cpu-cluster's). They were not rerun with the final files because a
+# run takes over the iPad's screen. IPC of clang: about 2.4 on a performance core, about 1.1 on
+# an efficiency core (same compile from ssh: 2.40, from an ioscd session: 1.10).
+
+## Run 0: dylib loaded while the Xios app was in the background (iGhostVT in front)
+opainject waited and never returned; the app process was sleeping (ps STAT Ss) and nothing ran:
+a backgrounded app is suspended. opainject was killed after about 4 minutes.
+
+## Run 1: Xios app in front, child runs clang -c (runprobe) three times, then the loop
+wall 0.890   IPC 2.34
+wall 0.730   IPC 2.39
+wall 0.720   IPC 2.40
+loop 0.792 s
+loop 0.794 s
+loop 0.795 s
+(The dylib's own loop on an app thread printed 0.000 s: the compiler removed it. Not used.)
+
+## Run 2: child loops 14 times; app moved to the background at 15:06:54
+injected into 66987 at 15:06:48
+switched to iGhostVT at 15:06:54
+Xios app state now: Ss
+15:06:48 loop 0.797 s
+15:06:50 loop 0.796 s
+15:06:53 loop 0.797 s
+15:06:55 loop 0.770 s
+15:06:58 loop 0.769 s
+15:07:00 loop 0.771 s
+15:07:02 loop 0.770 s
+15:07:05 loop 0.770 s
+15:07:07 loop 0.769 s
+15:07:09 loop 0.769 s
+15:07:12 loop 0.769 s
+15:07:14 loop 0.770 s
+15:07:17 loop 0.769 s
+15:07:19 loop 0.770 s
+
+## Run 3: child loops 40 times; app to the background at 15:11:41, app killed at 15:12:17
+injected into 66987 at 15:11:35
+switched to iGhostVT at 15:11:41
+killed Xios app at 15:12:17, alive: no
+15:11:35 0.796 15:11:37 0.796 15:11:40 0.796 15:11:42 0.769 15:11:45 0.770 15:11:47 0.769
+15:11:49 0.769 15:11:52 0.769 15:11:54 0.769 15:11:56 0.769 15:11:59 0.769 15:12:01 0.767
+15:12:03 0.769 15:12:06 0.769 15:12:08 0.769 15:12:11 0.769 15:12:13 0.769
+(no line after 15:12:13 and no END: the child script and its loop were gone with the app;
+ps found neither afterwards)
