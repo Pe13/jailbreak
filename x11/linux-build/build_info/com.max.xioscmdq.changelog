@@ -1,3 +1,11 @@
+com.max.xioscmdq (0.3.1) iphoneos-arm64-rootless; urgency=medium
+
+  * Built with the cross clang instead of Theos's clang 13: the arm64e slice
+    has the current ABI (USR00), so the package no longer depends on oldabi
+    (ElleKit's OldABI.dylib). No change in what the tweak does.
+
+ -- Xios <root@localhost>  Mon, 21 Dec 2026 20:40:00 +0100
+
 com.max.xioscmdq (0.3.0) iphoneos-arm64-rootless; urgency=medium
 
   * Cmd+Tab and Cmd+Space (-[SpringBoard _toggleSearch], Spotlight) over Xios
