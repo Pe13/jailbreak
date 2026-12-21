@@ -3,24 +3,18 @@ $(error Use the main Makefile)
 endif
 
 # XiosPrefs: the Settings pane (a PreferenceLoader bundle, tweaks/XiosPrefs) for choosing which desktop apps
-# appear on the Home Screen. Built with the Theos toolchain like com.max.xioscmdq, so the same old-arm64e-ABI
-# caveat applies (AGENT_GUIDE.md section 14): on a non-macOS host the package also depends on `oldabi`.
+# appear on the Home Screen. Built with the cross clang like com.max.xioscmdq: the current arm64e ABI, so no
+# `oldabi` (up to 0.1.2 Theos's clang 13 made the old ABI). Theos still provides the Preferences headers.
 
 SUBPROJECTS               += com.max.xiosprefs
-DEB_COM_MAX_XIOSPREFS_V   ?= 0.1.2
+DEB_COM_MAX_XIOSPREFS_V   ?= 0.1.3
 COM_MAX_XIOSPREFS_SRC     := $(XIOS_X11_DIR)/../tweaks/XiosPrefs
 COM_MAX_XIOSPREFS_WORK    := $(BUILD_WORK)/com.max.xiosprefs
 ifeq ($(THEOS),)
-$(error THEOS is not set: com.max.xiosprefs is built with the Theos toolchain)
+$(error THEOS is not set: com.max.xiosprefs uses Theos's Preferences headers)
 endif
-COM_MAX_XIOSPREFS_TC      := $(THEOS)/toolchain/linux/iphone
-COM_MAX_XIOSPREFS_SDK     := $(THEOS)/sdks/iPhoneOS16.5.sdk
 COM_MAX_XIOSPREFS_BUNDLE  := $(MEMO_PREFIX)/Library/PreferenceBundles/XiosPrefs.bundle
-ifneq ($(UNAME),Darwin)
-XIOSPREFS_EXTRA_DEPENDS   := , oldabi
-else
 XIOSPREFS_EXTRA_DEPENDS   :=
-endif
 
 ifneq ($(wildcard $(COM_MAX_XIOSPREFS_WORK)/.build_complete),)
 com.max.xiosprefs:
@@ -30,13 +24,13 @@ com.max.xiosprefs:
 	rm -rf $(COM_MAX_XIOSPREFS_WORK)
 	mkdir -p $(COM_MAX_XIOSPREFS_WORK)
 	for arch in arm64 arm64e; do \
-		$(COM_MAX_XIOSPREFS_TC)/bin/clang -target $$arch-apple-ios15.0 -isysroot $(COM_MAX_XIOSPREFS_SDK) -O2 \
+		$(CC) -arch $$arch -isysroot $(TARGET_SYSROOT) $(PLATFORM_VERSION_MIN) -O2 \
 			-fobjc-arc -dynamiclib -I$(THEOS)/vendor/include -I$(THEOS)/include -F$(THEOS)/vendor/lib \
 			-framework UIKit -framework Foundation -undefined dynamic_lookup \
 			-install_name @rpath/XiosPrefs \
 			$(COM_MAX_XIOSPREFS_SRC)/XiosRootListController.m -o $(COM_MAX_XIOSPREFS_WORK)/XiosPrefs.$$arch || exit 1; \
 	done
-	$(COM_MAX_XIOSPREFS_TC)/bin/lipo -create $(COM_MAX_XIOSPREFS_WORK)/XiosPrefs.arm64 \
+	$(LIPO) -create $(COM_MAX_XIOSPREFS_WORK)/XiosPrefs.arm64 \
 		$(COM_MAX_XIOSPREFS_WORK)/XiosPrefs.arm64e -output $(COM_MAX_XIOSPREFS_WORK)/XiosPrefs
 	$(call BUILD_DONE,$(COM_MAX_XIOSPREFS_WORK))
 endif
