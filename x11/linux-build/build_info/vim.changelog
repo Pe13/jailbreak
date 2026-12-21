@@ -1,3 +1,13 @@
+vim (9.2.1563+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * Update to 9.2.1563. Upstream announces no security fix in 9.2.1560 to 9.2.1563.
+  * 9.2.1561: List functions and "+=" report out-of-memory failures; 9.2.1562: an
+    out-of-memory failure no longer makes a shared Vim9 type const; 9.2.1563:
+    *.FCMacro files are detected as python. 9.2.1560 only affects the GTK4 GUI,
+    which this package does not build.
+
+ -- Xios <root@localhost>  Mon, 21 Dec 2026 02:00:00 +0100
+
 vim (9.2.1559+ios1) iphoneos-arm64-rootless; urgency=medium
 
   * Update to 9.2.1559. Upstream announces no security fix in 9.2.1548 to 9.2.1559.

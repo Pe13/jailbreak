@@ -1,3 +1,9 @@
+xxd (9.2.1563+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * Rebuilt from the vim 9.2.1563 source.
+
+ -- Xios <root@localhost>  Mon, 21 Dec 2026 02:00:00 +0100
+
 xxd (9.2.1559+ios1) iphoneos-arm64-rootless; urgency=medium
 
   * Rebuilt from the vim 9.2.1559 source.
