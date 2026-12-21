@@ -8,12 +8,16 @@ runs on the slow ones.
   (`com.apple.jetsamproperties.<board>.plist`) gives its **label** `EnergyEfficiencyMode =
   UserInterface`. In efficient mode the daemon and **every process below it** run only on the
   efficiency cores, even 8 busy processes on an 8-core M1.
-- Keys in the job's own plist don't change it (`ProcessType`, `POSIXSpawnType`,
+- Keys in a LaunchDaemons plist don't change it (`ProcessType`, `POSIXSpawnType`,
   `EnergyEfficiencyMode`, `JetsamProperties`), and a process can't leave it: only launchd may
-  create the process groups (coalitions) that carry the mode.
-- Our desktops (started by `ioscd`) and iGhostVT's shells (started by `ighostvtd`) are in that
-  mode; SSH sessions are not, because Apple's database lists `com.openssh.sshd`. A compile takes
-  about 2.5 to 3.5 times as long in a desktop terminal as over SSH.
+  create the process groups (coalitions) that carry the mode. A job **submitted** to launchd
+  (`SMJobSubmit`) can borrow another label's entry with `_JetsamPropertiesIdentifier`; that is
+  how `ioscd` gets the performance cores since xios-launcher-tools 0.1.15-15.
+- iGhostVT's shells (started by `ighostvtd`) are in that mode, as our desktops were; SSH
+  sessions are not, because Apple's database lists `com.openssh.sshd`. A compile takes about
+  2.5 to 3.5 times as long there as over SSH.
+- Only "background" (Darwin background, 0.6 GHz) can be put on a running process; the
+  efficiency cores at full clock (a utility QoS clamp) only when it starts.
 - Processes started by an app get the performance cores, also while the app is in the
   background, but iOS kills them when the app ends.
 
@@ -54,7 +58,8 @@ runs on the slow ones.
   `com.apple.private.coalition-policy`, `-spawn` and `-info` entitlements (2026-12-21, not kept
   as a probe).
 - **In code:** don't chase a slow build in a desktop session with compiler flags; check the
-  clock with `cpu-cluster` first. Measure performance over SSH, or say where a figure was
+  clock with `cpu-cluster` first. A daemon that needs the performance cores must be submitted
+  with `_JetsamPropertiesIdentifier` (next section). Measure performance over SSH, or say where a figure was
   taken. **Unverified:** that the efficient mode also affects the desktop compositors and apps
   noticeably (iosc, KWin, Krita); their frame times were never compared against an SSH-started
   copy.
@@ -73,3 +78,43 @@ runs on the slow ones.
   background, and whether the children die when the app is closed by the user or by jetsam
   rather than by `kill` (likely the same: the whole app coalition ends).
 - **In code:** an app can't host long-lived desktop processes: they would die with it.
+
+## A submitted job can borrow another label's energy mode
+
+- **Fact:** launchd honours `_JetsamPropertiesIdentifier = <label>` in a job submitted with
+  `SMJobSubmit` (ServiceManagement, a private framework on iOS, `kSMDomainSystemLaunchd`): the
+  job gets that label's entry of the jetsam properties, energy mode included. A test job
+  submitted with `com.openssh.sshd` ran at 3.17 GHz in band 180; without the key, 2.06 GHz in
+  band 40. The same key in a plist loaded from LaunchDaemons is ignored (launchd's own string:
+  "Ignoring _JetsamPropertiesIdentifier on a service which isn't submitted"). launchd still
+  creates the coalition under the job's own label. Submitted jobs show up in `user/501`
+  (`launchctl print system/<label>` still finds them, with a warning), run as root unless
+  `UserName` says otherwise, honour `KeepAlive` (restarted after the 10 s throttle), and are
+  gone after a reboot, so something must submit them at every boot.
+- Memory limits come from the entry too, for the job's own process only: its children keep the
+  default (5120 MB), as sshd's children do under its 15 MB entry. `com.dropbear.sshd` sets no
+  limit, and `ioscd` submitted with it kept the 18 MB it had as a LaunchDaemon.
+- **Source:** device, as above, 2026-12-21: `probes-ios-platform/launchd-submit-jpi.c`,
+  `launchd-submit-jpi.sh` (`launchd-submit-jpi-results-2026-12-21.txt`). The memory limits
+  were read with `memorystatus_control(MEMORYSTATUS_CMD_GET_MEMLIMIT_PROPERTIES)` (not kept as
+  a probe).
+- **In code:** `apps/iosc-desktop/src/xios-launchd-submit.c` submits a job plist;
+  `com.max.ioscd-submit.plist` runs it at boot for `ioscd`
+  (`/var/jb/usr/share/xios/launchd/com.max.ioscd.plist`, which borrows `com.dropbear.sshd`).
+
+## Only background can be put on a running process
+
+- **Fact:** `setpriority(PRIO_DARWIN_PROCESS, pid, PRIO_DARWIN_BG)` from root moves a running
+  process to the efficiency cores at their lowest clock (3.20 to about 0.62 GHz within a
+  second), and processes it starts afterwards inherit it. Nothing gives a running process the
+  efficiency cores at full clock: `PRIO_DARWIN_ROLE` is not supported, and the Mach task role,
+  per-thread QoS and base QoS policies (`task_policy_set`, `thread_policy_set`, through
+  `task_for_pid`) are refused or have no effect. A utility QoS clamp given when a program
+  starts (`taskpolicy -c utility`, `posix_spawnattr_set_qos_clamp_np`) does: 2.06 GHz,
+  inherited by every descendant.
+- **Source:** device, as above, 2026-12-21: `probes-ios-platform/running-process-class.c`
+  (`running-process-class-results-2026-12-21.txt`, with the inheritance checks).
+- **In code:** `/var/jb/etc/xios/core-policy` lists programs to keep off the performance
+  cores: `efficient` is applied by `ioscd` when it starts an app or session
+  (`apps/iosc-desktop/src/xios-core-policy.h`), `background` by `xios-core-policyd` to any
+  matching process.

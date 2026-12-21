@@ -45,6 +45,8 @@ raw results (`*-results-<date>.txt` next to each source).
 | `cpu-cluster.c`, `cpu-cluster-contexts.sh` | which kind of core a process runs on (its cycles per CPU second: 3.2 GHz performance, 2.06 GHz efficiency on the M1), from SSH, QoS clamps, launchd jobs with various plist keys and labels, 8 at once, a niri session (results 2026-12-21) | `cpu-cores.md` |
 | `jetsamproperties-modes.py` (host) | the `EnergyEfficiencyMode` entries in launchd's per-label database (results 2026-12-21) | `cpu-cores.md` |
 | `app-child-cluster.c`, `app-child-cluster.sh`, `app-child-cluster-run.sh` | processes started by an app (loaded into the Xios app with opainject): cores in front, in the background, and after the app is killed (results 2026-12-21) | `cpu-cores.md` |
+| `launchd-submit-jpi.c`, `launchd-submit-jpi.sh` | `_JetsamPropertiesIdentifier` on a job submitted with `SMJobSubmit` (results 2026-12-21) | `cpu-cores.md` |
+| `running-process-class.c` | which scheduling classes can be put on a running process: Darwin background, task roles, thread QoS (results 2026-12-21) | `cpu-cores.md` |
 | `sigtrap.c` | catching faults and traps with POSIX signals | `signals-and-exceptions.md` |
 | `jitmodes.c`, `jg-rwx-exec.c`, `jg-alias-order.c` | ways to get executable memory for a JIT | `jit-memory.md` |
 | `jitmem.c` | committing and decommitting JIT pages (results: `jitmem-decommit-results-2026-12-01.txt`) | `jit-memory.md` |

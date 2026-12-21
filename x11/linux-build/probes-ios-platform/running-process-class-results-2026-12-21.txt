@@ -1,0 +1,20 @@
+# running-process-class on the iPad (iPad13,16, M1, iOS 16.6, Dopamine), as root, 2026-12-21.
+# cpu-cluster <tag> 8 (6) from SSH; the class applied after about 1.7 s; GHz per round.
+# (Run as two programs, prio.c and tpol.c, merged into running-process-class.c afterwards.)
+none:              3.20 3.20 3.20 3.20 3.20 3.20 3.20 3.20
+darwin-bg:         3.20 3.20 0.74 0.62 0.62 0.61 0.63 0.65
+prio-role 3/6/4:   "setpriority: Operation not supported", no change
+role 2:            no error, no change (3.20 throughout)
+role 6, role 5:    (os/kern) invalid argument, no change
+thread-qos 3, 2:   (os/kern) invalid argument, no change
+base-qos 3 5:      (os/kern) invalid argument, no change
+
+# Inheritance (taskpolicy from system-cmds, /var/jb/usr/sbin):
+# taskpolicy -c utility bash -c 'bash -c "cpu-cluster x 1"'          -> 2.06 GHz
+# taskpolicy -c utility bash -c '4 x cpu-cluster in parallel'         -> 2.06 GHz each
+# darwin-bg set on a bash, which starts cpu-cluster 1.5 s later       -> 0.62 GHz
+#
+# Through ioscd (xios-launcher-tools 0.1.15-15, LAUNCH_NATIVE of a test desktop entry whose
+# script runs cpu-cluster and a grandchild): no policy 3.18 / 3.20 GHz; core-policy
+# "efficient" 2.06 / 2.06; "background" 0.62 / 0.69. xios-core-policyd moved a running
+# cpu-cluster started over SSH from 3.20 to 0.6 GHz within one 5 s scan of the policy line.

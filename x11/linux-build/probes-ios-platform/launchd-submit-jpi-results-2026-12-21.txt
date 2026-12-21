@@ -1,0 +1,20 @@
+# launchd-submit-jpi.sh on the iPad (iPad13,16, M1, iOS 16.6, Dopamine), 2026-12-21.
+# (Run under the earlier names smj.c / test.xios.smj.*; output otherwise as printed.)
+SMJobSubmit 0x22bccbfa0 SMJobRemove 0x22bccc014 domain 0x24c825520
+submit 1
+test.xios.smj.none:  domain = user/501  jetsam priority = 40
+test.xios.smj.none           wall 1.197 s  cpu 1.194 s  2.06 GHz  IPC 1.14  efficiency
+SMJobSubmit 0x22bccbfa0 SMJobRemove 0x22bccc014 domain 0x24c825520
+submit 1
+test.xios.smj.sshd:  domain = user/501  jetsam priority = 180
+test.xios.smj.sshd           wall 0.776 s  cpu 0.776 s  3.17 GHz  IPC 1.14  performance
+
+# The same key in a plist bootstrapped from /var/jb/Library/LaunchDaemons (labels
+# test.xios.jpi.none / test.xios.jpi.sshd, same command): jetsam priority 40 and 2.06 GHz both
+# times; launchd's own string: "Ignoring _JetsamPropertiesIdentifier on a service which isn't
+# submitted".
+#
+# xios-launchd-submit (apps/iosc-desktop/src) with a root job, KeepAlive, ProcessType
+# Interactive and _JetsamPropertiesIdentifier=com.dropbear.sshd, with and without
+# UserName root: domain user/501, process user root, jetsam 180, 3.19 GHz; killed, launchd
+# restarted it after its 10 s throttle (runs = 2). launchctl print system/<label> finds it.
