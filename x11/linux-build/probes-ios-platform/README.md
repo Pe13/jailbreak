@@ -47,6 +47,7 @@ raw results (`*-results-<date>.txt` next to each source).
 | `app-child-cluster.c`, `app-child-cluster.sh`, `app-child-cluster-run.sh` | processes started by an app (loaded into the Xios app with opainject): cores in front, in the background, and after the app is killed (results 2026-12-21) | `cpu-cores.md` |
 | `launchd-submit-jpi.c`, `launchd-submit-jpi.sh` | `_JetsamPropertiesIdentifier` on a job submitted with `SMJobSubmit` (results 2026-12-21) | `cpu-cores.md` |
 | `running-process-class.c` | which scheduling classes can be put on a running process: Darwin background, task roles, thread QoS (results 2026-12-21) | `cpu-cores.md` |
+| `busy-vs-light.c` | which kind of core a busy and a light thread get, alone, in one process and in two, over SSH and under `ioscd` (results 2026-12-21) | `cpu-cores.md` |
 | `sigtrap.c` | catching faults and traps with POSIX signals | `signals-and-exceptions.md` |
 | `jitmodes.c`, `jg-rwx-exec.c`, `jg-alias-order.c` | ways to get executable memory for a JIT | `jit-memory.md` |
 | `jitmem.c` | committing and decommitting JIT pages (results: `jitmem-decommit-results-2026-12-01.txt`) | `jit-memory.md` |

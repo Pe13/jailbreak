@@ -118,3 +118,20 @@ runs on the slow ones.
   cores: `efficient` is applied by `ioscd` when it starts an app or session
   (`apps/iosc-desktop/src/xios-core-policy.h`), `background` by `xios-core-policyd` to any
   matching process.
+
+## Busy work pulls its whole coalition onto the performance cores
+
+- **Fact:** outside the efficient mode, a thread that does light periodic work (1 ms every
+  16 ms) runs on the efficiency cores (93 to 96% of samples), and a busy thread on the
+  performance cores from its first sample. But the choice is made for a whole thread group,
+  and a launchd job's coalition is one: while any process of the coalition is busy, light
+  threads in it run on the performance cores too (100%), in the same process or in another
+  one. Over SSH that is the SSH session; under `ioscd` it is every desktop session and app
+  it started. A busy process under a background clamp doesn't pull the others: a light
+  process beside it stayed on the efficiency cores (96%).
+- **Source:** device, as above, 2026-12-21: `probes-ios-platform/busy-vs-light.c`
+  (`busy-vs-light-results-2026-12-21.txt`), over SSH and launched by `ioscd`.
+- **In code:** an idle desktop costs no performance-core time, but during a compile the
+  compositor and every app run on the performance cores as well. A long job that nobody
+  waits for should get `taskpolicy -c background` or a `core-policy` entry, which keeps both
+  it and the rest of the desktop off them.
