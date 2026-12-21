@@ -1,3 +1,21 @@
+lld-21 (21.1.6+ios12) iphoneos-arm64-rootless; urgency=medium
+
+  * The linker wrapper (ld64.lld, and ld in libclang-common-21-dev) sends a relocatable
+    link (-r) to ld64 even when lld was asked for: lld's Mach-O port does not implement -r
+    ("not yet implemented"), so clang -fuse-ld=lld -r failed (patch 0013).
+
+ -- Xios <root@localhost>  Mon, 21 Dec 2026 16:00:00 +0100
+
+lld-21 (21.1.6+ios11) iphoneos-arm64-rootless; urgency=medium
+
+  * ld64.lld links for iOS: the Swift fork's refusal of every Mach-O platform is
+    removed (patch 0012), restoring upstream's check.
+  * ld64.lld is now the toolchain's linker wrapper (patch 0013), which runs
+    `lld -flavor darwin` and then adds the /var/jb/usr/lib rpath and signs with ldid, as
+    it does for ld64; clang -fuse-ld=lld or XIOS_LD=lld pick it. ld64 stays the default.
+
+ -- Xios <root@localhost>  Sun, 20 Dec 2026 23:40:00 +0100
+
 lld-21 (21.1.6+ios10) iphoneos-arm64-rootless; urgency=medium
 
   * Declare every library it links itself: libzstd1.

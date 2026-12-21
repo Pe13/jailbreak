@@ -9,3 +9,5 @@
 0009-xios-tool-wrapper-foreign-targets.patch
 0010-xios-ld-wrapper-short-entitlements.patch
 0011-xios-clangxx-experimental-library.patch
+0012-lld-macho-platforms.patch
+0013-xios-ld-wrapper-lld.patch

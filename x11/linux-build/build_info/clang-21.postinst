@@ -1,0 +1,36 @@
+#!/bin/sh
+# Tunes clang 21 to this device's CPU. Without it clang builds for apple-a7, the first
+# 64-bit iPhone, so code that checks __ARM_FEATURE_CRC32, _SHA3, _DOTPROD and the like
+# takes its slow path (CRC32: 67 times slower on an M1 iPad).
+#
+# Writes <toolchain>/bin/arm64-apple-ios.cfg, a clang configuration file read for every
+# arm64-apple-ios compile (clang, clang++, clang-21 called directly; not for other
+# targets), with -mcpu=<cpu>+nolse. <cpu> is what clang detects itself (-mcpu=native
+# reads the kernel's CPU family). +nolse keeps LL/SC atomics: with the LSE ones, measured
+# on an M1 iPad, a contended fetch_add took 2-3 times as long and a CAS loop 10% longer.
+# General code measured the same either way (sort, maps, zstd, SQLite within 1%).
+#
+# A -mcpu on the command line still wins. Programs built this way may not run on older
+# devices: build for another device with its -mcpu (or -mcpu=apple-a7).
+# The file is left alone once edited by hand (no marker line); prerm removes ours.
+set -e
+T=@MEMO_PREFIX@@MEMO_SUB_PREFIX@/lib/swift-6.4.3/bin
+CFG=$T/arm64-apple-ios.cfg
+MARK="# Written by clang-21's postinst"
+if [ "$1" = configure ]; then
+  if [ -e "$CFG" ] && ! grep -q "^$MARK" "$CFG"; then
+    exit 0
+  fi
+  cpu=$("$T/clang-21" --no-default-config -mcpu=native -### -c -x c /dev/null 2>&1 |
+        sed -n 's/.*"-target-cpu" "\([^"]*\)".*/\1/p' | head -n 1) || cpu=
+  case "$cpu" in
+    ""|generic)
+      rm -f "$CFG"
+      ;;
+    *)
+      printf '%s (detected CPU: %s). Edit to keep your own flags.\n-mcpu=%s+nolse\n' \
+        "$MARK" "$cpu" "$cpu" > "$CFG"
+      ;;
+  esac
+fi
+exit 0

@@ -1,0 +1,46 @@
+Xios: the linker wrapper also runs lld.
+
+Installed a second time as ld64.lld (in place of the link to lld), so clang -fuse-ld=lld
+reaches it: called by that name, or with XIOS_LD=lld, it runs `lld -flavor darwin` instead
+of ld64, and adds the rpath and signs as for ld64. Before, -fuse-ld=lld ran lld directly,
+whose programs had neither, and lld could not link for iOS at all (patch 0012). ld64 stays
+the default. A relocatable link (-r) always runs ld64, because lld cannot do one.
+
+--- a/xios/ld-wrapper.c	2026-12-20 23:19:43.658181513 +0100
++++ b/xios/ld-wrapper.c	2026-12-20 23:19:57.139408066 +0100
+@@ -8,6 +8,10 @@
+  * XIOS_SIGN_DEBUG=1 with debug.xml (general.xml plus get-task-allow). Relocatable links
+  * (-r) are passed through unchanged.
+  *
++ * The same program is installed as ld64.lld: called by that name (clang -fuse-ld=lld) or
++ * with XIOS_LD=lld it runs lld (`lld -flavor darwin`) instead of ld64, with the same rpath
++ * and signing.
++ *
+  * A compiled program, not a script: iOS refuses to posix_spawn a #! script (EPERM), and
+  * clang spawns the linker directly, without libiosexec.
+  *
+@@ -56,11 +60,22 @@
+ 			library = 1;
+ 	}
+ 
+-	char **ld = calloc(argc + 3, sizeof *ld);
++	/* lld: when called as ld64.lld, or asked for with XIOS_LD=lld. Never for -r: lld's Mach-O port does not implement it ("not yet implemented"), so relocatable links stay with ld64. */
++	const char *base = strrchr(argv[0], '/');
++	const char *want = getenv("XIOS_LD");
++	int lld = !relocatable && (!strcmp(base ? base + 1 : argv[0], "ld64.lld") || (want && !strcmp(want, "lld")));
++
++	char **ld = calloc(argc + 5, sizeof *ld);
+ 	if (!ld)
+ 		return 127;
+ 	int n = 0;
+-	ld[n++] = XIOS_PREFIX "/usr/bin/ld64";
++	if (lld) {
++		ld[n++] = XIOS_TC "/bin/lld";
++		ld[n++] = "-flavor";
++		ld[n++] = "darwin";
++	} else {
++		ld[n++] = XIOS_PREFIX "/usr/bin/ld64";
++	}
+ 	for (int i = 1; i < argc; i++)
+ 		ld[n++] = argv[i];
+ 	if (!relocatable) {

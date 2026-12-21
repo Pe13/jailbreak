@@ -1,0 +1,9 @@
+#!/bin/sh
+# Removes the CPU configuration file written by clang-21's postinst, unless it was edited
+# by hand (no marker line).
+set -e
+CFG=@MEMO_PREFIX@@MEMO_SUB_PREFIX@/lib/swift-6.4.3/bin/arm64-apple-ios.cfg
+if [ "$1" = remove ] && [ -e "$CFG" ] && grep -q "^# Written by clang-21's postinst" "$CFG"; then
+  rm -f "$CFG"
+fi
+exit 0

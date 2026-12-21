@@ -41,8 +41,8 @@ SUBPROJECTS                 += swift-toolchain
 SWIFT_TOOLCHAIN_VERSION     := 6.4.3
 SWIFT_TOOLCHAIN_TAG         := swift-$(SWIFT_TOOLCHAIN_VERSION)-RELEASE
 SWIFT_TOOLCHAIN_LLVM_MAJOR  := 21
-DEB_SWIFT_TOOLCHAIN_V       ?= $(SWIFT_TOOLCHAIN_VERSION)+ios8
-DEB_SWIFT_TOOLCHAIN_LLVM_V  ?= 21.1.6+ios10
+DEB_SWIFT_TOOLCHAIN_V       ?= $(SWIFT_TOOLCHAIN_VERSION)+ios9
+DEB_SWIFT_TOOLCHAIN_LLVM_V  ?= 21.1.6+ios12
 SWIFT_TOOLCHAIN_STAGE       := $(BUILD_STAGE)/swift-toolchain$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/swift-$(SWIFT_TOOLCHAIN_VERSION)
 # Commands put in /usr/bin as <tool>-21 (LLVM) and <tool>-6.4.3 (Swift). The unversioned
 # names are update-alternatives links (build_info/{clang,lldb,swift}.postinst).
@@ -320,6 +320,10 @@ endif
 		$(I_N_T) -add_rpath $(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib $(SWIFT_TOOLCHAIN_STAGE)/bin/sourcekitd-repl
 	$(SWIFT_TOOLCHAIN_CC) -O2 -Wall -Wno-fuse-ld-path $(SWIFT_TOOLCHAIN_WRAPPER_DEFS) \
 		$(SWIFT_TOOLCHAIN_WORK)/xios/ld-wrapper.c -o $(SWIFT_TOOLCHAIN_STAGE)/bin/ld
+	# The wrapper also stands in for ld64.lld, so clang -fuse-ld=lld gets the rpath and the
+	# signature too; called by that name it runs lld (patch 0013).
+	rm -f $(SWIFT_TOOLCHAIN_STAGE)/bin/ld64.lld
+	cp $(SWIFT_TOOLCHAIN_STAGE)/bin/ld $(SWIFT_TOOLCHAIN_STAGE)/bin/ld64.lld
 	cp $(BUILD_MISC)/entitlements/general.xml $(SWIFT_TOOLCHAIN_STAGE)/share/xios/general.xml
 	sed 's|^</dict>|    <key>get-task-allow</key>\n    <true/>\n</dict>|' $(BUILD_MISC)/entitlements/general.xml > $(SWIFT_TOOLCHAIN_STAGE)/share/xios/debug.xml
 	# What the ld wrapper signs user programs with by default (patch 0010).

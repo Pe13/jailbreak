@@ -1,0 +1,23 @@
+Xios: ld64.lld links Mach-O again.
+
+The Swift fork of LLVM makes lld refuse every Mach-O input that records a platform
+("This version of lld does not support linking for platform iOS"), so ld64.lld,
+installed by lld-21, could link nothing on the iPad and clang -fuse-ld=lld failed. This
+is the fork's only change to lld; upstream lld 23 on the build host links the same iOS
+objects. Removing it restores upstream's check (the object's platform must match
+-platform_version). Expiry: when the fork drops its change.
+
+--- a/lld/MachO/InputFiles.cpp	2026-12-20 23:19:31.058310160 +0100
++++ b/lld/MachO/InputFiles.cpp	2026-12-20 23:19:31.071967194 +0100
+@@ -155,11 +155,6 @@
+   if (platformInfos.empty())
+     return true;
+ 
+-  // Swift LLVM fork downstream change start
+-  error("This version of lld does not support linking for platform " + getPlatformName(platformInfos.front().target.Platform));
+-  return false;
+-  // Swift LLVM fork downstream change end
+-
+   auto it = find_if(platformInfos, [&](const PlatformInfo &info) {
+     return removeSimulator(info.target.Platform) ==
+            removeSimulator(config->platform());

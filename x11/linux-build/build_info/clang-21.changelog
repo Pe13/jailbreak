@@ -1,3 +1,21 @@
+clang-21 (21.1.6+ios12) iphoneos-arm64-rootless; urgency=medium
+
+  * No change in this package: the version follows the toolchain (an ld wrapper fix).
+
+ -- Xios <root@localhost>  Mon, 21 Dec 2026 16:00:00 +0100
+
+clang-21 (21.1.6+ios11) iphoneos-arm64-rootless; urgency=medium
+
+  * Tuned to the device's CPU: the postinst writes
+    lib/swift-6.4.3/bin/arm64-apple-ios.cfg with -mcpu=<cpu>+nolse, <cpu> being what
+    clang -mcpu=native detects (apple-m1 on an M1 iPad); prerm removes it, and a file
+    edited by hand is left alone. Measured on an M1 iPad: CRC32 code 67 times faster,
+    general code unchanged (sort, maps, zstd, SQLite within 1%); +nolse because the LSE
+    atomics made a contended fetch_add 2-3 times slower. The postinst logic was tested
+    on the iPad against the installed clang (detection, hand-edited file kept).
+
+ -- Xios <root@localhost>  Sun, 20 Dec 2026 23:40:00 +0100
+
 clang-21 (21.1.6+ios10) iphoneos-arm64-rootless; urgency=medium
 
   * Rebuilt with the other packages of swift-toolchain; no other change.
