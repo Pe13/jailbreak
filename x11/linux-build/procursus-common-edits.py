@@ -469,6 +469,20 @@ def apply_all(
         return s.replace(anchor, dep + anchor, 1)
     edit("Makefile", xios_compat_link)
 
+    # No LTO by default on any build host (owner, 2026-12-22). Procursus turns on -flto=thin
+    # when it builds on macOS, so its static archives hold Apple-clang bitcode that no
+    # upstream LLVM can compile: every static link on the iPad fails (ipad-toolchain-issues.md
+    # P4). LTO stays available with MEMO_FORCE_LTO=1, as on Linux.
+    def no_darwin_lto(s):
+        darwin = ("ifeq ($(UNAME),Darwin)\n"
+                  "OPTIMIZATION_FLAGS += -flto=thin\n"
+                  "else ifeq ($(MEMO_FORCE_LTO),1)\n")
+        if darwin not in s:
+            if "ifeq ($(MEMO_FORCE_LTO),1)\nOPTIMIZATION_FLAGS += -flto=thin\n" in s:
+                return s
+            raise SystemExit("procursus-common-edits: the Makefile's LTO block changed; no_darwin_lto not applied")
+        return s.replace(darwin, "ifeq ($(MEMO_FORCE_LTO),1)\n", 1)
+    edit("Makefile", no_darwin_lto)
 
     # mesa's freedesktop archive 404s for older versions. This is a dead upstream
     # URL, not anything to do with the X server, so every build that reaches mesa
