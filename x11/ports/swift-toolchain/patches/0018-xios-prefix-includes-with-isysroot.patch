@@ -1,0 +1,55 @@
+Xios: the prefix's include and lib directories also apply with -isysroot.
+
+Symptom: ROOT's build on the iPad (clang-21 21.1.6+ios17) failed at step 3,719 with
+'X11/Xlib.h' file not found in builtins/x3d, which relies on X11's headers being in a
+system directory, as /usr/include is on Linux. CMake passes -isysroot <SDK> to every Apple
+compile, and patch 0015 added <prefix>/usr/include only when the command picked no system
+root (own_paths): `clang -isysroot <SDK> -v` listed no /var/jb/usr/include.
+
+Fix: -isysroot only names the Apple SDK, so the prefix keeps standing for /usr/include, as
+patch 0016 decided for the SDK header wrappers. A new wants_prefix_paths() keeps the other
+exclusions (other targets, --sysroot, -nostdinc, -nostdsysteminc); own_paths keeps deciding
+the SDK, deployment target and experimental-library defaults.
+
+--- a/xios/tool-wrapper.c	2026-12-22 03:10:03.608193361 +0100
++++ b/xios/tool-wrapper.c	2026-12-22 03:10:03.608568935 +0100
+@@ -16,8 +16,9 @@
+  * first, and clang drops a -I that names one of them (pkg-config prints
+  * -I<XIOS_PREFIX>/usr/include for every package). Through CPATH, as until 21.1.6+ios13, they
+  * were -I directories ahead of every -isystem, and Procursus's LLVM 16 headers in
+- * <XIOS_PREFIX>/usr/include/llvm shadowed ROOT's own LLVM. Not when the command picks its own system root or include paths
+- * (-isysroot, --sysroot, -nostdinc, ...).
++ * <XIOS_PREFIX>/usr/include/llvm shadowed ROOT's own LLVM. Also with -isysroot, which only
++ * names the Apple SDK (CMake passes it for every Apple build): the prefix still stands for
++ * /usr/include. Not for other targets, nor with --sysroot, -nostdinc or -nostdsysteminc.
+  *
+  * clang++ also gets -fexperimental-library: C++17 parallel algorithms, the C++20 time
+  * zone database and the rest of libc++experimental (libc++experimental1, a
+@@ -116,6 +117,18 @@
+ 	return 1;
+ }
+ 
++/* Whether the prefix's include and lib directories apply: an Apple target whose command keeps
++   the system headers and roots them in an SDK (-isysroot), not in a system root of its own. */
++static int wants_prefix_paths(int argc, char **argv)
++{
++	if (!wants_iosexec_headers(argc, argv))
++		return 0;
++	for (int i = 1; i < argc; i++)
++		if (!strncmp(argv[i], "--sysroot", 9))
++			return 0;
++	return 1;
++}
++
+ /* The command sets its own system root or include paths: leave the environment alone. */
+ static int own_paths(int argc, char **argv)
+ {
+@@ -156,7 +169,7 @@
+ 			xios_warn_no_sdk(name);
+ 	}
+ 	default_deployment_target();
+-	if (is_clang(name) && !own_paths(argc, argv)) {
++	if (is_clang(name) && wants_prefix_paths(argc, argv)) {
+ 		static const char *const inc[] = { "C_INCLUDE_PATH", "CPLUS_INCLUDE_PATH",
+ 						   "OBJC_INCLUDE_PATH", "OBJCPLUS_INCLUDE_PATH" };
+ 		for (size_t i = 0; i < sizeof inc / sizeof *inc; i++)

@@ -1,3 +1,10 @@
+libclang-cpp21 (21.1.6+ios18) iphoneos-arm64-rootless; urgency=medium
+
+  * No change in this package: the version follows the toolchain (the clang wrapper's
+    prefix include directories with -isysroot, in clang-21).
+
+ -- Xios <root@localhost>  Tue, 22 Dec 2026 03:30:00 +0100
+
 libclang-cpp21 (21.1.6+ios17) iphoneos-arm64-rootless; urgency=medium
 
   * No change in this package: the version follows the toolchain (popen() from
