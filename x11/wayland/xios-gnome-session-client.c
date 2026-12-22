@@ -7,6 +7,16 @@
  * process adapter uses gnome-session's native D-Bus client protocol instead:
  * it registers the launched Shell, supervises it, and participates in the
  * normal end-session handshake.
+ *
+ * It registers only once the Shell owns org.gnome.Shell.Screenshot on the
+ * session bus (or after REGISTER_TIMEOUT_S): the Shell's JavaScript takes that
+ * name in main.js, after Mutter has set up Wayland and Xwayland.  Not
+ * org.gnome.Shell: gnome-shell's C code takes it before Mutter starts.  Registering ends gnome-session's startup
+ * phases, and Mutter hands DISPLAY, XAUTHORITY and WAYLAND_DISPLAY to the
+ * session (Setenv, which gnome-session accepts only until the Initialization
+ * phase ends and then refuses, silently on Mutter's side) while it starts.
+ * Registering at launch ended those phases before Mutter got there, so
+ * nothing the session started (Console, D-Bus activated apps) had DISPLAY.
  */
 
 #include <gio/gio.h>
@@ -20,6 +30,8 @@
 #define SESSION_INTERFACE "org.gnome.SessionManager"
 #define CLIENT_INTERFACE "org.gnome.SessionManager.ClientPrivate"
 #define SHELL_APP_ID "org.gnome.Shell.desktop"
+#define SHELL_BUS_NAME "org.gnome.Shell.Screenshot"
+#define REGISTER_TIMEOUT_S 60
 
 static GMainLoop *main_loop;
 static GDBusConnection *session_bus;
@@ -28,6 +40,11 @@ static char *client_path;
 static gboolean stopping;
 static gboolean shell_running;
 static int shell_status = EXIT_FAILURE;
+static const char *startup_id;
+static guint signal_subscription;
+static guint name_watch;
+static guint register_timeout;
+static gboolean register_failed;
 
 static void
 stop_shell (void)
@@ -158,14 +175,90 @@ unregister_client (void)
                error->message);
 }
 
+static void
+register_client (const char *why)
+{
+  g_autoptr (GError) error = NULL;
+  g_autoptr (GVariant) reply = NULL;
+
+  if (client_path != NULL || !shell_running)
+    return;
+  g_clear_handle_id (&register_timeout, g_source_remove);
+  if (name_watch != 0)
+    {
+      g_bus_unwatch_name (name_watch);
+      name_watch = 0;
+    }
+
+  reply = g_dbus_connection_call_sync (session_bus,
+                                       SESSION_NAME,
+                                       SESSION_PATH,
+                                       SESSION_INTERFACE,
+                                       "RegisterClient",
+                                       g_variant_new ("(ss)", SHELL_APP_ID, startup_id),
+                                       G_VARIANT_TYPE ("(o)"),
+                                       G_DBUS_CALL_FLAGS_NONE,
+                                       -1,
+                                       NULL,
+                                       &error);
+  if (reply == NULL)
+    {
+      g_printerr ("xios-gnome-session-client: RegisterClient failed: %s\n",
+                  error->message);
+      register_failed = TRUE;
+      stopping = TRUE;
+      stop_shell ();
+      return;
+    }
+
+  g_variant_get (reply, "(o)", &client_path);
+  g_message ("xios-gnome-session-client: registered %s at %s (%s)",
+             SHELL_APP_ID, client_path, why);
+
+  signal_subscription =
+    g_dbus_connection_signal_subscribe (session_bus,
+                                        SESSION_NAME,
+                                        CLIENT_INTERFACE,
+                                        NULL,
+                                        client_path,
+                                        NULL,
+                                        G_DBUS_SIGNAL_FLAGS_NONE,
+                                        session_signal,
+                                        NULL,
+                                        NULL);
+}
+
+static void
+shell_name_appeared (GDBusConnection *connection,
+                     const char      *name,
+                     const char      *name_owner,
+                     gpointer         user_data)
+{
+  (void) connection;
+  (void) name;
+  (void) name_owner;
+  (void) user_data;
+
+  register_client ("the Shell owns " SHELL_BUS_NAME);
+}
+
+static gboolean
+register_timed_out (gpointer user_data)
+{
+  (void) user_data;
+
+  register_timeout = 0;
+  g_warning ("xios-gnome-session-client: no %s after %d s; registering anyway",
+             SHELL_BUS_NAME, REGISTER_TIMEOUT_S);
+  register_client ("timeout");
+  return G_SOURCE_REMOVE;
+}
+
 int
 main (int argc, char **argv)
 {
-  const char *startup_id;
   g_autoptr (GError) error = NULL;
   g_autoptr (GSubprocessLauncher) launcher = NULL;
-  g_autoptr (GVariant) reply = NULL;
-  guint signal_subscription;
 
   if (argc < 2)
     {
@@ -179,6 +272,7 @@ main (int argc, char **argv)
       g_printerr ("xios-gnome-session-client: DESKTOP_AUTOSTART_ID is missing\n");
       return EXIT_FAILURE;
     }
+  startup_id = g_strdup (startup_id);
 
   session_bus = g_bus_get_sync (G_BUS_TYPE_SESSION, NULL, &error);
   if (session_bus == NULL)
@@ -202,57 +296,26 @@ main (int argc, char **argv)
     }
   shell_running = TRUE;
 
-  g_clear_error (&error);
-  reply = g_dbus_connection_call_sync (session_bus,
-                                       SESSION_NAME,
-                                       SESSION_PATH,
-                                       SESSION_INTERFACE,
-                                       "RegisterClient",
-                                       g_variant_new ("(ss)", SHELL_APP_ID, startup_id),
-                                       G_VARIANT_TYPE ("(o)"),
-                                       G_DBUS_CALL_FLAGS_NONE,
-                                       -1,
-                                       NULL,
-                                       &error);
-  if (reply == NULL)
-    {
-      g_printerr ("xios-gnome-session-client: RegisterClient failed: %s\n",
-                  error->message);
-      g_subprocess_force_exit (shell_process);
-      g_subprocess_wait (shell_process, NULL, NULL);
-      g_clear_object (&shell_process);
-      g_clear_object (&session_bus);
-      return EXIT_FAILURE;
-    }
-
-  g_variant_get (reply, "(o)", &client_path);
-  g_message ("xios-gnome-session-client: registered %s at %s",
-             SHELL_APP_ID, client_path);
-
-  signal_subscription =
-    g_dbus_connection_signal_subscribe (session_bus,
-                                        SESSION_NAME,
-                                        CLIENT_INTERFACE,
-                                        NULL,
-                                        client_path,
-                                        NULL,
-                                        G_DBUS_SIGNAL_FLAGS_NONE,
-                                        session_signal,
-                                        NULL,
-                                        NULL);
-
   main_loop = g_main_loop_new (NULL, FALSE);
   g_subprocess_wait_async (shell_process, NULL, shell_exited, NULL);
   g_unix_signal_add (SIGTERM, termination_signal, NULL);
   g_unix_signal_add (SIGINT, termination_signal, NULL);
+  name_watch = g_bus_watch_name_on_connection (session_bus, SHELL_BUS_NAME,
+                                               G_BUS_NAME_WATCHER_FLAGS_NONE,
+                                               shell_name_appeared, NULL, NULL, NULL);
+  register_timeout = g_timeout_add_seconds (REGISTER_TIMEOUT_S, register_timed_out, NULL);
   g_main_loop_run (main_loop);
 
+  g_clear_handle_id (&register_timeout, g_source_remove);
+  if (name_watch != 0)
+    g_bus_unwatch_name (name_watch);
   unregister_client ();
-  g_dbus_connection_signal_unsubscribe (session_bus, signal_subscription);
+  if (signal_subscription != 0)
+    g_dbus_connection_signal_unsubscribe (session_bus, signal_subscription);
   g_clear_pointer (&client_path, g_free);
   g_clear_pointer (&main_loop, g_main_loop_unref);
   g_clear_object (&shell_process);
   g_clear_object (&session_bus);
 
-  return shell_status;
+  return register_failed ? EXIT_FAILURE : shell_status;
 }

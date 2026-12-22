@@ -1,3 +1,25 @@
+xios-session-stubs (0.2.14+ios17) iphoneos-arm64-rootless; urgency=medium
+
+  * GNOME: xios-gnome-session-client waits for org.gnome.Shell.Screenshot
+    instead of org.gnome.Shell. gnome-shell takes org.gnome.Shell before
+    Mutter starts, so +ios16 still registered too early and Console still
+    had no DISPLAY. The Shell's JavaScript takes the Screenshot name once
+    Mutter has set up Wayland and Xwayland.
+
+ -- Xios <root@localhost>  Tue, 22 Dec 2026 05:10:00 +0100
+
+xios-session-stubs (0.2.14+ios16) iphoneos-arm64-rootless; urgency=medium
+
+  * GNOME: programs started from the Shell (Console, D-Bus activated apps) get
+    DISPLAY for Mutter's Xwayland. They had none: the Shell started in the
+    WindowManager phase and xios-gnome-session-client registered it at once,
+    so gnome-session had left its Initialization phase before Mutter asked it
+    to set DISPLAY, and refused. The Shell now starts in the DisplayServer
+    phase, as upstream, and the client registers once the Shell owns
+    org.gnome.Shell (or after 60 s).
+
+ -- Xios <root@localhost>  Tue, 22 Dec 2026 05:00:00 +0100
+
 xios-session-stubs (0.2.14+ios15) iphoneos-arm64-rootless; urgency=medium
 
   * xios-nm-bridge: a scan with no callback for 30 s no longer blocks every

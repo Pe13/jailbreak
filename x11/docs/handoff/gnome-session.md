@@ -100,6 +100,17 @@ Do not gate on `xios.json`: Mutter writes it before the JS UI loads. Read the Sh
 
 ## Landmines (root causes worth keeping)
 
+- **Apps started from the Shell had no `DISPLAY` until xios-session-stubs 0.2.14+ios17
+  (2026-12-22).** Mutter hands `DISPLAY`, `XAUTHORITY` and `WAYLAND_DISPLAY` to gnome-session with
+  `Setenv` (`set_gnome_env` in `meta-wayland.c`), which gnome-session accepts only up to its
+  Initialization phase; Mutter hides the `NotInInitialization` refusal. The Shell started in the
+  WindowManager phase and `xios-gnome-session-client` registered it at once, so every `Setenv` was
+  refused: Console (D-Bus activated) had no `DISPLAY`, and X11 programs started in it found no
+  server (ROOT went to batch mode, no canvas window). Now `org.gnome.Shell.desktop` uses the
+  DisplayServer phase (as upstream) and the client registers when the Shell owns
+  `org.gnome.Shell.Screenshot` (its JavaScript takes it after Mutter is up; not `org.gnome.Shell`,
+  which gnome-shell's C code takes before Mutter starts), or after 60 s. Checked on the iPad: Console
+  has `DISPLAY=:0` and `XAUTHORITY`, and ROOT's `TCanvas` opens a window.
 - **The first-paint SIGKILL was Gvc, not the GPU.** GNOME Shell used to die about 3.5 s in, exit
   137, no crash report, no jetsam event. Bare Mutter survived, so the backend was fine. The cause was
   `new Gvc.MixerControl()` hanging in its constructor on the compositor main thread (a broken
