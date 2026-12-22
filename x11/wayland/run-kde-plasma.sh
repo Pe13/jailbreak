@@ -1172,6 +1172,9 @@ nohup "$SETSID" ${KDE_AS_USER:+"$KDE_AS_USER"} env \
 	    if [ "${KDE_XWAYLAND:-1}" = 1 ] && [ -x "$XWAYLAND_BIN" ]; then
 	      kwin_x_args="--xwayland"
 	    fi
+	    # KWin writes this file when its Xwayland support starts (kwin-ios-fixes.sh). Drop
+	    # any left by a KWin that crashed, so the wait for it below reads this one.
+	    rm -f "$XDG_RUNTIME_DIR/xios-x11.env"
 	    "$KWIN_BIN" --wayland-display "$WAYLAND_DISPLAY" --socket "$KWIN_SOCKET" \
 	      --width "$KWIN_W" --height "$KWIN_H" --scale "$KDE_KWIN_OUTPUT_SCALE" \
 	      $kwin_x_args ${kwin_im_args:+$kwin_im_args "$kwin_im_cmd"} &
@@ -1228,6 +1231,37 @@ nohup "$SETSID" ${KDE_AS_USER:+"$KDE_AS_USER"} env \
       echo "launch clipboard bridge: none at $CLIPBOARD_BRIDGE_BIN; no clipboard between iOS and KDE apps"
     fi
     export WAYLAND_DISPLAY="$KWIN_SOCKET"
+    # X11 programs started from Plasma (from a terminal, say) need the DISPLAY of the
+    # Xwayland that KWin runs. Upstream Plasma starts plasmashell under KWin, which sets
+    # it there; here plasmashell is a sibling of KWin, and without this nothing launched
+    # from Plasma had DISPLAY: X11 programs found no server, and ROOT went quietly to
+    # batch mode. KWin opens the X socket at startup and writes xios-x11.env then
+    # (Xwayland itself starts on first use), so the file appears within a moment.
+    unset DISPLAY XAUTHORITY
+    if [ -n "$kwin_x_args" ]; then
+      x11_env_file="$XDG_RUNTIME_DIR/xios-x11.env"
+      for _ in $(seq 1 25); do
+        [ -s "$x11_env_file" ] && break
+        sleep 0.2
+      done
+      x11_display=""
+      x11_auth=""
+      if [ -s "$x11_env_file" ]; then
+        while IFS= read -r line || [ -n "$line" ]; do
+          case "$line" in
+            DISPLAY=*) x11_display="${line#DISPLAY=}" ;;
+            XAUTHORITY=*) x11_auth="${line#XAUTHORITY=}" ;;
+          esac
+        done < "$x11_env_file"
+      fi
+      if [ -n "$x11_display" ]; then
+        export DISPLAY="$x11_display"
+        [ -z "$x11_auth" ] || export XAUTHORITY="$x11_auth"
+        echo "X11 for apps: DISPLAY=$DISPLAY${XAUTHORITY:+ XAUTHORITY=$XAUTHORITY}"
+      else
+        echo "WARNING: no DISPLAY in $x11_env_file; X11 programs started from Plasma will not find Xwayland"
+      fi
+    fi
     # This bus started with the iosc socket in its environment, and it hands that
     # environment to every app it activates. Without this, DBusActivatable apps
     # (Console, Nautilus) bypass KWin and open directly on iosc: no KWin window
@@ -1244,7 +1278,7 @@ nohup "$SETSID" ${KDE_AS_USER:+"$KDE_AS_USER"} env \
     # Only set values are passed: the tool has no way to unset a name.
     activation_env=(WAYLAND_DISPLAY="$KWIN_SOCKET")
     for name in QT_QUICK_BACKEND QSG_RHI_BACKEND QMLSCENE_DEVICE QT_QPA_PLATFORMTHEME \
-        QT_STYLE_OVERRIDE QT_WAYLAND_CLIENT_BUFFER_INTEGRATION; do
+        QT_STYLE_OVERRIDE QT_WAYLAND_CLIENT_BUFFER_INTEGRATION DISPLAY XAUTHORITY; do
       [ -n "${!name:-}" ] && activation_env+=("$name=${!name}")
     done
     dbus-update-activation-environment "${activation_env[@]}" ||

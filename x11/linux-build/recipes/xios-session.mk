@@ -7,7 +7,7 @@ endif
 
 SUBPROJECTS          += xios-session
 XIOS_SESSION_VERSION := 1.0.86
-DEB_XIOS_SESSION_V   ?= $(XIOS_SESSION_VERSION)-58
+DEB_XIOS_SESSION_V   ?= $(XIOS_SESSION_VERSION)-59
 
 ifneq ($(wildcard $(BUILD_WORK)/xios-session/.build_complete),)
 xios-session:

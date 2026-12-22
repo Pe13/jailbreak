@@ -1,3 +1,11 @@
+xios-session (1.0.86-59) iphoneos-arm64-rootless; urgency=medium
+
+  * KDE: programs started from Plasma (Konsole, the launcher) get DISPLAY for
+    KWin's Xwayland. They had none, so X11 programs started from a KDE
+    terminal found no X server, and ROOT went to batch mode without a word.
+
+ -- Xios <root@localhost>  Tue, 22 Dec 2026 04:50:00 +0100
+
 xios-session (1.0.86-58) iphoneos-arm64-rootless; urgency=medium
 
   * Apps opened from the Xios app in a niri desktop start inside niri, on its

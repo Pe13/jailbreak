@@ -108,6 +108,14 @@ user configuration, not a missing default.
 
 ## Gotchas and landmines
 
+- **Apps started from Plasma had no `DISPLAY` until xios-session 1.0.86-59 (2026-12-22).**
+  `run-kde-plasma.sh` starts plasmashell as a sibling of KWin, not under it, so KWin's Xwayland
+  `DISPLAY` reached only `xios-session app` (through `xios-x11.env`). X11 programs started from a
+  Konsole found no server, and ROOT went to batch mode with no warning (upstream ROOT does that
+  whenever `DISPLAY` is unset). The launcher now reads `xios-x11.env` after KWin starts (it deletes
+  a stale one first) and exports `DISPLAY`/`XAUTHORITY` to plasmashell and the bus activation
+  environment. Checked on the iPad: a terminal from the panel has `DISPLAY=:0`, ROOT's `TCanvas`
+  opens a window.
 ### Signing and GPU
 
 - The entitlement belongs on the executable that creates the ANGLE Metal display, not on
