@@ -1,3 +1,15 @@
+xios-desktop-defaults (1.1.23) iphoneos-arm64-rootless; urgency=medium
+
+  * New /var/jb/etc/config.site, named by CONFIG_SITE in profile.d/xios.sh and
+    fish/conf.d/xios.fish: autoconf's config.guess takes iOS's `uname -p` ("arm")
+    for 32-bit ARM (arm-apple-darwin22.6.0); the site file names the build machine
+    aarch64-apple-darwin<release> unless --build is given (ipad-toolchain-issues T7).
+    Tested on the iPad with GSL 2.9's configure: build and host aarch64.
+  * fish/conf.d/xios.fish also sets CONFIG_SHELL, as profile.d/xios.sh has since 1.1.19
+    (T6): mobile's login shell is fish, which doesn't read profile.d.
+
+ -- Xios <root@localhost>  Mon, 21 Dec 2026 19:00:00 +0100
+
 xios-desktop-defaults (1.1.22) iphoneos-arm64-rootless; urgency=medium
 
   * fish: set LC_CTYPE=UTF-8 when it is unset, as profile.d/xios.sh does for zsh and bash.

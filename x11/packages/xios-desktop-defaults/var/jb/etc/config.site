@@ -1,0 +1,10 @@
+# Autoconf site defaults for building on the device (xios-desktop-defaults); CONFIG_SITE
+# points here from profile.d/xios.sh and fish/conf.d/xios.fish.
+#
+# config.guess names the build machine from `uname -p`, which iOS answers "arm" (as macOS on
+# Apple silicon does), and takes that for 32-bit ARM: arm-apple-darwin22.6.0. configure scripts
+# that choose assembly or ABI code from host_cpu then pick 32-bit ARM. Every device a rootless
+# jailbreak runs on is 64-bit, so name it here; --build= on the command line still wins.
+if test -z "$build_alias"; then
+  build_alias=aarch64-apple-darwin`uname -r`
+fi
