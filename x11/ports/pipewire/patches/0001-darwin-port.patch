@@ -13,7 +13,7 @@ replacements where it does not (ROADMAP R29, x11/docs/handoff/niri-noctalia.md):
     maps become MAP_SHARED (Darwin cannot map shm MAP_PRIVATE).
   - Mach-O sections for the spa log topics and pulse module table ("__DATA,name", bounds
     from section$start$/section$end$ symbols, names of 16 characters at most).
-  - endian.h: Darwin's machine/endian.h and __builtin_bswap*; string.h: <xlocale.h>.
+  - endian.h: xios-compat's endian.h and byteswap.h (macros); string.h: <xlocale.h>.
   - cpu count from sysctl HW_NCPU; no pthread_condattr_setclock (Darwin condvars use
     CLOCK_REALTIME, which is what is set); program name from getprogname().
   - Peer credentials from LOCAL_PEERCRED/LOCAL_PEERPID (protocol-native, pulse).
@@ -100,18 +100,14 @@ xios-socket.h (SOCK_CLOEXEC/SOCK_NONBLOCK, accept4) and xios-pipe2.h.
  # if __cplusplus >= 201103L
 --- a/spa/include/spa/utils/endian.h
 +++ b/spa/include/spa/utils/endian.h
-@@ -10,6 +10,14 @@
+@@ -10,6 +10,10 @@
  #define bswap_16 bswap16
  #define bswap_32 bswap32
  #define bswap_64 bswap64
 +#elif defined(__APPLE__)
-+#include <machine/endian.h>
-+#define __LITTLE_ENDIAN LITTLE_ENDIAN
-+#define __BIG_ENDIAN BIG_ENDIAN
-+#define __BYTE_ORDER BYTE_ORDER
-+#define bswap_16 __builtin_bswap16
-+#define bswap_32 __builtin_bswap32
-+#define bswap_64 __builtin_bswap64
++/* Darwin: glibc's names from xios-compat (macros only; libspa-0.2-dev depends on xios-compat-dev). */
++#include <xios-compat/std/endian.h>
++#include <xios-compat/std/byteswap.h>
  #elif defined(_MSC_VER) && defined(_WIN32)
  #include <stdlib.h>
  #define __LITTLE_ENDIAN 1234

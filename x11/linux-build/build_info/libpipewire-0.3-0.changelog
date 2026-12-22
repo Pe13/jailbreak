@@ -1,3 +1,10 @@
+libpipewire-0.3-0 (1.6.12+ios10) iphoneos-arm64-rootless; urgency=medium
+
+  * spa/utils/endian.h takes the glibc byte-order names from xios-compat (macros only);
+    libspa-0.2-dev depends on xios-compat-dev.
+
+ -- Xios <root@localhost>  Tue, 22 Dec 2026 01:35:00 +0100
+
 libpipewire-0.3-0 (1.6.12+ios9) iphoneos-arm64-rootless; urgency=medium
 
   * Rebuilt with the other packages of pipewire; no other change.
