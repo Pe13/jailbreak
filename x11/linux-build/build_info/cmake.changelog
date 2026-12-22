@@ -1,3 +1,10 @@
+cmake (4.5.1+ios3) iphoneos-arm64-rootless; urgency=medium
+
+  * find_library() and find_path() search the jailbreak prefix CMake is installed in before the
+    iOS SDK, as the linker does: the SDK has stubs for libraries iOS 16.6 lacks (libpcre2-8).
+
+ -- Xios <root@localhost>  Tue, 22 Dec 2026 02:10:00 +0100
+
 cmake (4.5.1+ios2) iphoneos-arm64-rootless; urgency=medium
 
   * On iOS, uname -m is the device model (iPad13,16): CMake now takes

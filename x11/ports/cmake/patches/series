@@ -1,2 +1,3 @@
 0001-kwsys-dynamicloader-dlopen-on-ios.patch
 0002-darwin-ios-device-model-is-arm64.patch
+0003-darwin-jailbreak-prefix-before-sdk.patch

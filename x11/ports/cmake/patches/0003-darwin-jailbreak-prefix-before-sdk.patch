@@ -1,0 +1,24 @@
+Xios: on the iPad, find_library()/find_path() searched the iOS SDK before the jailbreak
+prefix CMake itself is installed in, and returned SDK stubs for libraries iOS 16.6 does not
+have (ROOT linked /usr/lib/libpcre2-8.0.dylib from libpcre2-8.tbd). Put CMake's own install
+prefix first, matching the linker, whose -L directories come before the SDK's /usr/lib.
+
+--- a/Modules/Platform/Darwin.cmake	2026-12-22 01:42:24.566250011 +0100
++++ b/Modules/Platform/Darwin.cmake	2026-12-22 01:42:24.580321843 +0100
+@@ -275,6 +275,16 @@
+     endforeach()
+   endif()
+ endif()
++
++# Xios: CMake installed in a jailbreak prefix (/var/jb/usr) holds the libraries built for this
++# device, so search it before the SDK, as the linker does (its -L directories come before the
++# SDK's /usr/lib). The SDK is newer than the device and has stubs for libraries the device lacks
++# (libpcre2-8 on iOS 16.6), which find_library() would otherwise return first.
++if(_CMAKE_INSTALL_DIR AND NOT _CMAKE_INSTALL_DIR STREQUAL "/usr"
++   AND IS_DIRECTORY "${_CMAKE_INSTALL_DIR}/lib")
++  list(REMOVE_ITEM CMAKE_SYSTEM_PREFIX_PATH "${_CMAKE_INSTALL_DIR}")
++  list(INSERT CMAKE_SYSTEM_PREFIX_PATH 0 "${_CMAKE_INSTALL_DIR}")
++endif()
+ list(APPEND CMAKE_SYSTEM_PREFIX_PATH
+   /sw        # Fink
+   /opt/local # MacPorts
