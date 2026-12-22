@@ -149,6 +149,10 @@ the `iosc_iosurface` import (check iosc's `iosc-ent.xml`).
 
 niri >= 25.08 starts `xwayland-satellite` on demand (if on `PATH`) to run X11 apps; v0.8.3
 (2026-09-24, Rust, xcb). Needs Xwayland >= 23.1 (we have 24.1). Low priority: after niri runs.
+Still not packaged (checked 2026-12-22): the niri preset has no X server at all (its iosc runs
+no Xwayland), so X11 programs (ROOT's canvas, gl4es programs) can't run there, and nothing sets
+`DISPLAY`. KDE and GNOME pass their Xwayland's `DISPLAY` to apps since xios-session 1.0.86-59 and
+xios-session-stubs 0.2.14+ios17.
 
 ### Noctalia v5.6.0 (Meson, C++23)
 
