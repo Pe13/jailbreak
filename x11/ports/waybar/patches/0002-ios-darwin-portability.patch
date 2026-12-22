@@ -4,8 +4,7 @@ The first iOS Waybar package intentionally builds only the minimal bar surface
 plus clock/custom modules. Darwin/iOS still needs a few source fixes for that
 reduced set:
 
-- use glob instead of unavailable iOS wordexp;
-- provide a pipe+FD_CLOEXEC fallback for pipe2;
+- (wordexp and pipe2 come from xios-compat, force-included by the recipe);
 - avoid Linux real-time signal APIs when SIGRTMIN/SIGRTMAX are absent;
 - make Darwin's WEXITSTATUS macro operate on an lvalue;
 - avoid a Linux-only inotify header include;
@@ -17,7 +16,6 @@ reduced set:
  include/util/command.hpp       | 30 +++++++++++++++++++++++++++---
  meson.build                    |  2 +-
  src/client.cpp                 | 15 ++++++++++++---
- src/config.cpp                 |  6 +++---
  src/main.cpp                   |  4 ++++
  src/modules/custom.cpp         |  8 ++++++--
  src/util/css_reload_helper.cpp |  6 +++---
@@ -29,31 +27,10 @@ diff --git a/include/util/command.hpp b/include/util/command.hpp
 index 1d24e50..bb22ef4 100644
 --- a/include/util/command.hpp
 +++ b/include/util/command.hpp
-@@ -18,6 +18,31 @@ extern std::list<pid_t> reap;
+@@ -18,6 +18,10 @@ extern std::list<pid_t> reap;
  
  namespace waybar::util::command {
  
-+inline int pipe_cloexec(int fd[2]) {
-+#if defined(__APPLE__)
-+  if (pipe(fd) != 0) {
-+    return -1;
-+  }
-+  for (int i = 0; i < 2; ++i) {
-+    int flags = fcntl(fd[i], F_GETFD);
-+    if (flags == -1 || fcntl(fd[i], F_SETFD, flags | FD_CLOEXEC) == -1) {
-+      int saved_errno = errno;
-+      ::close(fd[0]);
-+      ::close(fd[1]);
-+      errno = saved_errno;
-+      return -1;
-+    }
-+  }
-+  return 0;
-+#else
-+  return pipe2(fd, O_CLOEXEC);
-+#endif
-+}
-+
 +inline int exit_status(int stat) {
 +  return WIFEXITED(stat) ? WEXITSTATUS(stat) : -1;
 +}
@@ -61,17 +38,7 @@ index 1d24e50..bb22ef4 100644
  struct res {
    int exit_code;
    std::string out;
-@@ -73,8 +97,8 @@ inline FILE* open(const std::string& cmd, int& pid, const std::string& output_na
-   // Open the pipe with the close-on-exec flag set, so it will not be inherited
-   // by any other subprocesses launched by other threads (which could result in
-   // the pipe staying open after this child dies, causing us to hang when trying
-   // to read from it)
--  if (pipe2(fd, O_CLOEXEC) != 0) {
-+  if (pipe_cloexec(fd) != 0) {
-     spdlog::error("Unable to pipe fd");
-     return nullptr;
-   }
-@@ -125,15 +149,15 @@ inline struct res exec(const std::string& cmd, const std::string& output_name) {
+@@ -125,15 +128,15 @@ inline struct res exec(const std::string& cmd, const std::string& output_name) {
    if (!fp) return {-1, ""};
    auto output = command::read(fp);
    auto stat = command::close(fp, pid);
@@ -147,33 +114,6 @@ index aa771c0..b94d948 100644
  
    auto m_config = config.getConfig();
    if (m_config.isObject() && m_config["reload_style_on_change"].asBool()) {
-diff --git a/src/config.cpp b/src/config.cpp
-index c949ad3..ac71068 100644
---- a/src/config.cpp
-+++ b/src/config.cpp
-@@ -2,10 +2,10 @@
- 
- #include <spdlog/spdlog.h>
- #include <unistd.h>
--#ifndef __OpenBSD__
--#include <wordexp.h>
--#else
-+#if defined(__APPLE__) || defined(__OpenBSD__)
- #include <glob.h>
-+#else
-+#include <wordexp.h>
- #endif
- 
- #include <filesystem>
-@@ -38,7 +38,7 @@ std::vector<std::string> Config::tryExpandPath(const std::string& base,
-   spdlog::debug("Try expanding: {}", path.string());
- 
-   std::vector<std::string> results;
--#ifndef __OpenBSD__
-+#if !defined(__APPLE__) && !defined(__OpenBSD__)
-   wordexp_t p;
-   if (wordexp(path.c_str(), &p, 0) == 0) {
-     for (size_t i = 0; i < p.we_wordc; i++) {
 diff --git a/src/main.cpp b/src/main.cpp
 index 8420e23..4c80eca 100644
 --- a/src/main.cpp

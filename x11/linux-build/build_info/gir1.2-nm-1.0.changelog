@@ -1,3 +1,10 @@
+gir1.2-nm-1.0 (1.58.1+ios3) iphoneos-arm64-rootless; urgency=medium
+
+  * The byte-order macros, strchrnul and ppoll come from libxios-compat instead of copies in
+    the patch (whose ppoll could overflow its millisecond count on long timeouts).
+
+ -- Xios <root@localhost>  Tue, 22 Dec 2026 02:10:00 +0100
+
 gir1.2-nm-1.0 (1.58.1+ios2) iphoneos-arm64-rootless; urgency=medium
 
   * NM-1.0 introspection data, scanned on the iPad against libnm0

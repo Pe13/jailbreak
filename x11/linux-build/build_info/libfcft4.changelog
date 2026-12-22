@@ -1,0 +1,6 @@
+libfcft4 (3.3.3+ios2) iphoneos-arm64-rootless; urgency=medium
+
+  * C11 threads and byte swapping from libxios-compat (xios-compat/std) instead of a copy
+    in fcft.c. Fixes mtx_init ignoring its type, and thrd_error being 1 (C11 and glibc: 2).
+
+ -- Xios <root@localhost>  Tue, 22 Dec 2026 01:00:00 +0100

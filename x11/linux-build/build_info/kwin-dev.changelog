@@ -1,0 +1,8 @@
+kwin-dev (6.7.5+ios22) iphoneos-arm64-rootless; urgency=medium
+
+  * pipe2, socketpair and accept4 from libxios-compat instead of copies in kwin-ios-compat.h:
+    pipe2 honours O_NONBLOCK, and accept4 leaves accepted sockets blocking as on Linux
+    (Darwin's accept() inherits O_NONBLOCK from the listening socket).
+
+ -- Xios <root@localhost>  Tue, 22 Dec 2026 02:35:00 +0100
+

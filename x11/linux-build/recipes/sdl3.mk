@@ -7,7 +7,7 @@ endif
 
 SUBPROJECTS  += sdl3
 SDL3_VERSION := 3.2.30
-DEB_SDL3_V   ?= $(SDL3_VERSION)+ios4
+DEB_SDL3_V   ?= $(SDL3_VERSION)+ios5
 
 sdl3-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://github.com/libsdl-org/SDL/releases/download/release-$(SDL3_VERSION)/SDL3-$(SDL3_VERSION).tar.gz)
@@ -20,7 +20,7 @@ ifneq ($(wildcard $(BUILD_WORK)/sdl3/.build_complete),)
 sdl3:
 	@echo "Using previously built SDL3."
 else
-sdl3: sdl3-setup libxkbcommon pulseaudio wayland
+sdl3: sdl3-setup xios-compat libxkbcommon pulseaudio wayland
 	cd $(BUILD_WORK)/sdl3/build && cmake .. \
 		-G Ninja \
 		$(DEFAULT_CMAKE_FLAGS) \

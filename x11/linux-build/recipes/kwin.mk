@@ -7,7 +7,7 @@ endif
 
 SUBPROJECTS += kwin
 KWIN_VERSION = $(PLASMA_VERSION)
-DEB_KWIN_V ?= $(KWIN_VERSION)+ios21
+DEB_KWIN_V ?= $(KWIN_VERSION)+ios22
 # The epoxy vs QtGui-iOS-GLES header collision once forced -DKWIN_IOS_QT_NO_OPENGL=1 here.
 # The gl-coexist shim in kwin-ios-compat.h fixed the collision (epoxy included first, then
 # OpenGLES.framework guards pre-defined so Qt's qopengl.h defers to epoxy's Khronos
@@ -45,7 +45,7 @@ ifneq ($(wildcard $(BUILD_WORK)/kwin/.build_complete),)
 kwin:
 	@echo "Using previously built kwin."
 else
-kwin: kwin-setup $(WEBKIT_LIBCXX_DIR)/.complete host-qtbase host-kf6 epoll-shim gbm xcb-util-wm xcb-util-keysyms xcb-util-cursor libxkbcommon kcmutils kdecoration kglobalaccel kglobalacceld knighttime kpackage ksvg kwayland lcms2 libdisplay-info libdrm libepoxy libxcvt qttools
+kwin: kwin-setup xios-compat $(WEBKIT_LIBCXX_DIR)/.complete host-qtbase host-kf6 epoll-shim gbm xcb-util-wm xcb-util-keysyms xcb-util-cursor libxkbcommon kcmutils kdecoration kglobalaccel kglobalacceld knighttime kpackage ksvg kwayland lcms2 libdisplay-info libdrm libepoxy libxcvt qttools
 	rm -rf $(BUILD_WORK)/kwin/host-tools-build
 	env -u CC -u CXX -u CFLAGS -u CXXFLAGS -u CPPFLAGS -u LDFLAGS \
 	cmake -S $(BUILD_WORK)/kwin/src/wayland/tools -B $(BUILD_WORK)/kwin/host-tools-build \

@@ -4,7 +4,7 @@ endif
 
 SUBPROJECTS  += basu
 BASU_VERSION := 0.2.1
-DEB_BASU_V   ?= $(BASU_VERSION)+ios3
+DEB_BASU_V   ?= $(BASU_VERSION)+ios4
 
 basu-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://git.sr.ht/~emersion/basu/archive/v$(BASU_VERSION).tar.gz)
@@ -31,8 +31,10 @@ ifneq ($(wildcard $(BUILD_WORK)/basu/.build_complete),)
 basu:
 	@echo "Using previously built basu."
 else
-basu: basu-setup
-	cd $(BUILD_WORK)/basu/build && CFLAGS="$(CFLAGS) -Wno-error -Wno-undef -D__MAC_OS_X_VERSION_MIN_REQUIRED=0" \
+basu: basu-setup xios-compat
+	# What libSystem lacks, from xios-compat (libxios-compat): SOCK_* and socket(), memrchr,
+	# strchrnul, ppoll (force-included), <endian.h> and <byteswap.h> (its std/ directory).
+	cd $(BUILD_WORK)/basu/build && CFLAGS="$(CFLAGS) -I$(XIOS_COMPAT_INC)/std -include $(XIOS_COMPAT_INC)/xios-socket.h -include $(XIOS_COMPAT_INC)/xios-string.h -include $(XIOS_COMPAT_INC)/xios-poll.h -Wno-error -Wno-undef -D__MAC_OS_X_VERSION_MIN_REQUIRED=0" \
 		meson \
 		--cross-file cross.txt \
 		--buildtype=release \

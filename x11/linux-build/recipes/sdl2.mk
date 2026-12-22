@@ -19,7 +19,7 @@ endif
 
 SUBPROJECTS  += sdl2
 SDL2_VERSION := 2.32.10
-DEB_SDL2_V   ?= $(SDL2_VERSION)+ios6
+DEB_SDL2_V   ?= $(SDL2_VERSION)+ios7
 # Private runtime directory; must match the wrappers in the game recipes.
 XIOS_SDL2_LIBDIR := $(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/xios-sdl2
 
@@ -34,7 +34,7 @@ ifneq ($(wildcard $(BUILD_WORK)/sdl2/.build_complete),)
 sdl2:
 	@echo "Using previously built SDL2."
 else
-sdl2: sdl2-setup libxkbcommon pulseaudio wayland
+sdl2: sdl2-setup xios-compat libxkbcommon pulseaudio wayland
 	cd $(BUILD_WORK)/sdl2/build && cmake .. \
 		-G Ninja \
 		$(DEFAULT_CMAKE_FLAGS) \

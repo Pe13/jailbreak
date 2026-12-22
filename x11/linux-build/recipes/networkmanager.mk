@@ -21,7 +21,7 @@ endif
 SUBPROJECTS            += networkmanager
 NETWORKMANAGER_VERSION := 1.58.1
 NETWORKMANAGER_SHA256  := 8d112eefc0e0e15d44e93453a8a16760ec07a4037e1f93097abdf55abd5dca2d
-DEB_NETWORKMANAGER_V   ?= $(NETWORKMANAGER_VERSION)+ios2
+DEB_NETWORKMANAGER_V   ?= $(NETWORKMANAGER_VERSION)+ios3
 
 networkmanager-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://gitlab.freedesktop.org/NetworkManager/NetworkManager/-/archive/$(NETWORKMANAGER_VERSION)/NetworkManager-$(NETWORKMANAGER_VERSION).tar.gz)
@@ -53,7 +53,7 @@ ifneq ($(wildcard $(BUILD_WORK)/networkmanager/.build_complete),)
 networkmanager:
 	@echo "Using previously built networkmanager."
 else
-networkmanager: networkmanager-setup glib2.0 $(BUILD_TOOLS)/gdbus-codegen
+networkmanager: networkmanager-setup xios-compat glib2.0 $(BUILD_TOOLS)/gdbus-codegen
 	cd $(BUILD_WORK)/networkmanager/build && \
 	CFLAGS="$(CFLAGS) -D_DARWIN_C_SOURCE" \
 	meson \

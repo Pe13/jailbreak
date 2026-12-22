@@ -22,17 +22,14 @@ Subject: [PATCH] swayimg: Darwin/iOS portability
      static Application singleton;
 --- a/src/fdevent.cpp
 +++ b/src/fdevent.cpp
-@@ -10,6 +10,15 @@
+@@ -10,6 +10,12 @@
  
  #include <cerrno>
  
 +#ifdef __APPLE__
-+// Darwin has no itimerspec; epoll-shim only declares it.
-+#include <ctime>
-+struct itimerspec {
-+    timespec it_interval;
-+    timespec it_value;
-+};
++// Darwin has no itimerspec; epoll-shim only declares it: xios-compat's (just the struct).
++#define XIOS_COMPAT_NATIVE_TIMERS 1
++#include <xios-compat/xios-timers.h>
 +#endif
 +
  Fd::~Fd()

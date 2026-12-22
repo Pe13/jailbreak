@@ -1,0 +1,6 @@
+xdg-desktop-portal-kde (6.7.5+ios3) iphoneos-arm64-rootless; urgency=medium
+
+  * pipe2 from libxios-compat instead of a copy the recipe script injected, which ignored
+    fcntl errors.
+
+ -- Xios <root@localhost>  Tue, 22 Dec 2026 02:40:00 +0100

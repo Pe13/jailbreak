@@ -13,8 +13,9 @@ Fix, all under target_vendor = "apple" so other systems are unchanged:
 - wayland-backend (socket, server poll), calloop (ping pipe): the macOS branches, as niri's
   patch 0001 does for the same crates.
 - smithay-client-toolkit (clipboard offers) and winit (pump-events pipe): pipe, then
-  FD_CLOEXEC (and FIONBIO for winit) on both ends. Rust code cannot use xios-compat's
-  pipe2: it is static inline C, and rustix compiles pipe_with out on Apple anyway.
+  FD_CLOEXEC (and FIONBIO for winit) on both ends. libxios-compat's xios_pipe2 could be
+  called (extern "C" plus a link to -lxios-compat), but these crates reach pipe2 through
+  rustix, which compiles pipe_with out on Apple; the plain pipe + fcntl keeps the edit small.
 - winit: is_main_thread uses pthread_main_np, as on the BSDs.
 - smithay-client-toolkit RawPool and wayland-cursor: the pool is an unlinked regular file
   in $XDG_RUNTIME_DIR (else the temporary directory), which can grow and maps MAP_SHARED.

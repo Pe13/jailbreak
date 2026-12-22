@@ -20,7 +20,7 @@ endif
 
 SUBPROJECTS     += wayland
 WAYLAND_VERSION := 1.24.0
-DEB_WAYLAND_V   ?= $(WAYLAND_VERSION)+ios2
+DEB_WAYLAND_V   ?= $(WAYLAND_VERSION)+ios3
 
 # Host (build-machine) prefix holding the version-matched native wayland-scanner + its .pc,
 # consumed by the cross build's native pkg-config. Self-contained under BUILD_WORK.
@@ -51,7 +51,7 @@ ifneq ($(wildcard $(BUILD_WORK)/wayland/.build_complete),)
 wayland:
 	@echo "Using previously built wayland."
 else
-wayland: wayland-setup epoll-shim libffi expat
+wayland: wayland-setup xios-compat epoll-shim libffi expat
 	# Pass 1 — native (build-machine) wayland-scanner only, version-matched, so the cross
 	# build's `dependency('wayland-scanner', native:true, version:$(WAYLAND_VERSION))` resolves.
 	# No cross file => must build for the HOST, but the recipe inherits Procursus's full CROSS
@@ -82,9 +82,12 @@ wayland: wayland-setup epoll-shim libffi expat
 	# is resolved by the BUILD machine's pkg-config — and meson ignores the env PKG_CONFIG_PATH for
 	# the build machine in a cross build, so we hand it a native file whose [built-in options]
 	# pkg_config_path adds the native-root, and pin pkgconfig to plain pkg-config (not cross-pkg-config).
+	# ppoll from xios-compat (force-included). Not its xios-socket.h: wl_socket is a pointer to
+	# socket(), which that header's socket() macro cannot wrap (patch 0001 keeps SOCK_CLOEXEC 0).
 	cd $(BUILD_WORK)/wayland/build && \
 		printf "[binaries]\npkgconfig = 'pkg-config'\n[built-in options]\npkg_config_path = ['$(WAYLAND_NATIVE_ROOT)/lib/pkgconfig']\n" > native.txt && \
-		PATH="$(WAYLAND_NATIVE_ROOT)/bin:$$PATH" meson \
+		PATH="$(WAYLAND_NATIVE_ROOT)/bin:$$PATH" \
+		CFLAGS="$(CFLAGS) -include $(XIOS_COMPAT_INC)/xios-poll.h" meson \
 		--cross-file cross.txt \
 		--native-file native.txt \
 		-Dscanner=true \

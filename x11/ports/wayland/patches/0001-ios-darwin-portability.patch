@@ -2,7 +2,8 @@ Subject: [PATCH] wayland: add Darwin portability for iOS
 
 Pull epoll-shim on Darwin, add iOS fallbacks for SOCK_CLOEXEC and
 MSG_CMSG_CLOEXEC, use LOCAL_PEERCRED/LOCAL_PEERPID for socket credentials, and
-provide struct itimerspec for epoll-shim's timerfd declarations.
+take struct itimerspec for epoll-shim's timerfd declarations from xios-compat
+(libxios-compat), which also supplies ppoll (force-included by the recipe).
 
 diff -ruN -U0 --exclude=*.bak a/meson.build b/meson.build
 --- a/meson.build	2024-08-24 08:43:55
@@ -16,28 +17,27 @@ diff -ruN -U0 --exclude=*.bak a/meson.build b/meson.build
 diff -ruN -U0 --exclude=*.bak a/src/event-loop.c b/src/event-loop.c
 --- a/src/event-loop.c	2024-08-24 08:43:55
 +++ b/src/event-loop.c	2026-07-05 00:33:14
-@@ -40,0 +41,8 @@
+@@ -40,0 +41,6 @@
 +#ifdef __APPLE__
-+/* iOS <time.h> lacks struct itimerspec (no POSIX timers); epoll-shim only
-+ * forward-declares it. Provide the definition for timerfd_settime/gettime. */
-+struct itimerspec {
-+	struct timespec it_interval;
-+	struct timespec it_value;
-+};
++/* iOS <time.h> lacks struct itimerspec, which epoll-shim's timerfd uses: xios-compat's
++ * (only the struct: wayland uses no POSIX timer). */
++#define XIOS_COMPAT_NATIVE_TIMERS 1
++#include <xios-compat/xios-timers.h>
 +#endif
 diff -ruN -U0 --exclude=*.bak a/src/wayland-os.c b/src/wayland-os.c
 --- a/src/wayland-os.c	2024-08-24 08:43:55
 +++ b/src/wayland-os.c	2026-07-05 00:33:14
-@@ -44,0 +45,5 @@
+@@ -44,0 +45,6 @@
 +#ifndef SOCK_CLOEXEC
-+/* Darwin/iOS has no SOCK_CLOEXEC; fall through to set_cloexec_or_close(). */
++/* Darwin/iOS has no SOCK_CLOEXEC; fall through to set_cloexec_or_close(). Not xios-compat's:
++ * wl_socket is a pointer to socket(), which its socket() macro can't wrap. */
 +#define SOCK_CLOEXEC 0
 +#endif
 +
-@@ -78 +83 @@
+@@ -78 +84 @@
 -	fd = wl_socket(domain, type | SOCK_CLOEXEC, protocol);
 +	fd = set_cloexec_or_close(wl_socket(domain, type | SOCK_CLOEXEC, protocol));
-@@ -127,0 +133,19 @@
+@@ -127,0 +134,19 @@
 +#elif defined(__APPLE__)
 +int
 +wl_os_socket_peercred(int sockfd, uid_t *uid, gid_t *gid, pid_t *pid)
@@ -57,6 +57,6 @@ diff -ruN -U0 --exclude=*.bak a/src/wayland-os.c b/src/wayland-os.c
 +		*pid = 0;
 +	return 0;
 +}
-@@ -181 +205 @@
+@@ -181 +206 @@
 -#if HAVE_BROKEN_MSG_CMSG_CLOEXEC
 +#if HAVE_BROKEN_MSG_CMSG_CLOEXEC || !defined(MSG_CMSG_CLOEXEC)

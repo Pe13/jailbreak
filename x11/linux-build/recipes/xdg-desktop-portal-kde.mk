@@ -20,7 +20,7 @@ endif
 
 SUBPROJECTS += xdg-desktop-portal-kde
 XDGDESKTOPPORTALKDE_VERSION = $(PLASMA_VERSION)
-DEB_XDGDESKTOPPORTALKDE_V ?= $(XDGDESKTOPPORTALKDE_VERSION)+ios2
+DEB_XDGDESKTOPPORTALKDE_V ?= $(XDGDESKTOPPORTALKDE_VERSION)+ios3
 
 xdg-desktop-portal-kde-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),$(call PLASMA_URL,xdg-desktop-portal-kde))
@@ -34,7 +34,7 @@ ifneq ($(wildcard $(BUILD_WORK)/xdg-desktop-portal-kde/.build_complete),)
 xdg-desktop-portal-kde:
 	@echo "Using previously built xdg-desktop-portal-kde."
 else
-xdg-desktop-portal-kde: xdg-desktop-portal-kde-setup $(WEBKIT_LIBCXX_DIR)/.complete kbookmarks kcompletion kcrash kglobalaccel ki18n kiconthemes kio kstatusnotifieritem kwayland
+xdg-desktop-portal-kde: xdg-desktop-portal-kde-setup xios-compat $(WEBKIT_LIBCXX_DIR)/.complete kbookmarks kcompletion kcrash kglobalaccel ki18n kiconthemes kio kstatusnotifieritem kwayland
 	rm -rf $(BUILD_WORK)/xdg-desktop-portal-kde/build
 	mkdir -p $(BUILD_WORK)/xdg-desktop-portal-kde/build
 	cd $(BUILD_WORK)/xdg-desktop-portal-kde/build && cmake .. \

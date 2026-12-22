@@ -17,7 +17,7 @@ endif
 
 SUBPROJECTS    += waybar
 WAYBAR_VERSION := 0.15.0
-DEB_WAYBAR_V   ?= $(WAYBAR_VERSION)+ios3
+DEB_WAYBAR_V   ?= $(WAYBAR_VERSION)+ios4
 
 waybar-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://github.com/Alexays/Waybar/archive/refs/tags/$(WAYBAR_VERSION).tar.gz)
@@ -43,8 +43,9 @@ ifneq ($(wildcard $(BUILD_WORK)/waybar/.build_complete),)
 waybar:
 	@echo "Using previously built waybar."
 else
-waybar: waybar-setup wayland wayland-protocols libxkbcommon gtk+3.0 gtkmm3 gtk-layer-shell libfmt
-	cd $(BUILD_WORK)/waybar/build && CXXFLAGS="$(CXXFLAGS) -Wno-error" \
+waybar: waybar-setup xios-compat wayland wayland-protocols libxkbcommon gtk+3.0 gtkmm3 gtk-layer-shell libfmt
+	# pipe2 and wordexp from xios-compat (libxios-compat), force-included
+	cd $(BUILD_WORK)/waybar/build && CXXFLAGS="$(CXXFLAGS) -include $(XIOS_COMPAT_INC)/xios-pipe2.h -include $(XIOS_COMPAT_INC)/xios-wordexp.h -Wno-error" \
 		meson \
 		--cross-file cross.txt \
 		--buildtype=release \

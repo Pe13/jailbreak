@@ -1,3 +1,10 @@
+waybar (0.15.0+ios4) iphoneos-arm64-rootless; urgency=medium
+
+  * pipe2 and wordexp from libxios-compat instead of a pipe helper and a glob() rewrite:
+    config paths are expanded with wordexp as upstream does ($VARIABLES and ~ included).
+
+ -- Xios <root@localhost>  Tue, 22 Dec 2026 01:50:00 +0100
+
 waybar (0.15.0+ios3) iphoneos-arm64-rootless; urgency=medium
 
   * Built with the shared C++ and linker flags plus the port's own, which

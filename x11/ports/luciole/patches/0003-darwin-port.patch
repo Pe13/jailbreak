@@ -11,7 +11,7 @@ compat/luciole-compat.h (force-included everywhere by meson):
   cannot be used to create inside it). Measured: probes-ios-platform/darwin-fd-handles.c,
   2026-12-09. Lost on Darwin: items without read permission cannot be pinned (EACCES).
 - Darwin only: statx() on fstatat (stx_mnt_id = st_dev, one per mount; btime from
-  st_birthtimespec); st_atim/st_mtim/st_ctim names; explicit_bzero; getrandom on getentropy;
+  st_birthtimespec); st_atim/st_mtim/st_ctim names; explicit_bzero and getrandom from xios-compat;
   syncfs = sync(); fdatasync and sync_file_range = fsync (whole file); copy_file_range fails
   ENOSYS so the copy uses its own chunked loop (progress, pacing and cancel kept); zero-timeout
   sigtimedwait; xattr calls with the Linux arity; std::move_only_function and
@@ -155,7 +155,7 @@ new file mode 100644
 index 0000000..f1c9c31
 --- /dev/null
 +++ b/compat/luciole-compat.h
-@@ -0,0 +1,299 @@
+@@ -0,0 +1,280 @@
 +/* Force-included everywhere (meson.build). On Linux it only defines the two pin flags below.
 + * On Darwin it adds stand-ins for the Linux calls Luciole uses that Darwin has under another
 + * name or not at all; each is inert where the real thing exists (macros only when the name is
@@ -294,11 +294,9 @@ index 0000000..f1c9c31
 +}
 +#endif
 +
-+/* explicit_bzero: memset plus a compiler barrier on the buffer, so the store is not dropped. */
-+#ifndef explicit_bzero
-+static inline void luciole_explicit_bzero(void *p, size_t n) { memset(p, 0, n); __asm__ __volatile__("" : : "r"(p) : "memory"); }
-+#define explicit_bzero luciole_explicit_bzero
-+#endif
++/* explicit_bzero (memset_s) and getrandom (arc4random_buf, no size limit): xios-compat. */
++#include <xios-compat/xios-string.h>
++#include <xios-compat/xios-random.h>
 +
 +/* fdatasync: in Darwin's libSystem but not declared in the iOS SDK; fsync writes the same data
 + * plus the metadata. sync_file_range (write out and wait for a range): fsync of the whole file,
@@ -313,23 +311,6 @@ index 0000000..f1c9c31
 +{ (void)offset; (void)nbytes; (void)flags; return fsync(fd); }
 +#endif
 +
-+/* getrandom: getentropy, which takes at most 256 bytes per call and never blocks once the
-+ * system is up. */
-+#ifndef GRND_NONBLOCK
-+#define GRND_NONBLOCK 0x0001
-+#define GRND_RANDOM   0x0002
-+static inline ssize_t getrandom(void *buf, size_t len, unsigned int flags)
-+{
-+    (void)flags;
-+    size_t done = 0;
-+    while (done < len) {
-+        size_t n = len - done > 256 ? 256 : len - done;
-+        if (getentropy((char *)buf + done, n) != 0) return done ? (ssize_t)done : -1;
-+        done += n;
-+    }
-+    return (ssize_t)len;
-+}
-+#endif
 +
 +/* syncfs: Darwin has no per-filesystem sync; sync() schedules every filesystem's writes. */
 +static inline int syncfs(int fd) { (void)fd; sync(); return 0; }

@@ -1,0 +1,19 @@
+Subject: [PATCH] foot: accept4 and SOCK_* from xios-compat in server.c
+
+iOS's libSystem has no accept4 and no SOCK_CLOEXEC/SOCK_NONBLOCK. xios-compat's
+xios-socket.h supplies them (libxios-compat, linked by the header itself). Only
+server.c uses them, and only it may include <sys/socket.h>: foot-compat.h is
+force-included everywhere and selection.c has a static send().
+
+--- a/server.c
++++ b/server.c
+@@ -8,6 +8,9 @@
+ 
+ #include <sys/types.h>
+ #include <sys/socket.h>
++#if defined(__APPLE__)
++#include <xios-compat/xios-socket.h>
++#endif
+ #include <sys/epoll.h>
+ 
+ #include <sys/un.h>

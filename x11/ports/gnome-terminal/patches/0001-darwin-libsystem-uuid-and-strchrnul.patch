@@ -79,20 +79,13 @@ diff -ru a/src/terminal-settings-list.cc b/src/terminal-settings-list.cc
 diff -ru a/src/terminal-util.cc b/src/terminal-util.cc
 --- a/src/terminal-util.cc
 +++ b/src/terminal-util.cc
-@@ -31,6 +31,18 @@
+@@ -31,6 +31,11 @@
  #include <langinfo.h>
  #include <errno.h>
  
 +#ifdef __APPLE__
-+/* Darwin libc (iOS 16 SDK) has no strchrnul(). */
-+static inline char *
-+terminal_strchrnul (const char *s, int c)
-+{
-+  while (*s && *s != (char) c)
-+    s++;
-+  return (char *) s;
-+}
-+#define strchrnul terminal_strchrnul
++/* strchrnul (libSystem has it only from iOS 18.4): xios-compat (libxios-compat). */
++#include <xios-compat/xios-string.h>
 +#endif
 +
  #include <glib.h>

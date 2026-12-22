@@ -9,7 +9,7 @@ endif
 SUBPROJECTS   += fcft
 FCFT_MAJOR_V  := 4
 FCFT_VERSION  := 3.3.3
-DEB_FCFT_V    ?= $(FCFT_VERSION)+ios1
+DEB_FCFT_V    ?= $(FCFT_VERSION)+ios2
 
 fcft-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://codeberg.org/dnkl/fcft/releases/download/$(FCFT_VERSION)/fcft-$(FCFT_VERSION).tar.gz)
@@ -36,8 +36,9 @@ ifneq ($(wildcard $(BUILD_WORK)/fcft/.build_complete),)
 fcft:
 	@echo "Using previously built fcft."
 else
-fcft: fcft-setup tllist freetype fontconfig libpixman harfbuzz libutf8proc
-	cd $(BUILD_WORK)/fcft/build && meson \
+fcft: fcft-setup xios-compat tllist freetype fontconfig libpixman harfbuzz libutf8proc
+	# <threads.h> and <byteswap.h> from xios-compat (libxios-compat) on iOS
+	cd $(BUILD_WORK)/fcft/build && CFLAGS="$(CFLAGS) -I$(XIOS_COMPAT_INC)/std" meson \
 		--cross-file cross.txt \
 		-Dwerror=false \
 		-Ddocs=disabled \

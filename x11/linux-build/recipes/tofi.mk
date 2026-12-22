@@ -8,7 +8,7 @@ endif
 
 SUBPROJECTS  += tofi
 TOFI_VERSION := 0.9.1
-DEB_TOFI_V   ?= $(TOFI_VERSION)+ios2
+DEB_TOFI_V   ?= $(TOFI_VERSION)+ios3
 
 tofi-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://github.com/philj56/tofi/archive/refs/tags/v$(TOFI_VERSION).tar.gz)
@@ -34,10 +34,11 @@ ifneq ($(wildcard $(BUILD_WORK)/tofi/.build_complete),)
 tofi:
 	@echo "Using previously built tofi."
 else
-tofi: tofi-setup wayland wayland-protocols libxkbcommon cairo pango harfbuzz freetype glib2.0
+tofi: tofi-setup xios-compat wayland wayland-protocols libxkbcommon cairo pango harfbuzz freetype glib2.0
+	# <uchar.h> and <threads.h> from xios-compat (libxios-compat) on iOS: -I.../xios-compat/std
 	cd $(BUILD_WORK)/tofi/build && \
 		printf "[binaries]\npkgconfig = 'pkg-config'\n[built-in options]\npkg_config_path = ['$(WAYLAND_NATIVE_ROOT)/lib/pkgconfig']\n" > native.txt && \
-		PATH="$(WAYLAND_NATIVE_ROOT)/bin:$$PATH" CFLAGS="$(CFLAGS) -Wno-error" \
+		PATH="$(WAYLAND_NATIVE_ROOT)/bin:$$PATH" CFLAGS="$(CFLAGS) -I$(XIOS_COMPAT_INC)/std -Wno-error" \
 		meson \
 		--cross-file cross.txt \
 		--native-file native.txt \

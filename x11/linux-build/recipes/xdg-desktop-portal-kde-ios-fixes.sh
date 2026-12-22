@@ -98,24 +98,8 @@ import sys
 from pathlib import Path
 
 src = Path(sys.argv[1])
-SHIM = """#if defined(__APPLE__) // xios: Darwin has no pipe2()
-#include <fcntl.h>
-#include <unistd.h>
-static inline int pipe2(int fds[2], int flags)
-{
-    if (pipe(fds) != 0) {
-        return -1;
-    }
-    for (int i = 0; i < 2; ++i) {
-        if (flags & O_CLOEXEC) {
-            fcntl(fds[i], F_SETFD, FD_CLOEXEC);
-        }
-        if (flags & O_NONBLOCK) {
-            fcntl(fds[i], F_SETFL, fcntl(fds[i], F_GETFL) | O_NONBLOCK);
-        }
-    }
-    return 0;
-}
+SHIM = """#if defined(__APPLE__) // xios: Darwin has no pipe2(): xios-compat's (libxios-compat)
+#include <xios-compat/xios-pipe2.h>
 #endif
 """
 for name in ("src/clipboard.cpp", "src/screenshotdialog.cpp"):

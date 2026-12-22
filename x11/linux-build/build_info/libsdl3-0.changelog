@@ -1,3 +1,9 @@
+libsdl3-0 (3.2.30+ios5) iphoneos-arm64-rootless; urgency=medium
+
+  * pipe2 for the Wayland data manager from libxios-compat instead of a copy in the patch.
+
+ -- Xios <root@localhost>  Tue, 22 Dec 2026 02:20:00 +0100
+
 libsdl3-0 (3.2.30+ios4) iphoneos-arm64-rootless; urgency=medium
 
   * Patch 0007 dropped (owner, port review question 38). Its premise, that

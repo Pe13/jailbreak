@@ -8,7 +8,7 @@ endif
 
 SUBPROJECTS    += swayimg
 SWAYIMG_VERSION := 5.4
-DEB_SWAYIMG_V   ?= $(SWAYIMG_VERSION)+ios5
+DEB_SWAYIMG_V   ?= $(SWAYIMG_VERSION)+ios6
 
 swayimg-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://github.com/artemsen/swayimg/archive/refs/tags/v$(SWAYIMG_VERSION).tar.gz)
@@ -35,7 +35,7 @@ ifneq ($(wildcard $(BUILD_WORK)/swayimg/.build_complete),)
 swayimg:
 	@echo "Using previously built swayimg."
 else
-swayimg: swayimg-setup wayland wayland-protocols libxkbcommon fontconfig freetype luajit epoll-shim libfmt libpng16 libjpeg-turbo libgif libtiff libwebp librsvg exiv2 libinotify-kqueue
+swayimg: swayimg-setup xios-compat wayland wayland-protocols libxkbcommon fontconfig freetype luajit epoll-shim libfmt libpng16 libjpeg-turbo libgif libtiff libwebp librsvg exiv2 libinotify-kqueue
 	cd $(BUILD_WORK)/swayimg/build && \
 		printf "[binaries]\npkg-config = 'pkg-config'\npkgconfig = 'pkg-config'\n[built-in options]\npkg_config_path = ['$(WAYLAND_NATIVE_ROOT)/lib/pkgconfig']\n" > native.txt && \
 		PATH="$(WAYLAND_NATIVE_ROOT)/bin:$$PATH" CFLAGS="$(CFLAGS) -Wno-error" \

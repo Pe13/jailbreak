@@ -10,13 +10,12 @@ endif
 
 SUBPROJECTS  += mpv
 MPV_VERSION  := 0.36.0
-DEB_MPV_V    ?= $(MPV_VERSION)+ios8
+DEB_MPV_V    ?= $(MPV_VERSION)+ios9
 
 mpv-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://github.com/mpv-player/mpv/archive/refs/tags/v$(MPV_VERSION).tar.gz)
 	$(call EXTRACT_TAR,v$(MPV_VERSION).tar.gz,mpv-$(MPV_VERSION),mpv)
-	# Darwin/iOS portability shim (pipe2), force-included into every mpv C TU via CFLAGS below.
-	cp $(BUILD_INFO)/mpv-compat.h $(BUILD_WORK)/mpv/mpv-compat.h
+	# pipe2 from xios-compat (libxios-compat), force-included into every mpv C TU via CFLAGS below.
 	$(call DO_PATCH,mpv,mpv,-p1)
 	rm -rf $(BUILD_WORK)/mpv/build && mkdir -p $(BUILD_WORK)/mpv/build
 	echo -e "[host_machine]\n \
@@ -39,11 +38,11 @@ ifneq ($(wildcard $(BUILD_WORK)/mpv/.build_complete),)
 mpv:
 	@echo "Using previously built mpv."
 else
-mpv: mpv-setup ffmpeg libass freetype fontconfig harfbuzz libfribidi wayland wayland-protocols libxkbcommon mesa libjpeg-turbo luajit pulseaudio
+mpv: mpv-setup xios-compat ffmpeg libass freetype fontconfig harfbuzz libfribidi wayland wayland-protocols libxkbcommon mesa libjpeg-turbo luajit pulseaudio
 	# native wayland-scanner on PATH + a native pkg-config at its .pc (same trick as foot/imv).
 	cd $(BUILD_WORK)/mpv/build && \
 		printf "[binaries]\npkgconfig = 'pkg-config'\n[built-in options]\npkg_config_path = ['$(WAYLAND_NATIVE_ROOT)/lib/pkgconfig']\n" > native.txt && \
-		PATH="$(WAYLAND_NATIVE_ROOT)/bin:$$PATH" CFLAGS="$(CFLAGS) -Wno-error -include $(BUILD_WORK)/mpv/mpv-compat.h" \
+		PATH="$(WAYLAND_NATIVE_ROOT)/bin:$$PATH" CFLAGS="$(CFLAGS) -Wno-error -include $(XIOS_COMPAT_INC)/xios-pipe2.h" \
 		OBJCFLAGS="$(CFLAGS) -Wno-error" \
 		meson \
 		--cross-file cross.txt \

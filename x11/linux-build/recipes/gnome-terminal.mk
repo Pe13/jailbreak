@@ -9,7 +9,7 @@ endif
 SUBPROJECTS             += gnome-terminal
 GNOME-TERMINAL_MAJOR_V  := 3.52
 GNOME-TERMINAL_VERSION  := $(GNOME-TERMINAL_MAJOR_V).4
-DEB_GNOME-TERMINAL_V    ?= $(GNOME-TERMINAL_VERSION)+ios2
+DEB_GNOME-TERMINAL_V    ?= $(GNOME-TERMINAL_VERSION)+ios3
 
 gnome-terminal-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://download.gnome.org/sources/gnome-terminal/$(GNOME-TERMINAL_MAJOR_V)/gnome-terminal-$(GNOME-TERMINAL_VERSION).tar.xz)
@@ -36,7 +36,7 @@ ifneq ($(wildcard $(BUILD_WORK)/gnome-terminal/.build_complete),)
 gnome-terminal:
 	@echo "Using previously built gnome-terminal."
 else
-gnome-terminal: gnome-terminal-setup gtk+3.0 libhandy vte pcre2 gsettings-desktop-schemas dconf
+gnome-terminal: gnome-terminal-setup xios-compat gtk+3.0 libhandy vte pcre2 gsettings-desktop-schemas dconf
 	cd $(BUILD_WORK)/gnome-terminal/build && meson \
 		--cross-file cross.txt \
 		-Dsearch_provider=false \

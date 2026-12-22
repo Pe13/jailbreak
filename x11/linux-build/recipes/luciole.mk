@@ -21,7 +21,7 @@ endif
 SUBPROJECTS        += luciole
 LUCIOLE_VERSION    := 1.1.0
 LUCIOLE_SHA256     := cb87975e25f1e5108dafbd5671acc1618e33c511744c042815edefa1956665cb
-DEB_LUCIOLE_V      ?= $(LUCIOLE_VERSION)+ios4
+DEB_LUCIOLE_V      ?= $(LUCIOLE_VERSION)+ios5
 LUCIOLE_MIN        := -miphoneos-version-min=16.3
 # Recursive (=): XIOS_COMPAT_INC is set in xios-compat.mk, parsed after this file.
 LUCIOLE_INCLUDES    = -D_DARWIN_C_SOURCE -include $(XIOS_COMPAT_INC)/xios-socket.h \

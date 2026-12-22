@@ -8,18 +8,17 @@ endif
 
 SUBPROJECTS  += foot
 FOOT_VERSION := 1.27.0
-DEB_FOOT_V   ?= $(FOOT_VERSION)+ios7
+DEB_FOOT_V   ?= $(FOOT_VERSION)+ios8
 
 foot-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://codeberg.org/dnkl/foot/releases/download/$(FOOT_VERSION)/foot-$(FOOT_VERSION).tar.gz)
 	$(call EXTRACT_TAR,foot-$(FOOT_VERSION).tar.gz,foot-$(FOOT_VERSION),foot)
 	rm -rf $(BUILD_WORK)/foot/build && mkdir -p $(BUILD_WORK)/foot/build
-	# foot-compat.h comes from patch 0005 and is force-included via CFLAGS below: declares
-	# reallocarray, defines struct itimerspec + SOCK_CLOEXEC/NONBLOCK, wraps glibc
-	# pipe2/accept4/mkostemp over their flagless POSIX variants. xios-semaphore.h (shared) stands
-	# in for the unnamed semaphores iOS lacks.
+	# foot-compat.h comes from patch 0005 and is force-included via CFLAGS below; it takes
+	# pipe2, reallocarray and struct itimerspec from xios-compat (libxios-compat), and server.c
+	# takes accept4/SOCK_* from it (patch 0007). xios-compat also supplies the unnamed semaphores
+	# (force-included) and C11 <threads.h>/<uchar.h> (its std/ directory).
 	$(call DO_PATCH,foot,foot,-p1)
-	cp $(BUILD_FIXES)/xios-semaphore.h $(BUILD_WORK)/foot/
 	echo -e "[host_machine]\n \
 	system = 'darwin'\n \
 	cpu_family = '$(shell echo $(GNU_HOST_TRIPLE) | cut -d- -f1)'\n \
@@ -39,13 +38,13 @@ ifneq ($(wildcard $(BUILD_WORK)/foot/.build_complete),)
 foot:
 	@echo "Using previously built foot."
 else
-foot: foot-setup wayland wayland-protocols libxkbcommon fcft tllist libpixman fontconfig libutf8proc epoll-shim
+foot: foot-setup xios-compat wayland wayland-protocols libxkbcommon fcft tllist libpixman fontconfig libutf8proc epoll-shim
 	# foot resolves `dependency('wayland-scanner', native:true)` via pkg-config, but there's no
 	# wayland-scanner.pc shipped; point a native file at the version-matched scanner the wayland
 	# build left in WAYLAND_NATIVE_ROOT.
 	cd $(BUILD_WORK)/foot/build && \
 		printf "[binaries]\npkgconfig = 'pkg-config'\n[built-in options]\npkg_config_path = ['$(WAYLAND_NATIVE_ROOT)/lib/pkgconfig']\n" > native.txt && \
-		PATH="$(WAYLAND_NATIVE_ROOT)/bin:$$PATH" CFLAGS="$(CFLAGS) -include $(BUILD_WORK)/foot/foot-compat.h -include $(BUILD_WORK)/foot/xios-semaphore.h -Wno-error" \
+		PATH="$(WAYLAND_NATIVE_ROOT)/bin:$$PATH" CFLAGS="$(CFLAGS) -I$(XIOS_COMPAT_INC)/std -include $(BUILD_WORK)/foot/foot-compat.h -include $(XIOS_COMPAT_INC)/xios-semaphore.h -Wno-error" \
 		meson \
 		--cross-file cross.txt \
 		--native-file native.txt \

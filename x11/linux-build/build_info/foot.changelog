@@ -1,3 +1,12 @@
+foot (1.27.0+ios8) iphoneos-arm64-rootless; urgency=medium
+
+  * pipe2, reallocarray, accept4, SOCK_CLOEXEC/SOCK_NONBLOCK, unnamed semaphores and C11
+    threads/uchar now come from libxios-compat instead of foot's own copies. Fixes:
+    mtx_init ignored mtx_recursive, thrd_create cast the start function, pipe2 and accept4
+    ignored fcntl errors. mkostemp is libSystem's (atomic O_CLOEXEC).
+
+ -- Xios <root@localhost>  Tue, 22 Dec 2026 00:50:00 +0100
+
 foot (1.27.0+ios7) iphoneos-arm64-rootless; urgency=medium
 
   * Fixed a crash when the window closed: foot used an event of the terminal after

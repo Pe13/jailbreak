@@ -1058,75 +1058,12 @@ public:
 };
 #endif
 #if defined(__APPLE__)
-#include <errno.h>
-#include <fcntl.h>
-#include <sys/socket.h>
-#include <unistd.h>
-#ifndef O_CLOEXEC
-#define O_CLOEXEC 0
-#endif
-#ifndef SOCK_CLOEXEC
-#define SOCK_CLOEXEC 0x10000000
-#endif
-static inline int kwin_ios_set_cloexec(int fd)
-{
-    int descriptorFlags = fcntl(fd, F_GETFD);
-    if (descriptorFlags == -1) {
-        return -1;
-    }
-    return fcntl(fd, F_SETFD, descriptorFlags | FD_CLOEXEC);
-}
-static inline int kwin_ios_pipe2(int pipefd[2], int flags)
-{
-    if (pipe(pipefd) != 0) {
-        return -1;
-    }
-    if (flags & O_CLOEXEC) {
-        if (kwin_ios_set_cloexec(pipefd[0]) != 0 || kwin_ios_set_cloexec(pipefd[1]) != 0) {
-            const int savedErrno = errno;
-            close(pipefd[0]);
-            close(pipefd[1]);
-            errno = savedErrno;
-            return -1;
-        }
-    }
-    return 0;
-}
-static inline int kwin_ios_socketpair(int domain, int type, int protocol, int socketVector[2])
-{
-    const bool closeOnExec = (type & SOCK_CLOEXEC) != 0;
-    type &= ~SOCK_CLOEXEC;
-    if (socketpair(domain, type, protocol, socketVector) != 0) {
-        return -1;
-    }
-    if (closeOnExec) {
-        if (kwin_ios_set_cloexec(socketVector[0]) != 0 || kwin_ios_set_cloexec(socketVector[1]) != 0) {
-            const int savedErrno = errno;
-            close(socketVector[0]);
-            close(socketVector[1]);
-            errno = savedErrno;
-            return -1;
-        }
-    }
-    return 0;
-}
-static inline int kwin_ios_accept4(int socketDescriptor, struct sockaddr *address, socklen_t *addressLength, int flags)
-{
-    const int fd = accept(socketDescriptor, address, addressLength);
-    if (fd < 0) {
-        return -1;
-    }
-    if ((flags & SOCK_CLOEXEC) && kwin_ios_set_cloexec(fd) != 0) {
-        const int savedErrno = errno;
-        close(fd);
-        errno = savedErrno;
-        return -1;
-    }
-    return fd;
-}
-#define pipe2 kwin_ios_pipe2
-#define socketpair kwin_ios_socketpair
-#define accept4 kwin_ios_accept4
+/* pipe2, socketpair and accept4 with Linux's SOCK_CLOEXEC/SOCK_NONBLOCK, from xios-compat
+ * (libxios-compat, linked by the headers themselves). Its socket() wrapper is dropped: kwin calls
+ * socket() without flags, and a function-like socket() macro breaks QSocketNotifier::socket(). */
+#include <xios-compat/xios-pipe2.h>
+#include <xios-compat/xios-socket.h>
+#undef socket
 #endif
 EOF
 

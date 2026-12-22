@@ -15,7 +15,7 @@ xios-nm-bridge, not by the daemon (which needs the Linux network stack).
   (libnm's no-udev path; device vendor/product names come from the D-Bus properties only),
   and nm-darwin-compat.h, force-included: ETH_ALEN, CLOCK_BOOTTIME = CLOCK_MONOTONIC
   (counts during sleep on Darwin), ENONET, s6_addr32, ARPHRD_INFINIBAND, SOCK_CLOEXEC = 0
-  (daemon-side uses only), the endian macros, strchrnul and ppoll.
+  (daemon-side uses only); the endian macros, strchrnul and ppoll from xios-compat.
   NetworkManager.h includes <linux/if_ether.h>, <linux/if_infiniband.h> and <linux/if_vlan.h>
   for clients too, so those copies are installed in include/libnm/linux.
 - _nm_assert_fail uses Darwin's __assert_rtn; NM_BACKPORT_SYMBOL drops the ELF .symver
@@ -5910,7 +5910,7 @@ new file mode 100644
 index 0000000..a7f6a2d
 --- /dev/null
 +++ b/src/linux-headers-darwin/nm-darwin-compat.h
-@@ -0,0 +1,88 @@
+@@ -0,0 +1,56 @@
 +/* SPDX-License-Identifier: LGPL-2.1-or-later */
 +/* Force-included in NetworkManager's libnm_only build on Darwin: Linux/glibc names libnm's
 + * shared helpers use, mapped to what Darwin has. */
@@ -5948,7 +5948,7 @@ index 0000000..a7f6a2d
 +#include <string.h>
 +#include <poll.h>
 +#include <signal.h>
-+#include <libkern/OSByteOrder.h>
++#include <stdint.h>
 +
 +#ifndef ARPHRD_INFINIBAND
 +#define ARPHRD_INFINIBAND 32 /* Linux's value; libnm only compares hardware types. */
@@ -5960,43 +5960,11 @@ index 0000000..a7f6a2d
 +#define SOCK_CLOEXEC 0
 +#endif
 +
-+#ifndef htobe32
-+#define htobe16(x) OSSwapHostToBigInt16(x)
-+#define htole16(x) OSSwapHostToLittleInt16(x)
-+#define be16toh(x) OSSwapBigToHostInt16(x)
-+#define le16toh(x) OSSwapLittleToHostInt16(x)
-+#define htobe32(x) OSSwapHostToBigInt32(x)
-+#define htole32(x) OSSwapHostToLittleInt32(x)
-+#define be32toh(x) OSSwapBigToHostInt32(x)
-+#define le32toh(x) OSSwapLittleToHostInt32(x)
-+#define htobe64(x) OSSwapHostToBigInt64(x)
-+#define htole64(x) OSSwapHostToLittleInt64(x)
-+#define be64toh(x) OSSwapBigToHostInt64(x)
-+#define le64toh(x) OSSwapLittleToHostInt64(x)
-+#endif
++#include <xios-compat/std/endian.h>
 +
-+/* strchrnul() is in Darwin's libc only from iOS 18.4. */
-+static inline char *
-+_nm_darwin_strchrnul(const char *s, int c)
-+{
-+    while (*s && *s != (char) c)
-+        s++;
-+    return (char *) s;
-+}
-+#define strchrnul _nm_darwin_strchrnul
-+
-+/* ppoll() without the signal mask (libnm passes NULL), on top of poll(). */
-+static inline int
-+_nm_darwin_ppoll(struct pollfd *fds, nfds_t nfds, const struct timespec *ts, const sigset_t *sigmask)
-+{
-+    int ms = -1;
-+
-+    (void) sigmask;
-+    if (ts)
-+        ms = (int) (ts->tv_sec * 1000 + (ts->tv_nsec + 999999) / 1000000);
-+    return poll(fds, nfds, ms);
-+}
-+#define ppoll _nm_darwin_ppoll
++/* strchrnul (libSystem has it only from iOS 18.4) and ppoll: xios-compat (libxios-compat). */
++#include <xios-compat/xios-string.h>
++#include <xios-compat/xios-poll.h>
 +
 +#endif
 diff --git a/src/linux-headers-darwin/sys/auxv.h b/src/linux-headers-darwin/sys/auxv.h
