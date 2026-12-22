@@ -1,0 +1,9 @@
+xar (1.8.0.487.100.1-1+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * Rebuilt here for our cctools and ld64 (ipad-toolchain-issues T3), which link libxar.
+    configure now uses the cross ar and ranlib (it found the host's GNU ar by name).
+    configure now takes libxml2 from the sysroot (cross-pkg-config) instead of the build
+    host's xml2-config, whose 2.15 headers broke the link. Earlier versions were
+    Procursus's and have no entry here.
+
+ -- Xios <root@localhost>  Mon, 21 Dec 2026 19:30:00 +0100

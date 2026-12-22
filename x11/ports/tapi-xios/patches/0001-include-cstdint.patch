@@ -1,0 +1,30 @@
+Include <cstdint> where fixed-width integer types are used
+
+Symptom: the native llvm-tblgen/clang-tblgen build stops with "'uint64_t' was not declared in
+this scope" in llvm/ADT/SmallVector.h (8,250 errors in all) on GCC 16, whose libstdc++ no
+longer pulls <cstdint> in through other headers.
+
+Fix: include it. These two files were the only ones the native build needed. Whether and
+when upstream LLVM added the same includes was not checked.
+
+Expires: at the next tapi version, if its llvm-project snapshot already has the includes.
+--- a/llvm/include/llvm/ADT/SmallVector.h
++++ b/llvm/include/llvm/ADT/SmallVector.h
+@@ -14,6 +14,7 @@
+ #ifndef LLVM_ADT_SMALLVECTOR_H
+ #define LLVM_ADT_SMALLVECTOR_H
+ 
++#include <cstdint>
+ #include "llvm/Support/Compiler.h"
+ #include "llvm/Support/type_traits.h"
+ #include <algorithm>
+--- a/llvm/utils/TableGen/DFAEmitter.h
++++ b/llvm/utils/TableGen/DFAEmitter.h
+@@ -17,6 +17,7 @@
+ #ifndef LLVM_UTILS_TABLEGEN_DFAEMITTER_H
+ #define LLVM_UTILS_TABLEGEN_DFAEMITTER_H
+ 
++#include <cstdint>
+ #include "llvm/ADT/SmallVector.h"
+ #include "llvm/ADT/UniqueVector.h"
+ #include <map>

@@ -1,0 +1,12 @@
+odcctools (1010.6-1+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * Built here (earlier versions were Procursus's and have no entry here).
+  * install_name_tool, strip, nmedit and vtool re-sign the file they wrote with
+    "ldid -s" (keeps its entitlements) where they only warned that the edit
+    invalidates the code signature (patch 0001, ipad-toolchain-issues T3): CMake's
+    install step left libraries that died at load with SIGKILL CODESIGNING.
+  * libLTO is loaded from @rpath first (patch 0002), and the tools have a run path to
+    the toolchain's LLVM 21 (libllvm21) instead of Procursus's llvm-dev 16, which is no
+    longer a dependency (P3).
+
+ -- Xios <root@localhost>  Mon, 21 Dec 2026 20:00:00 +0100

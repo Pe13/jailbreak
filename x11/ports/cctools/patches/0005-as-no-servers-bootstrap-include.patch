@@ -1,0 +1,27 @@
+as: don't include <servers/bootstrap.h>, which nothing in messages.c uses
+
+Symptom: building as for iOS: servers/bootstrap.h: fatal error: 'xpc/base.h' file not found.
+
+Cause: the iOS SDK has no servers/ or xpc/ headers. The only servers/bootstrap.h in the
+sysroot is a macOS copy Procursus's setup puts into build_base; its xpc/ companion is removed
+by our Qt recipes on purpose (it breaks Foundation against the iOS SDK). messages.c includes
+the header but calls nothing from it (no bootstrap_, netname_ or mach port use).
+
+Fix: drop the include (and the OPENSTEP netname.h branch with it).
+
+Expires: never upstream (upstream builds against the macOS SDK).
+diff -urN a/as/messages.c b/as/messages.c
+--- a/as/messages.c	2026-12-21 19:39:41.123653883 +0100
++++ b/as/messages.c	2026-12-21 19:39:41.136934623 +0100
+@@ -23,11 +23,6 @@
+ #include <string.h>
+ #include <mach/mach.h>
+ #include <mach/mach_init.h>
+-#if defined(__OPENSTEP__) || defined(__GONZO_BUNSEN_BEAKER__)
+-#include <servers/netname.h>
+-#else
+-#include <servers/bootstrap.h>
+-#endif
+ #include "as.h"
+ #include "input-scrub.h"
+ #include "messages.h"

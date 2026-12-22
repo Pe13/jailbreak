@@ -1,0 +1,26 @@
+ld64: remove BlobWrapper::clone(), which calls a BlobCore::clone() that doesn't exist
+
+Symptom: building ld64 with clang 23: blob.h:184: error: no member named 'clone' in
+'Security::BlobCore'.
+
+Cause: ld64's copy of Security's blob.h left out BlobCore::clone(), but kept
+BlobWrapper::clone(), which calls it through a qualified name. Nothing instantiates it, so older
+compilers never looked; clang 23 checks the qualified name when it parses the template.
+
+Fix: delete the member. Nothing calls BlobWrapper::clone(); the clone() calls in superblob.h
+are on BlobCore in templates that ld64 never instantiates either.
+
+Expires: when ld64's blob.h gains BlobCore::clone() or drops the wrapper's.
+diff -urN a/subprojects/ld64/src/ld/code-sign-blobs/blob.h b/subprojects/ld64/src/ld/code-sign-blobs/blob.h
+--- a/subprojects/ld64/src/ld/code-sign-blobs/blob.h	2026-12-21 19:37:41.207093653 +0100
++++ b/subprojects/ld64/src/ld/code-sign-blobs/blob.h	2026-12-21 19:37:41.220056850 +0100
+@@ -180,9 +180,6 @@
+ 		return NULL;
+ 	}
+ 	
+-	BlobType *clone() const
+-	{ assert(validateBlob()); return specific(this->BlobCore::clone());	}
+-
+ 	static BlobType *readBlob(int fd)
+ 	{ return specific(BlobCore::readBlob(fd, _magic, sizeof(BlobType), 0), true); }
+ 

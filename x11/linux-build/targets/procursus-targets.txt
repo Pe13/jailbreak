@@ -65,3 +65,6 @@ vi-package
 gzip-package
 autoconf-package
 automake-package
+xar-package
+tapi-package
+cctools-package

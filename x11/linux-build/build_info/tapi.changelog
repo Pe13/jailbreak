@@ -1,0 +1,7 @@
+tapi (1500.0.12.3+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * Built here for our cctools and ld64 (ipad-toolchain-issues T3); earlier versions
+    were Procursus's and have no entry here. Patch 0001 adds the <cstdint> includes
+    GCC 16 needs to build the native tblgen tools.
+
+ -- Xios <root@localhost>  Mon, 21 Dec 2026 20:00:00 +0100

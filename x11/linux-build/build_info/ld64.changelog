@@ -1,0 +1,8 @@
+ld64 (951.9-1+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * Built here (earlier versions were Procursus's and have no entry here).
+  * Loads LLVM 21's libLTO (libllvm21) through a run path to the toolchain's library
+    directory, instead of Procursus's llvm-dev 16, which is no longer a dependency
+    (ipad-toolchain-issues P3 and T4): LTO links work without clang's -lto_library.
+
+ -- Xios <root@localhost>  Mon, 21 Dec 2026 20:00:00 +0100

@@ -1,0 +1,12 @@
+Package: ld64
+Version: @DEB_LD64_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Depends: libuuid16, libxar1 (>= 1.8.0.487.100.1-1+ios1), libtapi (>= 1500.0.12.3+ios1), libllvm21 (>= 21.1.6+ios4)
+Conflicts: org.coolstar.ld64
+Replaces: org.coolstar.ld64
+Provides: org.coolstar.ld64
+Section: Development
+Priority: optional
+Description: 64-bit Apple linker
+Homepage: https://github.com/apple-oss-distributions/cctools/

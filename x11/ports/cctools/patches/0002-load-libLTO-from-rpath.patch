@@ -1,0 +1,28 @@
+Load libLTO from @rpath before ../lib
+
+Symptom: otool -tV, nm and lipo on LLVM bitcode used whatever libLTO.dylib sat in
+<prefix>/lib (Procursus's llvm-dev 16 puts LLVM 16's there), which can't read objects
+from a newer clang.
+
+Fix: after LIBLTO_PATH, try "@rpath/libLTO.dylib", which is what ld64 already loads, so a
+build can point both at its own LLVM with one run path (our recipe: the toolchain's LLVM
+21 in lib/swift-<version>/lib). The old fallbacks stay.
+
+Expires: never upstream.
+--- a/libstuff/llvm.c	2024-07-01 14:00:26.000000000 +0200
++++ b/libstuff/llvm.c	2026-12-21 18:51:12.840006139 +0100
+@@ -91,6 +91,14 @@
+ 	}
+ 
+ 	/*
++	 * Next, @rpath/libLTO.dylib, which is what ld64 loads: a build can
++	 * give the tools a run path to its LLVM instead of relying on
++	 * whichever libLTO.dylib sits in ../lib.
++	 */
++	if (llvm_handle == NULL)
++	    llvm_handle = dlopen("@rpath/" LIB_LLVM, RTLD_NOW);
++
++	/*
+ 	 * Next, try to load libLTO.dylib from a location relative to the
+ 	 * currently running tool. In a sensible install, this the version of
+ 	 * libLTO.dylib that this tool is most compatible with.

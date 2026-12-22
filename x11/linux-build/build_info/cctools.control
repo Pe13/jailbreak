@@ -1,0 +1,10 @@
+Package: odcctools
+Version: @DEB_CCTOOLS_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Depends: libuuid16, libxar1 (>= 1.8.0.487.100.1-1+ios1), libtapi (>= 1500.0.12.3+ios1), libllvm21 (>= 21.1.6+ios4), ldid
+Conflicts: llvm (<= 16.0.0~5.9.2~RELEASE)
+Section: Development
+Priority: optional
+Description: linker and assembler for the iPhone
+Homepage: https://github.com/tpoechtrager/cctools-port

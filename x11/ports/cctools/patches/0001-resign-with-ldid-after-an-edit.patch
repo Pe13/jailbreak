@@ -1,0 +1,174 @@
+Re-sign with ldid after an edit (install_name_tool, strip, nmedit, vtool)
+
+Symptom: on the iPad, a library whose install name or rpath CMake's install step had
+changed with install_name_tool was killed at load: SIGKILL, CODESIGNING, "Invalid Page"
+(ipad-toolchain-issues T3, ROOT's dependencies). install_name_tool only warned
+"changes being made to the file will invalidate the code signature".
+
+Cause: Apple's tools re-sign a file only when its signature is linker-signed (ld64's ad hoc
+signature); any other signature gets that warning. On a jailbreak every binary is signed
+by ldid, often with entitlements, so every edit leaves a broken signature.
+
+Fix: where the tools would warn, they ask for a re-sign instead, and the file they wrote
+is re-signed with "ldid -s" (keeps its entitlements; ldid from PATH, so rootful, rootless
+and roothide all work). The warning is printed only if ldid can't be run or fails;
+CCTOOLS_NO_LDID_RESIGN in the environment turns this off. writeout() covers
+install_name_tool, strip and nmedit; vtool writes its own file and calls the same helper.
+The output is a new file (writeout unlinks first, vtool renames a temporary), so the
+kernel has no cached signature for it. bitcode_strip is left as it is.
+
+Expires: never upstream; drop if Procursus's cctools learns to re-sign with ldid.
+--- a/include/stuff/resign_ldid.h	1970-01-01 01:00:00.000000000 +0100
++++ b/include/stuff/resign_ldid.h	1970-01-01 01:00:00.000000000 +0100
+@@ -0,0 +1,17 @@
++#ifndef _STUFF_RESIGN_LDID_H_
++#define _STUFF_RESIGN_LDID_H_
++/*
++ * Re-signing with ldid after an edit (Xios). Apple's tools re-sign only a
++ * linker-signed file and warn about any other signature; on a jailbroken
++ * device every binary is signed by ldid, often with entitlements, and an
++ * edited file then dies at load (SIGKILL, CODESIGNING, "Invalid Page").
++ *
++ * resign_ldid_request() is called where a tool would warn that its change
++ * invalidates the code signature. writeout() then runs "ldid -s" (re-sign,
++ * keeping the entitlements) on the file it wrote, and prints that warning
++ * only if ldid can't be run or fails. CCTOOLS_NO_LDID_RESIGN in the
++ * environment turns it off (the warning comes back).
++ */
++int resign_ldid_request(void);
++void resign_ldid_run(const char *path);
++#endif /* _STUFF_RESIGN_LDID_H_ */
+--- a/libstuff/resign_ldid.c	1970-01-01 01:00:00.000000000 +0100
++++ b/libstuff/resign_ldid.c	1970-01-01 01:00:00.000000000 +0100
+@@ -0,0 +1,40 @@
++/* Re-signing with ldid after an edit (Xios); see stuff/resign_ldid.h. */
++#include <errno.h>
++#include <spawn.h>
++#include <stdlib.h>
++#include <sys/wait.h>
++#include "stuff/errors.h"
++#include "stuff/resign_ldid.h"
++
++extern char **environ;
++
++static int resign_requested;
++
++int resign_ldid_request(void)
++{
++	if (getenv("CCTOOLS_NO_LDID_RESIGN") != NULL)
++	    return 0;
++	resign_requested = 1;
++	return 1;
++}
++
++void resign_ldid_run(const char *path)
++{
++	char *argv[] = { "ldid", "-s", (char *)path, NULL };
++	pid_t pid;
++	int status = -1;
++
++	if (!resign_requested || path == NULL)
++	    return;
++	resign_requested = 0;
++
++	/* ldid from PATH, so rootful, rootless and roothide installs all find it */
++	if (posix_spawnp(&pid, "ldid", NULL, NULL, argv, environ) == 0) {
++	    while (waitpid(pid, &status, 0) == -1 && errno == EINTR)
++		;
++	    if (WIFEXITED(status) && WEXITSTATUS(status) == 0)
++		return;
++	}
++	warning("changes being made to the file will invalidate the code "
++		"signature in: %s (ldid -s failed or was not found)", path);
++}
+--- a/libstuff/meson.build	2024-07-01 14:00:26.000000000 +0200
++++ b/libstuff/meson.build	2026-12-21 18:50:38.394354779 +0100
+@@ -5,6 +5,6 @@
+   'best_arch.c', 'unix_standard_mode.c', 'dylib_roots.c', 'args.c', 'llvm.c', 'diagnostics.c',
+   'macosx_deployment_target.c', 'code_directory.c', 'writeout.c', 'bytesex.c', 'version_number.c',
+   'SymLoc.c', 'ofile_get_word.c', 'execute.c', 'get_arch_from_host.c', 'depinfo.c', 'ofile_error.c',
+-  'write64.c', 'reloc.c')
++  'write64.c', 'reloc.c', 'resign_ldid.c')
+ 
+ otool_classic_srcs = files('ofile.c')
+--- a/libstuff/writeout.c	2024-07-01 14:00:26.000000000 +0200
++++ b/libstuff/writeout.c	2026-12-21 18:50:38.394825997 +0100
+@@ -38,6 +38,7 @@
+ #include "stuff/lto.h"
+ #endif /* LTO_SUPPORT */
+ #include "stuff/write64.h"
++#include "stuff/resign_ldid.h"
+ 
+ #ifdef CODEDIRECTORY_SUPPORT
+ #include "code_directory.h"
+@@ -295,6 +296,7 @@
+ 	    system_fatal("can't close output file: %s", output);
+ 	    goto cleanup;
+ 	}
++	resign_ldid_run(output);
+ 	if(seen_archive == TRUE){
+ #ifndef __OPENSTEP__
+ 	    /*
+--- a/misc/install_name_tool.c	2024-07-01 14:00:26.000000000 +0200
++++ b/misc/install_name_tool.c	2026-12-21 18:50:44.838231700 +0100
+@@ -31,6 +31,7 @@
+ #include "stuff/rnd.h"
+ #include "stuff/allocate.h"
+ #include "stuff/write64.h"
++#include "stuff/resign_ldid.h"
+ #include "stuff/diagnostics.h"
+ 
+ /* used by error routines as the name of the program */
+@@ -344,6 +345,7 @@
+ 		    }
+ 		    else
+ #endif /* CODEDIRECTORY_SUPPORT */
++		    if (!resign_ldid_request())
+ 			warning_arch(&archs[i], NULL,
+ 				     "changes being made to the file will "
+ 				     "invalidate the code signature in: ");
+--- a/misc/strip.c	2024-07-01 14:00:26.000000000 +0200
++++ b/misc/strip.c	2026-12-21 18:50:44.838464159 +0100
+@@ -47,6 +47,7 @@
+ #include "stuff/unix_standard_mode.h"
+ #include "stuff/execute.h"
+ #include "stuff/write64.h"
++#include "stuff/resign_ldid.h"
+ #include "stuff/diagnostics.h"
+ #ifdef TRIE_SUPPORT
+ #if __has_include(<mach-o/prune_trie.h>)
+@@ -2766,6 +2767,7 @@
+ 	    }
+ 	    else
+ #endif /* CODEDIRECTORY_SUPPORT */
++	    if (!resign_ldid_request())
+ #ifndef NMEDIT
+ 		if (!no_code_signature_warning)
+ #endif /* !(NMEDIT) */
+--- a/misc/vtool.c	2024-07-01 14:00:26.000000000 +0200
++++ b/misc/vtool.c	2026-12-21 18:51:01.913304086 +0100
+@@ -26,6 +26,7 @@
+ #ifdef CODEDIRECTORY_SUPPORT
+ #include "code_directory.h"
+ #endif /* CODEDIRECTORY_SUPPORT */
++#include "resign_ldid.h"
+ 
+ #ifndef PLATFORM_DRIVERKIT
+ #define PLATFORM_DRIVERKIT 10
+@@ -2039,6 +2040,7 @@
+ 		}
+ 		else
+ #endif /* CODEDIRECTORY_SUPPORT */
++		if (!resign_ldid_request())
+ 		    warn = true;
+ 	    }
+ 	}
+@@ -2199,6 +2201,8 @@
+     if (res) {
+ 	unlink(tmppath);
+     }
++    else
++	resign_ldid_run(path);
+     
+     free(tmppath);
+     
