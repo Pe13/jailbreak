@@ -728,6 +728,16 @@ static void test_socket(const char *dir)
             CHECK(fd_nonblock(fd) == !!(flags & SOCK_NONBLOCK), "socket flags %#x", flags);
             close(fd);
         }
+
+        /* Through a function pointer, as wayland's wl_socket: still the library's socket(). */
+        int (*socket_fn)(int, int, int) = socket;
+        fd = socket_fn(AF_UNIX, SOCK_STREAM | flags, 0);
+        CHECK(fd >= 0, "socket by pointer flags %#x errno %d", flags, errno);
+        if (fd >= 0) {
+            CHECK(fd_cloexec(fd) == !!(flags & SOCK_CLOEXEC), "socket by pointer flags %#x", flags);
+            CHECK(fd_nonblock(fd) == !!(flags & SOCK_NONBLOCK), "socket by pointer flags %#x", flags);
+            close(fd);
+        }
     }
 
     /* accept4 on a non-blocking listener: the accepted socket gets exactly the flags asked

@@ -20,7 +20,7 @@ endif
 # clang-21's SDK header wrappers use xios-popen.h from it).
 
 SUBPROJECTS         += xios-compat
-XIOS_COMPAT_VERSION := 2.1.0
+XIOS_COMPAT_VERSION := 2.1.1
 DEB_XIOS_COMPAT_V   ?= $(XIOS_COMPAT_VERSION)-1
 XIOS_COMPAT_SRC     := $(XIOS_X11_DIR)/packages/xios-compat/include/xios-compat
 XIOS_COMPAT_INC     := $(BUILD_BASE)$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/include/xios-compat

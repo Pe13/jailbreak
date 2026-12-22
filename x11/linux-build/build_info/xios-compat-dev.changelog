@@ -1,3 +1,12 @@
+xios-compat-dev (2.1.1-1) iphoneos-arm64-rootless; urgency=medium
+
+  * xios-socket.h: socket() and accept4() are declared with an assembler label (the
+    library names) instead of being macros, so function pointers to socket() get the
+    flags and a C++ member named socket() is left alone. socketpair() stays a macro: the
+    SDK already labels it. The library itself is unchanged.
+
+ -- Xios <root@localhost>  Tue, 22 Dec 2026 00:40:00 +0100
+
 xios-compat-dev (2.1.0-1) iphoneos-arm64-rootless; urgency=medium
 
   * strchrnul (ours before iOS 18.4), memrchr and explicit_bzero (xios-string.h), getrandom

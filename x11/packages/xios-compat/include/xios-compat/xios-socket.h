@@ -3,7 +3,7 @@
  *
  * Part of xios-compat (x11/packages/xios-compat). Declarations only:
  * the functions are in libxios-compat.1.dylib, which the header links by itself (xios-compat-lib.h). It includes <sys/socket.h>, <unistd.h> and <fcntl.h> itself, before it
- * defines its macros.
+ * declares socket() and accept4() under the library's names and defines its socketpair() macro.
  *
  * iOS's libSystem has no accept4, and socket()/socketpair() reject the two type flags with
  * EPROTONOSUPPORT (probe sysapis/sys-ipc, ios-wiki processes-and-ipc.md, "Sockets"). This header
@@ -132,18 +132,24 @@ XIOS_COMPAT_API int xios_socket(int domain, int type, int protocol);
 XIOS_COMPAT_API int xios_socketpair(int domain, int type, int protocol, int sv[2]);
 XIOS_COMPAT_API int xios_accept4(int fd, struct sockaddr *addr, socklen_t *addrlen, int flags);
 
+/* socket() and accept4() are not macros: they are declared with an assembler label, so every
+ * reference to them, calls and function pointers alike (wayland: `wl_socket = socket`), binds to
+ * xios_socket/xios_accept4, and a C++ member named socket() (QSocketNotifier::socket()) is left
+ * alone. socketpair() can't be done the same way: the SDK already gives it a label
+ * (__DARWIN_ALIAS) and clang refuses a second one, so it stays a function-like macro. Not in the
+ * library's own build, where xios_socket calls the real socket(). */
+#undef socket
+#undef accept4
+int socket(int domain, int type, int protocol) __asm__("_xios_socket");
+int accept4(int fd, struct sockaddr *addr, socklen_t *addrlen, int flags) __asm__("_xios_accept4");
 #ifdef __cplusplus
 }
 #endif
 
 #endif /* XIOS_COMPAT_BUILDING */
 
-#undef socket
 #undef socketpair
-#undef accept4
-#define socket(d, t, p)         xios_socket((d), (t), (p))
 #define socketpair(d, t, p, sv) xios_socketpair((d), (t), (p), (sv))
-#define accept4                 xios_accept4
 
 #endif /* __APPLE__ && !XIOS_COMPAT_NATIVE_SOCKET */
 #endif /* XIOS_COMPAT_SOCKET_H */
