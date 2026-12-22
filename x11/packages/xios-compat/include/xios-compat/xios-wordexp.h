@@ -2,7 +2,7 @@
  * and has neither in libSystem (iOS 16.6). A real wordexp runs /bin/sh, which iOS doesn't have,
  * so this is an expander written in C that never runs a command.
  *
- * Part of xios-compat. Header only (static inline). The SDK's <wordexp.h> is included first for
+ * Part of xios-compat. The functions are in libxios-compat.1.dylib, which the header links by itself (xios-compat-lib.h). The SDK's <wordexp.h> is included first for
  * wordexp_t and the WRDE_* values, then wordexp/wordfree become macros for xios_wordexp/
  * xios_wordfree. Off on non-Apple targets and with XIOS_COMPAT_NATIVE_WORDEXP.
  *
@@ -52,6 +52,11 @@ struct xios_wexp {
     int meta;                      /* an unquoted * ? [ is in it */
     int flags;
 };
+
+#include "xios-compat-lib.h"
+
+#ifdef XIOS_COMPAT_BUILDING
+/* ---- the library (libxios-compat.dylib) ---- */
 
 static inline int xios_wexp_putc(struct xios_wexp_str *s, char c)
 {
@@ -312,7 +317,7 @@ static inline int xios_wexp_run(struct xios_wexp *st, const char *s)
     return xios_wexp_finish(st);
 }
 
-static inline void xios_wordfree(wordexp_t *we)
+XIOS_COMPAT_API void xios_wordfree(wordexp_t *we)
 {
     if (we == NULL || we->we_wordv == NULL)
         return;
@@ -323,7 +328,7 @@ static inline void xios_wordfree(wordexp_t *we)
     we->we_wordc = 0;
 }
 
-static inline int xios_wordexp(const char *words, wordexp_t *we, int flags)
+XIOS_COMPAT_API int xios_wordexp(const char *words, wordexp_t *we, int flags)
 {
     struct xios_wexp st;
     memset(&st, 0, sizeof(st));
@@ -367,6 +372,19 @@ static inline int xios_wordexp(const char *words, wordexp_t *we, int flags)
     free(st.pat.p);
     return rc;
 }
+
+#else /* the declarations a program sees; the functions are in libxios-compat */
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+XIOS_COMPAT_API void xios_wordfree(wordexp_t *we);
+XIOS_COMPAT_API int xios_wordexp(const char *words, wordexp_t *we, int flags);
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* XIOS_COMPAT_BUILDING */
 
 #ifdef __cplusplus
 }

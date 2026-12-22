@@ -1,6 +1,6 @@
 /* xios-timers.h: POSIX interval-timer types and timer_create() for iOS.
  *
- * Part of xios-compat. Header only (static inline).
+ * Part of xios-compat. The functions are in libxios-compat.1.dylib, which the header links by itself (xios-compat-lib.h).
  *
  * What iOS lacks: <time.h> has no struct itimerspec, no timer_t and no TIMER_ABSTIME, and
  * libSystem has no timer_create/timer_settime/timer_gettime/timer_delete/timer_getoverrun
@@ -68,6 +68,11 @@ struct xios_timer {
     int delete_in_callback;
 };
 typedef struct xios_timer *xios_timer_t;
+
+#include "xios-compat-lib.h"
+
+#ifdef XIOS_COMPAT_BUILDING
+/* ---- the library (libxios-compat.dylib) ---- */
 
 static inline uint64_t xios_timer_ts_ns(const struct timespec *ts)
 {
@@ -144,7 +149,7 @@ static inline void *xios_timer_thread(void *arg)
     return NULL;
 }
 
-static inline int xios_timer_create(clockid_t clock, struct sigevent *ev, xios_timer_t *out)
+XIOS_COMPAT_API int xios_timer_create(clockid_t clock, struct sigevent *ev, xios_timer_t *out)
 {
     if (clock != CLOCK_REALTIME && clock != CLOCK_MONOTONIC) {
         errno = EINVAL;
@@ -213,7 +218,7 @@ static inline int xios_timer_valid_ts(const struct timespec *ts)
     return ts->tv_sec >= 0 && ts->tv_nsec >= 0 && ts->tv_nsec < 1000000000L;
 }
 
-static inline int xios_timer_settime(xios_timer_t t, int flags, const struct itimerspec *nv,
+XIOS_COMPAT_API int xios_timer_settime(xios_timer_t t, int flags, const struct itimerspec *nv,
                                      struct itimerspec *ov)
 {
     if (t == NULL || nv == NULL || !xios_timer_valid_ts(&nv->it_value) ||
@@ -244,7 +249,7 @@ static inline int xios_timer_settime(xios_timer_t t, int flags, const struct iti
     return 0;
 }
 
-static inline int xios_timer_gettime(xios_timer_t t, struct itimerspec *cur)
+XIOS_COMPAT_API int xios_timer_gettime(xios_timer_t t, struct itimerspec *cur)
 {
     if (t == NULL || cur == NULL) {
         errno = EINVAL;
@@ -256,7 +261,7 @@ static inline int xios_timer_gettime(xios_timer_t t, struct itimerspec *cur)
     return 0;
 }
 
-static inline int xios_timer_getoverrun(xios_timer_t t)
+XIOS_COMPAT_API int xios_timer_getoverrun(xios_timer_t t)
 {
     if (t == NULL) {
         errno = EINVAL;
@@ -265,7 +270,7 @@ static inline int xios_timer_getoverrun(xios_timer_t t)
     return 0;
 }
 
-static inline int xios_timer_delete(xios_timer_t t)
+XIOS_COMPAT_API int xios_timer_delete(xios_timer_t t)
 {
     if (t == NULL) {
         errno = EINVAL;
@@ -287,6 +292,23 @@ static inline int xios_timer_delete(xios_timer_t t)
     xios_timer_free(t);
     return 0;
 }
+
+#else /* the declarations a program sees; the functions are in libxios-compat */
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+XIOS_COMPAT_API int xios_timer_create(clockid_t clock, struct sigevent *ev, xios_timer_t *out);
+XIOS_COMPAT_API int xios_timer_settime(xios_timer_t t, int flags, const struct itimerspec *nv,
+                                     struct itimerspec *ov);
+XIOS_COMPAT_API int xios_timer_gettime(xios_timer_t t, struct itimerspec *cur);
+XIOS_COMPAT_API int xios_timer_getoverrun(xios_timer_t t);
+XIOS_COMPAT_API int xios_timer_delete(xios_timer_t t);
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* XIOS_COMPAT_BUILDING */
 
 #ifdef __cplusplus
 }

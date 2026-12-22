@@ -1,8 +1,8 @@
 /* xios-socket.h: Linux socket flags for iOS: SOCK_CLOEXEC and SOCK_NONBLOCK in the type of
  * socket()/socketpair(), and accept4().
  *
- * Part of xios-compat (x11/packages/xios-compat). Header only: every function is static inline,
- * so nothing is linked. It includes <sys/socket.h>, <unistd.h> and <fcntl.h> itself, before it
+ * Part of xios-compat (x11/packages/xios-compat). Declarations only:
+ * the functions are in libxios-compat.1.dylib, which the header links by itself (xios-compat-lib.h). It includes <sys/socket.h>, <unistd.h> and <fcntl.h> itself, before it
  * defines its macros.
  *
  * iOS's libSystem has no accept4, and socket()/socketpair() reject the two type flags with
@@ -41,6 +41,11 @@
 #define SOCK_CLOEXEC  0x80000   /* Linux's values: not real Darwin type bits */
 #define SOCK_NONBLOCK 0x800
 
+#include "xios-compat-lib.h"
+
+#ifdef XIOS_COMPAT_BUILDING
+/* ---- the library (libxios-compat.dylib) ---- */
+
 static inline int xios_compat_socket_set_flags(int fd, int flags)
 {
     if (flags & SOCK_CLOEXEC) {
@@ -63,7 +68,7 @@ static inline void xios_compat_socket_close_keep_errno(int fd)
     errno = saved;
 }
 
-static inline int xios_socket(int domain, int type, int protocol)
+XIOS_COMPAT_API int xios_socket(int domain, int type, int protocol)
 {
     int flags = type & (SOCK_CLOEXEC | SOCK_NONBLOCK);
     int fd = socket(domain, type & ~(SOCK_CLOEXEC | SOCK_NONBLOCK), protocol);
@@ -76,7 +81,7 @@ static inline int xios_socket(int domain, int type, int protocol)
     return fd;
 }
 
-static inline int xios_socketpair(int domain, int type, int protocol, int sv[2])
+XIOS_COMPAT_API int xios_socketpair(int domain, int type, int protocol, int sv[2])
 {
     int flags = type & (SOCK_CLOEXEC | SOCK_NONBLOCK);
     int pair[2];
@@ -96,7 +101,7 @@ static inline int xios_socketpair(int domain, int type, int protocol, int sv[2])
     return 0;
 }
 
-static inline int xios_accept4(int fd, struct sockaddr *addr, socklen_t *addrlen, int flags)
+XIOS_COMPAT_API int xios_accept4(int fd, struct sockaddr *addr, socklen_t *addrlen, int flags)
 {
     if ((flags & ~(SOCK_CLOEXEC | SOCK_NONBLOCK)) != 0) {
         errno = EINVAL;
@@ -117,6 +122,21 @@ static inline int xios_accept4(int fd, struct sockaddr *addr, socklen_t *addrlen
     }
     return nfd;
 }
+
+#else /* the declarations a program sees; the functions are in libxios-compat */
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+XIOS_COMPAT_API int xios_socket(int domain, int type, int protocol);
+XIOS_COMPAT_API int xios_socketpair(int domain, int type, int protocol, int sv[2]);
+XIOS_COMPAT_API int xios_accept4(int fd, struct sockaddr *addr, socklen_t *addrlen, int flags);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* XIOS_COMPAT_BUILDING */
 
 #undef socket
 #undef socketpair

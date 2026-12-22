@@ -5,13 +5,17 @@ Maintainer: @DEB_MAINTAINER@
 Section: Development
 Priority: optional
 Multi-Arch: foreign
-Description: Header-only shims for functions iOS libSystem lacks
- C headers that supply, as static inline code over what iOS does have, the
- functions Linux software expects and iOS 16 lacks at run time: pipe2,
- reallocarray, C11 threads (thrd_*, mtx_*, cnd_*, call_once, tss_*), C11
- uchar (mbrtoc16, c16rtomb, mbrtoc32, c32rtomb), POSIX timers (struct
- itimerspec, timer_create and friends), wordexp without a shell, and unnamed
- semaphores (sem_init). Nothing is linked. Include <xios-compat/xios-compat.h>
- or a single header; add -I.../include/xios-compat/std to make an unchanged
- #include <threads.h> or <uchar.h> work. Each header switches itself off on
- other platforms. The Xios ports are built against the same headers.
+Depends: libxios-compat1 (= @DEB_XIOS_COMPAT_V@)
+Description: Headers for libxios-compat, functions iOS libSystem lacks
+ C headers for libxios-compat1: pipe2, reallocarray, strchrnul, memrchr,
+ explicit_bzero, getrandom, ppoll, endian.h and byteswap.h macros, C11 threads (thrd_*,
+ mtx_*, cnd_*, call_once, tss_*), C11 uchar (mbrtoc16, c16rtomb, mbrtoc32,
+ c32rtomb), POSIX timers (struct itimerspec, timer_create and friends),
+ wordexp without a shell, unnamed semaphores (sem_init), SOCK_CLOEXEC and
+ accept4, memfd_create, and popen through the jailbreak's shell. They map the
+ standard names to the library and link it by themselves, only into programs
+ that use it: no -l flag. Include <xios-compat/xios-compat.h> or a single
+ header; add -I.../include/xios-compat/std to make an unchanged #include
+ <threads.h> or <uchar.h> work. Each header switches itself off on other
+ platforms. clang-21's SDK header wrappers include xios-popen.h from
+ <stdio.h>, so popen works in every program built on the device.

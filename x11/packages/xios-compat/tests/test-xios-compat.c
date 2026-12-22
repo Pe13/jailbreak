@@ -11,6 +11,15 @@
 #include <xios-compat/xios-socket.h>
 #include <xios-compat/xios-memfd.h>
 #include <xios-compat/xios-popen.h>
+#ifdef __APPLE__
+#include <xios-compat/std/endian.h>
+#include <xios-compat/std/byteswap.h>
+#else
+#include <endian.h>
+#include <byteswap.h>
+#include <sys/random.h>
+#endif
+#include <poll.h>
 
 #include <fcntl.h>
 #include <limits.h>
@@ -832,20 +841,17 @@ static void test_popen(const char *dir)
 
     /* A later command must not hold an earlier one's pipe open: cat would never see EOF. */
     fp = popen("cat >/dev/null", "w");
-    fp2 = popen("sleep 20", "r");
+    fp2 = popen("echo $$; exec sleep 20", "r");
     double t0 = now_ms();
     CHECK(pclose(fp) == 0, "errno %d", errno);
     CHECK(now_ms() - t0 < 5000, "the second command kept the first pipe open");
-#ifdef __APPLE__
-    for (struct xios_popen_entry *e = xios_popen_list; e; e = e->next)
-        if (e->fp == fp2)
-            kill(e->pid, SIGTERM);
+    /* The child reports its pid (exec keeps it), so this works with any popen. */
+    long child = 0;
+    CHECK(fp2 && fscanf(fp2, "%ld", &child) == 1 && child > 0, "no pid");
+    if (child > 0)
+        kill((pid_t)child, SIGTERM);
     st = pclose(fp2);
     CHECK(WIFSIGNALED(st) && WTERMSIG(st) == SIGTERM, "status %x", st);
-    CHECK(xios_popen_list == NULL, "list not empty");
-#else
-    (void)fp2; /* glibc: no way to reach its pid; it ends by itself */
-#endif
 
     fp = popen("no-such-command-xc 2>/dev/null", "r");
     st = pclose(fp);
@@ -876,6 +882,79 @@ static void test_popen(const char *dir)
     close(in);
     close(out);
     CHECK(ok && strcmp(buf, "low\n") == 0 && st == 0, "got '%s' status %x", buf, st);
+}
+
+static void test_string(void)
+{
+    static const char s[] = "a:b:c";
+    CHECK(strchrnul(s, ':') == s + 1, "first");
+    CHECK(strchrnul(s, 'x') == s + 5, "missing -> NUL");
+    CHECK(strchrnul(s, '\0') == s + 5, "NUL");
+    CHECK(*strchrnul("", 'a') == '\0', "empty");
+    CHECK(memrchr(s, ':', 5) == s + 3, "last");
+    CHECK(memrchr(s, ':', 2) == s + 1, "within n");
+    CHECK(memrchr(s, 'x', 5) == NULL, "missing");
+    CHECK(memrchr(s, 'a', 0) == NULL, "n 0");
+    CHECK(memrchr(s, 'a', 5) == s, "at start");
+    CHECK(memrchr("\xff\x01", 0xff, 2) != NULL, "high byte");
+    char secret[16];
+    memset(secret, 'x', sizeof secret);
+    explicit_bzero(secret, sizeof secret);
+    int zero = 1;
+    for (size_t i = 0; i < sizeof secret; i++)
+        zero &= secret[i] == 0;
+    CHECK(zero, "not cleared");
+    explicit_bzero(secret, 0);
+}
+
+static void test_random(void)
+{
+    unsigned char a[64], b[64], big[4096];
+    memset(a, 0, sizeof a);
+    memset(b, 0, sizeof b);
+    CHECK(getrandom(a, sizeof a, 0) == (ssize_t)sizeof a, "full read");
+    CHECK(getrandom(b, sizeof b, GRND_NONBLOCK) == (ssize_t)sizeof b, "nonblock");
+    CHECK(memcmp(a, b, sizeof a) != 0, "two reads equal");
+    CHECK(getrandom(a, 0, 0) == 0, "zero length");
+    CHECK(getrandom(big, sizeof big, 0) == (ssize_t)sizeof big, "4096 bytes");
+    errno = 0;
+    CHECK(getrandom(a, 1, 0x100) == -1 && errno == EINVAL, "bad flag errno %d", errno);
+}
+
+static void test_poll(void)
+{
+    int p[2];
+    CHECK(pipe(p) == 0, "pipe");
+    struct pollfd f = { .fd = p[0], .events = POLLIN };
+    struct timespec ts = { 0, 30 * 1000000L };
+    double t0 = now_ms();
+    CHECK(ppoll(&f, 1, &ts, NULL) == 0, "timeout");
+    CHECK(now_ms() - t0 >= 29, "returned early: %.1f ms", now_ms() - t0);
+    CHECK(write(p[1], "x", 1) == 1, "write");
+    CHECK(ppoll(&f, 1, NULL, NULL) == 1 && (f.revents & POLLIN), "ready, no timeout");
+    struct timespec zero = { 0, 0 };
+    sigset_t block, before, after;
+    sigemptyset(&block);
+    sigaddset(&block, SIGUSR2);
+    pthread_sigmask(SIG_SETMASK, NULL, &before);
+    CHECK(ppoll(&f, 1, &zero, &block) == 1, "with a mask");
+    pthread_sigmask(SIG_SETMASK, NULL, &after);
+    CHECK(sigismember(&after, SIGUSR2) == sigismember(&before, SIGUSR2), "mask not restored");
+    struct timespec bad = { 0, 1000000000L };
+    errno = 0;
+    CHECK(ppoll(&f, 1, &bad, NULL) == -1 && errno == EINVAL, "bad timeout errno %d", errno);
+    close(p[0]);
+    close(p[1]);
+}
+
+static void test_endian(void)
+{
+    CHECK(__BYTE_ORDER == __LITTLE_ENDIAN && BYTE_ORDER == LITTLE_ENDIAN, "byte order");
+    CHECK(htobe16(0x1234) == 0x3412 && be16toh(0x3412) == 0x1234, "16 be");
+    CHECK(htole32(0x12345678u) == 0x12345678u && le32toh(0x12345678u) == 0x12345678u, "32 le");
+    CHECK(htobe64(0x0102030405060708ull) == 0x0807060504030201ull, "64 be");
+    CHECK(bswap_16(0xabcd) == 0xcdab && bswap_32(0x11223344u) == 0x44332211u, "bswap 16 32");
+    CHECK(bswap_64(0x0102030405060708ull) == 0x0807060504030201ull, "bswap 64");
 }
 
 int main(int argc, char **argv)
@@ -909,6 +988,10 @@ int main(int argc, char **argv)
     test_socket(tmpdir);
     test_memfd();
     test_popen(tmpdir);
+    test_string();
+    test_random();
+    test_poll();
+    test_endian();
     rmdir(tmpdir);
 
     printf("%s: %d checks, %d failed (%s)\n", argv[0], checks, failures,

@@ -1,7 +1,7 @@
 /* xios-pipe2.h: pipe2() for iOS, whose libSystem has no pipe2 before iOS 27.
  *
- * Part of xios-compat (x11/packages/xios-compat). Header only: every function is static inline,
- * so nothing is linked. Include it, or force-include it with -include, after nothing in
+ * Part of xios-compat (x11/packages/xios-compat). Declarations only:
+ * the functions are in libxios-compat.1.dylib, which the header links by itself (xios-compat-lib.h). Include it, or force-include it with -include, after nothing in
  * particular: it includes <unistd.h> and <fcntl.h> itself, before it defines its macro.
  *
  * Turns itself off (uses the real pipe2) when:
@@ -32,6 +32,11 @@
 
 #if defined(__APPLE__) && !defined(XIOS_COMPAT_NATIVE_PIPE2)
 
+#include "xios-compat-lib.h"
+
+#ifdef XIOS_COMPAT_BUILDING
+/* ---- the library (libxios-compat.dylib) ---- */
+
 static inline int xios_compat_fd_add_flags(int fd, int cloexec, int nonblock)
 {
     if (cloexec) {
@@ -47,7 +52,7 @@ static inline int xios_compat_fd_add_flags(int fd, int cloexec, int nonblock)
     return 0;
 }
 
-static inline int xios_pipe2(int fds[2], int flags)
+XIOS_COMPAT_API int xios_pipe2(int fds[2], int flags)
 {
     int pair[2];
     if ((flags & ~(O_CLOEXEC | O_NONBLOCK)) != 0) {
@@ -69,6 +74,18 @@ static inline int xios_pipe2(int fds[2], int flags)
     fds[1] = pair[1];
     return 0;
 }
+
+#else /* the declarations a program sees; the functions are in libxios-compat */
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+XIOS_COMPAT_API int xios_pipe2(int fds[2], int flags);
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* XIOS_COMPAT_BUILDING */
 
 #undef pipe2
 #define pipe2 xios_pipe2

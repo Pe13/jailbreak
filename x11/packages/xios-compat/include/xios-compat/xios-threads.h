@@ -1,7 +1,7 @@
 /* xios-threads.h: C11 <threads.h> for iOS, whose SDKs (16.5 and 27.2) have no <threads.h> and
  * whose libSystem exports none of thrd_*, mtx_*, cnd_*, call_once or tss_* (iOS 16.6).
  *
- * Part of xios-compat. Header only: every function is static inline over pthreads.
+ * Part of xios-compat. Over pthreads; the functions are in libxios-compat.1.dylib, which the header links by itself (xios-compat-lib.h).
  * Use it as `#include <xios-compat/xios-threads.h>`, or put .../include/xios-compat/std on the
  * include path so that an unpatched `#include <threads.h>` lands here.
  *
@@ -66,6 +66,11 @@ typedef pthread_once_t xios_once_flag;
 #define XIOS_ONCE_FLAG_INIT PTHREAD_ONCE_INIT
 #define XIOS_TSS_DTOR_ITERATIONS PTHREAD_DESTRUCTOR_ITERATIONS
 
+#include "xios-compat-lib.h"
+
+#ifdef XIOS_COMPAT_BUILDING
+/* ---- the library (libxios-compat.dylib) ---- */
+
 static inline int xios_threads_err(int e)
 {
     switch (e) {
@@ -91,7 +96,7 @@ static inline void *xios_thrd_trampoline(void *p)
     return (void *)(intptr_t)box.func(box.arg);
 }
 
-static inline int xios_thrd_create(xios_thrd_t *thr, xios_thrd_start_t func, void *arg)
+XIOS_COMPAT_API int xios_thrd_create(xios_thrd_t *thr, xios_thrd_start_t func, void *arg)
 {
     struct xios_thrd_start_box *box =
         (struct xios_thrd_start_box *)malloc(sizeof(struct xios_thrd_start_box));
@@ -107,14 +112,14 @@ static inline int xios_thrd_create(xios_thrd_t *thr, xios_thrd_start_t func, voi
     return xios_thrd_success;
 }
 
-static inline xios_thrd_t xios_thrd_current(void) { return pthread_self(); }
-static inline int xios_thrd_equal(xios_thrd_t a, xios_thrd_t b) { return pthread_equal(a, b); }
-static inline int xios_thrd_detach(xios_thrd_t t)
+XIOS_COMPAT_API xios_thrd_t xios_thrd_current(void) { return pthread_self(); }
+XIOS_COMPAT_API int xios_thrd_equal(xios_thrd_t a, xios_thrd_t b) { return pthread_equal(a, b); }
+XIOS_COMPAT_API int xios_thrd_detach(xios_thrd_t t)
 {
     return pthread_detach(t) == 0 ? xios_thrd_success : xios_thrd_error;
 }
 
-static inline int xios_thrd_join(xios_thrd_t t, int *res)
+XIOS_COMPAT_API int xios_thrd_join(xios_thrd_t t, int *res)
 {
     void *ret = NULL;
     if (pthread_join(t, &ret) != 0)
@@ -129,25 +134,25 @@ static inline int xios_thrd_join(xios_thrd_t t, int *res)
 #elif defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
 _Noreturn
 #endif
-static inline void xios_thrd_exit(int res)
+XIOS_COMPAT_API void xios_thrd_exit(int res)
 {
     pthread_exit((void *)(intptr_t)res);
 }
 
 /* 0 when the time elapsed, -1 when a signal interrupted it (remaining filled in), another
  * negative value on error: C11 7.26.5.7. */
-static inline int xios_thrd_sleep(const struct timespec *duration, struct timespec *remaining)
+XIOS_COMPAT_API int xios_thrd_sleep(const struct timespec *duration, struct timespec *remaining)
 {
     if (nanosleep(duration, remaining) == 0)
         return 0;
     return errno == EINTR ? -1 : -2;
 }
 
-static inline void xios_thrd_yield(void) { sched_yield(); }
+XIOS_COMPAT_API void xios_thrd_yield(void) { sched_yield(); }
 
 /* ---- mutexes ---- */
 
-static inline int xios_mtx_init(xios_mtx_t *m, int type)
+XIOS_COMPAT_API int xios_mtx_init(xios_mtx_t *m, int type)
 {
     int kind = type & ~xios_mtx_recursive;
     if (kind != xios_mtx_plain && kind != xios_mtx_timed)
@@ -165,23 +170,23 @@ static inline int xios_mtx_init(xios_mtx_t *m, int type)
     return e == 0 ? xios_thrd_success : xios_thrd_error;
 }
 
-static inline void xios_mtx_destroy(xios_mtx_t *m) { pthread_mutex_destroy(m); }
-static inline int xios_mtx_lock(xios_mtx_t *m)
+XIOS_COMPAT_API void xios_mtx_destroy(xios_mtx_t *m) { pthread_mutex_destroy(m); }
+XIOS_COMPAT_API int xios_mtx_lock(xios_mtx_t *m)
 {
     return pthread_mutex_lock(m) == 0 ? xios_thrd_success : xios_thrd_error;
 }
-static inline int xios_mtx_unlock(xios_mtx_t *m)
+XIOS_COMPAT_API int xios_mtx_unlock(xios_mtx_t *m)
 {
     return pthread_mutex_unlock(m) == 0 ? xios_thrd_success : xios_thrd_error;
 }
 /* thrd_busy only when the mutex is held; any other failure is thrd_error. */
-static inline int xios_mtx_trylock(xios_mtx_t *m)
+XIOS_COMPAT_API int xios_mtx_trylock(xios_mtx_t *m)
 {
     int e = pthread_mutex_trylock(m);
     return e == 0 ? xios_thrd_success : e == EBUSY ? xios_thrd_busy : xios_thrd_error;
 }
 
-static inline int xios_mtx_timedlock(xios_mtx_t *m, const struct timespec *deadline)
+XIOS_COMPAT_API int xios_mtx_timedlock(xios_mtx_t *m, const struct timespec *deadline)
 {
     for (;;) {
         int e = pthread_mutex_trylock(m);
@@ -206,26 +211,26 @@ static inline int xios_mtx_timedlock(xios_mtx_t *m, const struct timespec *deadl
 
 /* ---- condition variables ---- */
 
-static inline int xios_cnd_init(xios_cnd_t *c)
+XIOS_COMPAT_API int xios_cnd_init(xios_cnd_t *c)
 {
     int e = pthread_cond_init(c, NULL);
     return e == 0 ? xios_thrd_success : e == ENOMEM ? xios_thrd_nomem : xios_thrd_error;
 }
-static inline void xios_cnd_destroy(xios_cnd_t *c) { pthread_cond_destroy(c); }
-static inline int xios_cnd_signal(xios_cnd_t *c)
+XIOS_COMPAT_API void xios_cnd_destroy(xios_cnd_t *c) { pthread_cond_destroy(c); }
+XIOS_COMPAT_API int xios_cnd_signal(xios_cnd_t *c)
 {
     return pthread_cond_signal(c) == 0 ? xios_thrd_success : xios_thrd_error;
 }
-static inline int xios_cnd_broadcast(xios_cnd_t *c)
+XIOS_COMPAT_API int xios_cnd_broadcast(xios_cnd_t *c)
 {
     return pthread_cond_broadcast(c) == 0 ? xios_thrd_success : xios_thrd_error;
 }
-static inline int xios_cnd_wait(xios_cnd_t *c, xios_mtx_t *m)
+XIOS_COMPAT_API int xios_cnd_wait(xios_cnd_t *c, xios_mtx_t *m)
 {
     return pthread_cond_wait(c, m) == 0 ? xios_thrd_success : xios_thrd_error;
 }
 /* Darwin's pthread_cond_timedwait takes a CLOCK_REALTIME deadline, which is TIME_UTC. */
-static inline int xios_cnd_timedwait(xios_cnd_t *c, xios_mtx_t *m, const struct timespec *deadline)
+XIOS_COMPAT_API int xios_cnd_timedwait(xios_cnd_t *c, xios_mtx_t *m, const struct timespec *deadline)
 {
     int e = pthread_cond_timedwait(c, m, deadline);
     return e == 0 ? xios_thrd_success : e == ETIMEDOUT ? xios_thrd_timedout : xios_thrd_error;
@@ -233,21 +238,62 @@ static inline int xios_cnd_timedwait(xios_cnd_t *c, xios_mtx_t *m, const struct 
 
 /* ---- call_once and thread-specific storage ---- */
 
-static inline void xios_call_once(xios_once_flag *flag, void (*func)(void))
+XIOS_COMPAT_API void xios_call_once(xios_once_flag *flag, void (*func)(void))
 {
     pthread_once(flag, func);
 }
 
-static inline int xios_tss_create(xios_tss_t *key, xios_tss_dtor_t dtor)
+XIOS_COMPAT_API int xios_tss_create(xios_tss_t *key, xios_tss_dtor_t dtor)
 {
     return pthread_key_create(key, dtor) == 0 ? xios_thrd_success : xios_thrd_error;
 }
-static inline void *xios_tss_get(xios_tss_t key) { return pthread_getspecific(key); }
-static inline int xios_tss_set(xios_tss_t key, void *val)
+XIOS_COMPAT_API void *xios_tss_get(xios_tss_t key) { return pthread_getspecific(key); }
+XIOS_COMPAT_API int xios_tss_set(xios_tss_t key, void *val)
 {
     return pthread_setspecific(key, val) == 0 ? xios_thrd_success : xios_thrd_error;
 }
-static inline void xios_tss_delete(xios_tss_t key) { pthread_key_delete(key); }
+XIOS_COMPAT_API void xios_tss_delete(xios_tss_t key) { pthread_key_delete(key); }
+
+#else /* the declarations a program sees; the functions are in libxios-compat */
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+XIOS_COMPAT_API int xios_thrd_create(xios_thrd_t *thr, xios_thrd_start_t func, void *arg);
+XIOS_COMPAT_API xios_thrd_t xios_thrd_current(void);
+XIOS_COMPAT_API int xios_thrd_equal(xios_thrd_t a, xios_thrd_t b);
+XIOS_COMPAT_API int xios_thrd_detach(xios_thrd_t t);
+XIOS_COMPAT_API int xios_thrd_join(xios_thrd_t t, int *res);
+#if defined(__cplusplus) && __cplusplus >= 201103L
+[[noreturn]]
+#elif defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
+_Noreturn
+#endif
+XIOS_COMPAT_API void xios_thrd_exit(int res);
+XIOS_COMPAT_API int xios_thrd_sleep(const struct timespec *duration, struct timespec *remaining);
+XIOS_COMPAT_API void xios_thrd_yield(void);
+XIOS_COMPAT_API int xios_mtx_init(xios_mtx_t *m, int type);
+XIOS_COMPAT_API void xios_mtx_destroy(xios_mtx_t *m);
+XIOS_COMPAT_API int xios_mtx_lock(xios_mtx_t *m);
+XIOS_COMPAT_API int xios_mtx_unlock(xios_mtx_t *m);
+XIOS_COMPAT_API int xios_mtx_trylock(xios_mtx_t *m);
+XIOS_COMPAT_API int xios_mtx_timedlock(xios_mtx_t *m, const struct timespec *deadline);
+XIOS_COMPAT_API int xios_cnd_init(xios_cnd_t *c);
+XIOS_COMPAT_API void xios_cnd_destroy(xios_cnd_t *c);
+XIOS_COMPAT_API int xios_cnd_signal(xios_cnd_t *c);
+XIOS_COMPAT_API int xios_cnd_broadcast(xios_cnd_t *c);
+XIOS_COMPAT_API int xios_cnd_wait(xios_cnd_t *c, xios_mtx_t *m);
+XIOS_COMPAT_API int xios_cnd_timedwait(xios_cnd_t *c, xios_mtx_t *m, const struct timespec *deadline);
+XIOS_COMPAT_API void xios_call_once(xios_once_flag *flag, void (*func)(void));
+XIOS_COMPAT_API int xios_tss_create(xios_tss_t *key, xios_tss_dtor_t dtor);
+XIOS_COMPAT_API void *xios_tss_get(xios_tss_t key);
+XIOS_COMPAT_API int xios_tss_set(xios_tss_t key, void *val);
+XIOS_COMPAT_API void xios_tss_delete(xios_tss_t key);
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* XIOS_COMPAT_BUILDING */
 
 #ifdef __cplusplus
 }

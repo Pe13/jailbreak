@@ -3,7 +3,8 @@
  * by this header, but see the warning below.
  *
  * Part of xios-compat; the shared successor of x11/linux-build/recipes/xios-semaphore.h
- * (foot, fuzzel). Header only (static inline over a pthread mutex and condition variable).
+ * (foot, fuzzel). Over a pthread mutex and condition variable;
+ * the functions are in libxios-compat.1.dylib, which the header links by itself (xios-compat-lib.h).
  * The real <semaphore.h> is read first, then sem_t and the sem_* calls below become macros for
  * the xios_ versions. Process-private only: pshared != 0 fails with ENOSYS.
  *
@@ -37,7 +38,12 @@ typedef struct {
     unsigned int value;
 } xios_sem_t;
 
-static inline int xios_sem_init(xios_sem_t *s, int pshared, unsigned int value)
+#include "xios-compat-lib.h"
+
+#ifdef XIOS_COMPAT_BUILDING
+/* ---- the library (libxios-compat.dylib) ---- */
+
+XIOS_COMPAT_API int xios_sem_init(xios_sem_t *s, int pshared, unsigned int value)
 {
     if (pshared) { errno = ENOSYS; return -1; }
     if (value > (unsigned int)SEM_VALUE_MAX) { errno = EINVAL; return -1; }
@@ -52,14 +58,14 @@ static inline int xios_sem_init(xios_sem_t *s, int pshared, unsigned int value)
     return 0;
 }
 
-static inline int xios_sem_destroy(xios_sem_t *s)
+XIOS_COMPAT_API int xios_sem_destroy(xios_sem_t *s)
 {
     pthread_cond_destroy(&s->nonzero);
     pthread_mutex_destroy(&s->lock);
     return 0;
 }
 
-static inline int xios_sem_post(xios_sem_t *s)
+XIOS_COMPAT_API int xios_sem_post(xios_sem_t *s)
 {
     pthread_mutex_lock(&s->lock);
     if (s->value >= (unsigned int)SEM_VALUE_MAX) {
@@ -74,7 +80,7 @@ static inline int xios_sem_post(xios_sem_t *s)
     return 0;
 }
 
-static inline int xios_sem_wait(xios_sem_t *s)
+XIOS_COMPAT_API int xios_sem_wait(xios_sem_t *s)
 {
     pthread_mutex_lock(&s->lock);
     while (s->value == 0)
@@ -84,7 +90,7 @@ static inline int xios_sem_wait(xios_sem_t *s)
     return 0;
 }
 
-static inline int xios_sem_trywait(xios_sem_t *s)
+XIOS_COMPAT_API int xios_sem_trywait(xios_sem_t *s)
 {
     pthread_mutex_lock(&s->lock);
     if (s->value == 0) {
@@ -98,7 +104,7 @@ static inline int xios_sem_trywait(xios_sem_t *s)
 }
 
 /* Deadline on CLOCK_REALTIME, as POSIX says. iOS has no sem_timedwait at all. */
-static inline int xios_sem_timedwait(xios_sem_t *s, const struct timespec *deadline)
+XIOS_COMPAT_API int xios_sem_timedwait(xios_sem_t *s, const struct timespec *deadline)
 {
     if (deadline->tv_nsec < 0 || deadline->tv_nsec >= 1000000000L) { errno = EINVAL; return -1; }
     pthread_mutex_lock(&s->lock);
@@ -115,13 +121,31 @@ static inline int xios_sem_timedwait(xios_sem_t *s, const struct timespec *deadl
     return 0;
 }
 
-static inline int xios_sem_getvalue(xios_sem_t *s, int *out)
+XIOS_COMPAT_API int xios_sem_getvalue(xios_sem_t *s, int *out)
 {
     pthread_mutex_lock(&s->lock);
     *out = (int)s->value;
     pthread_mutex_unlock(&s->lock);
     return 0;
 }
+
+#else /* the declarations a program sees; the functions are in libxios-compat */
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+XIOS_COMPAT_API int xios_sem_init(xios_sem_t *s, int pshared, unsigned int value);
+XIOS_COMPAT_API int xios_sem_destroy(xios_sem_t *s);
+XIOS_COMPAT_API int xios_sem_post(xios_sem_t *s);
+XIOS_COMPAT_API int xios_sem_wait(xios_sem_t *s);
+XIOS_COMPAT_API int xios_sem_trywait(xios_sem_t *s);
+XIOS_COMPAT_API int xios_sem_timedwait(xios_sem_t *s, const struct timespec *deadline);
+XIOS_COMPAT_API int xios_sem_getvalue(xios_sem_t *s, int *out);
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* XIOS_COMPAT_BUILDING */
 
 #ifdef __cplusplus
 }

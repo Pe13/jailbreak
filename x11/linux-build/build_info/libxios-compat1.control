@@ -1,0 +1,15 @@
+Package: libxios-compat1
+Version: @DEB_XIOS_COMPAT_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Section: Libraries
+Priority: optional
+Multi-Arch: same
+Description: Functions iOS libSystem lacks, for Xios packages
+ libxios-compat.1.dylib: the functions Linux software expects and iOS 16 lacks
+ at run time, over what iOS does have: pipe2, reallocarray, strchrnul,
+ memrchr, explicit_bzero, getrandom, ppoll, C11 threads and
+ uchar, POSIX timers, wordexp without a shell, unnamed semaphores, socket
+ flags and accept4, memfd_create, and popen through the jailbreak's shell
+ (libSystem's runs /bin/sh, which rootless lacks). Packages built against
+ xios-compat-dev's headers depend on it automatically.

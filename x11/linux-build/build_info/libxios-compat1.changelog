@@ -1,0 +1,14 @@
+libxios-compat1 (2.1.0-1) iphoneos-arm64-rootless; urgency=medium
+
+  * strchrnul (ours before iOS 18.4), memrchr and explicit_bzero (xios-string.h), getrandom
+    on arc4random_buf (xios-random.h), ppoll with the signal mask set around poll
+    (xios-poll.h); std/endian.h and std/byteswap.h (macros). 316 checks pass on the iPad.
+
+ -- Xios <root@localhost>  Tue, 22 Dec 2026 00:30:00 +0100
+
+libxios-compat1 (2.0.0-1) iphoneos-arm64-rootless; urgency=medium
+
+  * New package: libxios-compat.1.dylib, the functions of the xios-compat headers
+    compiled once, popen() included.
+
+ -- Xios <root@localhost>  Mon, 21 Dec 2026 23:50:00 +0100

@@ -1,7 +1,7 @@
 /* xios-memfd.h: memfd_create() for iOS, on POSIX shared memory.
  *
- * Part of xios-compat (x11/packages/xios-compat). Header only: every function is static inline,
- * so nothing is linked. It includes <sys/mman.h>, <fcntl.h> and <unistd.h> itself, before it
+ * Part of xios-compat (x11/packages/xios-compat). Declarations only:
+ * the functions are in libxios-compat.1.dylib, which the header links by itself (xios-compat-lib.h). It includes <sys/mman.h>, <fcntl.h> and <unistd.h> itself, before it
  * defines its macros.
  *
  * iOS's libSystem has no memfd_create (owner answer 5, niri-noctalia.md). The emulation creates
@@ -42,7 +42,12 @@
 #  define MFD_ALLOW_SEALING 0x0002U
 #endif
 
-static inline int xios_memfd_create(const char *name, unsigned int flags)
+#include "xios-compat-lib.h"
+
+#ifdef XIOS_COMPAT_BUILDING
+/* ---- the library (libxios-compat.dylib) ---- */
+
+XIOS_COMPAT_API int xios_memfd_create(const char *name, unsigned int flags)
 {
     (void)name;
     if ((flags & ~(MFD_CLOEXEC | MFD_ALLOW_SEALING)) != 0) {
@@ -74,6 +79,18 @@ static inline int xios_memfd_create(const char *name, unsigned int flags)
     errno = EEXIST;
     return -1;
 }
+
+#else /* the declarations a program sees; the functions are in libxios-compat */
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+XIOS_COMPAT_API int xios_memfd_create(const char *name, unsigned int flags);
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* XIOS_COMPAT_BUILDING */
 
 #undef memfd_create
 #define memfd_create xios_memfd_create

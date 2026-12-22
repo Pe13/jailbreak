@@ -4,12 +4,15 @@
  * which rootless and roothide jailbreaks don't have: it returns a stream that is at EOF, so the
  * program sees a command without output and no error. libiosexec wraps system() but not popen().
  *
- * Include it after <stdio.h> in every source that calls popen() or pclose(): a stream opened
- * here must be closed here (libSystem's pclose() returns -1 for it). Streams may cross source
- * files: the list of open streams is a weak hidden symbol, one per program or library. Not in
- * the umbrella xios-compat.h. The shell is XIOS_SHELL_PATH (xios-shell.h).
+ * The functions are in libxios-compat.1.dylib, which the header links by itself
+ * (xios-compat-lib.h), with the library's shell (XIOS_SHELL_PATH, xios-shell.h, fixed when the
+ * library is built). Procursus builds (build_base's <stdio.h>) and clang-21 on the device (its
+ * SDK header wrappers) include it from <stdio.h>, so no package includes it itself any more;
+ * doing so is harmless. One list of open streams for the whole process: a stream may be opened
+ * and closed in different libraries. pclose() of a stream not from here goes to libSystem's.
+ * Not in the umbrella xios-compat.h.
  *
- * Passes through to libc off Apple, and where the shell is plain /bin/sh (rootful).
+ * Passes through to libc off iOS, and with XIOS_COMPAT_NATIVE_POPEN.
  *
  * Differences from libSystem's: if the shell can't be started popen() returns NULL with errno
  * set; the caller's end is close-on-exec; "e" is accepted in the mode, "r+" is not (EINVAL). */
@@ -17,10 +20,19 @@
 #define XIOS_COMPAT_POPEN_H
 
 #include <stdio.h>
+
+#if defined(__APPLE__) && !defined(XIOS_COMPAT_NATIVE_POPEN)
+#include <TargetConditionals.h>
+#endif
+#if defined(__APPLE__) && TARGET_OS_IPHONE && !defined(XIOS_COMPAT_NATIVE_POPEN)
+
+#include "xios-compat-lib.h"
+
+/* Only in src/popen.c: <stdio.h> includes this header in the library's other sources too. */
+#if defined(XIOS_COMPAT_BUILDING) && defined(XIOS_COMPAT_BUILDING_POPEN)
+/* ---- the library (libxios-compat.dylib) ---- */
+
 #include "xios-shell.h"
-
-#if defined(__APPLE__) && (defined(XIOS_SHELL_PREFIX) || defined(XIOS_SHELL_PATH_JBROOT))
-
 #include <crt_externs.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -37,12 +49,10 @@ struct xios_popen_entry {
     pid_t pid;
 };
 
-#define XIOS_POPEN_SHARED __attribute__((weak, visibility("hidden")))
-XIOS_POPEN_SHARED struct xios_popen_entry *xios_popen_list = NULL;
-XIOS_POPEN_SHARED pthread_mutex_t xios_popen_lock = PTHREAD_MUTEX_INITIALIZER;
-#undef XIOS_POPEN_SHARED
+static struct xios_popen_entry *xios_popen_list = NULL;
+static pthread_mutex_t xios_popen_lock = PTHREAD_MUTEX_INITIALIZER;
 
-__attribute__((unused)) static FILE *xios_popen(const char *command, const char *mode)
+XIOS_COMPAT_API FILE *xios_popen(const char *command, const char *mode)
 {
     posix_spawn_file_actions_t actions;
     struct xios_popen_entry *entry;
@@ -121,7 +131,7 @@ fail:
     return NULL;
 }
 
-__attribute__((unused)) static int xios_pclose(FILE *fp)
+XIOS_COMPAT_API int xios_pclose(FILE *fp)
 {
     struct xios_popen_entry **link, *entry;
     pid_t pid, r;
@@ -134,10 +144,8 @@ __attribute__((unused)) static int xios_pclose(FILE *fp)
     if (entry != NULL)
         *link = entry->next;
     pthread_mutex_unlock(&xios_popen_lock);
-    if (entry == NULL) {
-        errno = EINVAL;
-        return -1;
-    }
+    if (entry == NULL)          /* not ours: libSystem's popen(), or no popen() stream (-1) */
+        return pclose(fp);
     pid = entry->pid;
     free(entry);
     fclose(fp);
@@ -147,10 +155,23 @@ __attribute__((unused)) static int xios_pclose(FILE *fp)
     return r == -1 ? -1 : status;
 }
 
+#else /* the declarations a program sees; the functions are in libxios-compat */
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+XIOS_COMPAT_API FILE *xios_popen(const char *command, const char *mode);
+XIOS_COMPAT_API int xios_pclose(FILE *fp);
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* XIOS_COMPAT_BUILDING_POPEN */
+
 #undef popen
 #undef pclose
 #define popen xios_popen
 #define pclose xios_pclose
 
-#endif /* __APPLE__ && a prefixed shell */
+#endif /* __APPLE__ && iOS */
 #endif /* XIOS_COMPAT_POPEN_H */

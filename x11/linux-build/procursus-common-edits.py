@@ -423,6 +423,53 @@ def apply_all(
         return s
     edit("Makefile", guard_setup_once)
 
+    # libxios-compat for every rootless package (x11/packages/xios-compat; owner 2026-12-21).
+    # libSystem's popen() runs /bin/sh, which rootless lacks, and returns an empty stream with no
+    # error: build_base's <stdio.h> includes xios-popen.h, which maps popen/pclose to the library
+    # and links it by itself where they are used (LC_LINKER_OPTION). Setup builds the library into
+    # build_base, so packages need no xios-compat prerequisite for that; PACK then adds
+    # libxios-compat1 to every package whose binaries link it. Opt out with MEMO_NO_IOSEXEC, as for
+    # libiosexec. Replaces 2026-12-21's static libxios-popen.a (xios-popen-link).
+    def xios_compat_link(s):
+        # the first version: an archive in LDFLAGS and in setup
+        old_ld = re.search(r"ifneq \(\$\(MEMO_PREFIX\),\)\nifeq \(,\$\(findstring roothide,\$\(MEMO_TARGET\)\)\)\n# Xios: popen\(\) through the jailbreak's shell \(xios-popen-link[^\n]*\nLDFLAGS[^\n]*\nendif\nendif\n", s)
+        if old_ld:
+            s = s.replace(old_ld.group(0), "", 1)
+        old_setup = re.search(r"ifneq \(\$\(MEMO_PREFIX\),\)\nifeq \(,\$\(findstring roothide,\$\(MEMO_TARGET\)\)\)\nifneq \(\$\(MEMO_NO_IOSEXEC\),1\)\n\t@# Xios: popen\(\) through the jailbreak's shell \(xios-popen-link.*?endif\nendif\nendif\n\n", s, re.S)
+        if old_setup:
+            s = s.replace(old_setup.group(0), "", 1)
+        if "xios-compat-link" in s:
+            return s
+        inc = "$(BUILD_BASE)$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/include"
+        end = "ifneq ($(MEMO_QUIET),1)\n\t@echo Makeflags: $(MAKEFLAGS)"
+        assert s.count(end) == 1, "end of setup body not found"
+        body = ("ifneq ($(MEMO_PREFIX),)\nifeq (,$(findstring roothide,$(MEMO_TARGET)))\nifneq ($(MEMO_NO_IOSEXEC),1)\n"
+            "\t@# Xios: libxios-compat for every package (xios-compat-link, procursus-common-edits.py)\n"
+            "\t@mkdir -p " + inc + "/xios-compat/std\n"
+            "\t@cp -f $(XIOS_COMPAT_SRC)/*.h " + inc + "/xios-compat/\n"
+            "\t@cp -f $(XIOS_COMPAT_SRC)/std/*.h " + inc + "/xios-compat/std/\n"
+            "\t@printf '%s\\n' '/* Xios (procursus-common-edits.py): popen() through the jailbreak shell (libxios-compat). */' "
+            "'#include_next <stdio.h>' '#ifndef XIOS_COMPAT_BUILDING' '#include <xios-compat/xios-popen.h>' '#endif' > " + inc + "/stdio.h\n"
+            "\t@rm -rf $(BUILD_BASE)$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/xios-compat $(BUILD_WORK)/xios-compat/setup-obj\n"
+            "\t@$(call XIOS_COMPAT_BUILD_LIB,$(BUILD_BASE)$(MEMO_PREFIX)$(MEMO_SUB_PREFIX),$(BUILD_WORK)/xios-compat/setup-obj)\n"
+            "endif\nendif\nendif\n\n")
+        s = s.replace(end, body + end, 1)
+        # PACK: Depends on libxios-compat1 where a binary links it.
+        anchor = "\tfind $(BUILD_DIST)/$(1)/$(MEMO_PREFIX)/etc -type f -printf '$(MEMO_PREFIX)/etc/%P\\n' | LC_ALL=C sort >> $(BUILD_DIST)/$(1)/DEBIAN/conffiles; \\\n"
+        assert s.count(anchor) == 1, "PACK conffiles line not found"
+        dep = ("\tif [ \"$(1)\" != libxios-compat1 ] && for f in $$(find $(BUILD_DIST)/$(1) -type f); do \\\n"
+               "\t\tcase \"$$(file -ib $$f)\" in *x-mach-binary*) $(OTOOL) -L $$f;; esac; \\\n"
+               "\tdone 2>/dev/null | grep -q '@rpath/libxios-compat\\.1\\.dylib'; then \\\n"
+               "\t\tif grep -q '^Depends:' $(BUILD_DIST)/$(1)/DEBIAN/control; then \\\n"
+               "\t\t\tsed -i 's/^Depends:/Depends: libxios-compat1 (>= $(DEB_XIOS_COMPAT_V)),/' $(BUILD_DIST)/$(1)/DEBIAN/control; \\\n"
+               "\t\telse \\\n"
+               "\t\t\techo 'Depends: libxios-compat1 (>= $(DEB_XIOS_COMPAT_V))' >> $(BUILD_DIST)/$(1)/DEBIAN/control; \\\n"
+               "\t\tfi; \\\n"
+               "\tfi; \\\n")
+        return s.replace(anchor, dep + anchor, 1)
+    edit("Makefile", xios_compat_link)
+
+
     # mesa's freedesktop archive 404s for older versions. This is a dead upstream
     # URL, not anything to do with the X server, so every build that reaches mesa
     # needs it -- gtk+3.0 pulls mesa in, and without this the tarball downloads as

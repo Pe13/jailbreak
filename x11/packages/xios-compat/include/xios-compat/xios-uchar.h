@@ -1,7 +1,7 @@
 /* xios-uchar.h: C11 <uchar.h> for iOS, whose SDKs (16.5 and 27.2) have no <uchar.h> and whose
  * libSystem exports none of mbrtoc16, c16rtomb, mbrtoc32, c32rtomb (iOS 16.6).
  *
- * Part of xios-compat. Header only (static inline). Use it as
+ * Part of xios-compat. The functions are in libxios-compat.1.dylib, which the header links by itself (xios-compat-lib.h). Use it as
  * `#include <xios-compat/xios-uchar.h>`, or put .../include/xios-compat/std on the include path
  * so that an unpatched `#include <uchar.h>` lands here. Same naming scheme and switches as
  * xios-threads.h: xios_<name> plus a macro; off on non-Apple targets and with
@@ -49,13 +49,18 @@ typedef uint_least32_t char32_t;
 struct xios_uchar_pending { uint32_t tag; uint32_t unit; };
 #define XIOS_UCHAR_TAG 0x78753136u /* "xu16": marks a pending half in the state */
 
+#include "xios-compat-lib.h"
+
+#ifdef XIOS_COMPAT_BUILDING
+/* ---- the library (libxios-compat.dylib) ---- */
+
 static inline struct xios_uchar_pending *xios_uchar_slot(mbstate_t *ps)
 {
     return (struct xios_uchar_pending *)((char *)ps + sizeof(mbstate_t) -
                                          sizeof(struct xios_uchar_pending));
 }
 
-static inline size_t xios_mbrtoc32(char32_t *pc32, const char *s, size_t n, mbstate_t *ps)
+XIOS_COMPAT_API size_t xios_mbrtoc32(char32_t *pc32, const char *s, size_t n, mbstate_t *ps)
 {
     static mbstate_t internal;
     wchar_t wc;
@@ -72,7 +77,7 @@ static inline size_t xios_mbrtoc32(char32_t *pc32, const char *s, size_t n, mbst
     return r;
 }
 
-static inline size_t xios_c32rtomb(char *s, char32_t c32, mbstate_t *ps)
+XIOS_COMPAT_API size_t xios_c32rtomb(char *s, char32_t c32, mbstate_t *ps)
 {
     static mbstate_t internal;
     char buf[MB_LEN_MAX];
@@ -90,7 +95,7 @@ static inline size_t xios_c32rtomb(char *s, char32_t c32, mbstate_t *ps)
     return wcrtomb(s, (wchar_t)c32, ps);
 }
 
-static inline size_t xios_mbrtoc16(char16_t *pc16, const char *s, size_t n, mbstate_t *ps)
+XIOS_COMPAT_API size_t xios_mbrtoc16(char16_t *pc16, const char *s, size_t n, mbstate_t *ps)
 {
     static mbstate_t internal;
     if (ps == NULL)
@@ -129,7 +134,7 @@ static inline size_t xios_mbrtoc16(char16_t *pc16, const char *s, size_t n, mbst
     return r;
 }
 
-static inline size_t xios_c16rtomb(char *s, char16_t c16, mbstate_t *ps)
+XIOS_COMPAT_API size_t xios_c16rtomb(char *s, char16_t c16, mbstate_t *ps)
 {
     static mbstate_t internal;
     char buf[MB_LEN_MAX];
@@ -161,6 +166,21 @@ static inline size_t xios_c16rtomb(char *s, char16_t c16, mbstate_t *ps)
     }
     return wcrtomb(s, (wchar_t)c, ps);
 }
+
+#else /* the declarations a program sees; the functions are in libxios-compat */
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+XIOS_COMPAT_API size_t xios_mbrtoc32(char32_t *pc32, const char *s, size_t n, mbstate_t *ps);
+XIOS_COMPAT_API size_t xios_c32rtomb(char *s, char32_t c32, mbstate_t *ps);
+XIOS_COMPAT_API size_t xios_mbrtoc16(char16_t *pc16, const char *s, size_t n, mbstate_t *ps);
+XIOS_COMPAT_API size_t xios_c16rtomb(char *s, char16_t c16, mbstate_t *ps);
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* XIOS_COMPAT_BUILDING */
 
 #ifdef __cplusplus
 }
