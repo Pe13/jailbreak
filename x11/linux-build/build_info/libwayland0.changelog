@@ -1,3 +1,10 @@
+libwayland0 (1.24.0+ios4) iphoneos-arm64-rootless; urgency=medium
+
+  * SOCK_CLOEXEC in socket() from libxios-compat 2.1.1 (wl_socket points to the library's
+    socket()), instead of defining it as 0 and setting close-on-exec afterwards.
+
+ -- Xios <root@localhost>  Tue, 22 Dec 2026 00:40:00 +0100
+
 libwayland0 (1.24.0+ios3) iphoneos-arm64-rootless; urgency=medium
 
   * ppoll and struct itimerspec come from libxios-compat instead of copies in the patches;
