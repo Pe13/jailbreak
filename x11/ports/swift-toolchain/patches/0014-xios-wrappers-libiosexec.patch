@@ -1,0 +1,105 @@
+Xios: programs built on the iPad get libiosexec, as Procursus packages do.
+
+Symptom: ROOT's Cling failed on the iPad with "'system' is unavailable: not available on
+iOS" (ipad-toolchain-issues T15); programs that did compile got libSystem's system(), which
+returns 127 (no /bin/sh), and getpwnam() reading /etc/passwd instead of /var/jb/etc/passwd.
+
+Cause: the Procursus build puts #include <libiosexec.h> at the top of its sysroot's unistd.h,
+spawn.h, pwd.h and grp.h, drops __IOS_PROHIBITED from its stdlib.h, and links -liosexec, so
+every package gets libiosexec's system, exec*, posix_spawn and getpw*/getgr*. The iPad's
+clang compiled against the plain SDK and linked no libiosexec.
+
+Fix (owner, 2026-12-21, question 7 (a)): the clang wrapper adds -isystem
+<toolchain>/share/xios/include, after the command's own -isystem paths, for clang, clang++ and
+clang-cpp. That directory (recipe companion files, swift-toolchain/sdk-include) holds small
+headers that include libiosexec.h and then #include_next the SDK's unistd.h, spawn.h, pwd.h,
+grp.h, and stdlib.h/_stdlib.h with __IOS_PROHIBITED blanked (in the 27.2 SDK system() is the
+only iOS prohibition among the headers Procursus edits). The ld wrapper links
+<prefix>/usr/lib/libiosexec.1.dylib into every non-relocatable link. XIOS_NO_IOSEXEC=1 turns
+both off, as MEMO_NO_IOSEXEC does in Procursus. Not for other targets or system roots
+(own_paths). libiosexec itself is not modified, so posix_spawn or execv of "/bin/sh" by path
+still fails as it does for Procursus packages.
+
+diff -urN a/xios/ld-wrapper.c b/xios/ld-wrapper.c
+--- a/xios/ld-wrapper.c	2026-12-21 19:12:03.176370024 +0100
++++ b/xios/ld-wrapper.c	2026-12-21 19:12:12.096554358 +0100
+@@ -8,6 +8,10 @@
+  * XIOS_SIGN_DEBUG=1 with debug.xml (general.xml plus get-task-allow). Relocatable links
+  * (-r) are passed through unchanged.
+  *
++ * Every other link also gets <PREFIX>/usr/lib/libiosexec.1.dylib, as every Procursus
++ * package does (-liosexec): the clang wrapper's SDK header wrappers turn system, exec*,
++ * posix_spawn, getpwnam and friends into libiosexec's. XIOS_NO_IOSEXEC=1 leaves it out.
++ *
+  * The same program is installed as ld64.lld: called by that name (clang -fuse-ld=lld) or
+  * with XIOS_LD=lld it runs lld (`lld -flavor darwin`) instead of ld64, with the same rpath
+  * and signing.
+@@ -72,7 +76,7 @@
+ 			stack = 1;
+ 	int lld = !relocatable && !stack && (!strcmp(base ? base + 1 : argv[0], "ld64.lld") || (want && !strcmp(want, "lld")));
+ 
+-	char **ld = calloc(argc + 5, sizeof *ld);
++	char **ld = calloc(argc + 6, sizeof *ld);
+ 	if (!ld)
+ 		return 127;
+ 	int n = 0;
+@@ -88,6 +92,8 @@
+ 	if (!relocatable) {
+ 		ld[n++] = "-rpath";
+ 		ld[n++] = XIOS_PREFIX "/usr/lib";
++		if (!env_on("XIOS_NO_IOSEXEC"))
++			ld[n++] = XIOS_PREFIX "/usr/lib/libiosexec.1.dylib";
+ 	}
+ 	ld[n] = NULL;
+ 	int rc = run(ld);
+diff -urN a/xios/tool-wrapper.c b/xios/tool-wrapper.c
+--- a/xios/tool-wrapper.c	2026-12-21 19:12:03.176312546 +0100
++++ b/xios/tool-wrapper.c	2026-12-21 19:12:03.221295731 +0100
+@@ -20,6 +20,14 @@
+  * last of the two flags is -fno-experimental-library, which clang itself ignores, and
+  * not for other targets or system roots, whose libc++ has no such library.
+  *
++ * clang and clang++ also get -isystem <XIOS_TC>/share/xios/include, after the command's own
++ * -isystem paths: small headers that wrap the SDK's stdlib.h, unistd.h, spawn.h, pwd.h,
++ * grp.h, time.h, ucontext.h and four mach/ headers, as Procursus's build does with its edited
++ * copies of them. They include libiosexec.h, so system, exec*, posix_spawn, getpwnam and
++ * friends become libiosexec's working versions, and they drop the SDK's __IOS_PROHIBITED
++ * from those declarations. The ld wrapper links libiosexec. XIOS_NO_IOSEXEC=1 turns both
++ * off (Procursus's MEMO_NO_IOSEXEC). Not for other targets or system roots.
++ *
+  * A compiled program, not a script: iOS refuses to exec a #! script for programs that
+  * do not use libiosexec (build tools starting clang-21 directly, for instance).
+  *
+@@ -34,6 +42,13 @@
+ 
+ #include "sdk.h"
+ 
++/* An environment switch: set, not empty and not "0". */
++static int env_on(const char *name)
++{
++	const char *v = getenv(name);
++	return v && *v && strcmp(v, "0");
++}
++
+ static void strip_suffix(char *name, const char *suffix)
+ {
+ 	size_t n = strlen(name), s = strlen(suffix);
+@@ -130,6 +145,18 @@
+ 	char path[PATH_MAX];
+ 	snprintf(path, sizeof path, XIOS_TC "/bin/%s", name);
+ 	argv[0] = path; /* clang picks its mode (clang, clang++, clang-cpp) from argv[0] */
++	if ((!strcmp(name, "clang") || !strcmp(name, "clang++") || !strcmp(name, "clang-cpp")) &&
++	    !own_paths(argc, argv) && !env_on("XIOS_NO_IOSEXEC")) {
++		/* At the end, so the command's own -isystem directories come first. */
++		char **args = calloc(argc + 3, sizeof *args);
++		if (args) {
++			for (int i = 0; i < argc; i++)
++				args[i] = argv[i];
++			args[argc++] = "-isystem";
++			args[argc++] = XIOS_TC "/share/xios/include";
++			argv = args;
++		}
++	}
+ 	if (!strcmp(name, "clang++") && !own_paths(argc, argv)) {
+ 		/* clang has no -fno-experimental-library (it only warns that it is unused), so the
+ 		 * wrapper reads it: the last of the two wins, and -fno-... is not passed on. */

@@ -1,3 +1,31 @@
+clangd-21 (21.1.6+ios17) iphoneos-arm64-rootless; urgency=medium
+
+  * No change in this package: the version follows the toolchain (popen() from
+    libxios-compat, in libllvm21 and libclang-common-21-dev).
+
+ -- Xios <root@localhost>  Mon, 21 Dec 2026 23:59:00 +0100
+
+clangd-21 (21.1.6+ios16) iphoneos-arm64-rootless; urgency=medium
+
+  * No change in this package: the version follows the toolchain (popen() through the
+    jailbreak's shell, in libllvm21 and libclang-common-21-dev).
+
+ -- Xios <root@localhost>  Mon, 21 Dec 2026 21:30:00 +0100
+
+clangd-21 (21.1.6+ios15) iphoneos-arm64-rootless; urgency=medium
+
+  * No change in this package: the version follows the toolchain (libiosexec headers with
+    -isysroot, in libllvm21 and libclang-common-21-dev).
+
+ -- Xios <root@localhost>  Mon, 21 Dec 2026 20:20:00 +0100
+
+clangd-21 (21.1.6+ios14) iphoneos-arm64-rootless; urgency=medium
+
+  * No change in this package: the version follows the toolchain (libiosexec for
+    programs built on the iPad, in libllvm21 and libclang-common-21-dev).
+
+ -- Xios <root@localhost>  Mon, 21 Dec 2026 21:00:00 +0100
+
 clangd-21 (21.1.6+ios13) iphoneos-arm64-rootless; urgency=medium
 
   * No change in this package: the version follows the toolchain (an ld wrapper fix).

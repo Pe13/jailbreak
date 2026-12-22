@@ -1,0 +1,55 @@
+Xios: the libiosexec SDK header wrappers also apply with -isysroot.
+
+Symptom: ROOT's build on the iPad, with clang-21 21.1.6+ios14, still failed with "'system' is
+unavailable: not available on iOS" in Cling: CMake passes -isysroot <SDK> to every compile of
+an Apple build, and patch 0014 added share/xios/include only when the command picks no system
+root of its own (own_paths), the same rule as for the prefix's include directories.
+
+Fix: the wrappers #include_next whatever SDK is in use, so they apply to every compile for an
+Apple target unless it passes -nostdinc or -nostdsysteminc; foreign targets still never get
+them. share/xios/include carries a link to the prefix's libiosexec.h (recipe), so the wrappers
+find it also when the prefix's include directories are left out. The prefix's include
+directories keep the own_paths rule.
+
+diff -urN a/xios/tool-wrapper.c b/xios/tool-wrapper.c
+--- a/xios/tool-wrapper.c	2026-12-21 20:10:24.340454825 +0100
++++ b/xios/tool-wrapper.c	2026-12-21 20:10:24.353753736 +0100
+@@ -31,7 +31,9 @@
+  * copies of them. They include libiosexec.h, so system, exec*, posix_spawn, getpwnam and
+  * friends become libiosexec's working versions, and they drop the SDK's __IOS_PROHIBITED
+  * from those declarations. The ld wrapper links libiosexec. XIOS_NO_IOSEXEC=1 turns both
+- * off (Procursus's MEMO_NO_IOSEXEC). Not for other targets or system roots.
++ * off (Procursus's MEMO_NO_IOSEXEC). Also with -isysroot or --sysroot: the wrappers
++ * #include_next whatever SDK is in use (CMake passes -isysroot for every Apple build). Not
++ * for other targets, nor with -nostdinc or -nostdsysteminc.
+  *
+  * A compiled program, not a script: iOS refuses to exec a #! script for programs that
+  * do not use libiosexec (build tools starting clang-21 directly, for instance).
+@@ -102,6 +104,18 @@
+ 	return 0;
+ }
+ 
++/* Whether the SDK header wrappers (share/xios/include) apply: any Apple target whose command
++   keeps the system headers. */
++static int wants_iosexec_headers(int argc, char **argv)
++{
++	if (foreign_target(argc, argv))
++		return 0;
++	for (int i = 1; i < argc; i++)
++		if (!strcmp(argv[i], "-nostdinc") || !strcmp(argv[i], "-nostdsysteminc"))
++			return 0;
++	return 1;
++}
++
+ /* The command sets its own system root or include paths: leave the environment alone. */
+ static int own_paths(int argc, char **argv)
+ {
+@@ -154,7 +168,7 @@
+ 	snprintf(path, sizeof path, XIOS_TC "/bin/%s", name);
+ 	argv[0] = path; /* clang picks its mode (clang, clang++, clang-cpp) from argv[0] */
+ 	if ((!strcmp(name, "clang") || !strcmp(name, "clang++") || !strcmp(name, "clang-cpp")) &&
+-	    !own_paths(argc, argv) && !env_on("XIOS_NO_IOSEXEC")) {
++	    wants_iosexec_headers(argc, argv) && !env_on("XIOS_NO_IOSEXEC")) {
+ 		/* At the end, so the command's own -isystem directories come first. */
+ 		char **args = calloc(argc + 3, sizeof *args);
+ 		if (args) {

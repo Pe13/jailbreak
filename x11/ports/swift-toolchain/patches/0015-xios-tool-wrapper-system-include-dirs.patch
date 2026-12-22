@@ -1,0 +1,49 @@
+Xios: the prefix's include directories are system directories, not CPATH.
+
+Symptom: ROOT's own LLVM headers (-isystem) lost to Procursus's LLVM 16 headers in
+/var/jb/usr/include/llvm (ipad-toolchain-issues P3): `unknown type name 'LLVM_PREFERRED_TYPE'`.
+
+Cause: the clang wrapper added /var/jb/usr/include and /var/jb/usr/local/include through
+CPATH, which clang treats as -I: searched before every -isystem directory. pkg-config's
+-I/var/jb/usr/include, printed for every package, did the same.
+
+Fix: add them through C_INCLUDE_PATH, CPLUS_INCLUDE_PATH, OBJC_INCLUDE_PATH and
+OBJCPLUS_INCLUDE_PATH, which clang treats as system directories after the command's own
+-isystem paths, as /usr/include is on Linux; clang then also drops a -I naming one of them.
+Checked on the iPad with the real clang++: with CPATH a header in the prefix beat the
+project's -isystem copy, also with -I added; with CPLUS_INCLUDE_PATH the project's won in both
+cases. Owner, 2026-12-21: treating /var/jb/usr/include as a system directory.
+
+diff -urN a/xios/tool-wrapper.c b/xios/tool-wrapper.c
+--- a/xios/tool-wrapper.c	2026-12-21 19:17:31.091349002 +0100
++++ b/xios/tool-wrapper.c	2026-12-21 19:17:31.121952446 +0100
+@@ -9,9 +9,14 @@
+  * it clang takes the SDK's version (27.2). -target and -m*-version-min still win.
+  *
+  * For clang, clang++, clang-cpp and clangd it also adds <XIOS_PREFIX>/usr/include and
+- * /usr/local/include to CPATH and the matching lib directories to LIBRARY_PATH, as
+- * Procursus's clang wrapper does, so headers and libraries installed with apt are found
+- * without -I/-L. Not when the command picks its own system root or include paths
++ * /usr/local/include as system include directories (C_INCLUDE_PATH, CPLUS_INCLUDE_PATH,
++ * OBJC_INCLUDE_PATH, OBJCPLUS_INCLUDE_PATH) and the matching lib directories to
++ * LIBRARY_PATH, so headers and libraries installed with apt are found without -I/-L. System
++ * directories, as /usr/include is on Linux: a project's own -I and -isystem paths come
++ * first, and clang drops a -I that names one of them (pkg-config prints
++ * -I<XIOS_PREFIX>/usr/include for every package). Through CPATH, as until 21.1.6+ios13, they
++ * were -I directories ahead of every -isystem, and Procursus's LLVM 16 headers in
++ * <XIOS_PREFIX>/usr/include/llvm shadowed ROOT's own LLVM. Not when the command picks its own system root or include paths
+  * (-isysroot, --sysroot, -nostdinc, ...).
+  *
+  * clang++ also gets -fexperimental-library: C++17 parallel algorithms, the C++20 time
+@@ -138,7 +143,10 @@
+ 	}
+ 	default_deployment_target();
+ 	if (is_clang(name) && !own_paths(argc, argv)) {
+-		append_env("CPATH", XIOS_PREFIX "/usr/include:" XIOS_PREFIX "/usr/local/include");
++		static const char *const inc[] = { "C_INCLUDE_PATH", "CPLUS_INCLUDE_PATH",
++						   "OBJC_INCLUDE_PATH", "OBJCPLUS_INCLUDE_PATH" };
++		for (size_t i = 0; i < sizeof inc / sizeof *inc; i++)
++			append_env(inc[i], XIOS_PREFIX "/usr/include:" XIOS_PREFIX "/usr/local/include");
+ 		append_env("LIBRARY_PATH", XIOS_PREFIX "/usr/lib:" XIOS_PREFIX "/usr/local/lib");
+ 	}
+ 

@@ -1,0 +1,38 @@
+Xios: the ld wrapper searches the prefix's lib directory last.
+
+Symptom: with clang-21 21.1.6+ios16 and xios-compat-dev 2.0.0, clang++ -isysroot <SDK> of a
+program that calls popen(): "Could not find or use auto-linked library 'xios-compat'", then
+undefined _xios_popen. Without -isysroot it links.
+
+Cause: the SDK header wrappers' <stdio.h> includes xios-compat's xios-popen.h, which maps popen to
+libxios-compat and asks the linker for -lxios-compat (LC_LINKER_OPTION). The clang wrapper adds
+the prefix's -L only when the command picks no system root of its own (own_paths), and CMake
+passes -isysroot for every Apple build.
+
+Fix: for final links, -L <prefix>/usr/lib after the command's own arguments, next to the -rpath
+and libiosexec the wrapper already adds, so a command's own directories still come first.
+
+diff -urN a/xios/ld-wrapper.c b/xios/ld-wrapper.c
+--- a/xios/ld-wrapper.c	2026-12-21 22:52:55.700411866 +0100
++++ b/xios/ld-wrapper.c	2026-12-21 23:25:17.543488960 +0100
+@@ -76,7 +76,7 @@
+ 			stack = 1;
+ 	int lld = !relocatable && !stack && (!strcmp(base ? base + 1 : argv[0], "ld64.lld") || (want && !strcmp(want, "lld")));
+ 
+-	char **ld = calloc(argc + 6, sizeof *ld);
++	char **ld = calloc(argc + 8, sizeof *ld);
+ 	if (!ld)
+ 		return 127;
+ 	int n = 0;
+@@ -92,6 +92,11 @@
+ 	if (!relocatable) {
+ 		ld[n++] = "-rpath";
+ 		ld[n++] = XIOS_PREFIX "/usr/lib";
++		/* Last, so the command's own -L directories come first: the prefix's libraries for
++		   what headers link by themselves (LC_LINKER_OPTION: libxios-compat), also when clang
++		   was given -isysroot and left the prefix's -L out. */
++		ld[n++] = "-L";
++		ld[n++] = XIOS_PREFIX "/usr/lib";
+ 		if (!env_on("XIOS_NO_IOSEXEC"))
+ 			ld[n++] = XIOS_PREFIX "/usr/lib/libiosexec.1.dylib";
+ 	}

@@ -2,13 +2,15 @@ Package: libclang-common-21-dev
 Version: @DEB_SWIFT_TOOLCHAIN_LLVM_V@
 Architecture: @DEB_ARCH@
 Maintainer: @DEB_MAINTAINER@
-Depends: ld64, ldid
+Depends: ld64 (>= 951.9-1+ios1), odcctools (>= 1010.6-1+ios1), ldid, libiosexec-dev, xios-compat-dev (>= 2.0.0-1)
 Replaces: swift-6.4.3 (<< 6.4.3+ios4)
 Breaks: swift-6.4.3 (<< 6.4.3+ios4)
 Section: Development
 Priority: optional
 Homepage: https://llvm.org/
 Description: clang 21 built-in headers, runtime and linker
- clang's built-in headers, Apple's compiler-rt for iOS, and the toolchain's
- linker, which runs ld64, adds the /var/jb/usr/lib rpath and signs what it links
- with ldid (general entitlements; XIOS_SIGN_DEBUG=1 adds get-task-allow).
+ clang's built-in headers, Apple's compiler-rt for iOS, the toolchain's
+ linker, which runs ld64, adds the /var/jb/usr/lib rpath and libiosexec and signs
+ what it links with ldid (a short entitlement set; XIOS_SIGN_DEBUG=1 adds
+ get-task-allow), and the SDK header wrappers that give programs built here
+ libiosexec, as Procursus packages have it (XIOS_NO_IOSEXEC=1 turns it off).

@@ -42,7 +42,7 @@ SWIFT_TOOLCHAIN_VERSION     := 6.4.3
 SWIFT_TOOLCHAIN_TAG         := swift-$(SWIFT_TOOLCHAIN_VERSION)-RELEASE
 SWIFT_TOOLCHAIN_LLVM_MAJOR  := 21
 DEB_SWIFT_TOOLCHAIN_V       ?= $(SWIFT_TOOLCHAIN_VERSION)+ios9
-DEB_SWIFT_TOOLCHAIN_LLVM_V  ?= 21.1.6+ios13
+DEB_SWIFT_TOOLCHAIN_LLVM_V  ?= 21.1.6+ios17
 SWIFT_TOOLCHAIN_STAGE       := $(BUILD_STAGE)/swift-toolchain$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/lib/swift-$(SWIFT_TOOLCHAIN_VERSION)
 # Commands put in /usr/bin as <tool>-21 (LLVM) and <tool>-6.4.3 (Swift). The unversioned
 # names are update-alternatives links (build_info/{clang,lldb,swift}.postinst).
@@ -328,6 +328,15 @@ endif
 	sed 's|^</dict>|    <key>get-task-allow</key>\n    <true/>\n</dict>|' $(BUILD_MISC)/entitlements/general.xml > $(SWIFT_TOOLCHAIN_STAGE)/share/xios/debug.xml
 	# What the ld wrapper signs user programs with by default (patch 0010).
 	cp $(BUILD_FIXES)/swift-toolchain/default-entitlements.xml $(SWIFT_TOOLCHAIN_STAGE)/share/xios/default.xml
+	# The SDK header wrappers the clang wrapper adds, so programs built here get libiosexec
+	# as Procursus packages do (patch 0014).
+	rm -rf $(SWIFT_TOOLCHAIN_STAGE)/share/xios/include
+	cp -a $(BUILD_FIXES)/swift-toolchain/sdk-include $(SWIFT_TOOLCHAIN_STAGE)/share/xios/include
+	# The wrappers' own way to libiosexec.h, for commands with -isysroot (patch 0016), which
+	# don't get the prefix's include directories.
+	ln -s ../../../../../include/libiosexec.h $(SWIFT_TOOLCHAIN_STAGE)/share/xios/include/libiosexec.h
+	# And to xios-compat-dev's headers, for stdio.h's popen() (libxios-compat).
+	ln -s ../../../../../include/xios-compat $(SWIFT_TOOLCHAIN_STAGE)/share/xios/include/xios-compat
 	# Commands in /usr/bin
 	mkdir -p $(BUILD_STAGE)/swift-toolchain$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/bin
 	$(SWIFT_TOOLCHAIN_CC) -O2 -Wall -Wno-fuse-ld-path $(SWIFT_TOOLCHAIN_WRAPPER_DEFS) \

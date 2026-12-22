@@ -1,3 +1,48 @@
+libllvm21 (21.1.6+ios17) iphoneos-arm64-rootless; urgency=medium
+
+  * popen() comes from libxios-compat1 (xios-compat-dev 2.0.0), which the headers link by
+    themselves, instead of +ios16's static libxios-popen.a. The ld wrapper now searches
+    <prefix>/usr/lib last in every final link (patch 0017, rewritten), so that also works
+    with -isysroot, which left the prefix's -L out.
+
+ -- Xios <root@localhost>  Mon, 21 Dec 2026 23:59:00 +0100
+
+libllvm21 (21.1.6+ios16) iphoneos-arm64-rootless; urgency=medium
+
+  * popen() and pclose() run the jailbreak's shell in programs built here: the SDK header
+    wrappers' stdio.h includes xios-compat's xios-popen-link.h and the ld wrapper links
+    libxios-popen.a (patch 0017). libSystem's ran /bin/sh and returned an empty stream (ROOT's
+    rootcling could not read the compiler's include paths). libclang-common-21-dev depends on
+    xios-compat-dev 1.3.0.
+
+ -- Xios <root@localhost>  Mon, 21 Dec 2026 21:30:00 +0100
+
+libllvm21 (21.1.6+ios15) iphoneos-arm64-rootless; urgency=medium
+
+  * The libiosexec SDK header wrappers (share/xios/include) also apply to commands with
+    -isysroot or --sysroot, which CMake passes for every Apple build: ROOT's Cling still
+    failed on system() with +ios14 (patch 0016). The directory carries its own link to
+    libiosexec.h. libclang-common-21-dev now requires our ld64 and odcctools, which load
+    LLVM 21's libLTO, instead of accepting the stock ones that need llvm-dev 16.
+
+ -- Xios <root@localhost>  Mon, 21 Dec 2026 20:20:00 +0100
+
+libllvm21 (21.1.6+ios14) iphoneos-arm64-rootless; urgency=medium
+
+  * The clang wrapper (xios-tool-wrapper) adds -isystem share/xios/include, after the
+    command's own -isystem paths: SDK header wrappers that give programs built on the
+    iPad libiosexec's system, exec*, posix_spawn and getpw*/getgr*, as Procursus packages
+    have them; the ld wrapper (libclang-common-21-dev) links libiosexec.1.dylib.
+    XIOS_NO_IOSEXEC=1 turns both off (patch 0014; ipad-toolchain-issues T15, owner's
+    answer 7a). ROOT's Cling failed on system() without it.
+  * The prefix's include directories (/var/jb/usr/include, /var/jb/usr/local/include) are
+    added as system directories (C_INCLUDE_PATH and its C++/Objective-C siblings) instead
+    of CPATH, as /usr/include is on Linux: a project's own -I and -isystem headers come
+    first, and pkg-config's -I/var/jb/usr/include is dropped (patch 0015, P3). Checked on
+    the iPad with the compiler itself before packaging.
+
+ -- Xios <root@localhost>  Mon, 21 Dec 2026 21:00:00 +0100
+
 libllvm21 (21.1.6+ios13) iphoneos-arm64-rootless; urgency=medium
 
   * No change in this package: the version follows the toolchain (an ld wrapper fix).
