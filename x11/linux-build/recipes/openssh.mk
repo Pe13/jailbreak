@@ -14,7 +14,7 @@ endif
 OPENSSH_VERSION := 10.6p2
 # Built here against our OpenSSL. sshd refuses to start when the library's version status differs from the
 # headers it was compiled with ("OpenSSL version mismatch"), so the stock Procursus sshd cannot run on our libssl3.
-DEB_OPENSSH_V   ?= $(OPENSSH_VERSION)-1+ios1
+DEB_OPENSSH_V   ?= $(OPENSSH_VERSION)-1+ios2
 # Privilege separation can no longer be turned off (removed upstream in 9.8), so Procursus's
 # build_patch/openssh/ios.diff, which re-added "UsePrivilegeSeparation no", is not applied: its
 # servconf.c hunks target code that is gone. The pre-auth process (sshd-auth) drops to iOS's own
@@ -27,6 +27,21 @@ ifeq (,$(findstring darwin,$(MEMO_TARGET)))
 # every login fails (seen on the iPad, 10.6p2, 2026-12-14). No sandbox, as upstream now does on
 # macOS SDK >= 27; sshd-auth still runs as _sshd chrooted to the empty directory.
 OPENSSH_CONFIGURE_ARGS += --with-sandbox=no
+# The PATH sshd gives a session. "ssh host command" reads no profile, so this is all it gets.
+# The default is iOS's own directories plus $(MEMO_PREFIX)/usr/bin, without any sbin, /bin or
+# usr/local of the jailbreak. The jailbreak's come first; root gets the same list.
+# Rootless: $(MEMO_PREFIX)'s directories, then iOS's. Rootful: the prefix is empty and the two
+# are the same. Roothide: jbroot() at run time (ports/openssh-ios patch 0001; not built or
+# tested here).
+OPENSSH_PATH_DIRS = $(1)/usr/local/sbin:$(1)/usr/local/bin:$(1)/usr/sbin:$(1)/usr/bin:$(1)/sbin:$(1)/bin
+ifneq (,$(findstring roothide,$(MEMO_TARGET)))
+OPENSSH_CONFIGURE_ARGS += --with-default-path=$(call OPENSSH_PATH_DIRS,) \
+	CPPFLAGS="$(CPPFLAGS) -DXIOS_PATH_JBROOT" LIBS="-lroothide"
+else ifneq (,$(MEMO_PREFIX))
+OPENSSH_CONFIGURE_ARGS += --with-default-path=$(call OPENSSH_PATH_DIRS,$(MEMO_PREFIX)):/usr/sbin:/usr/bin:/sbin:/bin
+else
+OPENSSH_CONFIGURE_ARGS += --with-default-path=$(call OPENSSH_PATH_DIRS,)
+endif
 endif
 # The build drops HAVE_ENDIAN_H from config.h.in (the SDK has no <endian.h>), but configure's
 # declaration checks still see clang's own <endian.h> and report htobe32 and friends as declared,
@@ -47,6 +62,8 @@ openssh-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://cdn.openbsd.org/pub/OpenBSD/OpenSSH/portable/openssh-$(OPENSSH_VERSION).tar.gz{$(comma).asc})
 	$(call PGP_VERIFY,openssh-$(OPENSSH_VERSION).tar.gz,asc)
 	$(call EXTRACT_TAR,openssh-$(OPENSSH_VERSION).tar.gz,openssh-$(OPENSSH_VERSION),openssh)
+	# Not build_patch/openssh: that is the ios.diff described above.
+	$(call DO_PATCH,openssh-ios,openssh,-p1)
 ifeq (,$(findstring darwin,$(MEMO_TARGET)))
 	# What ios.diff did to the shipped sshd_config, minus the privsep switch.
 	grep -q '^#PermitRootLogin prohibit-password$$' $(BUILD_WORK)/openssh/sshd_config

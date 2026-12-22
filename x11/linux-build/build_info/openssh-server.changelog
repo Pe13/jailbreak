@@ -1,3 +1,12 @@
+openssh-server (10.6p2-1+ios2) iphoneos-arm64-rootless; urgency=medium
+
+  * Sessions get the jailbreak's directories in their default PATH:
+    /var/jb/usr/local/{sbin,bin}, /var/jb/usr/{sbin,bin} and /var/jb/{sbin,bin},
+    before iOS's own. "ssh host command" reads no profile and had only
+    /var/jb/usr/bin, after iOS's (configure --with-default-path).
+
+ -- Xios <root@localhost>  Tue, 22 Dec 2026 14:34:48 +0100
+
 openssh-server (10.6p2-1+ios1) iphoneos-arm64-rootless; urgency=medium
 
   * New upstream release 10.6p2 (from 9.7p1). Security fixes include

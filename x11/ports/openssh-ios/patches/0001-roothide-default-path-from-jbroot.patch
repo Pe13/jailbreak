@@ -1,0 +1,61 @@
+Roothide: build the session's default PATH from jbroot() at run time.
+
+"ssh host command" reads no profile, so the PATH compiled into sshd is all it gets. Rootful and
+rootless have a fixed prefix and the recipe passes the whole list with --with-default-path. A
+roothide jailbreak's root has a random name, so there the recipe passes the directories without
+a prefix and defines XIOS_PATH_JBROOT: each one goes through jbroot() (libroothide), and iOS's
+own directories follow. Without the macro this patch changes nothing.
+
+Roothide is not built or tested here (no such target in this Procursus tree).
+
+--- a/defines.h	2026-12-22 14:36:33.279953678 +0100
++++ b/defines.h	2026-12-22 14:36:33.323554451 +0100
+@@ -450,6 +450,13 @@
+ # define _PATH_STDPATH "/usr/bin:/bin:/usr/sbin:/sbin"
+ #endif
+ 
++#ifdef XIOS_PATH_JBROOT
++/* Roothide: the jailbreak's root is only known at run time (misc.c). */
++const char *xios_jbroot_stdpath(void);
++# undef _PATH_STDPATH
++# define _PATH_STDPATH xios_jbroot_stdpath()
++#endif
++
+ #ifndef SUPERUSER_PATH
+ # define SUPERUSER_PATH	_PATH_STDPATH
+ #endif
+--- a/misc.c	2026-12-22 14:36:33.281175782 +0100
++++ b/misc.c	2026-12-22 14:36:33.323910379 +0100
+@@ -66,6 +66,32 @@
+ #include "ssherr.h"
+ #include "platform.h"
+ 
++#ifdef XIOS_PATH_JBROOT
++#include <roothide.h>
++
++/* USER_PATH with every directory under the jailbreak's root, then iOS's own. */
++const char *
++xios_jbroot_stdpath(void)
++{
++	static char *ret;
++	char *dirs, *cp, *dir, *tmp;
++
++	if (ret != NULL)
++		return ret;
++	cp = dirs = xstrdup(USER_PATH);
++	while ((dir = strsep(&cp, ":")) != NULL) {
++		xasprintf(&tmp, "%s%s%s", ret == NULL ? "" : ret,
++		    ret == NULL ? "" : ":", jbroot(dir));
++		free(ret);
++		ret = tmp;
++	}
++	free(dirs);
++	xasprintf(&tmp, "%s:/usr/sbin:/usr/bin:/sbin:/bin", ret);
++	free(ret);
++	return ret = tmp;
++}
++#endif
++
+ /* remove newline at end of string */
+ char *
+ chop(char *s)
