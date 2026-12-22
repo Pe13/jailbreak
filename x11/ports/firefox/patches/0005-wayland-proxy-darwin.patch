@@ -1,51 +1,23 @@
 From: Xios Project <xios@localhost>
 Subject: [PATCH] wayland-proxy: build on Darwin
 
-Darwin has no SOCK_CLOEXEC, SOCK_NONBLOCK, MSG_CMSG_CLOEXEC or accept4: set the
-flags with fcntl instead.
+Darwin has no SOCK_CLOEXEC, SOCK_NONBLOCK, MSG_CMSG_CLOEXEC or accept4: take the
+socket flags and accept4 from xios-compat (libxios-compat); MSG_CMSG_CLOEXEC is 0.
 
 diff --git a/third_party/wayland-proxy/wayland-proxy.cpp b/third_party/wayland-proxy/wayland-proxy.cpp
 index 857989e..025f8cb 100644
 --- a/third_party/wayland-proxy/wayland-proxy.cpp
 +++ b/third_party/wayland-proxy/wayland-proxy.cpp
-@@ -35,6 +35,42 @@
+@@ -35,6 +35,14 @@
  
  #include "wayland-proxy.h"
  
 +#ifdef __APPLE__
-+// Darwin has no SOCK_CLOEXEC, SOCK_NONBLOCK, MSG_CMSG_CLOEXEC or accept4: the
-+// socket flags are applied with fcntl after the call. Descriptors received with
-+// recvmsg are not close-on-exec.
-+#  define SOCK_CLOEXEC 0x10000000
-+#  define SOCK_NONBLOCK 0x20000000
++// Darwin has no SOCK_CLOEXEC, SOCK_NONBLOCK or accept4: xios-compat's (libxios-compat),
++// with a socket() that applies the flags. No MSG_CMSG_CLOEXEC either: descriptors
++// received with recvmsg are not close-on-exec.
++#  include <xios-compat/xios-socket.h>
 +#  define MSG_CMSG_CLOEXEC 0
-+static int DarwinSetSocketFlags(int aFd, int aFlags) {
-+  if (aFd < 0) {
-+    return aFd;
-+  }
-+  if ((aFlags & SOCK_CLOEXEC) && fcntl(aFd, F_SETFD, FD_CLOEXEC) == -1) {
-+    close(aFd);
-+    return -1;
-+  }
-+  if (aFlags & SOCK_NONBLOCK) {
-+    int fl = fcntl(aFd, F_GETFL);
-+    if (fl == -1 || fcntl(aFd, F_SETFL, fl | O_NONBLOCK) == -1) {
-+      close(aFd);
-+      return -1;
-+    }
-+  }
-+  return aFd;
-+}
-+static int DarwinSocket(int aDomain, int aType, int aProtocol) {
-+  return DarwinSetSocketFlags(
-+      socket(aDomain, aType & ~(SOCK_CLOEXEC | SOCK_NONBLOCK), aProtocol),
-+      aType);
-+}
-+static int accept4(int aFd, struct sockaddr* aAddr, socklen_t* aLen,
-+                   int aFlags) {
-+  return DarwinSetSocketFlags(accept(aFd, aAddr, aLen), aFlags);
-+}
-+#  define socket DarwinSocket
 +#endif
 +
  constexpr const char* stateFlags[] = {
