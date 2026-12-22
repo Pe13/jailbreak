@@ -1,4 +1,72 @@
-# Jailbreak utilities and Xios
+# Xios on Linux: a fork of MaxLeiter/jailbreak
+
+This is a fork of [MaxLeiter/jailbreak](https://github.com/MaxLeiter/jailbreak), the project
+that runs a native Wayland/X11 desktop (Xios) on a jailbroken iPad. Upstream builds on a Mac
+and in Docker. This fork rebuilds the whole stack **natively on a Linux host** (no Docker, no
+Mac) and targets a rootless iPad on **iPadOS 16** (`iphoneos-arm64-rootless`, CoreFoundation
+1900). Everything below "Upstream README" is the original text: read it for facts about the
+code, not for the workflow.
+
+## Philosophy
+
+- **Build everything from source, here.** Packages come from our own Procursus recipes, built
+  on the Linux host, never from someone else's binaries. The few exceptions (Apple's Metal
+  shader blobs, ANGLE, the Swift runtime pieces from swift.org) are listed and justified in
+  [`x11/docs/handoff/AGENT_GUIDE.md`](x11/docs/handoff/AGENT_GUIDE.md).
+- **Fix the shared layer, not each program.** When iOS lacks something Linux programs expect,
+  the fix goes where every future program gets it: the toolchain, a shared library or a
+  Procursus common edit. Example: `libxios-compat` supplies the Linux libc functions iOS
+  lacks (`pipe2`, `accept4`, C11 threads, `wordexp`, `popen` without `/bin/sh`, ...) to every
+  port, instead of each port carrying its own copy.
+- **The iPad's own toolchain is a first-class target.** Clang, Swift, CMake, Meson and friends
+  are packaged so that real software builds *on the iPad*. A failure found that way is fixed in
+  the toolchain package, not worked around in the program (CERN ROOT is the current test case).
+- **Keep the toolchain current.** When a package needs a newer tool, upgrade the tool and fix
+  whatever else breaks, rather than keeping an old version around.
+- **Facts are measured.** Statements about iOS as a porting target live in an iOS reference
+  wiki, each backed by a probe that ran on the device.
+- **Done means it works on the iPad.** A package is finished when it runs on the device, not
+  when it builds or installs. Every rebuilt package gets a version bump and a changelog entry.
+- **No libiosexec changes.** Shell and `exec` issues are fixed per package or in the toolchain,
+  so rootful, rootless and roothide all keep working.
+
+## Project structure
+
+```
+tweaks/, apps/, bin/, repo/   upstream's Theos tweaks, iOS apps, host scripts and APT repo site
+x11/                          the Xios desktop stack
+  linux-build/
+    recipes/                  Procursus makefiles, one per package (synced into the build tree)
+    build_info/               Debian control files, changelogs and maintainer scripts
+    procursus-common-edits.py edits applied to Procursus's own Makefile (shared fixes)
+    targets/                  package lists for batch builds
+    probes-ios-platform/      the probes behind the iOS wiki
+  ports/<pkg>/patches/        quilt patches per package, applied at setup
+  packages/                   our own packages; xios-compat is the libc compatibility library
+  apps/, wayland/             the Xios iOS app, the iosc compositor and the iOS-side glue
+  tools/                      host tooling (toolchain installers, sync and inspection helpers)
+  docs/handoff/               how work is done here: AGENT_GUIDE (rules), ROADMAP (what's next),
+                              FIX_STRATEGIES (accepted fixes), one file per track
+  docs/ios-wiki/              iOS as a porting target, measured on the device
+```
+
+The build tree is a separate checkout of Procursus (roothide). Recipes, controls and patches are
+edited in this repo and synced into it:
+
+```bash
+python3 bin/sync-procursus.py ../Procursus-roothide [--only <pkg>]
+cd ../Procursus-roothide && make rebuild-<pkg>-package   # never make -C
+```
+
+Built packages reach the iPad through a LAN APT repo, not a public one. Start with
+[`x11/docs/handoff/AGENT_GUIDE.md`](x11/docs/handoff/AGENT_GUIDE.md), then
+[`x11/docs/handoff/ROADMAP.md`](x11/docs/handoff/ROADMAP.md).
+
+---
+
+# Upstream README
+
+## Jailbreak utilities and Xios
 
 My rootless iOS jailbreak stuff: a few Theos tweaks, some companion apps, the
 tooling for a static APT repo, and Xios, which is a Wayland/X11 desktop running
