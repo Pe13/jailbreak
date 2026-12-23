@@ -20,6 +20,11 @@
 #      nothing here builds for it, and every list also names arm64-ios.
 #   4. Header fixes in x11/ports/ios-sdk/patches (series): availability annotations
 #      that are wrong for iOS 16, checked on the iPad (each patch says how).
+#   5. Some public stubs contain the private libraries they re-export (UIKit.tbd holds
+#      UIKitCore). This SDK also has those as files of their own, made from iOS itself,
+#      without Swift symbols and `$ld$previous` (where a symbol was in older iOS). ld64
+#      reads the separate file, so a Swift program using UIButton.Configuration didn't
+#      link. The missing entries are added to it; nothing is removed.
 #
 # The SDK is a git repository: the download is the first commit, then one commit per
 # step above and per patch of step 4 (`git -C <SDK> log`, `git -C <SDK> diff HEAD~N`).
@@ -38,7 +43,7 @@ URL="https://github.com/xybp888/iOS-SDKs/releases/download/iOS$VER-SDKs/iPhoneOS
 SHA=5423a4ea3bf33a215380cd9bab1819df2ddd6a0c522b3afeb0b86647934f4349
 OUT=${1:-$HOME/.cache/xios-sdks}
 SDK=$OUT/iPhoneOS$VER.sdk
-STAMP=$SDK/.xios-patched-5
+STAMP=$SDK/.xios-patched-6
 PATCHES=$(cd "$(dirname "$0")/../ports/ios-sdk/patches" && pwd)
 
 if [ -e "$STAMP" ]; then echo "$SDK"; exit 0; fi
@@ -105,6 +110,47 @@ while IFS= read -r patch; do
   G apply -p1 "$PATCHES/$patch"
   commit "$(sed -n 's/^Subject: \[PATCH\] //p' "$PATCHES/$patch")"
 done < "$PATCHES/series"
+
+# 5. private library stubs: add what Apple's copy inside the public stub has
+python3 -I - "$TMP/iPhoneOS$VER.sdk" >&2 <<'EOF'
+import pathlib, re, sys
+sdk = pathlib.Path(sys.argv[1])
+KEYS = ("symbols", "weak-symbols", "thread-local-symbols", "objc-classes", "objc-eh-types", "objc-ivars")
+def entries(text):  # key -> {name: as written}
+    out = {}
+    for k in KEYS:
+        lists = re.findall(r"^\s+(?:- )?" + k + r":\s*\[([^\]]*)\]", text, re.M)
+        names = [x.strip() for l in lists for x in l.split(",")]
+        out[k] = {x.strip("'\""): x for x in names if x}
+    return out
+fixed = 0
+for top in ("System/Library/Frameworks", "System/Library/SubFrameworks", "usr/lib"):
+    for public in sorted((sdk / top).rglob("*.tbd")):
+        if public.is_symlink():
+            continue
+        for doc in public.read_text().split("--- !tapi-tbd")[2:]:
+            name = re.search(r"^install-name:\s*'?([^'\s]+)", doc, re.M)[1]
+            own = sdk / (re.sub(r"\.dylib$", "", name).lstrip("/") + ".tbd")
+            if not own.exists():
+                continue
+            text = own.read_text()
+            theirs, ours = entries(doc), entries(text)
+            add = {k: [v for n, v in theirs[k].items() if n not in ours[k]] for k in KEYS}
+            if not any(add.values()):
+                continue
+            targets = re.search(r"^targets:\s*(\[[^\]]*\])", text, re.M)[1]
+            block = f"exports:\n  - targets: {targets}\n" + "".join(
+                f"    {k}: [ {', '.join(v)} ]\n" for k, v in add.items() if v)
+            text, n = re.subn(r"^exports:[ ]*\n", lambda m: block, text, count=1, flags=re.M)
+            if n != 1:
+                sys.exit(f"{own}: no exports list")
+            own.write_text(text)
+            fixed += 1
+            print(f"{name}: {sum(map(len, add.values()))} entries added")
+if not fixed:
+    sys.exit("no private stub needed step 5: drop it")
+EOF
+commit ".tbd: private libraries get the entries of Apple's copy in the public stub"
 
 rm -rf "$SDK"
 mv "$TMP/iPhoneOS$VER.sdk" "$SDK"
