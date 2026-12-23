@@ -1,3 +1,11 @@
+com.max.xiosprefs (0.1.4) iphoneos-arm64-rootless; urgency=medium
+
+  * Built with Theos's make again, now that Theos uses our Swift 6.4.3
+    toolchain (clang 21): the arm64e slice keeps the current ABI. No change in
+    the code.
+
+ -- Xios <root@localhost>  Tue, 22 Dec 2026 03:40:00 +0100
+
 com.max.xiosprefs (0.1.3) iphoneos-arm64-rootless; urgency=medium
 
   * Built with the cross clang instead of Theos's clang 13: the arm64e slice

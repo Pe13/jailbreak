@@ -4,27 +4,21 @@ endif
 
 # KeyRemap: remaps hardware keyboard keys system-wide, through iOS's own Modifier Keys list, plus
 # an Fn layer applied by its helper keyremapd (apps/KeyRemap, x11/docs/handoff/keyboard.md).
-# A Theos project (scaffolded with nic.pl): this recipe runs its own `make stage` with a clean
-# environment (Procursus' CC/CFLAGS must not reach Theos) and packages the stage. Theos signs
-# the app and the helper with their entitlements; PACK neither strips nor re-signs.
+# A Theos project (scaffolded with nic.pl), built with Theos's own make (xios-theos.mk, which also
+# checks its toolchain). Theos signs the app and the helper with their entitlements; PACK neither
+# strips nor re-signs.
 
 SUBPROJECTS               += com.pe13.keyremap
-DEB_COM_PE13_KEYREMAP_V   ?= 0.5.4
+DEB_COM_PE13_KEYREMAP_V   ?= 0.5.5
 COM_PE13_KEYREMAP_SRC     := $(XIOS_X11_DIR)/../apps/KeyRemap
 COM_PE13_KEYREMAP_WORK    := $(BUILD_WORK)/com.pe13.keyremap
-ifeq ($(THEOS),)
-$(error THEOS is not set: com.pe13.keyremap is built with Theos)
-endif
 
 ifneq ($(wildcard $(COM_PE13_KEYREMAP_WORK)/.build_complete),)
 com.pe13.keyremap:
 	@echo "Using previously built com.pe13.keyremap."
 else
 com.pe13.keyremap:
-	rm -rf $(COM_PE13_KEYREMAP_WORK)
-	mkdir -p $(COM_PE13_KEYREMAP_WORK)
-	cd $(COM_PE13_KEYREMAP_SRC) && env -i HOME="$(HOME)" PATH="/usr/bin:/bin" THEOS="$(THEOS)" \
-		make clean stage FINALPACKAGE=1 THEOS_STAGING_DIR=$(COM_PE13_KEYREMAP_WORK)/stage
+	$(call XIOS_THEOS_STAGE,$(COM_PE13_KEYREMAP_SRC),$(COM_PE13_KEYREMAP_WORK))
 	$(call BUILD_DONE,$(COM_PE13_KEYREMAP_WORK))
 endif
 

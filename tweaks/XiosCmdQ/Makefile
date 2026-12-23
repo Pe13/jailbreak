@@ -1,4 +1,5 @@
-TARGET := iphone:clang:latest:15.0
+TARGET := iphone:clang:latest:16.0
+ARCHS = arm64 arm64e
 # Restarting SpringBoard is needed for the hook to load, and installing it does that.
 INSTALL_TARGET_PROCESSES = SpringBoard
 THEOS_PACKAGE_SCHEME = rootless

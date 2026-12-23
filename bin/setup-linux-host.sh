@@ -52,15 +52,14 @@ NODE_SHA_x64=5c063e46bab0fbc1c17cc445d7ff129cbdcd0471be6ed83b6ab864f8143bc864
 NODE_SHA_arm64=89e1853138db51e8b82d3e98ba9c0d3f2956a28e5e55ea1b7e12d25aae92d5dd
 THEOS_URL=https://github.com/roothide/theos.git
 THEOS_REV=d4826f4e54127cfe1de88103b69b92107591c05b
-THEOS_TC_URL=https://github.com/kabiroberai/swift-toolchain-linux/releases/download/v2.3.0/swift-5.8-ubuntu20.04.tar.xz
-THEOS_TC_SHA=c6e310dbc9214ec26cef19986a493638d45acd942e15a9e14d19dfe099360b9a
+SWIFT_V=$(sed -n 's/^SWIFT_V=//p' "$REPO/x11/tools/install-swift-toolchain.sh")  # pinned there
 TRIEHASH_REV=e0bd5e08395bcd5ae105ad279d8d3ba67e8b738b
 TRIEHASH_SHA=dc80a38d3608a695aeca51011bf0fb8b1350c29d7ed5521516c149e46ff7da11
 CARGO_C_V=0.10.23  # or a later 0.10
 CLANG_MIN=19
 
 # --- groups: description, the tools each one adds to the distro packages, what it builds on -----
-GROUPS_ALL=(base desktop docs web rust cargo-c go skia swift node theos lto)
+GROUPS_ALL=(base desktop docs web rust cargo-c go skia swift node lto theos)
 declare -A DESC=(
 	[base]="C/C++ cross compiler, iOS and macOS SDKs, ldid, meson, build tools (always)"
 	[desktop]="GTK, GNOME, KDE, Xfce and Wayland programs"
@@ -72,14 +71,14 @@ declare -A DESC=(
 	[skia]="gn, for Skia"
 	[swift]="Swift 6.4 and the iOS 27.2 SDK (5 GB; also Firefox, rustc, go-toolchain)"
 	[node]="Node.js, for Firefox"
-	[theos]="Theos with Swift 5.8: the Xios app, SpringBoard tweaks"
+	[theos]="Theos with our Swift toolchain: KeyRemap, the SpringBoard tweaks"
 	[lto]="our ld64 with link-time optimisation, as the default linker"
 )
 declare -A TOOLS=(
 	[base]="cctools macos_sdk ldid meson triehash" [rust]="rust_ios" [cargo-c]="cargo_c"
-	[swift]="swift" [node]="node" [theos]="theos" [lto]="ld_lto"
+	[swift]="swift" [node]="node" [theos]="theos theos_toolchain" [lto]="ld_lto"
 )
-declare -A NEEDS=([web]="desktop" [cargo-c]="rust")
+declare -A NEEDS=([web]="desktop" [cargo-c]="rust" [theos]="swift")
 # A recipe needs a group when it, or a recipe it depends on, matches this (--for)
 declare -A MATCH=(
 	[desktop]='wayland-scanner|wayland-protocols|glib-|GLIB|g-ir-|valac?\b|sassc|itstool|intltool|QT6_HOST|KF6_'
@@ -91,7 +90,7 @@ declare -A MATCH=(
 	[skia]='\bgn gen|\bgn '
 	[swift]='XIOS_SWIFT|xios-toolchains/swift'
 	[node]='xios-toolchains/node'
-	[theos]='\$\(THEOS\)'
+	[theos]='XIOS_THEOS_STAGE'
 )
 
 # --- output and helpers -------------------------------------------------------------------------
@@ -319,36 +318,70 @@ theos_dir() { # the one in use, or where it would go
 	echo "$TC/theos"
 }
 check_theos() {
-	local t v; t=$(theos_dir)
+	local t; t=$(theos_dir)
 	[ -d "$t/makefiles" ] || { echo "not found"; return 1; }
 	[ -d "$t/sdks/iPhoneOS$IOS_SDK_V.sdk/usr" ] || { echo "$t has no iPhoneOS$IOS_SDK_V.sdk"; return 1; }
-	v=$("$t/toolchain/linux/iphone/bin/swiftc" --version 2>&1) || { echo "$t: the toolchain doesn't run: $(tail -n1 <<<"$v")"; return 1; }
-	echo "$t, $(grep -m1 'Swift version' <<<"$v")"
+	echo "$t"
 }
-install_theos() {
-	local t f d; t=$(theos_dir)
-	if [ ! -d "$t/makefiles" ]; then
-		checkout "$THEOS_URL" "$THEOS_REV" "$t"
-		git -C "$t" submodule update -q --init --recursive
+# Theos wants its toolchain in $THEOS/toolchain/linux: iphone/bin (clang, swiftc, ld, ...),
+# iphone/lib/swift (the iOS resource dir) and host (the Linux Swift). We put links to the Swift
+# toolchain there, and a marker file naming it. A toolchain without the marker isn't ours: it is
+# reported and never touched.
+theos_other_toolchain() { # prints the directory of a toolchain we didn't put there
+	local l=$1/toolchain/linux
+	if [ -e "$1/toolchain/swift/bin" ]; then echo "$1/toolchain/swift"  # Theos prefers this one
+	elif [ ! -f "$l/.xios-toolchain" ] && { [ -e "$l/iphone" ] || [ -e "$l/host" ]; }; then echo "$l"
+	else return 1; fi
+}
+check_theos_toolchain() {
+	local t l d v other; t=$(theos_dir) l=$t/toolchain/linux
+	if other=$(theos_other_toolchain "$t"); then
+		v=$l/iphone/bin; [ "$other" = "$l" ] || v=$other/bin
+		v=$("$v/swiftc" --version 2>/dev/null | sed -n 's/.*Swift version \([0-9.]*[0-9]\).*/\1/p' | head -n1) || true
+		if [ "$(printf '%s\n' "$SWIFT_V" "${v:-0}" | sort -V | head -n1)" = "$SWIFT_V" ]; then
+			echo "$other, Swift $v (not ours)"; return
+		fi
+		echo "Theos already has a toolchain in $other, and our packages can't use it: its Swift is ${v:-broken (it does not run)}, they need $SWIFT_V or newer. Move it away and run: bin/setup-linux-host.sh theos"
+		return 1
 	fi
-	if [ ! -x "$t/toolchain/linux/iphone/bin/swiftc" ]; then
-		f=$(fetch "$THEOS_TC_URL" "$THEOS_TC_SHA")
-		mkdir -p "$t/toolchain"; tar -xf "$f" -C "$t/toolchain"
-		# its ar sometimes calls this name
-		ln -sf ranlib "$t/toolchain/linux/iphone/bin/aarch64-apple-darwin14-ranlib"
-	fi
-	# It wants libncurses.so.6; Arch only has the wide-character one (as in install-swift-toolchain.sh)
-	f=$(ldconfig -p | awk '/libncurses\.so\.6 /{n=1} /libncursesw\.so\.6 .*x86-64/{w=$NF} END{if(!n)print w}')
-	if [ -n "$f" ]; then
-		for d in lib lib/swift/linux; do ln -sf "$f" "$t/toolchain/linux/host/$d/libncurses.so.6"; done
-	fi
-	[ -d "$t/sdks/iPhoneOS$IOS_SDK_V.sdk/usr" ] || { mkdir -p "$t/sdks"; tar -xf "$(fetch "$IOS_SDK_URL" "$IOS_SDK_SHA")" -C "$t/sdks"; }
+	[ -f "$l/.xios-toolchain" ] || { echo "$t has no toolchain"; return 1; }
+	d=$(swift_dir) || { echo "$t: the Swift toolchain it links to is missing"; return 1; }
+	[ "$(cat "$l/.xios-toolchain")" = "$d" ] || { echo "$t links to $(cat "$l/.xios-toolchain"), not $d"; return 1; }
+	[ -x "$l/iphone/bin/ldid" ] && [ -x "$l/iphone/bin/ld" ] || { echo "$l/iphone/bin has no ld or ldid"; return 1; }
+	v=$("$l/iphone/bin/swiftc" --version 2>&1) || { echo "$t: swiftc doesn't run: $(tail -n1 <<<"$v")"; return 1; }
+	echo "$t -> $d"
+}
+install_theos_toolchain() {
+	local t l d f other; t=$(theos_dir) l=$t/toolchain/linux
+	other=$(theos_other_toolchain "$t") && die "$(check_theos_toolchain)"
+	d=$(swift_dir) || die "the Swift toolchain is missing"
+	mkdir -p "$l/iphone/bin" "$l/iphone/lib" "$t/sdks"
+	echo "$d" > "$l/.xios-toolchain"
+	# Scripts, not links: ios-clang and ios-swiftc find their toolchain from their own path
+	for f in clang clang++ swift swiftc; do
+		printf '#!/bin/sh\nexec "%s" "$@"\n' "$d/bin/ios-$f" > "$l/iphone/bin/$f"
+		chmod +x "$l/iphone/bin/$f"
+	done
+	for f in "$d"/darwin-tools/*; do ln -sf "$f" "$l/iphone/bin/"; done
+	for f in ldid dsymutil; do ! have $f || ln -sf "$(command -v $f)" "$l/iphone/bin/$f"; done
+	ln -sfn "$d/usr/lib/swift-ios" "$l/iphone/lib/swift"
+	ln -sfn "$d/usr" "$l/host"
+	# Theos takes the newest SDK in this folder, and Swift 6.4 needs its own
+	for f in "$d"/sdk/iPhoneOS*.sdk; do
+		[ -e "$t/sdks/${f##*/}" ] && [ ! -L "$t/sdks/${f##*/}" ] || ln -sfn "$f" "$t/sdks/${f##*/}"
+	done
 }
 
+swift_dir() { # where the pinned one is installed
+	[ -f "$HOME/xios-toolchains/swift-$SWIFT_V/.xios-toolchain" ] && echo "$HOME/xios-toolchains/swift-$SWIFT_V"
+}
 check_swift() {
-	local d; d=$(echo "$HOME"/xios-toolchains/swift-*/.xios-toolchain)
-	[ -f "$d" ] || { echo "not found"; return 1; }
-	cat "$d"
+	local d; d=$(swift_dir) || { echo "not found"; return 1; }
+	# make-swift-sdk.sh names its patch level; the install script updates an older SDK in place
+	local lvl; lvl=$(grep -o -m1 '\.xios-patched-[0-9]*' "$REPO/x11/tools/make-swift-sdk.sh")
+	set -- "$d"/sdk/*/"$lvl"
+	[ -e "$1" ] || { echo "$d: its iOS SDK is older than our patches ($lvl)"; return 1; }
+	cat "$d/.xios-toolchain"
 }
 install_swift() { "$REPO/x11/tools/install-swift-toolchain.sh"; }
 
@@ -365,8 +398,15 @@ install_ld_lto() {
 }
 
 # --- which groups ---------------------------------------------------------------------------------
+procursus_dir() { # the tree sync-procursus.py has synced (it leaves a manifest), or the usual place
+	local d up; up=$(dirname "$REPO")
+	for d in "${XIOS_PROCURSUS:-}" "$up/Procursus-roothide" "$up/Procursus"; do
+		[ -n "$d" ] && [ -f "$d/.xios-sync.json" ] && { echo "$d"; return; }
+	done
+	echo "${XIOS_PROCURSUS:-$up/Procursus-roothide}"
+}
 groups_for() { # recipe names -> groups, through their make prerequisites
-	local proc=${PROCURSUS:-$(dirname "$REPO")/Procursus-roothide}
+	local proc; proc=$(procursus_dir)
 	local g patterns=""
 	for g in "${!MATCH[@]}"; do patterns+="$g"$'\t'"${MATCH[$g]}"$'\n'; done
 	PATTERNS=$patterns python3 - "$REPO/x11/linux-build/recipes" "$proc/makefiles" "$@" <<'PY'
@@ -413,17 +453,19 @@ order_groups() { # close over NEEDS, keep GROUPS_ALL order
 }
 
 write_env() {
-	local t; t=$(theos_dir)
+	local t p; t=$(theos_dir) p=$(procursus_dir)
 	{
 		echo "# Written by bin/setup-linux-host.sh. Source it from ~/.profile, ~/.bashrc or ~/.zshrc."
 		echo "export PATH=\"$TC/bin:$CCTOOLS/bin:\$HOME/.cargo/bin:\$PATH\""
 		[ -d "$t/makefiles" ] && echo "export THEOS=\"$t\""
+		[ -f "$p/.xios-sync.json" ] && echo "export XIOS_PROCURSUS=\"$p\""
 		true
 	} > "$TC/env.sh"
 	{
 		echo "# Written by bin/setup-linux-host.sh. Source it from ~/.config/fish/config.fish."
 		echo "fish_add_path -g --prepend \"$TC/bin\" \"$CCTOOLS/bin\" \"\$HOME/.cargo/bin\""
 		[ -d "$t/makefiles" ] && echo "set -gx THEOS \"$t\""
+		[ -f "$p/.xios-sync.json" ] && echo "set -gx XIOS_PROCURSUS \"$p\""
 		true
 	} > "$TC/env.fish"
 }
@@ -440,7 +482,7 @@ while [ $# -gt 0 ]; do
 	--yes|-y) ASSUME_YES=1 ;;
 	--no-packages) NOPKG=1 ;;
 	--for) [ $# -gt 1 ] || die "--for needs recipe names"; IFS=', ' read -ra r <<<"$2"; recipes+=("${r[@]}"); shift ;;
-	--list) for g in "${GROUPS_ALL[@]}"; do printf '%-9s %s\n' "$g" "${DESC[$g]}"; done; exit 0 ;;
+	--list) for g in "${GROUPS_ALL[@]}"; do printf '%-11s %s\n' "$g" "${DESC[$g]}"; done; exit 0 ;;
 	-h|--help) usage; exit 0 ;;
 	-*) die "unknown option $1 (see --help)" ;;
 	all) picked+=("${GROUPS_ALL[@]}") ;;
@@ -472,12 +514,12 @@ if [ $CHECK = 1 ]; then
 	if [ "$DISTRO" != unknown ]; then
 		for g in "${groups[@]}"; do
 			mapfile -t miss < <(missing_packages "$g")
-			[ ${#miss[@]} = 0 ] || { printf 'MISSING  %-10s packages: %s\n' "$g" "${miss[*]}"; bad=1; }
+			[ ${#miss[@]} = 0 ] || { printf 'MISSING  %-11s packages: %s\n' "$g" "${miss[*]}"; bad=1; }
 		done
 	fi
 	for g in "${groups[@]}"; do for t in ${TOOLS[$g]:-}; do
-		if out=$("check_$t" 2>&1); then printf 'ok       %-10s %s\n' "$t" "$out"
-		else printf 'MISSING  %-10s %s\n' "$t" "$out"; bad=1; fi
+		if out=$("check_$t" 2>&1); then printf 'ok       %-11s %s\n' "$t" "$out"
+		else printf 'MISSING  %-11s %s\n' "$t" "$out"; bad=1; fi
 	done; done
 	exit $bad
 fi

@@ -1,3 +1,10 @@
+com.pe13.keyremap (0.5.5) iphoneos-arm64-rootless; urgency=medium
+
+  * Built with Theos on our Swift 6.4.3 toolchain (clang 21, iOS 27.2 SDK)
+    instead of its old one. No change in the code.
+
+ -- Xios <root@localhost>  Tue, 22 Dec 2026 03:40:00 +0100
+
 com.pe13.keyremap (0.5.4) iphoneos-arm64-rootless; urgency=medium
 
   * An Fn key other than Globe is a full Globe key for iOS: held as long as

@@ -99,7 +99,8 @@ skia | gn | generate-ninja | gn
 swift | libarchive | libarchive-tools | bsdtar
 swift | swig | swig | swig
 swift | ncurses | libncurses6 libtinfo6 | ncurses-libs
-theos | ncurses | libncurses6 libtinfo6 | ncurses-libs
+# SwiftPM, which Theos runs for Swift projects, wants libxml2.so.2
+theos | libxml2-legacy | libxml2 | libxml2
 theos | perl | perl | perl
 # dm.pl, which packs the .deb, runs lzma
 theos | xz | xz-utils | xz xz-lzma-compat
