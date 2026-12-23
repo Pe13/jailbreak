@@ -58,6 +58,8 @@ ok" "printf 'syscmd(echo ok)esyscmd(printf ok)' | m4"
 	check vim "UTF-8" "utf-8 1" "vim -Nu NONE -es -c 'call writefile([&encoding . \" \" . strchars(\"é\")], \"r\")' -c q; cat r"
 	check make "recipe with a shell" ok "printf 'SHELL = /bin/sh\na:\n\t@echo ok; true\n' > mk; make -s -f mk"
 	check git "shell alias" ok "git -c alias.x='!echo ok' x"
+	check git "filter-branch" ok "git init -q fb\$\$$mode && cd fb\$\$$mode && git -c user.name=t -c user.email=t@x commit -q --allow-empty -m a && FILTER_BRANCH_SQUELCH_WARNING=1 git -c user.name=t -c user.email=t@x filter-branch -f --msg-filter 'echo ok' HEAD >/dev/null && git log -1 --format=%s"
+	check git "man viewer command" git-commit "git -c man.viewer=x -c man.x.cmd=echo help -m commit"
 	check perl "system, backquotes" "ok
 ok" "perl -e 'print \`echo ok; true\`; system(\"echo ok; true\")'"
 	printf '#!/bin/sh\necho ok\n' > direct-sh; printf '#!%s\nprint "ok\\n";\n' "$(command -v perl)" > direct-pl; chmod +x direct-sh direct-pl
