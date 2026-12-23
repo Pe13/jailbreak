@@ -13,7 +13,7 @@ import subprocess
 from concurrent.futures import ThreadPoolExecutor
 
 BRAIN_DIR = os.path.expanduser("~/.gemini/antigravity-cli/brain")
-PROCURSUS_DIR = "/home/pi/repos/Procursus-roothide"
+PROCURSUS_DIR = os.environ.get("XIOS_PROCURSUS", "/home/pi/repos/Procursus-roothide")
 OTOOL = "/home/pi/cctools/bin/aarch64-apple-darwin-otool"
 
 

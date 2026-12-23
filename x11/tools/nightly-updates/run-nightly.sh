@@ -24,7 +24,7 @@
 set -uo pipefail
 
 JB=/home/pi/repos/jailbreak
-PROCURSUS=/home/pi/repos/Procursus-roothide
+PROCURSUS=${XIOS_PROCURSUS:-/home/pi/repos/Procursus-roothide}
 HERE="$JB/x11/tools/nightly-updates"
 REPORTS="$JB/x11/docs/update-reports"
 STATE="$HOME/.cache/xios-nightly"

@@ -30,7 +30,7 @@ import subprocess
 import tarfile
 import tempfile
 
-PROCURSUS = "/home/pi/repos/Procursus-roothide"
+PROCURSUS = os.environ.get("XIOS_PROCURSUS", "/home/pi/repos/Procursus-roothide")
 DIST = PROCURSUS + "/build_dist/iphoneos-arm64-rootless/1900"
 OTOOL = os.environ.get("OTOOL", "/home/pi/cctools/bin/aarch64-apple-darwin-otool")
 APT = "https://apt.procurs.us"

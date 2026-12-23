@@ -27,7 +27,7 @@ if [ -z "${1:-}" ] && [ -f "$HERE/../../../device.env" ]; then
   set -a; . "$HERE/../../../device.env"; set +a
 fi
 DEV="${1:-root@${THEOS_DEVICE_IP:?pass root@<ipad> or set THEOS_DEVICE_IP in device.env}}"
-W=/home/pi/repos/Procursus-roothide/build_work/iphoneos-arm64-rootless/1900
+W=${XIOS_PROCURSUS:-/home/pi/repos/Procursus-roothide}/build_work/iphoneos-arm64-rootless/1900
 GI=$W/gobject-introspection
 NM=$W/networkmanager
 S=/var/jb/var/mobile/tmp/gir-regen

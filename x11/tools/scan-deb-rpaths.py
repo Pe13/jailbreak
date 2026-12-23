@@ -26,7 +26,7 @@ import subprocess
 import sys
 import tarfile
 
-DIST = "/home/pi/repos/Procursus-roothide/build_dist/iphoneos-arm64-rootless/1900"
+DIST = os.environ.get("XIOS_PROCURSUS", "/home/pi/repos/Procursus-roothide") + "/build_dist/iphoneos-arm64-rootless/1900"
 PREFIX = "/var/jb"
 ALLOWED = (PREFIX + "/", "/usr/lib/", "/System/", "@")
 LC_RPATH = 0x8000001C

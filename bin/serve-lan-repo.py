@@ -1045,7 +1045,7 @@ def main() -> int:
     else:
         # Search candidate locations
         candidates = [
-            Path("/home/pi/repos/Procursus-roothide/build_dist"),
+            Path(os.environ.get("XIOS_PROCURSUS", "/home/pi/repos/Procursus-roothide")) / "build_dist",
             Path("/home/pi/repos/Procursus/build_dist"),
             Path.cwd().parent / "Procursus-roothide/build_dist",
             Path.cwd().parent / "Procursus/build_dist",
