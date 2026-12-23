@@ -270,7 +270,7 @@ else
 #   - FEATURE_zstd=OFF: no libzstd is built anywhere in this repo.
 #   - FEATURE_brotli=OFF: libbrotli1 is built only on the separate Ladybird volume, not staged
 #     into this build's sysroot.
-qtbase: qtbase-setup host-qtbase $(QT6_CC_NOUNUSED) mesa wayland glib2.0 \
+qtbase: qtbase-setup xios-egl-shim host-qtbase $(QT6_CC_NOUNUSED) mesa wayland glib2.0 \
 	zlib libpng16 libjpeg-turbo freetype fontconfig harfbuzz pcre2 sqlite3 dbus libxkbcommon at-spi2-core icu4c \
 	xcb-util-wm xcb-util-keysyms xcb-util-cursor xcb-util-renderutil
 	mkdir -p $(BUILD_WORK)/qtbase/build

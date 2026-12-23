@@ -1,0 +1,72 @@
+# Which GPU library to use: findings of December 2026
+
+Measured 2026-12-22/23 on the iPad Air 5 (M1, iOS 16.6) in the KDE session. **Decision (owner,
+2026-12-23): leave everything as it is.** GLES programs stay on ANGLE, old desktop-GL programs on
+gl4es; no program moves to plain Metal or needs a newer GL. Numbers are fps from our own small test
+programs unless stated, so use them to compare, not to predict an app.
+
+## The libraries
+
+| Library | Offers | Use |
+|---|---|---|
+| ANGLE (`angle`) | GLES 3 on Metal | everything on Wayland |
+| gl4es (`gl4es <program>`) | GL 2.1 on ANGLE, X11 | old desktop-GL programs; usually the fastest |
+| WineMetalGL (`metalgl <program>`) | GL 4.1 on Metal, X11 | only for a program that needs GL 3 or newer |
+
+- **gl4es against WineMetalGL (GL 2.1):** many draws 675/226, immediate mode 522/62, sprites 394/237,
+  shader 455/358, mesh 388/375; WineMetalGL wins display lists (392/624) and uploads (945/1965).
+- **ANGLE against WineMetalGL (GLES 3):** draws 654/311, state switches 315/220, streamed buffers
+  242/112, blur 169/48; WineMetalGL wins uploads (739/1705) and a heavy shader (472/828).
+- **Why more layers can be faster:** everything ends in Metal calls, so what counts is how many draws
+  and how much CPU work each layer makes. WineMetalGL spent about 2.4 times ANGLE's CPU per draw.
+- **Shader maths:** before iOS 18 Metal has only "fast" or "safe" maths. WineMetalGL uses safe.
+  `WINEMETALGL_SAFE_MATH=0` took its blur from 48 to 204 and the shader from 828 to 908, but fast
+  maths may give wrong results with infinities and NaN.
+
+## A newer GL in gl4es: not worth it
+
+It is built around GLES 2 and lacks 51 of the 84 functions GL 3.0 added and most of 3.1 to 3.3.
+Reporting a higher version would make programs call functions that don't exist. No package gains a
+feature from it: Warzone 2100 and Krita use GLES directly, and Mixxx's textured waveforms are off
+because Qt is built for GLES only (a port of that renderer to GLES 3 would bring them back).
+
+## Plain Metal
+
+- **SDL3 (not adopted):** its stock Metal renderer is slower than its GLES one on ANGLE (sprites 441
+  against 1,435, mixed shapes 96 against 395) because it doesn't merge neighbouring draws. With
+  merging added: sprites 1,275, mixed 1,160, video-like upload 1,033 against 1,165.
+- **Qt Quick (not adopted):** light scenes tie at 60 fps. With 6,000 shapes: GLES 46, stock Metal 32.
+  Qt creates and frees small Metal buffers every frame and rebuilds its binding record per draw; with
+  both fixed, 48, and 5 to 20% less CPU than GLES in the scenes that were heavy, but more memory
+  (270 MB against 160). Real KDE apps were not tried. Not worth patches carried through every Qt update.
+- Programs would present Metal frames through `x11/wayland/xios_metal_layer.{h,m}`.
+- **Metallibs (skipped, owner):** they only save start-up time, not frame rate.
+
+The patches are kept on the build host in `~/scratch/metalgl/patches`: `sdl3-metal.patch`,
+`qtbase-metal-on-wayland.patch`, `qtbase-metal-faster.patch`. They are not in git.
+
+## ANGLE
+
+- Built from source with CMake since `+xios7` (`recipes/angle.mk`), no Metal compiler needed.
+- **Bug fixed in `+xios8` (patch 0004):** draws from client memory lost geometry (522 of 2,000 shapes
+  in the test) because a pool of 160 tiny vertex buffers was recycled in the middle of a draw. gl4es's
+  sprites went from 18 to 393 fps. The same code is still upstream on 2026-12-23, so
+  the patch stays.
+- `LIBGL_BATCH=1-1000` crashes gl4es in ANGLE's memmove; batching is off by default. Not fixed.
+
+**`2.1.0+git20261207.a7c6690+es3-16+xios1` (2026-12-23): ANGLE of Chrome 159 stable, `a7c6690`** (2.1.29422, 1,199 commits newer).
+Follow the commit a stable Chrome uses, not the tip: its branch keeps getting security fixes. The
+recipe says where to look it up.
+- Brings `bfbd2ccf3` (write past the end of an index buffer) and `dc4157ee4` (use after free when an
+  allocation fails). They matter because Firefox runs web pages' WebGL on this library.
+- **Speed is the same as `+xios8`:** blur 176/169 fps, shader 455/451, draws 441-509/506, gl4es
+  sprites 381/392, WebGL animation at the display's rate with both. No geometry lost (0 of 2,000).
+- KDE, niri, GNOME and Firefox start and draw on it. Ladybird not tested (not installed).
+- **Safe shader maths, coming with a later Chrome (`cc266b6f0`):** below iOS 18 it turns fast maths
+  off, because fast maths let the compiler remove bounds checks. Measured by switching it off in this
+  build: blur 176 to 40 fps, shader 449 to 332. Decide speed or safety when updating past Chrome 159.
+- Patch 0003 can go once the chosen commit has `bb1301f6d`.
+
+**Open, not from the update:** for about the first second after Firefox starts, WebGL `readPixels`
+after a draw can return zeros (4 of the first 30 canvases with the new version, 5 with `+xios8`); the picture
+on screen is right. Clears always read back correctly. Cause unknown.

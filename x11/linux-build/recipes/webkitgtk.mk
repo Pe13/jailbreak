@@ -109,7 +109,7 @@ ifneq ($(wildcard $(BUILD_WORK)/webkitgtk/.build_complete),)
 webkitgtk:
 	@echo "Using previously built WebKitGTK."
 else
-webkitgtk: webkitgtk-configure at-spi2-core cairo gdk-pixbuf gtk+3.0 libgcrypt libsecret libsoup3 libtasn1 libwebp libxslt
+webkitgtk: webkitgtk-configure xios-egl-shim at-spi2-core cairo gdk-pixbuf gtk+3.0 libgcrypt libsecret libsoup3 libtasn1 libwebp libxslt
 	cd $(BUILD_WORK)/webkitgtk && ninja -C build -j$(WEBKIT_NINJA_JOBS) WebKit
 	+DESTDIR="$(BUILD_STAGE)/webkitgtk" ninja -C $(BUILD_WORK)/webkitgtk/build install
 	$(call AFTER_BUILD,copy)

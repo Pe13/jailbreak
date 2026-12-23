@@ -1,0 +1,19 @@
+From: Xios Project <xios@localhost>
+Subject: [PATCH] translator/msl: compare the other variable's id, not our own, in VarField
+
+operator== took both ids from `this`, so any two variables were equal. An unordered_map whose
+buckets are searched with == alone (libc++ before 16, as in the iOS 16 SDK) then returned another
+variable's address space: uniform blocks came out as `thread` and the Metal shader did not compile.
+Fixed the same way in ANGLE's main branch.
+
+--- a/src/compiler/translator/msl/SymbolEnv.h
++++ b/src/compiler/translator/msl/SymbolEnv.h
+@@ -39,7 +39,7 @@
+     ANGLE_INLINE bool operator==(const VarField &other) const
+     {
+         const int thisVarId  = mVariable ? mVariable->uniqueId().get() : -1;
+-        const int otherVarId = other.mVariable ? mVariable->uniqueId().get() : -1;
++        const int otherVarId = other.mVariable ? other.mVariable->uniqueId().get() : -1;
+         return thisVarId == otherVarId && mField == other.mField;
+     }
+ 

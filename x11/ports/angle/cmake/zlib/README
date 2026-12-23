@@ -1,0 +1,3 @@
+compression_utils_portable.{h,cc}: from Chromium's zlib
+(chromium/src/third_party/zlib/google at 8b3aa8a1cd7585c0c4c67351481227b046a662a0, the revision
+in ANGLE's DEPS; BSD, see Chromium's LICENSE). ANGLE compresses its program cache with them. zlib itself is iOS's.

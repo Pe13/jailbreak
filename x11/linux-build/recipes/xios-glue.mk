@@ -32,7 +32,7 @@ ifneq ($(wildcard $(BUILD_WORK)/xios-glue/.build_complete),)
 xios-glue:
 	@echo "Using previously built xios-glue."
 else
-xios-glue: xios-glue-setup mesa
+xios-glue: xios-glue-setup xios-egl-shim mesa
 	mkdir -p $(BUILD_WORK)/xios-glue/obj
 	for f in $(BUILD_WORK)/xios-glue/src/*.c $(BUILD_WORK)/xios-glue/src/*.m; do \
 		$(CC) $(CFLAGS) \

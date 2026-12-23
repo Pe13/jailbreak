@@ -58,7 +58,7 @@ ifneq ($(wildcard $(BUILD_WORK)/libepoxy/.build_complete),)
 libepoxy:
 	@echo "Using previously built libepoxy."
 else
-libepoxy: libepoxy-setup libx11 mesa
+libepoxy: libepoxy-setup xios-egl-shim libx11 mesa
 	cd $(BUILD_WORK)/libepoxy/build && meson \
 		--cross-file cross.txt \
 		-Dtests=false \

@@ -54,6 +54,7 @@ picks and switches them.
 | `geary-webkitgtk.md` | WebKitGTK and Geary 46. History of the 2.44.4 engine and the move to 2.54 (recipe `webkitgtk`, called `webkitgtk-modern` until 2026-12-08, when the 2.44 recipe was deleted). |
 | `firefox.md` | Desktop Firefox (GTK3, Wayland only) at the latest release, `161.0+ios2` runs on the iPad (KDE); GPU WebRender and WebGL from `+ios3`; YouTube smooth with VP9 (AV1 off from `+ios4`). |
 | `ipad-toolchain-issues.md` | Problems met building on the iPad with the packaged toolchain (R28, CERN ROOT): cause, workaround, where a package fix would go. |
+| `gpu-backends.md` | Which GPU library to use (ANGLE, gl4es, WineMetalGL, plain Metal), with the December 2026 measurements and the decision to leave things as they are. |
 | `games.md` | OpenTTD, Warzone 2100 and Crispy Doom run on the device; Wesnoth has never run there; 0 A.D. dropped. Nothing published. |
 | `openjdk.md` | Headless OpenJDK 21.0.12+ios1 published and working on the device. AWT `+ios2` builds unpublished (the rootful `+rootful1` repackage was dropped). |
 | `amethyst-minecraft.md` | Host build only; unpublished; never run on the device. |

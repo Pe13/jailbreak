@@ -64,7 +64,7 @@ ifneq ($(wildcard $(BUILD_WORK)/xwayland/.build_complete),)
 xwayland:
 	@echo "Using previously built xwayland."
 else
-xwayland: xwayland-setup libpixman xorgproto xtrans libxkbfile libxfont2 libfontenc \
+xwayland: xwayland-setup xios-egl-shim libpixman xorgproto xtrans libxkbfile libxfont2 libfontenc \
           font-util libxkbcommon libxcvt libxshmfence libdrm libepoxy wayland wayland-protocols
 	# hw/xwayland asks for dependency('wayland-scanner', native: true). A
 	# native file points pkg-config at the version-matched scanner the

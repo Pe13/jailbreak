@@ -22,7 +22,6 @@ import pathlib
 import re
 import shutil
 import struct
-import subprocess
 import sys
 
 
@@ -507,96 +506,14 @@ def apply_all(
         ",libXcursor)",
         ",libxcursor)"))
 
-    # Download, resign, repack, and stage ANGLE (GLES via Metal)
-    setup_angle(memo_target=memo_target, memo_cfver=memo_cfver)
-
-    # Stage ANGLE egl.pc and glesv2.pc pkg-config metadata and lib symlinks
-    setup_angle_pkgconfig(memo_target=memo_target, memo_cfver=memo_cfver)
-
-    # Patch EGL headers for Apple arm64 pointer compatibility
-    patch_egl_headers(memo_target=memo_target, memo_cfver=memo_cfver)
+    # Vendored runtime libraries and Vala bindings into build_tools
+    setup_vendored_files()
 
     # Stage iOS compatibility header stubs (dma-buf.h, sd-login.h, eglmesaext.h)
     setup_mutter_stubs(memo_target=memo_target, memo_cfver=memo_cfver)
 
     # Ensure custom entitlements are present in build_misc/entitlements
     setup_entitlements()
-
-
-def patch_egl_headers(memo_target: str = "iphoneos-arm64-rootless", memo_cfver: str = "1900"):
-    """Fix EGLNativeDisplayType on Darwin/Apple arm64 in staged ANGLE headers.
-
-    Khronos eglplatform.h defaults EGLNativeDisplayType to `int` on __APPLE__,
-    which breaks modern 64-bit cross-builds (GTK4, Qt, SDL) where display handles
-    are pointers (e.g. X Display* or wl_display*).
-    """
-    for base_dir in [
-        pathlib.Path(f"build_base/{memo_target}/{memo_cfver}/var/jb"),
-        pathlib.Path(f"build_base/{memo_target}/{memo_cfver}"),
-    ]:
-        eglplat = base_dir / "include/EGL/eglplatform.h"
-        if eglplat.is_file():
-            text = eglplat.read_text(encoding="utf-8")
-            new_text = re.sub(
-                r"(#elif defined\(__APPLE__\)\s*\n\s*)typedef int\s+EGLNativeDisplayType;",
-                r"\1typedef void *EGLNativeDisplayType;",
-                text,
-            )
-            if new_text != text:
-                eglplat.write_text(new_text, encoding="utf-8")
-                print(f"   patched {eglplat} (EGLNativeDisplayType -> void *)")
-
-
-def setup_angle_pkgconfig(memo_target: str = "iphoneos-arm64-rootless", memo_cfver: str = "1900"):
-    """Stage egl.pc and glesv2.pc into build_base pkgconfig and create convenience dylib symlinks."""
-    for base_dir in [
-        pathlib.Path(f"build_base/{memo_target}/{memo_cfver}/var/jb"),
-        pathlib.Path(f"build_base/{memo_target}/{memo_cfver}"),
-    ]:
-        if not (base_dir / "lib/angle").is_dir():
-            continue
-
-        pc_dir = base_dir / "usr/lib/pkgconfig"
-        pc_dir.mkdir(parents=True, exist_ok=True)
-
-        egl_pc = pc_dir / "egl.pc"
-        egl_content = (
-            "prefix=/var/jb/usr\n"
-            "includedir=/var/jb/include\n"
-            "libdir=/var/jb/lib/angle\n\n"
-            "Name: EGL\n"
-            "Description: ANGLE EGL (Metal) for iOS\n"
-            "Version: 1.5\n"
-            "Libs: -L/var/jb/lib/angle -L/var/jb/usr/lib -lEGL\n"
-            "Cflags: -I${includedir}\n"
-        )
-        if not egl_pc.is_file() or egl_pc.read_text(encoding="utf-8") != egl_content:
-            egl_pc.write_text(egl_content, encoding="utf-8")
-            print(f"   staged {egl_pc}")
-
-        gles_pc = pc_dir / "glesv2.pc"
-        gles_content = (
-            "prefix=/var/jb/usr\n"
-            "includedir=/var/jb/include\n"
-            "libdir=/var/jb/lib/angle\n\n"
-            "Name: glesv2\n"
-            "Description: ANGLE OpenGL ES 2/3 (Metal) for iOS\n"
-            "Version: 3.2\n"
-            "Libs: -L/var/jb/lib/angle -L/var/jb/usr/lib -lGLESv2\n"
-            "Cflags: -I${includedir}\n"
-        )
-        if not gles_pc.is_file() or gles_pc.read_text(encoding="utf-8") != gles_content:
-            gles_pc.write_text(gles_content, encoding="utf-8")
-            print(f"   staged {gles_pc}")
-
-        usr_lib = base_dir / "usr/lib"
-        usr_lib.mkdir(parents=True, exist_ok=True)
-        for lib in ["libEGL.dylib", "libGLESv2.dylib"]:
-            target = base_dir / "lib/angle" / lib
-            link = usr_lib / lib
-            if target.exists() and not link.exists():
-                link.symlink_to(f"../../lib/angle/{lib}")
-                print(f"   symlinked {link} -> ../../lib/angle/{lib}")
 
 
 def setup_mutter_stubs(memo_target: str = "iphoneos-arm64-rootless", memo_cfver: str = "1900"):
@@ -689,117 +606,15 @@ def setup_entitlements():
                     shutil.copy2(p, dst_file)
 
 
-def is_macho_signed(path: pathlib.Path) -> bool:
-    """Check if a Mach-O file has an LC_CODE_SIGNATURE command."""
-    try:
-        data = path.read_bytes()
-        if len(data) < 32:
-            return False
-        ncmds = struct.unpack_from("<I", data, 16)[0]
-        off = 32
-        for _ in range(ncmds):
-            cmd, sz = struct.unpack_from("<II", data, off)
-            if cmd == 0x1D:  # LC_CODE_SIGNATURE
-                return True
-            off += sz
-        return False
-    except Exception:
-        return False
-
-
-def setup_angle(memo_target: str = "iphoneos-arm64-rootless", memo_cfver: str = "1900"):
-    """Download, re-sign, repack, and stage the ANGLE package.
-
-    ANGLE requires macOS/Xcode Metal toolchains to compile from source. The reference prebuilt
-    deb from upstream carries broken signature bounds on iOS 16. Re-signing with the host ldid
-    ensures proper trustcache validation, stages headers/libs into build_base, and serves
-    the package via the local LAN repo.
-    """
-    angle_deb_name = "angle_2.1.0+git20260630.a32d31d+es3-16_iphoneos-arm64.deb"
-    angle_url = f"https://repo.maxleiter.com/debs/{angle_deb_name}"
-
-    base_dir = pathlib.Path(f"build_base/{memo_target}/{memo_cfver}/var/jb")
-    target_egl = base_dir / "lib/angle/libEGL.dylib"
-
-    # Vendored target runtime libs (libclang_rt.ios.a for openmp) -> $(BUILD_TOOLS)/lib.
-    # Done before the ANGLE early return below so it runs on every sync.
-    rt_src = pathlib.Path(__file__).resolve().parent / "lib"
-    if rt_src.is_dir():
-        rt_dst = pathlib.Path("build_tools/lib")
-        rt_dst.mkdir(parents=True, exist_ok=True)
-        for f in sorted(rt_src.iterdir()):
-            if f.is_file() and f.name != "README.md":
-                shutil.copy2(f, rt_dst / f.name)
-        print(f"    Staged vendored runtime libs into {rt_dst}")
-
-    if target_egl.is_file() and is_macho_signed(target_egl):
-        print(f"   (already staged & signed) ANGLE in {base_dir}")
-        return
-
-    # Vendor Vala bindings into $(BUILD_TOOLS)/vapi for portable cross-compilation
-    print("==> Staging vendored Vala .vapi bindings into build_tools/vapi...")
-    vapi_src = pathlib.Path(__file__).resolve().parent / "vapi"
-    if vapi_src.is_dir():
-        vapi_dst = pathlib.Path("build_tools/vapi")
-        vapi_dst.mkdir(parents=True, exist_ok=True)
-        shutil.copytree(vapi_src, vapi_dst, dirs_exist_ok=True)
-        print(f"    Staged vendored vapis into {vapi_dst}")
-
-    print("==> Setting up, resigning, and staging ANGLE (GLES via Metal)...")
-    source_dir = pathlib.Path("build_source")
-    source_dir.mkdir(parents=True, exist_ok=True)
-    deb_path = source_dir / angle_deb_name
-
-    if not deb_path.is_file():
-        print(f"    Downloading {angle_deb_name}...")
-        import urllib.request
-        urllib.request.urlretrieve(angle_url, deb_path)
-
-    ldid_candidates = [
-        shutil.which("ldid"),
-        str(pathlib.Path.home() / ".local/bin/ldid"),
-        str(pathlib.Path("build_tools/ldid").resolve()),
-    ]
-    ldid_bin = next((c for c in ldid_candidates if c and os.path.isfile(c) and os.access(c, os.X_OK)), None)
-    if not ldid_bin:
-        print("Warning: ldid not found; cannot resign ANGLE dylibs.", file=sys.stderr)
-        return
-
-    import tempfile
-    with tempfile.TemporaryDirectory(prefix="angle-stage-") as tmpdir:
-        tmppath = pathlib.Path(tmpdir)
-        subprocess.run(["dpkg-deb", "-R", str(deb_path), str(tmppath)], check=True)
-
-        angle_lib_dir = tmppath / "var/jb/lib/angle"
-        if angle_lib_dir.is_dir():
-            for p in angle_lib_dir.iterdir():
-                if p.is_file() and not p.is_symlink() and p.suffix == ".dylib":
-                    print(f"    Re-signing {p.name} with ldid -S...")
-                    subprocess.run([ldid_bin, "-S", str(p)], check=True)
-
-        dist_dir = pathlib.Path(f"build_dist/{memo_target}/{memo_cfver}/angle")
-        dist_dir.mkdir(parents=True, exist_ok=True)
-        resigned_deb = dist_dir / angle_deb_name
-        subprocess.run(
-            ["dpkg-deb", "--root-owner-group", "-Zzstd", "-b", str(tmppath), str(resigned_deb)],
-            check=True,
-        )
-        print(f"    Resigned package built at {resigned_deb}")
-
-        base_dir.mkdir(parents=True, exist_ok=True)
-        inc_src = tmppath / "var/jb/include"
-        inc_dst = base_dir / "include"
-        if inc_src.is_dir():
-            inc_dst.mkdir(parents=True, exist_ok=True)
-            shutil.copytree(inc_src, inc_dst, dirs_exist_ok=True)
-
-        lib_src = tmppath / "var/jb/lib/angle"
-        lib_dst = base_dir / "lib/angle"
-        if lib_src.is_dir():
-            lib_dst.mkdir(parents=True, exist_ok=True)
-            shutil.copytree(lib_src, lib_dst, dirs_exist_ok=True, symlinks=True)
-
-        print(f"    Successfully staged ANGLE into {base_dir}")
+def setup_vendored_files():
+    """Copy the vendored libclang_rt.ios.a and Vala bindings into build_tools."""
+    here = pathlib.Path(__file__).resolve().parent
+    rt_dst = pathlib.Path("build_tools/lib")
+    rt_dst.mkdir(parents=True, exist_ok=True)
+    for f in sorted((here / "lib").iterdir()):
+        if f.is_file() and f.name != "README.md":
+            shutil.copy2(f, rt_dst / f.name)
+    shutil.copytree(here / "vapi", "build_tools/vapi", dirs_exist_ok=True)
 
 
 if __name__ == "__main__":

@@ -72,7 +72,7 @@ ifneq ($(wildcard $(BUILD_WORK)/alacritty/.build_complete),)
 alacritty:
 	@echo "Using previously built alacritty."
 else
-alacritty: alacritty-setup freetype fontconfig libiosexec wayland libxkbcommon
+alacritty: alacritty-setup xios-egl-shim freetype fontconfig libiosexec wayland libxkbcommon
 	cd $(BUILD_WORK)/alacritty && $(ALACRITTY_ENV) cargo build --release --offline --locked \
 		--target aarch64-apple-ios -p alacritty \
 		--no-default-features --features wayland

@@ -1,0 +1,30 @@
+angle (2.1.0+git20261207.a7c6690+es3-16+xios1) iphoneos-arm64-rootless; urgency=medium
+
+  * ANGLE of Chrome 159 stable (2.1.29422, was 2.1.28223 of June 2026). Among
+    its fixes: a write past the end of an index buffer with flat shading, and a
+    use after free when a buffer can't be allocated (both in Metal).
+
+ -- Xios <root@localhost>  Wed, 23 Dec 2026 19:00:00 +0100
+
+angle (2.1.0+git20260630.a32d31d+es3-16+xios8) iphoneos-arm64-rootless; urgency=medium
+
+  * Patch 0004: programs that draw many small shapes from client memory (no
+    vertex buffer) lost some of them, and waited for the GPU every 50 draws.
+    ANGLE reused vertex data that the current draw had just written. gl4es and
+    SDL's GLES renderer are up to 20 times faster in such scenes.
+
+ -- Xios <root@localhost>  Wed, 23 Dec 2026 16:00:00 +0100
+
+angle (2.1.0+git20260630.a32d31d+es3-16+xios7) iphoneos-arm64-rootless; urgency=medium
+
+  * ANGLE is built from source here (recipe angle.mk: CMake, clang 21, no
+    Xcode) instead of repacking the prebuilt libraries. The commit is the same,
+    a32d31d (2.1.28223), and so are the exported functions.
+  * Patch 0003: the Metal shader translator compared a variable with itself
+    instead of the other one; fixed as in ANGLE's main branch.
+  * eglplatform.h has a pointer as EGLNativeDisplayType, which this system's
+    toolkits need.
+  * Needs iOS 16.
+
+ -- Xios <root@localhost>  Wed, 23 Dec 2026 14:30:00 +0100
+

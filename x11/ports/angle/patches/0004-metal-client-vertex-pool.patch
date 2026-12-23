@@ -1,0 +1,45 @@
+metal: don't recycle or run out of client vertex buffers within a frame
+
+Small draws from client memory (no VBO) lost geometry and waited for the GPU every 50 draws.
+
+diff -u -r a/src/libANGLE/renderer/metal/mtl_buffer_pool.mm b/src/libANGLE/renderer/metal/mtl_buffer_pool.mm
+--- a/src/libANGLE/renderer/metal/mtl_buffer_pool.mm	2026-12-23 17:09:26.759633107 +0100
++++ b/src/libANGLE/renderer/metal/mtl_buffer_pool.mm	2026-12-23 17:09:26.773510737 +0100
+@@ -182,7 +182,12 @@
+     {
+         // We reach the max number of buffers allowed.
+         // Try to deallocate old and smaller size inflight buffers.
+-        releaseInFlightBuffers(contextMtl);
++        // Only without free buffers: the in-flight ones may hold attributes of the current draw,
++        // which are not bound yet, so they look unused and would be overwritten.
++        if (mBufferFreeList.empty())
++        {
++            releaseInFlightBuffers(contextMtl);
++        }
+ 
+         if (mBuffersAllocated >= mMaxBuffers)
+         {
+diff -u -r a/src/libANGLE/renderer/metal/VertexArrayMtl.mm b/src/libANGLE/renderer/metal/VertexArrayMtl.mm
+--- a/src/libANGLE/renderer/metal/VertexArrayMtl.mm	2026-12-23 17:09:26.760446591 +0100
++++ b/src/libANGLE/renderer/metal/VertexArrayMtl.mm	2026-12-23 17:09:26.773780554 +0100
+@@ -27,6 +27,10 @@
+ namespace
+ {
+ constexpr size_t kDynamicIndexDataSize = 1024 * 8;
++// One buffer serves many small draws. With 0 every buffer was as big as one draw's largest
++// attribute, so the pool's 160 buffers ran out after some 50 draws and each later one waited for
++// the GPU.
++constexpr size_t kDynamicVertexDataSize = 1024 * 64;
+ 
+ angle::Result StreamVertexData(ContextMtl *contextMtl,
+                                mtl::BufferPool *dynamicBuffer,
+@@ -172,7 +176,8 @@
+ {
+     reset(context);
+ 
+-    mDynamicVertexData.initialize(context, 0, mtl::kVertexAttribBufferStrideAlignment,
++    mDynamicVertexData.initialize(context, kDynamicVertexDataSize,
++                                  mtl::kVertexAttribBufferStrideAlignment,
+                                   /** maxBuffers */ 10 * mtl::kMaxVertexAttribs,
+                                   mtl::TrackBufferInContext::Yes);
+ 

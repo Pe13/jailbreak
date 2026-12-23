@@ -39,7 +39,7 @@ ifneq ($(wildcard $(BUILD_WORK)/imv/.build_complete),)
 imv:
 	@echo "Using previously built imv."
 else
-imv: imv-setup pango wayland wayland-protocols libxkbcommon libx11 libxcb libpng16 libjpeg-turbo libgrapheme mesa xios-compat
+imv: imv-setup xios-egl-shim pango wayland wayland-protocols libxkbcommon libx11 libxcb libpng16 libjpeg-turbo libgrapheme mesa xios-compat
 	# find_protocol/scan_xml need the host wayland-scanner on PATH (from libwayland-bin) and a
 	# native pkg-config pointed at the version-matched scanner .pc (same trick as foot).
 	cd $(BUILD_WORK)/imv/build && \

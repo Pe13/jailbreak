@@ -61,7 +61,7 @@ ifneq ($(wildcard $(BUILD_WORK)/noctalia/.build_complete),)
 noctalia:
 	@echo "Using previously built noctalia."
 else
-noctalia: noctalia-setup $(WEBKIT_LIBCXX_DIR)/.complete xios-compat epoll-shim wayland wayland-protocols \
+noctalia: noctalia-setup xios-egl-shim $(WEBKIT_LIBCXX_DIR)/.complete xios-compat epoll-shim wayland wayland-protocols \
 		xios-glue libxkbcommon cairo pango glib2.0 fontconfig freetype harfbuzz librsvg libwebp \
 		libsndfile curl libxml2 libical libsecret libsodium polkit openpam sdbus-cpp \
 		libqalculate md4c nlohmann-json tomlplusplus stb libjxl pipewire wireplumber libiosexec \

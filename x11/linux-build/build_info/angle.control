@@ -1,0 +1,20 @@
+Package: angle
+Name: ANGLE (GLES via Metal)
+Version: @DEB_XIOS_EGL_SHIM_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Depends: firmware (>= 16.0), libwayland0
+Section: Libraries
+Priority: optional
+Homepage: https://chromium.googlesource.com/angle/angle
+Description: OpenGL ES 2/3 and EGL on the GPU (ANGLE on Metal)
+ Google's ANGLE, built for iOS with its Metal backend: EGL 1.5 and OpenGL ES 2.0
+ and 3.0 on the Apple GPU. It installs in @MEMO_PREFIX@/lib/angle, beside Mesa's
+ software libGLESv2.
+ .
+ libEGL.dylib is the iosc shim: it gives Wayland programs EGL windows that render
+ into IOSurfaces without copies, and forwards everything else to ANGLE's own
+ libEGL.angle.dylib.
+ .
+ The program that uses it must be signed with the GPU entitlements (AGX and
+ IOSurface IOKit classes); the libraries carry none.
