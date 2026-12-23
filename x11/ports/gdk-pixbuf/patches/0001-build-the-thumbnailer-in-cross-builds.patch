@@ -1,0 +1,74 @@
+From: Xios Project <xios@localhost>
+Subject: [PATCH] build the thumbnailer in cross builds too
+
+Upstream leaves it out, because the list of image types comes from a program that has to run.
+Without it GNOME Files shows no picture thumbnails.
+
+--- a/meson.build	2026-12-23 18:53:41.312891616 +0100
++++ b/meson.build	2026-12-23 18:53:41.316318866 +0100
+@@ -394,8 +394,8 @@
+   if get_option('tests')
+     subdir('tests')
+   endif
+-  subdir('thumbnailer')
+ endif
++subdir('thumbnailer')
+ 
+ # Documentation
+ build_docs = get_option('gtk_doc') or get_option('docs')
+--- a/thumbnailer/meson.build	2026-12-23 18:53:41.313122272 +0100
++++ b/thumbnailer/meson.build	2026-12-23 18:53:41.316789105 +0100
+@@ -8,22 +8,35 @@
+            install: true)
+ meson.override_find_program('gdk-pixbuf-thumbnailer', bin)
+ 
+-gdk_pixbuf_print_mime_types = executable('gdk-pixbuf-print-mime-types',
+-                                         'gdk-pixbuf-print-mime-types.c',
+-                                         c_args: common_cflags,
+-                                         dependencies: gdk_pixbuf_deps + [ gdkpixbuf_dep ])
++if meson.is_cross_build()
++  # gdk-pixbuf-print-mime-types can't run here: the types of the built-in loaders, which print the same.
++  configure_file(
++    input: 'gdk-pixbuf-thumbnailer.thumbnailer.in',
++    output: 'gdk-pixbuf-thumbnailer.thumbnailer',
++    configuration: {
++      'bindir': gdk_pixbuf_bindir,
++      'mimetypes': 'image/png;image/jpeg;image/tiff;image/gif;image/bmp;image/x-bmp;image/x-MS-bmp;image/x-icon;image/x-ico;image/x-win-bitmap;image/vnd.microsoft.icon;image/ico;image/icon;image/x-icns;image/x-quicktime;image/qtif;image/x-tga;image/x-xpixmap;image/x-xbitmap;image/x-portable-anymap;image/x-portable-bitmap;image/x-portable-graymap;image/x-portable-pixmap;',
++    },
++    install: true,
++    install_dir: join_paths(gdk_pixbuf_datadir, 'thumbnailers'))
++else
++  gdk_pixbuf_print_mime_types = executable('gdk-pixbuf-print-mime-types',
++                                           'gdk-pixbuf-print-mime-types.c',
++                                           c_args: common_cflags,
++                                           dependencies: gdk_pixbuf_deps + [ gdkpixbuf_dep ])
+ 
+-custom_target('thumbnailer',
+-              input: 'gdk-pixbuf-thumbnailer.thumbnailer.in',
+-              output: 'gdk-pixbuf-thumbnailer.thumbnailer',
+-              command: [
+-                gen_thumbnailer,
+-                '--printer', gdk_pixbuf_print_mime_types,
+-                '--pixdata', gdk_pixbuf_pixdata,
+-                '--loaders', loaders_cache,
+-                '--bindir', gdk_pixbuf_bindir,
+-                '@INPUT@',
+-                '@OUTPUT@',
+-              ],
+-              install: true,
+-              install_dir: join_paths(gdk_pixbuf_datadir, 'thumbnailers'))
++  custom_target('thumbnailer',
++                input: 'gdk-pixbuf-thumbnailer.thumbnailer.in',
++                output: 'gdk-pixbuf-thumbnailer.thumbnailer',
++                command: [
++                  gen_thumbnailer,
++                  '--printer', gdk_pixbuf_print_mime_types,
++                  '--pixdata', gdk_pixbuf_pixdata,
++                  '--loaders', loaders_cache,
++                  '--bindir', gdk_pixbuf_bindir,
++                  '@INPUT@',
++                  '@OUTPUT@',
++                ],
++                install: true,
++                install_dir: join_paths(gdk_pixbuf_datadir, 'thumbnailers'))
++endif

@@ -1,0 +1,5 @@
+libjxl-gdk-pixbuf (0.13.0+ios2) iphoneos-arm64-rootless; urgency=medium
+
+  * First package: GTK and GNOME programs open JPEG XL images.
+
+ -- Xios <root@localhost>  Wed, 23 Dec 2026 21:00:00 +0100

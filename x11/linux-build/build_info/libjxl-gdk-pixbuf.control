@@ -1,0 +1,11 @@
+Package: libjxl-gdk-pixbuf
+Version: @DEB_LIBJXL_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Depends: libjxl0.13 (= @DEB_LIBJXL_V@), libgdk-pixbuf-2.0-0 (>= 2.42.12+ios6), libglib2.0-0, liblcms2-2
+Section: Libraries
+Priority: optional
+Homepage: https://github.com/libjxl/libjxl
+Description: JPEG XL loader for GdkPixbuf
+ Lets GTK and GNOME programs open JPEG XL images (.jxl): wallpapers, image
+ viewers and file manager thumbnails.

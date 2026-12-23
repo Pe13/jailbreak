@@ -1,3 +1,10 @@
+libgdk-pixbuf-2.0-0 (2.42.12+ios6) iphoneos-arm64-rootless; urgency=medium
+
+  * Ships gdk-pixbuf-thumbnailer, which was never built: GNOME Files can make
+    thumbnails of pictures.
+
+ -- Xios <root@localhost>  Wed, 23 Dec 2026 21:00:00 +0100
+
 libgdk-pixbuf-2.0-0 (2.42.12+ios5) iphoneos-arm64-rootless; urgency=medium
 
   * Rebuilt against libtiff 4.7.2 (libtiff.6, was libtiff.5 4.2.0).

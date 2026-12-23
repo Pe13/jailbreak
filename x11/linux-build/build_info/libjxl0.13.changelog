@@ -1,3 +1,9 @@
+libjxl0.13 (0.13.0+ios2) iphoneos-arm64-rootless; urgency=medium
+
+  * No change in the library; built together with the new libjxl-gdk-pixbuf.
+
+ -- Xios <root@localhost>  Wed, 23 Dec 2026 21:00:00 +0100
+
 libjxl0.13 (0.13.0+ios1) iphoneos-arm64-rootless; urgency=medium
 
   * First packaging of libjxl 0.13.0 for Xios (ROADMAP R29, dependency of noctalia), on

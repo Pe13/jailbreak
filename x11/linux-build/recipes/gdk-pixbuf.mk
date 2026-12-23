@@ -5,11 +5,12 @@ endif
 SUBPROJECTS        += gdk-pixbuf
 GDK_PIXBUF_MAJOR_V := 2.42
 GDK_PIXBUF_VERSION := $(GDK_PIXBUF_MAJOR_V).12
-DEB_LIBGDKPIXBUF_V ?= $(GDK_PIXBUF_VERSION)+ios5
+DEB_LIBGDKPIXBUF_V ?= $(GDK_PIXBUF_VERSION)+ios6
 
 gdk-pixbuf-setup: setup
 	$(call DOWNLOAD_FILES,$(BUILD_SOURCE),https://ftp.gnome.org/pub/gnome/sources/gdk-pixbuf/$(GDK_PIXBUF_MAJOR_V)/gdk-pixbuf-$(GDK_PIXBUF_VERSION).tar.xz)
 	$(call EXTRACT_TAR,gdk-pixbuf-$(GDK_PIXBUF_VERSION).tar.xz,gdk-pixbuf-$(GDK_PIXBUF_VERSION),gdk-pixbuf)
+	$(call DO_PATCH,gdk-pixbuf,gdk-pixbuf,-p1)
 	mkdir -p $(BUILD_WORK)/gdk-pixbuf/build
 	echo -e "[host_machine]\n \
 	system = 'darwin'\n \
@@ -63,7 +64,10 @@ gdk-pixbuf-package: gdk-pixbuf-stage
 
 	# Without this tool no loaders.cache gets written, so optional loaders such as SVG never register.
 	mkdir -p $(BUILD_DIST)/libgdk-pixbuf-2.0-0/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/bin
-	cp -a $(BUILD_STAGE)/gdk-pixbuf/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/bin/gdk-pixbuf-query-loaders $(BUILD_DIST)/libgdk-pixbuf-2.0-0/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/bin
+	cp -a $(BUILD_STAGE)/gdk-pixbuf/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/bin/gdk-pixbuf-{query-loaders,thumbnailer} $(BUILD_DIST)/libgdk-pixbuf-2.0-0/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/bin
+
+	mkdir -p $(BUILD_DIST)/libgdk-pixbuf-2.0-0/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share
+	cp -a $(BUILD_STAGE)/gdk-pixbuf/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share/thumbnailers $(BUILD_DIST)/libgdk-pixbuf-2.0-0/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/share
 
 	# gdk-pixbuf.mk Prep libgdk-pixbuf-2.0-dev (headers, symlink, .pc, tools)
 	cp -a $(BUILD_STAGE)/gdk-pixbuf/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/include $(BUILD_DIST)/libgdk-pixbuf-2.0-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)
@@ -72,7 +76,7 @@ gdk-pixbuf-package: gdk-pixbuf-stage
 		cp -a $(BUILD_STAGE)/gdk-pixbuf/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/bin $(BUILD_DIST)/libgdk-pixbuf-2.0-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX); \
 	fi
 
-	rm -f $(BUILD_DIST)/libgdk-pixbuf-2.0-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/bin/gdk-pixbuf-query-loaders
+	rm -f $(BUILD_DIST)/libgdk-pixbuf-2.0-dev/$(MEMO_PREFIX)$(MEMO_SUB_PREFIX)/bin/gdk-pixbuf-{query-loaders,thumbnailer}
 
 	# gdk-pixbuf.mk Sign
 	$(call SIGN,libgdk-pixbuf-2.0-0,general.xml)
