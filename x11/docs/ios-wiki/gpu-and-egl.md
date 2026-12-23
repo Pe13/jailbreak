@@ -3,7 +3,8 @@
 iOS has Metal and IOSurface; it has no DRM, GBM, dmabuf, Mesa hardware driver or GLX. Every
 GL client here draws through **ANGLE** (GLES on Metal), behind **our iosc EGL shim**, which
 turns a Wayland EGL window into a swapchain of IOSurface buffers that iosc composites. The
-chain and the shim's contract: `x11/docs/qtwayland-angle-iosurface.md`.
+chain and the shim's contract: `x11/docs/qtwayland-angle-iosurface.md`. Which GL library to use
+for what, with measurements: `x11/docs/handoff/gpu-backends.md`.
 
 **Short version:** sign the process that creates the EGL display with at least
 `com.apple.security.iokit-user-client-class` (our `build_info/iosc-gpu-client-ent.xml` has
@@ -40,8 +41,8 @@ Below, "ANGLE" means a fact about ANGLE on Metal, "shim" one about our shim. In
   {…TYPE_METAL_ANGLE})`) fails that way in a process without
   `com.apple.security.iokit-user-client-class` (the classes `AGXDeviceUserClient`,
   `IOGPUDeviceUserClient`, `IOSurfaceRootUserClient`, `IOSurfaceSendRight`,
-  `IOSurfaceAcceleratorClient`). With only that key, the display initialises (EGL 1.5, ANGLE
-  2.1.28223) and a GLES 3.0 pbuffer context is current ("ANGLE Metal Renderer: Apple M1 GPU").
+  `IOSurfaceAcceleratorClient`). With only that key, the display initialises (EGL 1.5; ANGLE
+  2.1.28223 when probed) and a GLES 3.0 pbuffer context is current ("ANGLE Metal Renderer: Apple M1 GPU").
   Same for root and `mobile`, through the real ANGLE or the shim.
 - **Source:** iOS 16.6, 2026-12-02: `jg-egl.c`, `jg-egl-results-2026-12-02.txt`.
 - **Unverified:** what the other keys of `iosc-gpu-client-ent.xml` are needed for (IOSurface
