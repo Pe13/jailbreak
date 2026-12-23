@@ -1,3 +1,14 @@
+libnghttp2-14 (1.72.0+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * Update 1.71.0 -> 1.72.0 (nightly security update). Upstream hardening of the HTTP/2
+    library: more abuse counted against the glitch limit (ignored headers, padding-only and
+    closed-stream DATA, invalid ALTSVC/ORIGIN frames), the local
+    SETTINGS_MAX_HEADER_LIST_SIZE is enforced, flow control and window overflow fixes.
+    No CVE assigned. New API nghttp2_extpri_parse_priority2; SONAME unchanged.
+  * Tested on the iPad: curl, git, cmake and libsoup over HTTP/2, and upstream's unit tests.
+
+ -- Xios <root@localhost>  Wed, 23 Dec 2026 02:20:00 +0100
+
 libnghttp2-14 (1.71.0+ios1) iphoneos-arm64-rootless; urgency=medium
 
   * Update 1.70.0 -> 1.71.0 (nightly security update). Upstream hardening: CONTINUATION
