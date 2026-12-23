@@ -2,3 +2,4 @@
 0002-dylib-dispatch-jb-path.patch
 0003-msl-varfield-equality.patch
 0004-metal-client-vertex-pool.patch
+0005-metal-command-buffer-serials.patch

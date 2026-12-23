@@ -1,3 +1,10 @@
+angle (2.1.0+git20261207.a7c6690+es3-16+xios2) iphoneos-arm64-rootless; urgency=medium
+
+  * glReadPixels waits for the GPU when another context finished later work
+    first. In Firefox, WebGL reads could return zeros just after it started.
+
+ -- Xios <root@localhost>  Wed, 23 Dec 2026 20:00:00 +0100
+
 angle (2.1.0+git20261207.a7c6690+es3-16+xios1) iphoneos-arm64-rootless; urgency=medium
 
   * ANGLE of Chrome 159 stable (2.1.29422, was 2.1.28223 of June 2026). Among

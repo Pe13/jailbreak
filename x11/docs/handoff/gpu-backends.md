@@ -67,6 +67,9 @@ recipe says where to look it up.
   build: blur 176 to 40 fps, shader 449 to 332. Decide speed or safety when updating past Chrome 159.
 - Patch 0003 can go once the chosen commit has `bb1301f6d`.
 
-**Open, not from the update:** for about the first second after Firefox starts, WebGL `readPixels`
-after a draw can return zeros (4 of the first 30 canvases with the new version, 5 with `+xios8`); the picture
-on screen is right. Clears always read back correctly. Cause unknown.
+**Bug fixed in `+xios2` (patch 0005):** in Firefox, WebGL `readPixels` after a draw could return zeros
+just after start (4 or 5 of the first 30 canvases, with the old ANGLE too). Contexts share one Metal
+queue, and ANGLE took a finished command buffer to mean that all lower-numbered ones were finished,
+even another context's that wasn't sent yet, so the read didn't wait. Now each buffer is tracked:
+no bad read in 3 runs of about 200 canvases, same speed. Any program with several contexts could
+hit it. The same code is still upstream on 2026-12-23.

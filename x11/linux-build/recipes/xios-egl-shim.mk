@@ -10,7 +10,7 @@ endif
 
 SUBPROJECTS          += xios-egl-shim
 # es3-16: the revision of the prebuilt ANGLE deb this continues (up to +xios6), so apt upgrades from it.
-DEB_XIOS_EGL_SHIM_V  ?= $(ANGLE_VERSION)+es3-16+xios1
+DEB_XIOS_EGL_SHIM_V  ?= $(ANGLE_VERSION)+es3-16+xios2
 XIOS_EGL_SHIM_SRC    := $(BUILD_FIXES)/xios-egl-shim
 XIOS_EGL_SHIM_DIST    = $(BUILD_DIST)/angle/$(MEMO_PREFIX)
 
