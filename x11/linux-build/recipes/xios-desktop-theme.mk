@@ -6,7 +6,7 @@ endif
 # whose wallpapers are committed there (tools/make-wallpaper.py regenerates them).
 
 SUBPROJECTS  += xios-desktop-theme
-XIOS_DESKTOP_THEME_VERSION := 1.1.3
+XIOS_DESKTOP_THEME_VERSION := 1.1.4
 DEB_XIOS_DESKTOP_THEME_V   ?= $(XIOS_DESKTOP_THEME_VERSION)
 
 ifneq ($(wildcard $(BUILD_WORK)/xios-desktop-theme/.build_complete),)

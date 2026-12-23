@@ -14,5 +14,7 @@ cursor-size=24
 
 [org.gnome.desktop.background]
 picture-uri='file:///var/jb/usr/share/backgrounds/xios/xios-default.jpg'
+# Used in dark mode, our default. GNOME's own is a JPEG XL file we neither ship nor can open.
+picture-uri-dark='file:///var/jb/usr/share/backgrounds/xios/xios-default.jpg'
 picture-options='zoom'
 primary-color='#1d1f21'
