@@ -1,3 +1,14 @@
+firefox (162.0.2+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * Firefox 162.0.2, released 2026-12-21: a bug fix release, with no security
+    advisory as of 2026-12-22. It fixes right-to-left text shown reversed,
+    tabs crashing on some SVG text effects, blank pages after following a
+    link, some incoming WebRTC calls, and a crash when deleting a lot of
+    history. Streaming uploads with fetch() are switched off for now by
+    Mozilla, because some arrived empty.
+
+ -- Xios <root@localhost>  Tue, 22 Dec 2026 15:10:00 +0100
+
 firefox (162.0.1+ios4) iphoneos-arm64-rootless; urgency=medium
 
   * wayland-proxy takes SOCK_CLOEXEC/SOCK_NONBLOCK, socket() and accept4 from

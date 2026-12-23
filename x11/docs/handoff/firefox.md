@@ -337,10 +337,10 @@ then KDE and GNOME (iosc too where it makes sense). Not started: **postponed to 
 task** (owner, 2026-12-10).
 
 What is known before any investigation:
-- WebRTC is not turned off in `build_info/firefox.mozconfig`, so the first step is to find where
-  joining fails. Check `about:webrtc`, the Firefox log and the `getUserMedia` errors. It may be
-  only the missing camera, or WebRTC code that assumes Linux (Ladybird's WebRTC was cut for wrong
-  iOS gates in a Rust crate, ROADMAP R22).
+- **WebRTC is not built** (found 2026-12-23: `RTCPeerConnection is not defined`): `webrtc_default` in
+  `toolkit/moz.configure` turns it off for targets it doesn't know, iOS included. The first step is
+  `--enable-webrtc` in `build_info/firefox.mozconfig` and fixing what doesn't compile (Ladybird's
+  WebRTC was cut for wrong iOS gates in a Rust crate, ROADMAP R22). Then check `about:webrtc`.
 - Microphone: Firefox uses PulseAudio. KDE and GNOME have `xios_mic` (xios-mediad); niri has
   PipeWire's `xios_mic` through pipewire-pulse.
 - Camera: Firefox on Linux finds cameras through V4L2, or the camera portal plus PipeWire. The iPad

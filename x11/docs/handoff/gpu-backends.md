@@ -67,8 +67,8 @@ recipe says where to look it up.
   `caa138cd3` replaced it a week later: fast maths stay on and the index is hidden from the compiler.
   0006 backports that one and `7c075bfe6`. Same speed in the six GLES tests; shaders that do nothing
   but pick array elements lose about 3% (uniforms) and 12% (local arrays, 59 to 52 draws/s). ANGLE's
-  own test for the hole doesn't trigger it on the iPad with or without the patch. GNOME and
-  Firefox's WebGL run on it; KDE and niri not tested with `+xios3`.
+  own test for the hole doesn't trigger it on the iPad with or without the patch. GNOME, KDE
+  and Firefox's WebGL run on it.
 - **Not reported upstream:** 0004 and 0005 fix bugs that are still in ANGLE (0005's cause is their issue
   6844). Chromium's AI policy (`agents/ai_policy.md`) wants a person, not an agent, to answer the
   reviewers. Drafts: `~/scratch/metalgl/reports/` on the build host.
