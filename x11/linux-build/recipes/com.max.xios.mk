@@ -2,35 +2,35 @@ ifneq ($(PROCURSUS),1)
 $(error Use the main Makefile)
 endif
 
-# The Xios display app. Swift and C are built here with the Theos Swift toolchain. Only two things need Apple's
+# The Xios display app. Swift and C are built here with the host Swift toolchain
+# (XIOS_SWIFT_TOOLCHAIN, x11/tools/install-swift-toolchain.sh). Only two things need Apple's
 # tools: default.metallib (the Metal shader compiler) and Assets.car (the asset compiler). Those, Info.plist and
 # the icons come from the published deb, pinned by hash, under the Binary Exception in AGENT_GUIDE.md.
 # Editing Shaders.metal fails this build, because the pinned metallib would no longer match it.
 
 SUBPROJECTS          += com.max.xios
-DEB_COM_MAX_XIOS_V   ?= 0.2.2+ios42
+DEB_COM_MAX_XIOS_V   ?= 0.2.2+ios43
 COM_MAX_XIOS_DEB     := com.max.xios_0.2.2_iphoneos-arm64.deb
 COM_MAX_XIOS_SHA256  := 4d72517188873e2f55e4cd2772e84be06ba146a682619147b4560fe6e39d4f0d
 COM_MAX_XIOS_SHADERS := e742e49c565eca0cf3a77eb2140135ae2f0262973dc66e09b196fbfc6607ba1c
 COM_MAX_XIOS_WORK    := $(BUILD_WORK)/com.max.xios
 COM_MAX_XIOS_SRC     := $(XIOS_X11_DIR)/apps/Xios
 COM_MAX_XIOS_SHARED  := $(XIOS_X11_DIR)/apps/shared
-# Theos is assumed to be installed at $THEOS on the build host (also what bin/build.sh uses).
-ifeq ($(THEOS),)
-$(error THEOS is not set: com.max.xios is built with the Theos toolchain)
-endif
-COM_MAX_XIOS_THEOS   := $(THEOS)
-COM_MAX_XIOS_TC      := $(COM_MAX_XIOS_THEOS)/toolchain/linux/iphone
-COM_MAX_XIOS_SDK     := $(COM_MAX_XIOS_THEOS)/sdks/iPhoneOS16.5.sdk
 COM_MAX_XIOS_TARGET  := arm64-apple-ios16.0
-COM_MAX_XIOS_CC      := $(COM_MAX_XIOS_TC)/bin/clang -target $(COM_MAX_XIOS_TARGET) -isysroot $(COM_MAX_XIOS_SDK) \
-	-I$(COM_MAX_XIOS_SRC)/Sources/C -I$(COM_MAX_XIOS_SHARED) -O2
+# ios-clang and XIOS_SWIFTC bring the SDK, the resource directory and the linker with them.
+COM_MAX_XIOS_CLANG   := $(XIOS_SWIFT_TOOLCHAIN)/bin/ios-clang -target $(COM_MAX_XIOS_TARGET)
+COM_MAX_XIOS_CC      := $(COM_MAX_XIOS_CLANG) -I$(COM_MAX_XIOS_SRC)/Sources/C -I$(COM_MAX_XIOS_SHARED) -O2
+COM_MAX_XIOS_SWIFTC  := $(XIOS_SWIFTC) -target $(COM_MAX_XIOS_TARGET) -swift-version 5 \
+	-O -whole-module-optimization -parse-as-library
+COM_MAX_XIOS_LINK    := $(COM_MAX_XIOS_CLANG) -L$(XIOS_SWIFT_SDK)/usr/lib/swift \
+	-L$(XIOS_SWIFT_TOOLCHAIN)/usr/lib/swift-ios/iphoneos -Wl,-rpath,/usr/lib/swift -dead_strip
 
 ifneq ($(wildcard $(COM_MAX_XIOS_WORK)/.build_complete),)
 com.max.xios:
 	@echo "Using previously built com.max.xios."
 else
 com.max.xios:
+	@test -x $(XIOS_SWIFTC) || { echo "Missing $(XIOS_SWIFTC): run x11/tools/install-swift-toolchain.sh"; exit 1; }
 	echo "$(COM_MAX_XIOS_SHADERS)  $(COM_MAX_XIOS_SRC)/Sources/Present/Shaders.metal" | sha256sum -c -
 	rm -rf $(COM_MAX_XIOS_WORK)
 	mkdir -p $(COM_MAX_XIOS_WORK)/obj
@@ -38,28 +38,20 @@ com.max.xios:
 		$(COM_MAX_XIOS_CC) -fobjc-arc -c $$f -o $(COM_MAX_XIOS_WORK)/obj/$$(basename $$f).o || exit 1; \
 	done
 	$(COM_MAX_XIOS_CC) -fno-objc-arc -c $(COM_MAX_XIOS_SHARED)/XiosMetalEventBroker.m -o $(COM_MAX_XIOS_WORK)/obj/XiosMetalEventBroker.m.o
-	cd $(COM_MAX_XIOS_WORK)/obj && $(COM_MAX_XIOS_TC)/bin/swiftc -module-name Xios -target $(COM_MAX_XIOS_TARGET) -sdk $(COM_MAX_XIOS_SDK) \
-		-swift-version 5 -resource-dir $(COM_MAX_XIOS_TC)/lib/swift -tools-directory $(COM_MAX_XIOS_TC)/bin \
-		-O -whole-module-optimization -parse-as-library \
+	cd $(COM_MAX_XIOS_WORK)/obj && $(COM_MAX_XIOS_SWIFTC) -module-name Xios \
 		-Xcc -I$(COM_MAX_XIOS_SRC)/Sources/C -Xcc -I$(COM_MAX_XIOS_SHARED) -I$(COM_MAX_XIOS_SRC)/Sources/C \
 		-import-objc-header $(COM_MAX_XIOS_SRC)/Sources/C/Xios-Bridging-Header.h \
 		-c -o Xios-swift.o \
 		$$(find $(COM_MAX_XIOS_SRC)/Sources -name '*.swift') \
 		$(COM_MAX_XIOS_SHARED)/XiosHardwareKeyboard.swift $(COM_MAX_XIOS_SHARED)/XiosHardwareKeymap.swift
-	$(COM_MAX_XIOS_TC)/bin/clang -target $(COM_MAX_XIOS_TARGET) -isysroot $(COM_MAX_XIOS_SDK) -fuse-ld=$(COM_MAX_XIOS_TC)/bin/ld \
-		-resource-dir $(COM_MAX_XIOS_TC)/lib/swift/clang -L$(COM_MAX_XIOS_SDK)/usr/lib/swift -L$(COM_MAX_XIOS_TC)/lib/swift/iphoneos \
-		-Wl,-rpath,/usr/lib/swift -Wl,-rpath,@executable_path/Frameworks -dead_strip \
+	$(COM_MAX_XIOS_LINK) -Wl,-rpath,@executable_path/Frameworks \
 		-weak_framework MetalFX -framework IOSurface -framework Foundation -framework Metal \
 		$(COM_MAX_XIOS_WORK)/obj/*.o -o $(COM_MAX_XIOS_WORK)/Xios
 	# The share sheet's "Open on Desktop".
 	mkdir -p $(COM_MAX_XIOS_WORK)/share
-	cd $(COM_MAX_XIOS_WORK)/share && $(COM_MAX_XIOS_TC)/bin/swiftc -module-name XiosShare -target $(COM_MAX_XIOS_TARGET) -sdk $(COM_MAX_XIOS_SDK) \
-		-swift-version 5 -resource-dir $(COM_MAX_XIOS_TC)/lib/swift -tools-directory $(COM_MAX_XIOS_TC)/bin \
-		-O -whole-module-optimization -parse-as-library -application-extension -c -o XiosShare.o \
+	cd $(COM_MAX_XIOS_WORK)/share && $(COM_MAX_XIOS_SWIFTC) -module-name XiosShare -application-extension -c -o XiosShare.o \
 		$(COM_MAX_XIOS_SRC)/Share/ShareViewController.swift $(COM_MAX_XIOS_SRC)/Sources/Core/LinkHandoff.swift
-	$(COM_MAX_XIOS_TC)/bin/clang -target $(COM_MAX_XIOS_TARGET) -isysroot $(COM_MAX_XIOS_SDK) -fuse-ld=$(COM_MAX_XIOS_TC)/bin/ld \
-		-resource-dir $(COM_MAX_XIOS_TC)/lib/swift/clang -L$(COM_MAX_XIOS_SDK)/usr/lib/swift -L$(COM_MAX_XIOS_TC)/lib/swift/iphoneos \
-		-Wl,-rpath,/usr/lib/swift -dead_strip -fapplication-extension -Wl,-e,_NSExtensionMain \
+	$(COM_MAX_XIOS_LINK) -fapplication-extension -Wl,-e,_NSExtensionMain \
 		-framework Foundation -framework UIKit $(COM_MAX_XIOS_WORK)/share/XiosShare.o -o $(COM_MAX_XIOS_WORK)/share/XiosShare
 	$(call BUILD_DONE,$(COM_MAX_XIOS_WORK))
 endif
