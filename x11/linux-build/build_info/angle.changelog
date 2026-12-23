@@ -1,3 +1,11 @@
+angle (2.1.0+git20261207.a7c6690+es3-16+xios3) iphoneos-arm64-rootless; urgency=medium
+
+  * Shaders can't lose the bounds checks on their arrays any more, a
+    precaution for web pages' WebGL. This is ANGLE's own fix. Only shaders
+    that mostly pick array elements get slower (3-12% in our tests).
+
+ -- Xios <root@localhost>  Wed, 23 Dec 2026 21:00:00 +0100
+
 angle (2.1.0+git20261207.a7c6690+es3-16+xios2) iphoneos-arm64-rootless; urgency=medium
 
   * glReadPixels waits for the GPU when another context finished later work

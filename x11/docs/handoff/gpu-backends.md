@@ -62,9 +62,16 @@ recipe says where to look it up.
 - **Speed is the same as `+xios8`:** blur 176/169 fps, shader 455/451, draws 441-509/506, gl4es
   sprites 381/392, WebGL animation at the display's rate with both. No geometry lost (0 of 2,000).
 - KDE, niri, GNOME and Firefox start and draw on it. Ladybird not tested (not installed).
-- **Safe shader maths, coming with a later Chrome (`cc266b6f0`):** below iOS 18 it turns fast maths
-  off, because fast maths let the compiler remove bounds checks. Measured by switching it off in this
-  build: blur 176 to 40 fps, shader 449 to 332. Decide speed or safety when updating past Chrome 159.
+- **Shader bounds checks (`+xios3`, patch 0006):** fast maths let Metal's compiler remove them.
+  `cc266b6f0` turned fast maths off for that (here: blur 176 to 40 fps, shader 449 to 332), but
+  `caa138cd3` replaced it a week later: fast maths stay on and the index is hidden from the compiler.
+  0006 backports that one and `7c075bfe6`. Same speed in the six GLES tests; shaders that do nothing
+  but pick array elements lose about 3% (uniforms) and 12% (local arrays, 59 to 52 draws/s). ANGLE's
+  own test for the hole doesn't trigger it on the iPad with or without the patch. GNOME and
+  Firefox's WebGL run on it; KDE and niri not tested with `+xios3`.
+- **Not reported upstream:** 0004 and 0005 fix bugs that are still in ANGLE (0005's cause is their issue
+  6844). Chromium's AI policy (`agents/ai_policy.md`) wants a person, not an agent, to answer the
+  reviewers. Drafts: `~/scratch/metalgl/reports/` on the build host.
 - Patch 0003 can go once the chosen commit has `bb1301f6d`.
 
 **Bug fixed in `+xios2` (patch 0005):** in Firefox, WebGL `readPixels` after a draw could return zeros
