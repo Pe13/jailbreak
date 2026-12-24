@@ -1,0 +1,10 @@
+winemetalgl (4.9.1+git20261222.cc5676b+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * First package: WineMetalGL's core built for iOS 16 (patch 0001). Contexts
+    are OpenGL 4.1 and OpenGL ES 3.1 at most there: iOS 16 has no image
+    atomics. Of the 484 GPU tests run on the iPad (M1, iOS 16.6), 461 pass;
+    the others need image atomics, OpenGL ES 3.2, or parts of OpenGL 4.3+
+    (emulated subgroups, indirect multi-draws of patches).
+
+ -- Xios <root@localhost>  Wed, 23 Dec 2026 15:00:00 +0100
+

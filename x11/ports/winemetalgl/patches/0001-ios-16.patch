@@ -1,0 +1,344 @@
+From: Xios Project <xios@localhost>
+Subject: [PATCH] core: run on iOS 16
+
+Upstream's floor is iOS 17. What iOS 16.6 lacks, found with the project's GPU tests on an M1 iPad:
+- Metal Shading Language 3.1 (texture atomics): shaders are MSL 3.0 there. Image load and store
+  work, image atomics don't, so contexts are OpenGL 4.1 and OpenGL ES 3.1 at most.
+  WINEMETALGL_DEV_MAX_VERSION=4.6 offers the rest (compute, storage buffers, DSA, ...), which works.
+- MSL 3.2's fences (iOS 18): no 64-bit atomics extensions.
+- "#pragma clang fp reassociate", which only iOS 18's compiler knows and only relaxed math needs.
+- Right results from pack_float_to_unorm4x8 and its siblings: several of them in one integer color
+  output come out wrong, also from run-time values. Shaders that use them get our own versions.
+- The vertex-to-mesh barrier: geometry shaders of separable programs use the compute path.
+- BC textures before 16.4, and the RG11B10 vertex format before 17.
+"macOS 26 reports itself as 16" was also true of iOS 16, and turned on features of iOS 26.
+
+diff --git a/src/core/context.mm b/src/core/context.mm
+index 1402999..c0c913b 100644
+--- a/src/core/context.mm
++++ b/src/core/context.mm
+@@ -1,4 +1,5 @@
+ #include "core/context.h"
++#include "core/limits.h"
+ 
+ #include "core/bindless.h"
+ 
+@@ -281,8 +282,8 @@ void Context::initStrings() {
+     if (version >= 43)
+         for (const char* name : {"GL_KHR_shader_subgroup", "GL_NV_shader_atomic_float"}) extensions_.push_back(name);
+     // (Their emulation takes MSL 3.2's device fences: Metal 3 GPUs.)
+-    if (version >= 43 && Device::get().caps().metal3) extensions_.push_back("GL_NV_shader_atomic_int64");
+-    if (version >= 43 && Device::get().caps().metal3) extensions_.push_back("GL_NV_shader_atomic_float64");
++    if (version >= 43 && Device::get().caps().metal3 && limits::atomic64()) extensions_.push_back("GL_NV_shader_atomic_int64");
++    if (version >= 43 && Device::get().caps().metal3 && limits::atomic64()) extensions_.push_back("GL_NV_shader_atomic_float64");
+     // Sparse buffers (issue #137; api/buffer.mm) at every GPU, sparse textures
+     // (issue #157) with placement sparse resources (metal/sparse.h).
+     if (version >= 44) extensions_.push_back("GL_ARB_sparse_buffer");
+diff --git a/src/core/draw.mm b/src/core/draw.mm
+index 30b8d24..1f1ce75 100644
+--- a/src/core/draw.mm
++++ b/src/core/draw.mm
+@@ -4109,7 +4109,10 @@ bool DrawState::drawGeometryMesh(LinkedProgram& lp, uint32_t primitives, uint32_
+                                  NSUInteger inputsOffset, const uint32_t* list, size_t listCount) {
+     static const bool enabled = [] {
+         const char* v = std::getenv("WINEMETALGL_GS_MESH");
+-        return !(v && v[0] == '0');
++        // The mesh function reads what vertex functions of the same pass wrote; on iOS 16 the
++        // barrier between them does not hold (nothing is drawn).
++        if (@available(macOS 14.0, iOS 17.0, *)) return !(v && v[0] == '0');
++        return false;
+     }();
+     const shader::GeometryEmulation& g = lp.link.geometry;
+     if (!enabled || !Device::get().caps().meshShaders) return false;
+diff --git a/src/core/driver.mm b/src/core/driver.mm
+index e3a2fac..12aa084 100644
+--- a/src/core/driver.mm
++++ b/src/core/driver.mm
+@@ -12,6 +12,7 @@
+ #include <string>
+ 
+ #include "core/context.h"
++#include "core/limits.h"
+ #include "core/metal/device.h"
+ #include "core/metal/hud.h"
+ #include "core/util/settings.h"
+@@ -57,7 +58,9 @@ void honestMaxVersion(int& major, int& minor) {
+ // The highest OpenGL ES version ES contexts implement. ES contexts run on
+ // the desktop 4.6 core underneath (Context::isEs). WINEMETALGL_ES_VERSION
+ // lowers it ("3.0") to test a smaller version.
+-constexpr int kEsMajor = 3, kEsMinor = 2;
++// OpenGL ES 3.2 takes image atomics (GL_OES_shader_image_atomic became core).
++constexpr int kEsMajor = 3;
++const int kEsMinor = limits::textureAtomics() ? 2 : 1;
+ 
+ void esMaxVersion(int& major, int& minor) {
+     major = kEsMajor;
+@@ -79,6 +82,12 @@ bool validEsVersion(int major, int minor) {
+ // (devMaxVersion, core/util/version.h) raises it.
+ void maxVersion(int& major, int& minor) {
+     honestMaxVersion(major, minor);
++    // Without texture atomics (iOS 16) the last version whose features are all there is 4.1:
++    // GL 4.2 has image atomics. WINEMETALGL_DEV_MAX_VERSION=4.6 offers the rest all the same.
++    if (!limits::textureAtomics() && major * 10 + minor > 41) {
++        major = 4;
++        minor = 1;
++    }
+     const int dev = devMaxVersion();
+     if (dev > major * 10 + minor) {
+         major = dev / 10;
+diff --git a/src/core/es_context.mm b/src/core/es_context.mm
+index 59d72ce..24ee390 100644
+--- a/src/core/es_context.mm
++++ b/src/core/es_context.mm
+@@ -3,6 +3,7 @@
+ // the OpenGL ES rules applied where the two differ (Context::isEs).
+ 
+ #include "core/context.h"
++#include "core/limits.h"
+ #include "core/metal/device.h"
+ 
+ #include <cstdio>
+@@ -70,7 +71,7 @@ void Context::initEsStrings() {
+              "GL_OES_tessellation_shader", "GL_EXT_gpu_shader5", "GL_OES_gpu_shader5", "GL_EXT_shader_io_blocks",
+              "GL_OES_shader_io_blocks", "GL_EXT_texture_buffer", "GL_OES_texture_buffer", "GL_EXT_texture_cube_map_array",
+              "GL_OES_texture_cube_map_array", "GL_OES_sample_shading", "GL_OES_sample_variables",
+-             "GL_OES_shader_multisample_interpolation", "GL_OES_shader_image_atomic",
++             "GL_OES_shader_multisample_interpolation",
+              "GL_OES_texture_storage_multisample_2d_array", "GL_EXT_primitive_bounding_box",
+              "GL_OES_primitive_bounding_box", "GL_OES_viewport_array", "GL_EXT_multi_draw_indirect",
+              "GL_EXT_geometry_point_size", "GL_OES_geometry_point_size", "GL_EXT_tessellation_point_size",
+@@ -80,6 +81,7 @@ void Context::initEsStrings() {
+              "GL_EXT_fragment_shading_rate_attachment",
+              // GLSL ES 3.10+ (glslang checks it; codegen converts anyway).
+              "GL_EXT_shader_implicit_conversions"});
++        if (limits::textureAtomics()) add({"GL_OES_shader_image_atomic"});
+ }
+ 
+ }  // namespace wmgl
+diff --git a/src/core/limits.h b/src/core/limits.h
+index f39b66f..f629073 100644
+--- a/src/core/limits.h
++++ b/src/core/limits.h
+@@ -11,6 +11,34 @@
+ 
+ namespace wmgl::limits {
+ 
++// Texture atomics: Metal Shading Language 3.1, macOS 14 and iOS 17. Without them shaders are
++// written in MSL 3.0, and image uniforms can be read and written but take no atomic operations.
++inline bool textureAtomics();
++// 64-bit atomics (GL_NV_shader_atomic_int64, _float64): their emulation takes the memory fences
++// of Metal Shading Language 3.2, macOS 15 and iOS 18.
++inline bool atomic64() {
++#if defined(__APPLE__)
++    static const bool supported = [] {
++        if (__builtin_available(macOS 15.0, iOS 18.0, *)) return true;
++        return false;
++    }();
++    return supported;
++#else
++    return true;
++#endif
++}
++inline bool textureAtomics() {
++#if defined(__APPLE__)
++    static const bool supported = [] {
++        if (__builtin_available(macOS 14.0, iOS 17.0, *)) return true;
++        return false;
++    }();
++    return supported;
++#else
++    return true;
++#endif
++}
++
+ // The iOS simulator's Metal refuses a texture wider than 8192 (it aborts in
+ // descriptor validation); every Apple GPU WineMetalGL runs on takes 16384.
+ #if defined(__APPLE__) && TARGET_OS_SIMULATOR
+diff --git a/src/core/metal/device.mm b/src/core/metal/device.mm
+index 45ad5b0..42ad9cc 100644
+--- a/src/core/metal/device.mm
++++ b/src/core/metal/device.mm
+@@ -35,7 +35,7 @@ Device::Device() {
+     std::strncpy(name_, device_.name.UTF8String, sizeof(name_) - 1);
+     logBannerGpu(name_);
+     WMGL_INFO(Driver, "WineMetalGL core on %s", name_);
+-    caps_.bcTextures = device_.supportsBCTextureCompression;
++    if (@available(macOS 11.0, iOS 16.4, *)) caps_.bcTextures = device_.supportsBCTextureCompression;
+     caps_.astcTextures = [device_ supportsFamily:MTLGPUFamilyApple2];
+     if (const char* v = std::getenv("WINEMETALGL_BC_TEXTURES"); v && (v[0] == '0' || !std::strcmp(v, "rgba"))) {
+         // As on a GPU without BC: S3TC and RGTC are decoded or transcoded on
+@@ -56,7 +56,11 @@ Device::Device() {
+         if ([device_ supportsFamily:static_cast<MTLGPUFamily>(1000 + n)]) gpu.appleFamily = n;
+     gpu.metal3 = [device_ supportsFamily:MTLGPUFamilyMetal3];
+     // macOS 26 reports itself as 16 to binaries built with older SDKs.
++#if TARGET_OS_OSX
+     gpu.macos26 = [NSProcessInfo.processInfo isOperatingSystemAtLeastVersion:(NSOperatingSystemVersion){16, 0, 0}];
++#else
++    gpu.macos26 = [NSProcessInfo.processInfo isOperatingSystemAtLeastVersion:(NSOperatingSystemVersion){26, 0, 0}];
++#endif
+     if (const int limit = gpuFamilyLimit(std::getenv("WINEMETALGL_GPU_FAMILY"))) {
+         gpu = limitToFamily(gpu, limit);
+         WMGL_WARN(Gpu, "WINEMETALGL_GPU_FAMILY=%d: the device taken as an Apple%d GPU", limit, gpu.appleFamily);
+diff --git a/src/core/metal/enums.mm b/src/core/metal/enums.mm
+index dff36b0..f6bffc8 100644
+--- a/src/core/metal/enums.mm
++++ b/src/core/metal/enums.mm
+@@ -115,7 +115,9 @@ MTLVertexFormat mtlVertexFormat(GLenum type, GLint size, bool normalized, bool i
+                           : pick(MTLVertexFormatUShort, MTLVertexFormatUShort2, MTLVertexFormatUShort3, MTLVertexFormatUShort4);
+     case GL_INT_2_10_10_10_REV: return n == 4 && normalized ? MTLVertexFormatInt1010102Normalized : MTLVertexFormatInvalid;
+     case GL_UNSIGNED_INT_2_10_10_10_REV: return n == 4 && normalized ? MTLVertexFormatUInt1010102Normalized : MTLVertexFormatInvalid;
+-    case GL_UNSIGNED_INT_10F_11F_11F_REV: return n == 3 ? MTLVertexFormatFloatRG11B10 : MTLVertexFormatInvalid;
++    case GL_UNSIGNED_INT_10F_11F_11F_REV: 
++        if (@available(macOS 14.0, iOS 17.0, *)) return n == 3 ? MTLVertexFormatFloatRG11B10 : MTLVertexFormatInvalid;
++        return MTLVertexFormatInvalid;
+     default: return MTLVertexFormatInvalid;
+     }
+ }
+diff --git a/src/core/program.mm b/src/core/program.mm
+index 18526a8..346dbf4 100644
+--- a/src/core/program.mm
++++ b/src/core/program.mm
+@@ -136,10 +136,12 @@ id<MTLFunction> compileFunction(const std::string& msl, const std::string& entry
+ 
+ id<MTLFunction> compileFunctionUncached(const std::string& msl, const std::string& entryPoint, int stage) {
+     MTLCompileOptions* options = [MTLCompileOptions new];
+-    options.languageVersion = MTLLanguageVersion3_1;  // texture atomics
++    options.languageVersion = MTLLanguageVersion3_0;
++    if (@available(macOS 14.0, iOS 17.0, *)) options.languageVersion = MTLLanguageVersion3_1;  // texture atomics
+     // Emulated 64-bit atomics (shader::kSlotAtomic64Locks) take MSL 3.2's
+     // device-scope fences.
+-    if (msl.find("spvAtomic64Locks") != std::string::npos) options.languageVersion = MTLLanguageVersion3_2;
++    if (@available(macOS 15.0, iOS 18.0, *))
++        if (msl.find("spvAtomic64Locks") != std::string::npos) options.languageVersion = MTLLanguageVersion3_2;
+ #if defined(__MAC_26_0) || defined(__IPHONE_26_0)
+     // vertex_value (GL_NV_fragment_shader_barycentric).
+     if (@available(macOS 26.0, iOS 26.0, *))
+@@ -172,7 +174,12 @@ id<MTLFunction> compileFunctionUncached(const std::string& msl, const std::strin
+         options.fastMathEnabled = mathSetting == 0;
+ #pragma clang diagnostic pop
+     }
+-    const char* const orderedPrefix = mathSetting < 0 ? "#pragma clang fp reassociate(off)\n" : "";
++    // (Only with relaxed math, and only its compilers know the pragma.)
++    static const bool relaxedMath = [] {
++        if (@available(iOS 18.0, macOS 15.0, *)) return true;
++        return false;
++    }();
++    const char* const orderedPrefix = mathSetting < 0 && relaxedMath ? "#pragma clang fp reassociate(off)\n" : "";
+     // Positions are computed the same way in every vertex shader, declared
+     // `invariant` or not: with relaxed math the
+     // compiler may otherwise reassociate the same position expression
+@@ -192,7 +199,22 @@ id<MTLFunction> compileFunctionUncached(const std::string& msl, const std::strin
+                                stage != static_cast<int>(shader::Stage::Task);
+     options.preserveInvariance = (positionStage && invarianceAlways) || msl.find("invariant]]") != std::string::npos;
+     NSError* error = nil;
+-    id<MTLLibrary> library = [Device::get().mtl() newLibraryWithSource:[NSString stringWithUTF8String:(orderedPrefix + msl).c_str()]
++    // iOS 16's compiler gets several pack_float_to_* results in one integer color output wrong
++    // (a component becomes 1, or the float's bits); the same arithmetic written out is right.
++    std::string packPrefix;
++    if (!limits::textureAtomics() && msl.find("pack_float_to_") != std::string::npos)
++        packPrefix = R"(#include <metal_stdlib>
++static inline uint wmgl_pack8(uint4 v) { return v.x | (v.y << 8) | (v.z << 16) | (v.w << 24); }
++static inline uint wmgl_pack_unorm4x8(float4 v) { return wmgl_pack8(uint4(metal::rint(metal::saturate(v) * 255.0f))); }
++static inline uint wmgl_pack_snorm4x8(float4 v) { return wmgl_pack8(uint4(int4(metal::rint(metal::clamp(v, -1.0f, 1.0f) * 127.0f))) & 0xffu); }
++static inline uint wmgl_pack_unorm2x16(float2 v) { const uint2 u = uint2(metal::rint(metal::saturate(v) * 65535.0f)); return u.x | (u.y << 16); }
++static inline uint wmgl_pack_snorm2x16(float2 v) { const uint2 u = uint2(int2(metal::rint(metal::clamp(v, -1.0f, 1.0f) * 32767.0f))) & 0xffffu; return u.x | (u.y << 16); }
++#define pack_float_to_unorm4x8 wmgl_pack_unorm4x8
++#define pack_float_to_snorm4x8 wmgl_pack_snorm4x8
++#define pack_float_to_unorm2x16 wmgl_pack_unorm2x16
++#define pack_float_to_snorm2x16 wmgl_pack_snorm2x16
++)";
++    id<MTLLibrary> library = [Device::get().mtl() newLibraryWithSource:[NSString stringWithUTF8String:(orderedPrefix + (packPrefix + msl)).c_str()]
+                                                                options:options
+                                                                  error:&error];
+     if (!library) {
+diff --git a/src/core/shader/compiler.cpp b/src/core/shader/compiler.cpp
+index 946eb0a..3a4d670 100644
+--- a/src/core/shader/compiler.cpp
++++ b/src/core/shader/compiler.cpp
+@@ -2988,11 +2988,12 @@ namespace {
+ bool withoutGpuExtensions(std::string& source, std::string& log) {
+     const bool metal3 = limits::metal3().load(), perVertex = limits::perVertexInputs().load(),
+                sparse = limits::placementSparse().load();
+-    if (metal3 && perVertex && sparse) return true;
++    if (metal3 && perVertex && sparse && limits::atomic64()) return true;
+     static const std::regex kDirective(
+         R"(^[ \t]*#[ \t]*extension[ \t]+(GL_NV_shader_atomic_int64|GL_NV_shader_atomic_float64|GL_EXT_shader_atomic_int64|GL_ARB_bindless_texture|GL_NV_fragment_shader_barycentric|GL_EXT_fragment_shader_barycentric|GL_ARB_sparse_texture2|GL_ARB_sparse_texture_clamp)[ \t]*:[ \t]*(\w+))");
+     auto supported = [&](const std::string& name) {
+         if (name.find("sparse") != std::string::npos) return sparse;
++        if (name.find("atomic") != std::string::npos) return metal3 && limits::atomic64();
+         return name.find("barycentric") != std::string::npos ? perVertex : metal3;
+     };
+     std::string out;
+@@ -5331,8 +5332,8 @@ static LinkResult linkImplCore(const LinkInput& input, const CaptureCode* captur
+             spirv_cross::CompilerMSL::Options mslOptions;
+             mslOptions.disable_rasterization = noRaster;
+             mslOptions.platform = spirv_cross::CompilerMSL::Options::macOS;
+-            mslOptions.set_msl_version(3, 1);      // texture atomics (macOS 14+; the floor is macOS 15)
+-            mslOptions.native_texture_atomics = true;
++            mslOptions.set_msl_version(3, limits::textureAtomics() ? 1 : 0);
++            mslOptions.native_texture_atomics = limits::textureAtomics();
+             mslOptions.sparse_texture_atomics = usesSourceExtension(stage.spirv, "GL_ARB_sparse_texture2");
+             mslOptions.enable_decoration_binding = false;
+             mslOptions.pad_fragment_output_components = true;
+diff --git a/src/core/shader/link_file_cache.cpp b/src/core/shader/link_file_cache.cpp
+index a77d6a9..f2e480f 100644
+--- a/src/core/shader/link_file_cache.cpp
++++ b/src/core/shader/link_file_cache.cpp
+@@ -293,6 +293,8 @@ const std::string& buildIdentity() {
+         // What translations depend on of the device (WINEMETALGL_GPU_FAMILY
+         // changes it on one machine).
+         id += limits::nativeAtomic64MinMax().load() ? " atomic64-minmax" : "";
++        id += limits::textureAtomics() ? " texture-atomics" : "";
++        id += limits::atomic64() ? " atomic64" : "";
+         id += limits::metal3().load() ? " metal3" : "";
+         id += limits::perVertexInputs().load() ? " pervertex" : "";
+         id += limits::placementSparse().load() ? " sparse" : "";
+diff --git a/src/core/texture_storage.mm b/src/core/texture_storage.mm
+index 1be2b39..588e01d 100644
+--- a/src/core/texture_storage.mm
++++ b/src/core/texture_storage.mm
+@@ -261,7 +261,7 @@ bool ensureTextureStorage(Context& ctx, Texture& tex) {
+     levels = std::min<GLsizei>(levels, Texture::kMaxLevels);
+     // Image units (GL 4.2) write textures from shaders; 32-bit integer
+     // formats also take texture atomics.
+-    const bool atomics = pixelFormat == MTLPixelFormatR32Uint || pixelFormat == MTLPixelFormatR32Sint;
++    const bool atomics = limits::textureAtomics() && (pixelFormat == MTLPixelFormatR32Uint || pixelFormat == MTLPixelFormatR32Sint);
+     const bool writable = sparse && !format->compressed && !format->isDepthOrStencil() &&
+                           format->storage != Storage::RGB9E5Float && pixelFormat != MTLPixelFormatB5G6R5Unorm;
+     const MTLTextureUsage writeUsage =
+@@ -1197,7 +1197,7 @@ id<MTLTexture> dummyImage(GLenum imageType) {
+     if (auto it = cache.find(imageType); it != cache.end()) return it->second;
+     const char kind = imageKind(imageType);
+     const MTLPixelFormat format = kind == 'i' ? MTLPixelFormatR32Sint : kind == 'u' ? MTLPixelFormatR32Uint : MTLPixelFormatRGBA32Float;
+-    const MTLTextureUsage usage = MTLTextureUsageShaderRead | MTLTextureUsageShaderWrite | (kind == 'f' ? 0 : MTLTextureUsageShaderAtomic);
++    const MTLTextureUsage usage = MTLTextureUsageShaderRead | MTLTextureUsageShaderWrite | (kind == 'f' || !limits::textureAtomics() ? 0 : MTLTextureUsageShaderAtomic);
+     id<MTLTexture> texture = nil;
+     const ImageShape shape = imageShape(imageType);
+     if (shape == ImageShape::Buffer) {
+@@ -1247,7 +1247,7 @@ id<MTLTexture> shadowTexture(Texture& tex, MTLTextureType type, MTLPixelFormat f
+     const NSUInteger height = std::max<NSUInteger>(1, tex.mtl.height >> level);
+     id<MTLTexture> shadow = findView(tex, key);
+     if (!shadow) {
+-        const bool atomics = format == MTLPixelFormatR32Uint || format == MTLPixelFormatR32Sint;
++        const bool atomics = limits::textureAtomics() && (format == MTLPixelFormatR32Uint || format == MTLPixelFormatR32Sint);
+         MTLTextureDescriptor* desc = [MTLTextureDescriptor new];
+         desc.textureType = type;
+         desc.pixelFormat = format;
+@@ -1332,7 +1332,7 @@ id<MTLTexture> imageView(Context& ctx, const ImageUnit& unit, GLenum imageType,
+         auto rowBytes = [&](NSUInteger w) { return (w * texel + alignment - 1) / alignment * alignment; };
+         while (width > 0 && rowBytes(width) > available) --width;
+         if (width == 0 || offset % alignment || !Device::get().caps().bufferTextures) return nil;
+-        const bool atomics = pixelFormat == MTLPixelFormatR32Uint || pixelFormat == MTLPixelFormatR32Sint;
++        const bool atomics = limits::textureAtomics() && (pixelFormat == MTLPixelFormatR32Uint || pixelFormat == MTLPixelFormatR32Sint);
+         MTLTextureDescriptor* desc = [MTLTextureDescriptor
+             textureBufferDescriptorWithPixelFormat:pixelFormat
+                                              width:width
+@@ -1394,7 +1394,7 @@ id<MTLTexture> imageView(Context& ctx, const ImageUnit& unit, GLenum imageType,
+     // Storage made for atomics says so in mtlAtomics: Metal leaves
+     // ShaderAtomic out of the usage it reports (macOS 27), though atomics
+     // need it.
+-    if ((pixelFormat == MTLPixelFormatR32Uint || pixelFormat == MTLPixelFormatR32Sint) && !tex->root().mtlAtomics) {
++    if (limits::textureAtomics() && (pixelFormat == MTLPixelFormatR32Uint || pixelFormat == MTLPixelFormatR32Sint) && !tex->root().mtlAtomics) {
+         const NSUInteger level = static_cast<NSUInteger>(unit.level);
+         const NSUInteger planes = viewType == MTLTextureType3D ? std::max<NSUInteger>(1, tex->mtl.depth >> level) : 1;
+         return shadowTexture(*tex, viewType, pixelFormat, level, first, count, 0, planes, shadow);

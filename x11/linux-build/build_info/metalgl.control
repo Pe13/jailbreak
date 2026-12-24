@@ -1,0 +1,15 @@
+Package: metalgl
+Version: @DEB_METALGL_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Depends: winemetalgl, libx11-6, libx11-xcb1, libxcb1, libxcb-present0, libwayland0
+Section: Libraries
+Priority: optional
+Description: desktop OpenGL 4.1 on the GPU for X11 programs
+ A libGL with GLX that draws with Metal, through WineMetalGL. Run a program with
+ it as "metalgl <program>"; Mesa's libGL stays the default. The program must be
+ signed with the GPU entitlements, and the X server must have the XIOS-IOSURFACE
+ extension, as the desktop sessions' Xwayland does.
+ .
+ Also libxios-metal, which gives programs with a Metal renderer a layer that
+ shows in Wayland and X11 windows.

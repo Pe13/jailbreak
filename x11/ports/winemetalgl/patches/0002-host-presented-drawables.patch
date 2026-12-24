@@ -1,0 +1,74 @@
+From: Xios Project <xios@localhost>
+Subject: [PATCH] core: present drawables that need the command buffer
+
+libxios-metal's layers (Wayland and X11 windows) signal their fence from the command buffer that
+drew the frame, which presentDrawable: does not give them. Other drawables are presented as before.
+
+diff --git a/src/core/metal/command_stream.h b/src/core/metal/command_stream.h
+index 78b91d0..df9b67d 100644
+--- a/src/core/metal/command_stream.h
++++ b/src/core/metal/command_stream.h
+@@ -17,8 +17,17 @@
+ 
+ #include "core/metal/queue.h"
+ 
++// A drawable of libxios-metal (Wayland and X11 windows on iOS) signals its fence from the command
++// buffer that drew it, in place of presentDrawable:.
++@protocol XiosMetalPresenting
++- (void)xiosPresentWithCommandBuffer:(id<MTLCommandBuffer>)commandBuffer;
++@end
++
+ namespace wmgl {
+ 
++// Presents such a drawable and returns true; false for any other.
++bool presentToHost(id<CAMetalDrawable> drawable, id<MTLCommandBuffer> commandBuffer);
++
+ // Nanoseconds per GPU timestamp tick (api/query.mm).
+ double nanosPerGpuTick();
+ 
+diff --git a/src/core/metal/command_stream.mm b/src/core/metal/command_stream.mm
+index ae8ba33..8021fa6 100644
+--- a/src/core/metal/command_stream.mm
++++ b/src/core/metal/command_stream.mm
+@@ -918,16 +918,24 @@ bool CommandStream::allocateVisibilitySlot(__strong id<MTLBuffer>& buffer, NSUIn
+     return true;
+ }
+ 
++bool presentToHost(id<CAMetalDrawable> drawable, id<MTLCommandBuffer> commandBuffer) {
++    if (![drawable respondsToSelector:@selector(xiosPresentWithCommandBuffer:)]) return false;
++    [(id<XiosMetalPresenting>)drawable xiosPresentWithCommandBuffer:commandBuffer];
++    return true;
++}
++
+ void CommandStream::present(id<CAMetalDrawable> drawable, double minimumDuration) {
+ #if TARGET_OS_SIMULATOR
+     /* the simulator has no presentDrawable:afterMinimumDuration: */
+     (void)minimumDuration;
+     [commandBuffer() presentDrawable:drawable];
+ #else
+-    if (minimumDuration > 0.0)
+-        [commandBuffer() presentDrawable:drawable afterMinimumDuration:minimumDuration];
+-    else
+-        [commandBuffer() presentDrawable:drawable];
++    if (!presentToHost(drawable, commandBuffer())) {
++        if (minimumDuration > 0.0)
++            [commandBuffer() presentDrawable:drawable afterMinimumDuration:minimumDuration];
++        else
++            [commandBuffer() presentDrawable:drawable];
++    }
+ #endif
+     indirectWaited_ = false;
+ }
+diff --git a/src/core/surface.mm b/src/core/surface.mm
+index b30718f..e7a3cde 100644
+--- a/src/core/surface.mm
++++ b/src/core/surface.mm
+@@ -889,7 +889,7 @@ bool Surface::swapMailbox(CommandStream& stream, id<MTLTexture> directSource) {
+                     }
+                     id<MTLCommandBuffer> commandBuffer = [box->queue commandBuffer];
+                     encodePresent(commandBuffer, box->slots[slot], drawable.texture);
+-                    [commandBuffer presentDrawable:drawable];
++                    if (!presentToHost(drawable, commandBuffer)) [commandBuffer presentDrawable:drawable];
+                     [commandBuffer addCompletedHandler:^(id<MTLCommandBuffer>) {
+                         // Notify under the lock: once it is released, stopMailbox()
+                         // may see no work left and free the mailbox.

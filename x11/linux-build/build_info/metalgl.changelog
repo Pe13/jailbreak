@@ -1,0 +1,8 @@
+metalgl (1.0+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * First package: libGL with GLX 1.4 on WineMetalGL, the metalgl command, and
+    libxios-metal. Not supported: X pixmaps as render targets, and swap
+    intervals above 1 (they count as 1).
+
+ -- Xios <root@localhost>  Wed, 23 Dec 2026 15:30:00 +0100
+

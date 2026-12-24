@@ -1,0 +1,15 @@
+Package: winemetalgl
+Version: @DEB_WINEMETALGL_V@
+Architecture: @DEB_ARCH@
+Maintainer: @DEB_MAINTAINER@
+Depends: firmware (>= 16.0)
+Section: Libraries
+Priority: optional
+Homepage: https://github.com/metalsharp/WineMetalGL
+Description: desktop OpenGL on the GPU (WineMetalGL's core on Metal)
+ An implementation of OpenGL on Metal, used here without Wine: OpenGL 4.1 core
+ and compatibility profiles and OpenGL ES 3.1 on iOS 16, up to OpenGL 4.6 and
+ OpenGL ES 3.2 on iOS 17 and later.
+ .
+ This is the library alone, for front ends that create windows and contexts
+ through its C interface (winemetalgl/driver.h).
