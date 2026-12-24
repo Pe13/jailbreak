@@ -1,5 +1,10 @@
 # Handoff: second Wayland app wave
 
+> **Removed 2026-12-23:** most `build-*.sh` Docker scripts named here (`build-wayland-extra-apps.sh`, `build-gnome.sh`) are gone.
+> Build with `make rebuild-<pkg>-package` in the Procursus tree
+> (`docs/handoff/AGENT_GUIDE.md`). The text below is kept for its notes on order and
+> dependencies.
+
 Scope: the second batch of standalone Wayland/GTK apps (swaybg, tofi, waybar,
 swayimg, yad, nwg-look, Geary/WebKitGTK, Gnumeric, Transmission) and the
 libraries they pulled in. The first batch and its runtime fixes are in

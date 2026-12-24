@@ -89,9 +89,8 @@ apps: gnome-console, gnome-text-editor, gnome-font-viewer, nautilus
 Vala: libpsl -> libsoup3, libgee -> gnome-calculator, baobab
 ```
 
-The driver is `x11/linux-build/build-gnome.sh`. It needs the GTK4 base (`build-gtk.sh`) and the
-xkbregistry `libxkbcommon` already built in the same Procursus volume; `TARGETS=...` narrows it
-(for example `gnome-console-package`).
+Build each with `make rebuild-<pkg>-package` in the Procursus tree (for example
+`rebuild-gnome-console-package`).
 
 ## Vala
 

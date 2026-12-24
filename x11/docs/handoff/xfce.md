@@ -48,10 +48,7 @@ bring-up script, not a session runner.
 
 ## Port notes
 
-- `linux-build/build-xfce.sh` owns the build order, the cross compiler wrapper,
-  source-patch staging, the build-sysroot `libgtkintl` bridge, scoped artifact
-  collection, and the final shared `libgtkintl` relink. Use a narrow `TARGETS`
-  prefix for the first compiler probe of a new component.
+- Each component has its own recipe (`make rebuild-<pkg>-package`).
 - Build order: (1) `dbus`, `libxfce4util`, `xfconf`; (2) `libwnck3`,
   `libxfce4ui`, `exo`, `garcon`; (3) `thunar`, `xfwm4`, `xfdesktop`,
   `xfce4-panel`, `xfce4-session`, `xfce4-settings`, `xfce4-appfinder`.

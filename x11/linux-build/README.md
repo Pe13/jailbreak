@@ -1,5 +1,10 @@
 # `linux-build/` — cross-compiling the Xios stack for rootless iOS
 
+> **Removed 2026-12-23:** most `build-*.sh` Docker scripts named here (the GTK, GNOME, KDE and Wayland lanes) are gone.
+> Build with `make rebuild-<pkg>-package` in the Procursus tree
+> (`docs/handoff/AGENT_GUIDE.md`). The text below is kept for its notes on order and
+> dependencies.
+
 > To build directly on a Linux machine, without the container described below, run
 > `bin/setup-linux-host.sh` (`--help` explains the groups) and follow
 > [`AGENT_GUIDE.md`](../docs/handoff/AGENT_GUIDE.md).

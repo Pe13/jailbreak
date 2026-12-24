@@ -17,9 +17,8 @@ missing.
 
 ## Notes
 
-- Build: `x11/linux-build/build-librsvg.sh` + `recipes/librsvg.mk`. It installs rustup and the
-  `aarch64-apple-ios` target, and wires cctools ld64 through
-  `CARGO_TARGET_AARCH64_APPLE_IOS_RUSTFLAGS=-B/root/cctools/bin/`. 2.58 needs Cairo 1.17+, which is
+- Build: `recipes/librsvg.mk`, which passes the linker to cargo through
+  `CARGO_TARGET_AARCH64_APPLE_IOS_RUSTFLAGS`. 2.58 needs Cairo 1.17+, which is
   why it is 2.56.
 - `loaders.cache` is generated in `postinst`/`postrm`, never shipped. The device's
   `gdk-pixbuf-query-loaders` treats `--help` as a module path, so the hook passes the loader files

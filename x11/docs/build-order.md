@@ -1,5 +1,10 @@
 # xios build order
 
+> **Removed 2026-12-23:** most `build-*.sh` Docker scripts named here (GTK, GNOME, Mutter, KWin, Wayland, Xwayland and others) are gone.
+> Build with `make rebuild-<pkg>-package` in the Procursus tree
+> (`docs/handoff/AGENT_GUIDE.md`). The text below is kept for its notes on order and
+> dependencies.
+
 There is no top-level orchestrator. Each `x11/linux-build/build-*.sh` is run by hand
 via the `docker run` spelled out in its own header comment, and most assume a WARM named
 volume populated by an earlier driver. This doc is the missing ordering + volume map.

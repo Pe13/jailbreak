@@ -38,7 +38,7 @@ this backend, so it is the GNOME flavor's compositor. The session side is in
 - `x11/linux-build/patches/mutter/`: the integration patches (`meson-ios-backend.patch`,
   `meta-context-main-ios-backend.patch`, `meta-wayland-buffer-iosurface.patch`, ...).
   `meta-wayland-pointer-ios-debug.patch` is an opt-in diagnostic, not in the default stack.
-- `x11/linux-build/recipes/mutter.mk`, `x11/linux-build/build-mutter.sh`; compile check
+- `x11/linux-build/recipes/mutter.mk`; compile check
   `x11/linux-build/build-backend-check.sh`.
 - Smoke without the Shell: `x11/wayland/run-mutter.sh` (or `xios-session mutter` if you install the
   `mutter` binary yourself).

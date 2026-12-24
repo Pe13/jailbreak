@@ -262,12 +262,11 @@ All of this runs in Docker on the `procursus-vol-kf6` volume (cloned from the Qt
   wayland-scanner otherwise wins and fails with "Exec format error". `kf6-common.mk` pins
   gettext tools to the host for the same reason. The audit and its feature cuts are in
   `../kde-plasma-plan.md`.
-- **KWin**: `linux-build/build-kwin.sh` (`linux-build/recipes/kwin.mk`, `kwin-ios-fixes.sh`,
-  `kwin-ios-gpu-backend.sh`, `kwin-ios-gpu/`). It refuses to build without a staged ANGLE
-  deb (8f9be36e made that guard actually fire).
+- **KWin**: `linux-build/recipes/kwin.mk` (`kwin-ios-fixes.sh`, `kwin-ios-gpu-backend.sh`,
+  `kwin-ios-gpu/`).
 - **Plasma**: `linux-build/build-plasma-desktop.sh` (libplasma, workspace, desktop, nano,
   mobile, support wave). `XIOS_BUILD_JOBS` lowers parallelism for plasma-workspace.
-- **Apps**: `linux-build/build-kde-apps.sh`; `TARGETS` lists exiv2, phonon,
+- **Apps**, one recipe each: exiv2, phonon,
   ksyntaxhighlighting, ktexteditor, ark, gwenview, kwrite, kate, kcalc, kpty, konsole,
   dolphin.
 - **Install**: follow the publish procedure in the top-level `AGENTS.md` (stage, publish
