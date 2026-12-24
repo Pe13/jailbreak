@@ -329,44 +329,33 @@ and the UIKit widget, under a Swift shell.
 - **Video:** H.264 720p through VideoToolbox.
 - **Build:** RLBox needs a wasm clang and a WASI sysroot; they use WASI SDK 33.
 
-## Video calls and screen sharing (owner, 2026-12-10; not started)
+## Video calls and screen sharing (162.0.2+ios2, 2026-12-24)
 
-Owner request: Firefox can't join a Google Meet call. The owner wants calls to work with the
-**iPad camera and microphone**, and **screen sharing in every desktop, starting with niri**,
-then KDE and GNOME (iosc too where it makes sense). Not started: **postponed to the port-review
-task** (owner, 2026-12-10).
+Works in Google Meet, joined from the iPad alone in KDE: camera, microphone and the shared screen,
+also after going to the iPad's home screen. In a loopback call, on the desktop and then at the home
+screen: camera 1280x720 at 30 fps, screen 2126x1478 at 27 fps, sound received.
 
-What is known before any investigation:
-- **WebRTC is not built** (found 2026-12-23: `RTCPeerConnection is not defined`): `webrtc_default` in
-  `toolkit/moz.configure` turns it off for targets it doesn't know, iOS included. The first step is
-  `--enable-webrtc` in `build_info/firefox.mozconfig` and fixing what doesn't compile (Ladybird's
-  WebRTC was cut for wrong iOS gates in a Rust crate, ROADMAP R22). Then check `about:webrtc`.
-- Microphone: Firefox uses PulseAudio. KDE and GNOME have `xios_mic` (xios-mediad); niri has
-  PipeWire's `xios_mic` through pipewire-pulse.
-- Camera: Firefox on Linux finds cameras through V4L2, or the camera portal plus PipeWire. The iPad
-  has neither. Needed: a camera source that passes the iPad camera through to Linux apps. The Xios
-  app already has `CameraBroker.swift`; check what it serves. The likely shape is a PipeWire video
-  source node fed by the app or xios-mediad, plus the xdg-desktop-portal Camera interface, or a
-  V4L2 emulation if Firefox needs one.
-- Screen sharing on Wayland: Firefox asks `xdg-desktop-portal` (ScreenCast), and the compositor's
-  portal backend streams frames through **PipeWire**.
-  - **niri** (first): niri has its own ScreenCast support (xdg-desktop-portal-gnome style D-Bus
-    plus PipeWire), and PipeWire already runs in the niri session. Check that niri's screencast
-    feature was built, the portal frontend, and which portal backend niri uses. Noctalia's own
-    screen-sharing helpers are a different thing and stay off (niri-noctalia.md, answer 15).
-  - **KDE**: `xdg-desktop-portal-kde +ios2` (built, not installed) plus KWin's screencast plugin.
-    It needs a PipeWire daemon in the KDE session for video only, beside PulseAudio, which keeps
-    handling sound.
-  - **GNOME**: xdg-desktop-portal-gnome plus Mutter's ScreenCast (Mutter's PipeWire support), with
-    PipeWire in the GNOME session.
-  - Frames: our compositors hold IOSurfaces, so the PipeWire streams start as shared-memory copies;
-    zero-copy is a later step.
-- Related open item: the xdg-desktop-portal frontend itself (PORT_REVIEW work queue, earlier items).
+- **Build:** `--enable-webrtc` and `-DWEBRTC_IOS` in `build_info/firefox.mozconfig`, and patch 0022.
+  PipeWire's helper libraries are left out; the iOS SDK lacks `netinet/in_var.h` and
+  `netinet6/in6_var.h`, so nICEr gets the few definitions it uses.
+- **Camera:** iPadOS gives cameras to apps, not to daemons, so the Xios app serves them
+  (`CameraBroker.swift`, `/var/jb/tmp/xios-media-video.sock`, protocol in
+  `linux-build/media/xios_media_protocol.h`) and Firefox reads that socket
+  (`ios_video_capture/video_capture_ios.cc`). The app must be running, 0.2.2+ios45 or newer. A camera
+  is on only while a program is connected. When the app leaves the screen, a picture-in-picture window
+  keeps the camera running; it stops when the iPad is locked. Status: `/var/jb/tmp/xios-camera.txt`.
+- **Microphone:** `xios_mic` through PulseAudio, as for other programs.
+- **Screen:** the render server draws the whole iPad screen (`screen_capturer_ios.mm`,
+  `CARenderServerRenderDisplay`), so no portal or PipeWire is involved and it doesn't depend on the
+  desktop. It needs `com.apple.QuartzCore.global-capture` and `IOMobileFramebufferUserClient` in
+  `firefox-ent.xml`; without the first the picture is black. "Entire screen" is the only choice:
+  single windows can't be shared.
+- **Trap:** `@('BGRA')` in Objective-C++ boxes only the last letter. The surface then has no valid
+  pixel format and stays black, without an error.
+- **Cost:** in Meet with camera and screen shared, Firefox uses about 100-140 % of one core.
 
-Plan when started: (1) find why Meet fails and fix joining with the microphone only; (2) camera
-source; (3) screen sharing in niri; (4) KDE; (5) GNOME. Test with a real Meet call joined from the iPad
-alone (Meet works with one participant; owner, 2026-12-10): no second device needed. The self view
-shows the camera, and Meet's own presenting view shows the shared screen.
+Not tested: niri and GNOME, a call with a second person (their sound and picture), portrait, the back
+camera in Meet, another iPad app in front (only the home screen).
 
 ## Plan
 

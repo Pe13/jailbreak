@@ -7,11 +7,12 @@ endif
 # Tracks the latest release. ROADMAP R26 has the plan and the state of the port.
 # Host tools: Rust with aarch64-apple-ios, cbindgen, libclang (bindgen), Node.js in
 # ~/xios-toolchains/node, and the iPhoneOS 27.2 SDK of x11/tools/install-swift-toolchain.sh.
-# Heavy build (hours on 8 cores).
+# Heavy build (hours on 8 cores). FIREFOX_JOBS=<n> limits it when memory is short (mach ignores
+# MOZ_PARALLEL_BUILD): the largest Rust crate alone takes 9 GB.
 
 SUBPROJECTS      += firefox
 FIREFOX_VERSION  := 162.0.2
-DEB_FIREFOX_V    ?= $(FIREFOX_VERSION)+ios1
+DEB_FIREFOX_V    ?= $(FIREFOX_VERSION)+ios2
 FIREFOX_WORK     := $(BUILD_WORK)/firefox
 FIREFOX_OBJ      := $(FIREFOX_WORK)/obj
 FIREFOX_IOS_SDK  ?= $(HOME)/xios-toolchains/swift-6.4.3/sdk/iPhoneOS27.2.sdk
@@ -68,7 +69,7 @@ firefox: firefox-setup xios-compat gtk+3.0 wayland libxkbcommon fontconfig freet
 			CC_FOR_BUILD CPP_FOR_BUILD CXX_FOR_BUILD AR_FOR_BUILD \
 			MAKEFLAGS MFLAGS MAKELEVEL; \
 		python3 ./mach configure && \
-		python3 ./mach build && \
+		python3 ./mach build $(if $(FIREFOX_JOBS),-j$(FIREFOX_JOBS)) && \
 		python3 ./mach package
 	# The packaged tree (omni.ja, no test files) goes to lib/firefox, as Linux distributions
 	# do. /usr/bin/firefox execs it by its real path: Gecko finds its files from there.

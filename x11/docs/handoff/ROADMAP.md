@@ -200,7 +200,7 @@ State, decisions, patches and plan: **`firefox.md`**.
 - `pulseaudio 17.0-9+ios6`'s changelog overstates its fix (the client gaps remained): correct it in the next build.
 - Trap for audio tests: Firefox tabs opened by tests pile up and memory pressure ruins the measurement; close Firefox between runs and check `vm_stat`.
 - Test leftovers: `tone300` and `tone30m` in Mixxx's library.
-- **Queued (owner, 2026-12-10):** video calls (Google Meet does not join) with the iPad's camera and microphone, and screen sharing in every desktop, niri first. Plan in `firefox.md`; postponed to the port-review task.
+- **Video calls, still to test:** niri and GNOME, a call with a second person, portrait, another iPad app in front. See `firefox.md`.
 - **Later option for video:** decoder frames as their own Wayland buffers on a subsurface. `iosc_iosurface` takes only BGRA, so NV12 would need a format, and KWin and iosc would have to draw it. Only if video cost is still worth removing.
 
 ### R27. KDE recipes and the X11 requirement of KF6WindowSystem (owner, 2026-12-02; right after R26's frame-copy fix)

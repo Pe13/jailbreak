@@ -19,3 +19,4 @@
 0019-widget-gtk-buffersurface-includes-widgetutilsgtk.patch
 0020-uniffi-desktop-components-for-gtk-on-ios.patch
 0021-widget-pinch-delta-for-gtk-on-darwin.patch
+0022-webrtc-for-gtk-on-ios.patch

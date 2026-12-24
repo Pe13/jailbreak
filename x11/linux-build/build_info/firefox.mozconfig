@@ -16,6 +16,8 @@ ac_add_options --with-ios-sdk=@IOS_SDK@
 ac_add_options --enable-optimize
 ac_add_options --enable-release
 ac_add_options --disable-debug
+# The package is stripped, and Rust's debug info takes over 14 GB of memory to build.
+ac_add_options --disable-debug-symbols
 ac_add_options --disable-tests
 ac_add_options --disable-crashreporter
 ac_add_options --disable-updater
@@ -35,10 +37,15 @@ ac_add_options --with-system-zlib
 # Sound through the desktop's PulseAudio server, like the other apps (patch 0018). The
 # Darwin default, AudioUnit, is silent from a plain process and interrupts xios-audiod.
 ac_add_options --enable-audio-backends=pulseaudio
+# Video calls. Off by default for a target Firefox doesn't know. WEBRTC_IOS (in CFLAGS and
+# CXXFLAGS below) keeps libwebrtc off macOS-only code; patch 0022 adds the camera and screen capture.
+ac_add_options --enable-webrtc
 
 # The cross toolchain: host clang with the iOS target and SDK, cctools ld64.
 CC="@HOST_CLANG@ -target arm64-apple-ios16.0 -isysroot @IOS_SDK@ -B@CCTOOLS_BIN@ -Werror=unguarded-availability-new"
 CXX="@HOST_CLANGXX@ -target arm64-apple-ios16.0 -isysroot @IOS_SDK@ -stdlib=libc++ -B@CCTOOLS_BIN@ -Werror=unguarded-availability-new"
+CFLAGS="-DWEBRTC_IOS"
+CXXFLAGS="-DWEBRTC_IOS"
 HOST_CC=clang
 HOST_CXX=clang++
 AR="@CROSS_PREFIX@-ar"

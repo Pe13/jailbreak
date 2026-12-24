@@ -1,0 +1,749 @@
+From: Xios Project <xios@localhost>
+Subject: [PATCH] webrtc: cameras and screen capture for GTK on iOS
+
+libwebrtc's build files know iOS only as macOS. The mozconfig defines
+WEBRTC_IOS, which keeps its code off AppKit and ScreenCaptureKit, and this
+patch takes the macOS sources out of the build and adds the two parts iOS
+lacks:
+
+- Cameras: iOS gives them only to apps, so the Xios app captures and serves
+  frames on a socket (xios_media_protocol.h), front or back.
+- Screen sharing: one source, the iPad's whole screen, drawn by the render
+  server. It needs com.apple.QuartzCore.global-capture
+  (build_info/firefox-ent.xml) and works the same in every desktop, with no
+  portal or PipeWire.
+
+diff -urN a/dom/media/systemservices/ios_video_capture/video_capture_ios.cc b/dom/media/systemservices/ios_video_capture/video_capture_ios.cc
+--- a/dom/media/systemservices/ios_video_capture/video_capture_ios.cc
++++ b/dom/media/systemservices/ios_video_capture/video_capture_ios.cc
+@@ -0,0 +1,305 @@
++/* This Source Code Form is subject to the terms of the Mozilla Public
++ * License, v. 2.0. If a copy of the MPL was not distributed with this file,
++ * You can obtain one at http://mozilla.org/MPL/2.0/. */
++
++// The iPad's cameras for a GTK Firefox on iOS. iOS gives the camera only to an
++// app on screen, so the Xios app captures and serves frames on a Unix socket
++// (x11/linux-build/media/xios_media_protocol.h). Frames flow, and the camera is
++// on, only while a client is connected.
++
++#include <errno.h>
++#include <stdlib.h>
++#include <string.h>
++#include <sys/socket.h>
++#include <sys/un.h>
++#include <unistd.h>
++
++#include <algorithm>
++#include <vector>
++
++#include "modules/video_capture/device_info_impl.h"
++#include "modules/video_capture/video_capture_impl.h"
++#include "rtc_base/logging.h"
++#include "rtc_base/platform_thread.h"
++#include "rtc_base/ref_counted_object.h"
++
++namespace webrtc::videocapturemodule {
++namespace {
++
++constexpr uint32_t kMagic = 0x4d4f4958;  // "XIOM"
++constexpr uint32_t kVersion = 1;
++constexpr uint32_t kMsgFrame = 1;
++constexpr uint32_t kMsgRequest = 3;
++constexpr uint32_t kFormatBGRA = 1;
++constexpr uint32_t kFormatNV12 = 2;
++constexpr uint32_t kMaxPayload = 64 * 1024 * 1024;
++
++struct Message {
++  uint32_t magic, version, type, size;
++};
++struct FrameHeader {
++  uint64_t timestamp_ns;
++  // flags: the clockwise quarter turns that make the picture upright.
++  uint32_t width, height, stride, format, frame_index, flags;
++};
++struct Request {
++  uint32_t width, height, fps, position;  // position: 1 back, 2 front
++};
++
++struct Camera {
++  const char *id, *name;
++  uint32_t position;
++};
++constexpr Camera kCameras[] = {
++    {"xios-camera-front", "Front Camera", 2},
++    {"xios-camera-back", "Back Camera", 1},
++};
++constexpr struct {
++  int width, height;
++} kSizes[] = {{640, 480}, {1280, 720}, {1920, 1080}};
++constexpr int kFps = 30;
++
++const char* SocketPath() {
++  const char* path = getenv("XIOS_MEDIA_VIDEO_SERVER");
++  return path && *path ? path : "/var/jb/tmp/xios-media-video.sock";
++}
++
++const Camera* FindCamera(const char* aId) {
++  for (const Camera& camera : kCameras) {
++    if (aId && !strcmp(aId, camera.id)) {
++      return &camera;
++    }
++  }
++  return nullptr;
++}
++
++class DeviceInfoIos : public DeviceInfoImpl {
++ public:
++  uint32_t NumberOfDevices() override {
++    return access(SocketPath(), F_OK) == 0 ? std::size(kCameras) : 0;
++  }
++  int32_t GetDeviceName(uint32_t aNumber, char* aName, uint32_t aNameLength,
++                        char* aId, uint32_t aIdLength, char* aProductId,
++                        uint32_t aProductIdLength, pid_t* aPid,
++                        bool* aIsPlaceholder) override {
++    if (aNumber >= NumberOfDevices()) {
++      return -1;
++    }
++    snprintf(aName, aNameLength, "%s", kCameras[aNumber].name);
++    snprintf(aId, aIdLength, "%s", kCameras[aNumber].id);
++    if (aProductId && aProductIdLength) {
++      aProductId[0] = '\0';
++    }
++    return 0;
++  }
++  int32_t DisplayCaptureSettingsDialogBox(const char*, const char*, void*,
++                                          uint32_t, uint32_t) override {
++    return -1;
++  }
++  int32_t NumberOfCapabilities(const char* aId) override {
++    return FindCamera(aId) ? std::size(kSizes) : 0;
++  }
++  int32_t GetCapability(const char* aId, uint32_t aNumber,
++                        VideoCaptureCapability& aCapability) override {
++    if (!FindCamera(aId) || aNumber >= std::size(kSizes)) {
++      return -1;
++    }
++    aCapability.width = kSizes[aNumber].width;
++    aCapability.height = kSizes[aNumber].height;
++    aCapability.maxFPS = kFps;
++    aCapability.videoType = VideoType::kNV12;
++    aCapability.interlaced = false;
++    return 0;
++  }
++
++ protected:
++  int32_t Init() override { return 0; }
++  int32_t CreateCapabilityMap(const char* aId) override {
++    _captureCapabilities.clear();
++    for (uint32_t i = 0; i < std::size(kSizes); i++) {
++      VideoCaptureCapability capability;
++      if (GetCapability(aId, i, capability) == 0) {
++        _captureCapabilities.push_back(capability);
++      }
++    }
++    return static_cast<int32_t>(_captureCapabilities.size());
++  }
++};
++
++class VideoCaptureIos : public VideoCaptureImpl {
++ public:
++  VideoCaptureIos(Clock* aClock, const Camera& aCamera)
++      : VideoCaptureImpl(aClock), mCamera(aCamera) {
++    RTC_DCHECK_RUN_ON(&api_checker_);
++    size_t size = strlen(aCamera.id) + 1;
++    _deviceUniqueId = new char[size];
++    memcpy(_deviceUniqueId, aCamera.id, size);
++  }
++
++  int32_t StartCapture(const VideoCaptureCapability& aCapability) override {
++    RTC_DCHECK_RUN_ON(&api_checker_);
++    if (mFd >= 0) {
++      if (aCapability.width == mCapability.width &&
++          aCapability.height == mCapability.height &&
++          aCapability.maxFPS == mCapability.maxFPS) {
++        return 0;
++      }
++      StopCapture();
++    }
++    int fd = Connect(aCapability);
++    if (fd < 0) {
++      return -1;
++    }
++    mFd = fd;
++    mCapability = aCapability;
++    mThread = PlatformThread::SpawnJoinable([this, fd] { Read(fd); },
++                                            "XiosCamera");
++    return 0;
++  }
++
++  int32_t StopCapture() override {
++    RTC_DCHECK_RUN_ON(&api_checker_);
++    if (mFd >= 0) {
++      shutdown(mFd, SHUT_RDWR);  // ends the thread's read
++      mThread.Finalize();
++      close(mFd);
++      mFd = -1;
++    }
++    return 0;
++  }
++
++  bool CaptureStarted() override {
++    RTC_DCHECK_RUN_ON(&api_checker_);
++    return mFd >= 0;
++  }
++
++  int32_t CaptureSettings(VideoCaptureCapability& aSettings) override {
++    RTC_DCHECK_RUN_ON(&api_checker_);
++    aSettings = mCapability;
++    return 0;
++  }
++
++ protected:
++  ~VideoCaptureIos() override { StopCapture(); }
++
++ private:
++  int Connect(const VideoCaptureCapability& aCapability) {
++    sockaddr_un addr = {};
++    addr.sun_family = AF_UNIX;
++    snprintf(addr.sun_path, sizeof(addr.sun_path), "%s", SocketPath());
++    int fd = socket(AF_UNIX, SOCK_STREAM, 0);
++    int on = 1;
++    setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &on, sizeof(on));
++    struct {
++      Message message;
++      Request request;
++    } hello = {{kMagic, kVersion, kMsgRequest, sizeof(Request)},
++               {uint32_t(aCapability.width), uint32_t(aCapability.height),
++                uint32_t(aCapability.maxFPS), mCamera.position}};
++    if (fd < 0 ||
++        connect(fd, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) ||
++        send(fd, &hello, sizeof(hello), 0) != ssize_t(sizeof(hello))) {
++      RTC_LOG(LS_ERROR) << "Xios camera " << addr.sun_path << ": "
++                        << strerror(errno);
++      if (fd >= 0) {
++        close(fd);
++      }
++      return -1;
++    }
++    return fd;
++  }
++
++  static bool ReadAll(int aFd, void* aData, size_t aSize) {
++    auto* p = static_cast<uint8_t*>(aData);
++    while (aSize) {
++      ssize_t n = recv(aFd, p, aSize, 0);
++      if (n <= 0) {
++        if (n < 0 && errno == EINTR) {
++          continue;
++        }
++        return false;
++      }
++      p += n;
++      aSize -= n;
++    }
++    return true;
++  }
++
++  void Read(int aFd) {
++    std::vector<uint8_t> payload, packed;
++    Message message;
++    while (ReadAll(aFd, &message, sizeof(message))) {
++      if (message.magic != kMagic || message.size > kMaxPayload) {
++        RTC_LOG(LS_ERROR) << "Xios camera: bad message";
++        return;
++      }
++      payload.resize(message.size);
++      if (!ReadAll(aFd, payload.data(), message.size)) {
++        return;
++      }
++      FrameHeader frame;
++      if (message.type != kMsgFrame || message.size < sizeof(frame)) {
++        continue;
++      }
++      memcpy(&frame, payload.data(), sizeof(frame));
++      Deliver(frame, payload.data() + sizeof(frame),
++              payload.size() - sizeof(frame), packed);
++    }
++  }
++
++  // Hands over one frame without the padding at the end of its rows.
++  void Deliver(const FrameHeader& aFrame, uint8_t* aData, size_t aSize,
++               std::vector<uint8_t>& aPacked) {
++    bool nv12 = aFrame.format == kFormatNV12;
++    if ((!nv12 && aFrame.format != kFormatBGRA) || aFrame.width > 8192 ||
++        aFrame.height > 8192 || !aFrame.width || !aFrame.height) {
++      return;
++    }
++    size_t row = nv12 ? (aFrame.width + 1) / 2 * 2 : size_t(aFrame.width) * 4;
++    size_t rows = aFrame.height + (nv12 ? (aFrame.height + 1) / 2 : 0);
++    if (aFrame.stride < row || aSize / aFrame.stride < rows) {
++      return;
++    }
++    if (aFrame.stride != row) {
++      aPacked.resize(row * rows);
++      for (size_t y = 0; y < rows; y++) {
++        memcpy(&aPacked[y * row], aData + y * aFrame.stride, row);
++      }
++      aData = aPacked.data();
++    }
++    VideoCaptureCapability info;
++    info.width = aFrame.width;
++    info.height = aFrame.height;
++    info.maxFPS = kFps;
++    info.videoType = nv12 ? VideoType::kNV12 : VideoType::kARGB;
++    constexpr VideoRotation kTurns[] = {kVideoRotation_0, kVideoRotation_90,
++                                        kVideoRotation_180, kVideoRotation_270};
++    SetCaptureRotation(kTurns[aFrame.flags & 3]);
++    IncomingFrame(aData, row * rows, info);
++  }
++
++  const Camera& mCamera;
++  int mFd RTC_GUARDED_BY(api_checker_) = -1;
++  VideoCaptureCapability mCapability RTC_GUARDED_BY(api_checker_);
++  PlatformThread mThread RTC_GUARDED_BY(api_checker_);
++};
++
++}  // namespace
++
++// static
++VideoCaptureModule::DeviceInfo* VideoCaptureImpl::CreateDeviceInfo() {
++  return new DeviceInfoIos();
++}
++
++// static
++webrtc::scoped_refptr<VideoCaptureModule> VideoCaptureImpl::Create(
++    Clock* aClock, const char* aDeviceId) {
++  const Camera* camera = FindCamera(aDeviceId);
++  if (!camera) {
++    return nullptr;
++  }
++  return webrtc::scoped_refptr<VideoCaptureModule>(
++      new webrtc::RefCountedObject<VideoCaptureIos>(aClock, *camera));
++}
++
++}  // namespace webrtc::videocapturemodule
+diff -urN a/dom/media/systemservices/moz.build b/dom/media/systemservices/moz.build
+--- a/dom/media/systemservices/moz.build
++++ b/dom/media/systemservices/moz.build
+@@ -37,6 +37,10 @@
+             "android_video_capture/device_info_android.cc",
+             "android_video_capture/video_capture_android.cc",
+         ]
++    elif CONFIG["TARGET_OS"] == "iOS" and CONFIG["MOZ_WIDGET_TOOLKIT"] == "gtk":
++        SOURCES += [
++            "ios_video_capture/video_capture_ios.cc",
++        ]
+     elif CONFIG["OS_TARGET"] == "Darwin":
+         UNIFIED_SOURCES += [
+             "objc_video_capture/device_info.mm",
+diff -urN a/dom/media/systemservices/video_engine/desktop_capture_impl.cc b/dom/media/systemservices/video_engine/desktop_capture_impl.cc
+--- a/dom/media/systemservices/video_engine/desktop_capture_impl.cc
++++ b/dom/media/systemservices/video_engine/desktop_capture_impl.cc
+@@ -91,7 +91,7 @@
+ #  endif
+ #endif
+ 
+-#if defined(WEBRTC_MAC)
++#if defined(WEBRTC_MAC) && !defined(WEBRTC_IOS)
+   options.set_prefer_cursor_embedded(true);
+   options.set_allow_sck_capturer(
+       mozilla::StaticPrefs::
+diff -urN a/dom/media/systemservices/video_engine/video_capture_factory.cc b/dom/media/systemservices/video_engine/video_capture_factory.cc
+--- a/dom/media/systemservices/video_engine/video_capture_factory.cc
++++ b/dom/media/systemservices/video_engine/video_capture_factory.cc
+@@ -80,7 +80,7 @@
+     return deviceInfo;
+   }
+ 
+-#if defined(WEBRTC_ANDROID) || defined(WEBRTC_IOS)
++#if defined(WEBRTC_ANDROID)
+   MOZ_ASSERT("CreateDeviceInfo NO DESKTOP CAPTURE IMPL ON ANDROID" == nullptr);
+   return nullptr;
+ #else
+@@ -111,7 +111,7 @@
+     return result;
+   }
+ 
+-#if defined(WEBRTC_ANDROID) || defined(WEBRTC_IOS)
++#if defined(WEBRTC_ANDROID)
+   MOZ_ASSERT("CreateVideoCapture NO DESKTOP CAPTURE IMPL ON ANDROID" ==
+              nullptr);
+ #else
+diff -urN a/dom/media/webrtc/MediaEngineWebRTC.cpp b/dom/media/webrtc/MediaEngineWebRTC.cpp
+--- a/dom/media/webrtc/MediaEngineWebRTC.cpp
++++ b/dom/media/webrtc/MediaEngineWebRTC.cpp
+@@ -16,7 +16,7 @@
+ #  include "modules/desktop_capture/desktop_capturer.h"
+ #endif
+ 
+-#if defined(WEBRTC_MAC)
++#if defined(WEBRTC_MAC) && !defined(WEBRTC_IOS)
+ #  include "modules/desktop_capture/mac/screen_capturer_sck.h"
+ #endif
+ 
+@@ -69,7 +69,7 @@
+   bool canRequestOsLevelPrompt =
+       mozilla::StaticPrefs::media_webrtc_capture_allow_pipewire() &&
+       webrtc::DesktopCapturer::IsRunningUnderWayland() && desktopKind;
+-#elif defined(WEBRTC_MAC)
++#elif defined(WEBRTC_MAC) && !defined(WEBRTC_IOS)
+   bool canRequestOsLevelPrompt =
+       mozilla::StaticPrefs::
+           media_getdisplaymedia_screencapturekit_enabled_AtStartup() &&
+diff -urN a/dom/media/webrtc/moz.build b/dom/media/webrtc/moz.build
+--- a/dom/media/webrtc/moz.build
++++ b/dom/media/webrtc/moz.build
+@@ -89,7 +89,8 @@
+         "/third_party/libwebrtc",
+     ]
+ 
+-    if CONFIG["MOZ_WIDGET_TOOLKIT"] == "gtk":
++    # For screen sharing through PipeWire, which iOS doesn't use.
++    if CONFIG["MOZ_WIDGET_TOOLKIT"] == "gtk" and CONFIG["TARGET_OS"] != "iOS":
+         DIRS += [
+             "/third_party/drm/libdrm",
+             "/third_party/libepoxy/",
+diff -urN a/dom/media/webrtc/transport/third_party/nICEr/src/stun/addrs-bsd.cpp b/dom/media/webrtc/transport/third_party/nICEr/src/stun/addrs-bsd.cpp
+--- a/dom/media/webrtc/transport/third_party/nICEr/src/stun/addrs-bsd.cpp
++++ b/dom/media/webrtc/transport/third_party/nICEr/src/stun/addrs-bsd.cpp
+@@ -18,7 +18,27 @@
+ #include <sys/ioctl.h>
+ #include <errno.h>
+ #include <netinet/in.h>
++#if defined(DARWIN) && TARGET_OS_IPHONE
++/* The iOS SDK has no netinet6/in6_var.h. These are the parts of it used here. */
++struct in6_ifreq {
++  char ifr_name[IFNAMSIZ];
++  union {
++    struct sockaddr_in6 ifru_addr;
++    int ifru_flags6;
++    uint64_t ifru_size[34]; /* struct icmp6_ifstat, the largest member */
++  } ifr_ifru;
++};
++#define ifr_addr ifr_ifru.ifru_addr
++#define SIOCGIFAFLAG_IN6 _IOWR('i', 73, struct in6_ifreq)
++#define IN6_IFF_ANYCAST 0x0001
++#define IN6_IFF_TENTATIVE 0x0002
++#define IN6_IFF_DUPLICATED 0x0004
++#define IN6_IFF_DETACHED 0x0008
++#define IN6_IFF_DEPRECATED 0x0010
++#define IN6_IFF_TEMPORARY 0x0080
++#else
+ #include <netinet6/in6_var.h>
++#endif
+ 
+ static int
+ stun_ifaddr_get_v6_flags(struct ifaddrs *ifaddr)
+diff -urN a/dom/media/webrtc/transport/third_party/nICEr/src/stun/stun.h b/dom/media/webrtc/transport/third_party/nICEr/src/stun/stun.h
+--- a/dom/media/webrtc/transport/third_party/nICEr/src/stun/stun.h
++++ b/dom/media/webrtc/transport/third_party/nICEr/src/stun/stun.h
+@@ -52,8 +52,13 @@
+ #include <netinet/in.h>
+ #ifndef LINUX
+ #include <net/if.h>
++#ifdef DARWIN
++#include <TargetConditionals.h>
++#endif
++#if !defined(TARGET_OS_IPHONE) || !TARGET_OS_IPHONE /* not in the iOS SDK */
+ #include <netinet/in_var.h>
+ #endif
++#endif
+ #include <arpa/inet.h>
+ #include <netdb.h>
+ #endif
+diff -urN a/third_party/libwebrtc/modules/desktop_capture/desktop_capture_gn/moz.build b/third_party/libwebrtc/modules/desktop_capture/desktop_capture_gn/moz.build
+--- a/third_party/libwebrtc/modules/desktop_capture/desktop_capture_gn/moz.build
++++ b/third_party/libwebrtc/modules/desktop_capture/desktop_capture_gn/moz.build
+@@ -94,23 +94,6 @@
+     DEFINES["__STDC_CONSTANT_MACROS"] = True
+     DEFINES["__STDC_FORMAT_MACROS"] = True
+ 
+-    OS_LIBS += [
+-        "-framework AppKit",
+-        "-framework AVFoundation",
+-        "-framework CoreMedia",
+-        "-framework CoreVideo",
+-        "-framework Foundation",
+-        "-framework IOKit",
+-        "-framework IOSurface"
+-    ]
+-
+-    UNIFIED_SOURCES += [
+-        "/third_party/libwebrtc/modules/desktop_capture/mac/desktop_configuration_monitor.cc",
+-        "/third_party/libwebrtc/modules/desktop_capture/mac/desktop_frame_utils.cc",
+-        "/third_party/libwebrtc/modules/desktop_capture/mac/full_screen_mac_application_handler.cc",
+-        "/third_party/libwebrtc/modules/desktop_capture/mac/window_list_utils.cc"
+-    ]
+-
+ if CONFIG["OS_TARGET"] == "Linux":
+ 
+     DEFINES["USE_AURA"] = "1"
+diff -urN a/third_party/libwebrtc/modules/desktop_capture/desktop_capture_objc_gn/moz.build b/third_party/libwebrtc/modules/desktop_capture/desktop_capture_objc_gn/moz.build
+--- a/third_party/libwebrtc/modules/desktop_capture/desktop_capture_objc_gn/moz.build
++++ b/third_party/libwebrtc/modules/desktop_capture/desktop_capture_objc_gn/moz.build
+@@ -46,27 +46,19 @@
+ ]
+ 
+ OS_LIBS += [
+-    "-framework AppKit",
+-    "-framework AVFoundation",
+-    "-framework CoreMedia",
+-    "-framework CoreVideo",
++    "-framework CoreGraphics",
+     "-framework Foundation",
+-    "-framework IOKit",
+-    "-framework IOSurface"
++    "-framework IOSurface",
++    "-framework QuartzCore"
++]
++
++SOURCES += [
++    "/third_party/libwebrtc/modules/desktop_capture/screen_capturer_ios.mm"
+ ]
+ 
+ UNIFIED_SOURCES += [
+-    "/third_party/libwebrtc/modules/desktop_capture/mac/desktop_configuration.mm",
+-    "/third_party/libwebrtc/modules/desktop_capture/mac/desktop_frame_cgimage.mm",
+-    "/third_party/libwebrtc/modules/desktop_capture/mac/desktop_frame_iosurface.mm",
+-    "/third_party/libwebrtc/modules/desktop_capture/mac/desktop_frame_provider.mm",
+-    "/third_party/libwebrtc/modules/desktop_capture/mac/sck_picker_handle.mm",
+-    "/third_party/libwebrtc/modules/desktop_capture/mac/screen_capturer_mac.mm",
+-    "/third_party/libwebrtc/modules/desktop_capture/mac/screen_capturer_sck.mm",
+-    "/third_party/libwebrtc/modules/desktop_capture/mouse_cursor_monitor_mac.mm",
+-    "/third_party/libwebrtc/modules/desktop_capture/screen_capturer_darwin.mm",
+-    "/third_party/libwebrtc/modules/desktop_capture/window_capturer_mac.mm",
+-    "/third_party/libwebrtc/modules/desktop_capture/window_finder_mac.mm"
++    "/third_party/libwebrtc/modules/desktop_capture/mouse_cursor_monitor_null.cc",
++    "/third_party/libwebrtc/modules/desktop_capture/window_capturer_null.cc"
+ ]
+ 
+ if not CONFIG["MOZ_DEBUG"]:
+diff -urN a/third_party/libwebrtc/modules/desktop_capture/screen_capturer_ios.mm b/third_party/libwebrtc/modules/desktop_capture/screen_capturer_ios.mm
+--- a/third_party/libwebrtc/modules/desktop_capture/screen_capturer_ios.mm
++++ b/third_party/libwebrtc/modules/desktop_capture/screen_capturer_ios.mm
+@@ -0,0 +1,186 @@
++/* This Source Code Form is subject to the terms of the Mozilla Public
++ * License, v. 2.0. If a copy of the MPL was not distributed with this file,
++ * You can obtain one at http://mozilla.org/MPL/2.0/. */
++
++// The iPad's whole screen, for a GTK Firefox on a jailbroken device: whatever
++// iPadOS shows, not only the desktop Firefox runs in. The render server draws
++// the display into an IOSurface, always in portrait; the frame is then turned
++// the way the screen is held. The process needs the entitlement
++// com.apple.QuartzCore.global-capture.
++
++#import <CoreGraphics/CoreGraphics.h>
++#import <Foundation/Foundation.h>
++#import <IOSurface/IOSurfaceRef.h>
++#include <dlfcn.h>
++#include <mach/mach.h>
++
++#include <memory>
++
++#include "modules/desktop_capture/desktop_capture_options.h"
++#include "modules/desktop_capture/desktop_capturer.h"
++#include "modules/desktop_capture/desktop_frame.h"
++#include "modules/desktop_capture/desktop_frame_rotation.h"
++#include "rtc_base/logging.h"
++#include "rtc_base/time_utils.h"
++
++@interface FBSOrientationObserver : NSObject
++- (NSInteger)activeInterfaceOrientation;
++- (void)invalidate;
++@end
++
++namespace webrtc {
++namespace {
++
++constexpr DesktopCapturer::SourceId kScreen = 1;
++// Not @('BGRA') below: that makes a number of the last letter alone.
++constexpr uint32_t kPixelFormat = 'BGRA';
++
++using RenderDisplay = void (*)(mach_port_t, CFStringRef, IOSurfaceRef, int,
++                               int);
++
++// The screen's pixels in portrait.
++DesktopSize ScreenSize() {
++  int (*get_display)(void**) = nullptr;
++  int (*get_size)(void*, CGSize*) = nullptr;
++  void* lib = dlopen(
++      "/System/Library/PrivateFrameworks/IOMobileFramebuffer.framework/"
++      "IOMobileFramebuffer",
++      RTLD_LAZY);
++  if (lib) {
++    get_display = reinterpret_cast<int (*)(void**)>(
++        dlsym(lib, "IOMobileFramebufferGetMainDisplay"));
++    get_size = reinterpret_cast<int (*)(void*, CGSize*)>(
++        dlsym(lib, "IOMobileFramebufferGetDisplaySize"));
++  }
++  void* display = nullptr;
++  CGSize size = CGSizeZero;
++  if (!get_display || !get_size || get_display(&display) || !display ||
++      get_size(display, &size)) {
++    return DesktopSize();
++  }
++  return DesktopSize(static_cast<int>(size.width),
++                     static_cast<int>(size.height));
++}
++
++class ScreenCapturerIos : public DesktopCapturer {
++ public:
++  explicit ScreenCapturerIos(RenderDisplay render) : render_(render) {
++    dlopen(
++        "/System/Library/PrivateFrameworks/FrontBoardServices.framework/"
++        "FrontBoardServices",
++        RTLD_LAZY);
++    orientation_ = [[NSClassFromString(@"FBSOrientationObserver") alloc] init];
++  }
++  ~ScreenCapturerIos() override {
++    [orientation_ invalidate];
++#if !__has_feature(objc_arc)
++    [orientation_ release];
++#endif
++    if (surface_) {
++      CFRelease(surface_);
++    }
++  }
++
++  void Start(Callback* callback) override { callback_ = callback; }
++
++  bool GetSourceList(SourceList* sources) override {
++    Source screen;
++    screen.id = kScreen;
++    screen.title = "iPad screen";
++    screen.display_id = kScreen;
++    sources->push_back(screen);
++    return true;
++  }
++  bool SelectSource(SourceId id) override {
++    return id == kScreen || id == kFullDesktopScreenId;
++  }
++
++  void CaptureFrame() override {
++    callback_->OnFrameCaptureStart();
++    int64_t start = TimeNanos();
++    if (!EnsureSurface()) {
++      callback_->OnCaptureResult(Result::ERROR_PERMANENT, nullptr);
++      return;
++    }
++    render_(MACH_PORT_NULL, CFSTR("LCD"), surface_, 0, 0);
++
++    auto frame = std::make_unique<BasicDesktopFrame>(size_, FOURCC_ARGB);
++    IOSurfaceLock(surface_, kIOSurfaceLockReadOnly, nullptr);
++    frame->CopyPixelsFrom(
++        static_cast<const uint8_t*>(IOSurfaceGetBaseAddress(surface_)),
++        static_cast<int>(IOSurfaceGetBytesPerRow(surface_)),
++        DesktopRect::MakeSize(size_));
++    IOSurfaceUnlock(surface_, kIOSurfaceLockReadOnly, nullptr);
++
++    Rotation turn = Turn();
++    if (turn != Rotation::CLOCK_WISE_0) {
++      auto turned = std::make_unique<BasicDesktopFrame>(
++          RotateSize(size_, turn), FOURCC_ARGB);
++      RotateDesktopFrame(*frame, DesktopRect::MakeSize(size_), turn,
++                         DesktopVector(), turned.get());
++      frame = std::move(turned);
++    }
++    frame->mutable_updated_region()->SetRect(
++        DesktopRect::MakeSize(frame->size()));
++    frame->set_capture_time_ms((TimeNanos() - start) / kNumNanosecsPerMillisec);
++    callback_->OnCaptureResult(Result::SUCCESS, std::move(frame));
++  }
++
++ private:
++  bool EnsureSurface() {
++    if (surface_) {
++      return true;
++    }
++    size_ = ScreenSize();
++    if (size_.is_empty()) {
++      RTC_LOG(LS_ERROR) << "iPad screen: no size";
++      return false;
++    }
++    int stride = (size_.width() * 4 + 63) & ~63;
++    NSDictionary* description = @{
++      (__bridge NSString*)kIOSurfaceWidth : @(size_.width()),
++      (__bridge NSString*)kIOSurfaceHeight : @(size_.height()),
++      (__bridge NSString*)kIOSurfaceBytesPerElement : @4,
++      (__bridge NSString*)kIOSurfaceBytesPerRow : @(stride),
++      (__bridge NSString*)kIOSurfacePixelFormat : @(kPixelFormat),
++    };
++    surface_ = IOSurfaceCreate((__bridge CFDictionaryRef)description);
++    return surface_ != nullptr;
++  }
++
++  // The turn that makes the portrait picture upright (UIInterfaceOrientation).
++  Rotation Turn() const {
++    switch ([orientation_ activeInterfaceOrientation]) {
++      case 2:
++        return Rotation::CLOCK_WISE_180;
++      case 3:
++        return Rotation::CLOCK_WISE_270;
++      case 4:
++        return Rotation::CLOCK_WISE_90;
++      default:
++        return Rotation::CLOCK_WISE_0;
++    }
++  }
++
++  const RenderDisplay render_;
++  FBSOrientationObserver* orientation_ = nil;
++  Callback* callback_ = nullptr;
++  IOSurfaceRef surface_ = nullptr;
++  DesktopSize size_;
++};
++
++}  // namespace
++
++// static
++std::unique_ptr<DesktopCapturer> DesktopCapturer::CreateRawScreenCapturer(
++    const DesktopCaptureOptions& options) {
++  auto render = reinterpret_cast<RenderDisplay>(
++      dlsym(RTLD_DEFAULT, "CARenderServerRenderDisplay"));
++  if (!render) {
++    RTC_LOG(LS_ERROR) << "iPad screen: no CARenderServerRenderDisplay";
++    return nullptr;
++  }
++  return std::make_unique<ScreenCapturerIos>(render);
++}
++
++}  // namespace webrtc
+diff -urN a/third_party/libwebrtc/modules/desktop_capture/window_capturer_null.cc b/third_party/libwebrtc/modules/desktop_capture/window_capturer_null.cc
+--- a/third_party/libwebrtc/modules/desktop_capture/window_capturer_null.cc
++++ b/third_party/libwebrtc/modules/desktop_capture/window_capturer_null.cc
+@@ -11,6 +11,7 @@
+ #include <memory>
+ 
+ #include "modules/desktop_capture/desktop_capturer.h"
++#include "modules/desktop_capture/desktop_frame.h"
+ #include "rtc_base/checks.h"
+ #include "rtc_base/logging.h"
+ 
+diff -urN a/third_party/libwebrtc/moz.build b/third_party/libwebrtc/moz.build
+--- a/third_party/libwebrtc/moz.build
++++ b/third_party/libwebrtc/moz.build
+@@ -564,7 +564,12 @@
+         "/third_party/libwebrtc/modules/desktop_capture/desktop_capture_objc_gn",
+         "/third_party/libwebrtc/modules/desktop_capture/primitives_gn",
+         "/third_party/libwebrtc/rtc_base/system/cocoa_threading_gn",
+-        "/third_party/libwebrtc/rtc_base/system/gcd_helpers_gn",
++        "/third_party/libwebrtc/rtc_base/system/gcd_helpers_gn"
++    ]
++
++if CONFIG["OS_TARGET"] == "Darwin" and CONFIG["TARGET_OS"] != "iOS":
++
++    DIRS += [
+         "/third_party/libwebrtc/sdk/base_objc_gn",
+         "/third_party/libwebrtc/sdk/helpers_objc_gn",
+         "/third_party/libwebrtc/sdk/videocapture_objc_gn",
+diff -urN a/third_party/libwebrtc/webrtc_gn/moz.build b/third_party/libwebrtc/webrtc_gn/moz.build
+--- a/third_party/libwebrtc/webrtc_gn/moz.build
++++ b/third_party/libwebrtc/webrtc_gn/moz.build
+@@ -77,7 +77,6 @@
+     ]
+ 
+     OS_LIBS += [
+-        "-framework AppKit",
+         "-framework AVFoundation",
+         "-framework CoreGraphics",
+         "-framework CoreMedia",
