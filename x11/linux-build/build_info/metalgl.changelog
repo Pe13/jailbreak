@@ -1,3 +1,10 @@
+metalgl (1.0+ios2) iphoneos-arm64-rootless; urgency=medium
+
+  * The libraries load without the `metalgl` command, so gl4es can use them for
+    programs that ask for OpenGL above 2.1.
+
+ -- Xios <root@localhost>  Thu, 24 Dec 2026 03:00:00 +0100
+
 metalgl (1.0+ios1) iphoneos-arm64-rootless; urgency=medium
 
   * First package: libGL with GLX 1.4 on WineMetalGL, the metalgl command, and

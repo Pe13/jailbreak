@@ -5,7 +5,10 @@ endif
 # Desktop OpenGL on Metal for X11 programs: libGL.1.dylib (GLX 1.4 and every gl* function) on
 # WineMetalGL's core (winemetalgl.mk), and libxios-metal, which shows Metal frames in X11 and
 # Wayland windows.
-#   - Beside Mesa in lib/metalgl/, with Mesa's library name, so it is opt-in: `metalgl <program>`.
+#   - Beside Mesa in lib/metalgl/, with Mesa's library name, for `metalgl <program>`. gl4es.mk's default
+#     libGL also uses it, for programs that ask for OpenGL above 2.1.
+#   - The libraries look for each other beside themselves (@loader_path), so gl4es.mk's libGL can
+#     load them without DYLD_LIBRARY_PATH.
 #   - The program must be signed with the GPU entitlements (iosc-gpu-client-ent.xml).
 #   - libxios-metal (x11/wayland/xios_metal_layer.m) is for any program with a Metal renderer that
 #     wants a CAMetalLayer; its header says how.
@@ -14,7 +17,7 @@ endif
 
 SUBPROJECTS      += metalgl
 METALGL_VERSION  := 1.0
-DEB_METALGL_V    ?= $(METALGL_VERSION)+ios1
+DEB_METALGL_V    ?= $(METALGL_VERSION)+ios2
 METALGL_WORK      = $(BUILD_WORK)/metalgl
 METALGL_DEST      = $(BUILD_STAGE)/metalgl$(MEMO_PREFIX)
 METALGL_CC        = $(CC) $(CFLAGS) -I$(METALGL_WORK) -I$(XIOS_X11_DIR)/wayland -I$(XIOS_X11_DIR)/apps/shared -I$(BUILD_BASE)$(MEMO_PREFIX)/include
@@ -32,7 +35,7 @@ metalgl: setup winemetalgl wayland libx11 libxcb mesa
 	$(METALGL_CC) -fno-objc-arc -c $(XIOS_X11_DIR)/apps/shared/XiosMetalEventBroker.m -o $(METALGL_WORK)/broker.o
 	$(METALGL_CC) -fobjc-arc -dynamiclib -install_name $(MEMO_PREFIX)/lib/metalgl/libxios-metal.dylib \
 		$(XIOS_X11_DIR)/wayland/xios_metal_layer.m $(METALGL_WORK)/iosc-iosurface-protocol.c $(METALGL_WORK)/broker.o \
-		$(LDFLAGS) -lwayland-client -lxcb -lxcb-present \
+		$(LDFLAGS) -Wl,-rpath,@loader_path -lwayland-client -lxcb -lxcb-present \
 		-framework Foundation -framework Metal -framework QuartzCore -framework IOSurface -framework CoreFoundation \
 		-o $(METALGL_DEST)/lib/metalgl/libxios-metal.dylib
 	python3 $(XIOS_X11_DIR)/ports/winemetalgl/glx/gen-stubs.py \
@@ -41,7 +44,7 @@ metalgl: setup winemetalgl wayland libx11 libxcb mesa
 		-compatibility_version 1 -current_version 1 \
 		$(XIOS_X11_DIR)/ports/winemetalgl/glx/glx.c $(METALGL_WORK)/stubs.S \
 		$(METALGL_DEST)/lib/metalgl/libxios-metal.dylib $(BUILD_BASE)$(MEMO_PREFIX)/lib/metalgl/libwinemetalgl.dylib \
-		$(LDFLAGS) -lX11 -lX11-xcb -lxcb -lxcb-present \
+		$(LDFLAGS) -Wl,-rpath,@loader_path -lX11 -lX11-xcb -lxcb -lxcb-present \
 		-o $(METALGL_DEST)/lib/metalgl/libGL.1.dylib
 	cp -a $(XIOS_X11_DIR)/wayland/xios_metal_layer.h $(METALGL_DEST)/include/
 	printf '%s\n' '#!/bin/sh' \

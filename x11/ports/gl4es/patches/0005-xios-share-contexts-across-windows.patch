@@ -1,0 +1,263 @@
+gl4es on Xios: programs with several contexts work (mesa-demos sharedtex and
+multictx failed with EGL_BAD_MATCH; found when gl4es became the default libGL,
+2026-12-24). Each GLX window is backed by a PBuffer (LIBGL_FB=3), and gl4es
+replaced the program's EGL context with one made for that PBuffer, outside the
+program's sharing group.
+  - Contexts are made without a config (EGL_KHR_no_config_context, in ANGLE), and
+    keep their own EGL context on every window.
+  - Sharing also works when the first context was not current yet (toolkits make
+    all contexts first).
+  - Two contexts on one window are switched with eglMakeCurrent; before, only
+    gl4es's own state was switched. The cache of bound textures is per context.
+  - A context presents to the window it is current on, not the first one it had.
+  - A window's surface lives while a context uses it; a PBuffer's or Pixmap's
+    until the program destroys it.
+Still not possible: drawing from two threads at once (gl4es has one current state
+for the whole process; glthreads, sharedtex_mt). `mesa` or `metalgl` run those.
+Test: tests/shared-contexts.c.
+
+diff -ruN a/src b/src
+--- a/src/glx/glx.c
++++ b/src/glx/glx.c
+@@ -60,6 +60,13 @@
+ static EGLDisplay eglDisplay = NULL;
+ static EGLSurface eglSurface = NULL;
+ static EGLConfig eglConfigs[1];
++#ifdef XIOS_X11
++// Contexts belong to no config (EGL_KHR_no_config_context, which ANGLE has), so any of them can draw
++// to any window's surface.
++#define CONTEXT_CONFIG(c) ((EGLConfig)0)
++#else
++#define CONTEXT_CONFIG(c) (c)
++#endif
+ static EGLContext eglContext  = EGL_NO_CONTEXT;
+ static int maxEGLConfig = 0;
+ static GLXFBConfig allFBConfig = NULL;
+@@ -696,6 +703,17 @@
+     kh_value(fbvisual, k) = conf;
+ }
+ 
++// What a new context shares with another one. That one may not have been current yet.
++static void* shared_state(GLXContext share) {
++    if(!share)
++        return NULL;
++#ifdef XIOS_X11
++    if(!share->glstate)
++        share->glstate = NewGLState(share->shared, share->es2only);
++#endif
++    return share->glstate;
++}
++
+ GLXContext gl4es_glXCreateContext(Display *display,
+                             XVisualInfo *visual,
+                             GLXContext shareList,
+@@ -808,7 +826,7 @@
+         return 0;
+     }
+     EGLContext shared = (shareList)?shareList->eglContext:EGL_NO_CONTEXT;
+-	fake->eglContext = egl_eglCreateContext(eglDisplay, fake->eglConfigs[fake->eglconfigIdx], shared, (hardext.esversion==1)?egl_context_attrib:egl_context_attrib_es2);
++	fake->eglContext = egl_eglCreateContext(eglDisplay, CONTEXT_CONFIG(fake->eglConfigs[fake->eglconfigIdx]), shared, (hardext.esversion==1)?egl_context_attrib:egl_context_attrib_es2);
+ 
+     CheckEGLErrors();
+ 
+@@ -827,7 +845,7 @@
+     fake->abits= (visual==0)?8:(visual->depth!=32)?0:8,
+ #endif
+     fake->samples = 0; fake->samplebuffers = 0;
+-    fake->shared = (shareList)?shareList->glstate:NULL;
++    fake->shared = shared_state(shareList);
+ 
+     DBG(printf(" => %p\n", fake);)
+     return fake;
+@@ -876,12 +894,12 @@
+     GLXContext fake = malloc(sizeof(struct __GLXContextRec));
+ 	memset(fake, 0, sizeof(struct __GLXContextRec));
+     fake->es2only = globales2;
+-    fake->shared = (shareList)?shareList->glstate:NULL;
++    fake->shared = shared_state(shareList);
+     fake->eglConfigs[0] = pbufConfigs[0];
+     fake->eglConfigsCount = 1;
+     fake->eglconfigIdx = 0;
+ 
+-	fake->eglContext = egl_eglCreateContext(eglDisplay, fake->eglConfigs[0], shared, (hardext.esversion==1)?egl_context_attrib:egl_context_attrib_es2);
++	fake->eglContext = egl_eglCreateContext(eglDisplay, CONTEXT_CONFIG(fake->eglConfigs[0]), shared, (hardext.esversion==1)?egl_context_attrib:egl_context_attrib_es2);
+ 
+     CheckEGLErrors();
+ 
+@@ -954,7 +972,7 @@
+         GLXContext fake = calloc(1, sizeof(struct __GLXContextRec));
+         fake->es2only = globales2;
+ 
+-        fake->shared = (share_context)?share_context->glstate:NULL;
++        fake->shared = shared_state(share_context);
+ 
+         // make an egl context here...
+         EGLBoolean result;
+@@ -988,7 +1006,7 @@
+             return fake;
+         }
+         EGLContext shared = (share_context)?share_context->eglContext:EGL_NO_CONTEXT;
+-        fake->eglContext = egl_eglCreateContext(eglDisplay, fake->eglConfigs[fake->eglconfigIdx], shared, (hardext.esversion==1)?egl_context_attrib:egl_context_attrib_es2);
++        fake->eglContext = egl_eglCreateContext(eglDisplay, CONTEXT_CONFIG(fake->eglConfigs[fake->eglconfigIdx]), shared, (hardext.esversion==1)?egl_context_attrib:egl_context_attrib_es2);
+ 
+         CheckEGLErrors();
+ 
+@@ -1014,6 +1032,16 @@
+     }
+ }
+ 
++#ifdef XIOS_X11
++// ctx stops drawing to its window. The window keeps its surface for other contexts.
++static void leave_surface(GLXContext ctx) {
++    if(ctx->shared_eglsurface)
++        --(*ctx->shared_eglsurface);
++    ctx->shared_eglsurface = NULL;
++    ctx->eglSurface = 0;
++}
++#endif
++
+ void gl4es_glXDestroyContext(Display *display, GLXContext ctx) {
+     DBG(printf("glXDestroyContext(%p, %p), fbcontext_count=%d, ctx_type=%d\n", display, ctx, fbcontext_count, (ctx)?ctx->contextType:0);)
+     if(globals4es.usefb)
+@@ -1062,6 +1090,13 @@
+ 				int destroySurf = 1;
+                 if(ctx->shared_eglsurface && (--(*ctx->shared_eglsurface))>0)
+ 					destroySurf = 0;
++#ifdef XIOS_X11
++                {   // a PBuffer or Pixmap lives until the program destroys it
++                    int j = isPBuffer(ctx->drawable);
++                    if(j && pbuffersize[j-1].Type != 4)
++                        destroySurf = 0;
++                }
++#endif
+                 if(destroySurf) {
+ 					if(!globals4es.glxrecycle) {
+ 						DBG(printf("  egDestroySurface(%p, %p), drawable=%p\n", eglDisplay, ctx->eglSurface, (void*)ctx->drawable);)
+@@ -1255,7 +1290,11 @@
+         DBG(printf("Same drawable and compatible context: sharing everything...\n");)
+ 
+     }
+-    if(context && glxContext && context->drawable==drawable && context->eglSurface==eglSurface) {
++    if(context && glxContext && context->drawable==drawable && context->eglSurface==eglSurface
++#ifdef XIOS_X11
++       && context->eglContext==eglContext   // several contexts can use one window: switch for real
++#endif
++    ) {
+         gl4es_saveCurrentFBO();
+         CopyGLEShard(context->glstate, glxContext->glstate);
+         ActivateGLState(context->glstate);
+@@ -1277,6 +1316,10 @@
+     if(context) {
+         if(context->drawable==drawable && context->eglSurface) {
+             // same-same, recycling...
++#ifdef XIOS_X11
++            if(created)     // another context may have resized the window's surface
++                context->eglSurface = pbuffersize[created-1].Surface;
++#endif
+             //eglSurf = context->eglSurface;    // no need, it's done after the ifs...
+         } else if (glxContext && glxContext->drawable==drawable && glxContext->eglSurface && !context->eglSurface) {
+             context->eglSurface = glxContext->eglSurface;   // lets hope eglContexts are compatible
+@@ -1288,8 +1331,22 @@
+             // new one
+             if(created) {
+ #ifndef NOX11
++#ifdef XIOS_X11
++                leave_surface(context);
++#endif
+                 eglSurf = context->eglSurface = pbuffersize[created-1].Surface; //(EGLSurface)drawable;
++#ifdef XIOS_X11
++                {
++                    SharedEGLSurface_t *used = RecycleGetSurface(drawable);
++                    if(used) {
++                        context->shared_eglsurface = used->cnt;
++                        ++(*used->cnt);
++                    }
++                }
++                eglCtx = context->eglContext;   // its own: the PBuffer's shares nothing with other contexts
++#else
+                 eglCtx = context->eglContext = pbuffersize[created-1].Context;    // this context is ok for the PBuffer
++#endif
+                 eglConfig = context->eglConfigs[context->eglconfigIdx] = pbuffersize[created-1].Config;
+                 /*if (context->contextType != pbuffersize[created-1].Type) {    // Context / buffer not aligned, create a new glstate tracker
+                     if(context->glstate)
+@@ -1342,13 +1399,28 @@
+                         SHUT_LOGE("PBuffer creation failed too\n");
+                         return 0;
+                     }
++#ifdef XIOS_X11
++                    // Keep the context the program made (and maybe shares) instead of the PBuffer's.
++                    if(context->eglContext) {
++                        LOAD_EGL(eglDestroyContext);
++                        egl_eglDestroyContext(eglDisplay, eglCtx);
++                        eglCtx = context->eglContext;
++                    }
++                    leave_surface(context);
++#endif
+                     int Width, Height;
+ 
+                     egl_eglQuerySurface(eglDisplay,eglSurf,EGL_WIDTH,&Width);
+                     egl_eglQuerySurface(eglDisplay,eglSurf,EGL_HEIGHT,&Height);
+                     DBG(printf("New surface %p is %dx%d\n", eglSurf, Width, Height);)
+ 
+-                    addPixBuffer(display, eglSurf, eglConfig, Width, Height, eglCtx, drawable, depth, 2);
++                    addPixBuffer(display, eglSurf, eglConfig, Width, Height,
++#ifdef XIOS_X11
++                        EGL_NO_CONTEXT,     // the context stays the program's
++#else
++                        eglCtx,
++#endif
++                        drawable, depth, 2);
+                     context->eglSurface = eglSurf;
+                     if(context->eglContext && context->eglContext!=eglCtx) {
+                         // remove old context before putting PBuffer specific one
+@@ -1483,6 +1555,11 @@
+         
+         if(!context->glstate) {
+             context->glstate = NewGLState(context->shared, context->es2only);
++#ifdef XIOS_X11
++        }
++        {   // the window to present to: this one, whatever the context drew to before
++            ((glstate_t*)context->glstate)->emulatedPixmap = 0;
++#endif
+             if(created && pbuffersize[created-1].Type >= 3) {
+                 ((glstate_t*)context->glstate)->emulatedPixmap = created;
+                 ((glstate_t*)context->glstate)->emulatedWin = pbuffersize[created-1].Type==4?1:0;
+@@ -2846,7 +2923,12 @@
+                 GBMMakeCurrent(eglDisplay, Surface, Surface, buff->Context);
+             else
+ #endif
+-                egl_eglMakeCurrent(eglDisplay, Surface, Surface, buff->Context);
++                egl_eglMakeCurrent(eglDisplay, Surface, Surface,
++#ifdef XIOS_X11
++                    glxContext->eglContext);
++#else
++                    buff->Context);
++#endif
+             CheckEGLErrors();
+             glxContext->eglSurface = buff->Surface = Surface;
+             buff->Width = width;
+--- a/src/gl/glstate.c
++++ b/src/gl/glstate.c
+@@ -80,7 +80,12 @@
+             (*copy_state->shared_cnt)++;
+         glstate->shared_cnt = copy_state->shared_cnt;
+         glstate->headlists = copy_state->headlists;
++#ifdef XIOS_X11
++        // what this EGL context has bound, not the other's
++        glstate->actual_tex2d = (GLuint*)calloc(MAX_TEX, sizeof(GLuint));
++#else
+         glstate->actual_tex2d = copy_state->actual_tex2d;
++#endif
+         glstate->texture.list = copy_state->texture.list;
+         glstate->glsl = copy_state->glsl;
+         //glstate->gleshard = copy_state->gleshard; // Not shared (at least not the VA)
+@@ -490,7 +495,9 @@
+     if(glstate == state)
+         glstate = (oldstate==DEFAULT_STATE)?NULL:&default_glstate;
+ 
++#ifndef XIOS_X11    // each state has its own
+     if(!state->shared_cnt)
++#endif
+         free(state->actual_tex2d);
+     
+     #define free_hashmap(T, N, K, F)        \

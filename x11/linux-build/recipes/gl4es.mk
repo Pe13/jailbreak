@@ -12,10 +12,13 @@ endif
 #   - Upstream ptitSeb/gl4es (active; PojavLauncher/Amethyst's forks are 2021 upstream plus
 #     Minecraft shader tweaks, and their iOS builds have no GLX). Pinned commit, no
 #     release since v1.1.6 (2024).
-#   - Installed beside Mesa as lib/gl4es/libGL.1.dylib (same install name), so it is
-#     opt-in: `gl4es <program>` runs a program with it. Mesa's libGL stays the default.
+#   - It is the default for X11 programs (owner, 2026-12-24): lib/libGL.1.dylib is ours
+#     (ports/gl4es/dispatch) and passes every call to gl4es, to WineMetalGL when the
+#     program asks for OpenGL above 2.1, or to Mesa when it can't use the GPU. Mesa's own
+#     libGL is diverted to lib/mesa/ (preinst) and comes back when the package is removed.
+#     XIOS_GL=gl4es|metalgl|mesa, or the commands of those names, choose by hand.
 #   - A program can reach ANGLE only when it is signed with iosc-gpu-client-ent.xml
-#     (guide 8.72). Signed with general.xml, gl4es gets no EGL display and fails.
+#     (guide 8.72); with general.xml it gets Mesa.
 #   - EGL is the iosc shim (lib/angle/libEGL.dylib, which caches the one Metal display a
 #     process may have), GLES 2 is ANGLE's libGLESv2; both from the `angle` package.
 #   - Upstream's DEFAULT_FB option defines a macro the code never reads (it reads
@@ -24,7 +27,7 @@ endif
 SUBPROJECTS     += gl4es
 GL4ES_COMMIT    := 8b1a3da5d2331d0f88b70be25963182d46eed857
 GL4ES_VERSION   := 1.1.6+git20261111.$(shell echo $(GL4ES_COMMIT) | cut -c1-7)
-DEB_GL4ES_V     ?= $(GL4ES_VERSION)+ios7
+DEB_GL4ES_V     ?= $(GL4ES_VERSION)+ios8
 GL4ES_PREFIX    := $(MEMO_PREFIX)$(MEMO_SUB_PREFIX)
 
 gl4es-setup: setup
@@ -43,7 +46,7 @@ ifneq ($(wildcard $(BUILD_WORK)/gl4es/.build_complete),)
 gl4es:
 	@echo "Using previously built gl4es."
 else
-gl4es: gl4es-setup libx11 libxcb
+gl4es: gl4es-setup libx11 libxcb mesa metalgl
 	rm -rf $(BUILD_WORK)/gl4es/build
 	cd $(BUILD_WORK)/gl4es && cmake -B build -G Ninja \
 		$(DEFAULT_CMAKE_FLAGS) \
@@ -60,16 +63,24 @@ gl4es: gl4es-setup libx11 libxcb
 	# Patch 0001 built the GLX sources.
 	llvm-nm -gU $(BUILD_WORK)/gl4es/lib/libGL.1.dylib | grep -q ' _glXSwapBuffers$$'
 	rm -rf $(BUILD_STAGE)/gl4es
-	mkdir -p $(BUILD_STAGE)/gl4es$(GL4ES_PREFIX)/{bin,lib/gl4es}
+	mkdir -p $(BUILD_STAGE)/gl4es$(GL4ES_PREFIX)/{bin,lib/{gl4es,mesa}}
 	cp -a $(BUILD_WORK)/gl4es/lib/libGL.1.dylib $(BUILD_STAGE)/gl4es$(GL4ES_PREFIX)/lib/gl4es/
-	printf '%s\n' '#!/bin/sh' \
-		'# Run an X11 OpenGL program with gl4es (desktop GL on ANGLE) instead of Mesa.' \
-		'# The program must be signed with the GPU entitlements (iosc-gpu-client-ent.xml).' \
-		'[ $$# -gt 0 ] || { echo "usage: gl4es <program> [args...]" >&2; exit 2; }' \
-		'DYLD_LIBRARY_PATH=$(GL4ES_PREFIX)/lib/gl4es$${DYLD_LIBRARY_PATH:+:$$DYLD_LIBRARY_PATH}' \
-		'export DYLD_LIBRARY_PATH' \
-		'exec "$$@"' > $(BUILD_STAGE)/gl4es$(GL4ES_PREFIX)/bin/gl4es
-	chmod 755 $(BUILD_STAGE)/gl4es$(GL4ES_PREFIX)/bin/gl4es
+	# The default libGL. Its entry points are the ones the three libraries export.
+	for l in $(BUILD_WORK)/gl4es/lib $(BUILD_BASE)$(GL4ES_PREFIX)/lib $(BUILD_BASE)$(MEMO_PREFIX)/lib/metalgl; do \
+		llvm-nm -gUj $$l/libGL.1.dylib || exit 1; \
+	done > $(BUILD_WORK)/gl4es/build/exports
+	python3 $(XIOS_X11_DIR)/ports/gl4es/dispatch/gen-stubs.py $(BUILD_BASE)$(GL4ES_PREFIX)/include/GL/glext.h \
+		$(BUILD_WORK)/gl4es/build/stubs.S $(BUILD_WORK)/gl4es/build/exports
+	$(CC) $(CFLAGS) -fvisibility=hidden -DPREFIX='"$(MEMO_PREFIX)"' -dynamiclib -install_name @rpath/libGL.1.dylib \
+		-compatibility_version 1 -current_version 1 \
+		$(XIOS_X11_DIR)/ports/gl4es/dispatch/dispatch.c $(BUILD_WORK)/gl4es/build/stubs.S $(LDFLAGS) -lX11 \
+		-o $(BUILD_STAGE)/gl4es$(GL4ES_PREFIX)/lib/libGL.1.dylib
+	for l in gl4es mesa; do \
+		printf '%s\n' '#!/bin/sh' "# Run an X11 OpenGL program with $$l, whatever the default libGL would choose." \
+			"[ \$$# -gt 0 ] || { echo \"usage: $$l <program> [args...]\" >&2; exit 2; }" \
+			"XIOS_GL=$$l exec \"\$$@\"" > $(BUILD_STAGE)/gl4es$(GL4ES_PREFIX)/bin/$$l; \
+		chmod 755 $(BUILD_STAGE)/gl4es$(GL4ES_PREFIX)/bin/$$l; \
+	done
 	$(call AFTER_BUILD)
 endif
 

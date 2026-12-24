@@ -2,7 +2,7 @@ Package: gl4es
 Version: @DEB_GL4ES_V@
 Architecture: @DEB_ARCH@
 Maintainer: @DEB_MAINTAINER@
-Depends: libx11-6, libx11-xcb1, libxcb1, libxcb-present0, angle
+Depends: libx11-6, libx11-xcb1, libxcb1, libxcb-present0, angle, metalgl, libgl1-mesa-glx
 Section: Graphics
 Priority: optional
 Homepage: https://github.com/ptitSeb/gl4es
@@ -14,6 +14,7 @@ Description: OpenGL 2.1 on GLES 2 (ANGLE), for X11 programs
  extension) and are shown with Present. With an X server that lacks the
  extension, each frame is read back and copied into the X window (LIBGL_FB=3).
  .
- It installs beside Mesa in lib/gl4es and is opt-in: run a program with
- `gl4es <program>`. The program must be signed with the GPU entitlements
- (iosc-gpu-client-ent.xml); otherwise ANGLE gives it no display.
+ It is the default OpenGL of X11 programs. One that asks for OpenGL above 2.1
+ gets WineMetalGL (4.1, also on the GPU), and one that is not signed with the
+ GPU entitlements (iosc-gpu-client-ent.xml) gets Mesa. To choose by hand, run
+ `gl4es <program>`, `metalgl <program>` or `mesa <program>`.

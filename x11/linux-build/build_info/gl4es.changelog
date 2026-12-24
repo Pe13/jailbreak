@@ -1,3 +1,14 @@
+gl4es (1.1.6+git20261111.8b1a3da+ios8) iphoneos-arm64-rootless; urgency=medium
+
+  * gl4es is now the default OpenGL of X11 programs, instead of Mesa's
+    software renderer. Programs that ask for OpenGL above 2.1 get WineMetalGL,
+    and programs that can't use the GPU get Mesa. `gl4es`, `metalgl` and the
+    new `mesa` command choose by hand.
+  * Patch 0005: programs with several contexts can share textures and move
+    between windows; the second context failed before.
+
+ -- Xios <root@localhost>  Thu, 24 Dec 2026 03:00:00 +0100
+
 gl4es (1.1.6+git20261111.8b1a3da+ios7) iphoneos-arm64-rootless; urgency=medium
 
   * A destroyed GLX window no longer leaks its three window-sized

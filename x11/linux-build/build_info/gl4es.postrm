@@ -1,0 +1,8 @@
+#!/bin/sh
+set -e
+lib=@MEMO_PREFIX@@MEMO_SUB_PREFIX@/lib
+if [ "$1" = remove ] || [ "$1" = abort-install ] || [ "$1" = disappear ]; then
+    dpkg-divert --package gl4es --remove --rename --divert "$lib/mesa/libGL.1.dylib" "$lib/libGL.1.dylib"
+    rmdir "$lib/mesa" 2>/dev/null || true
+fi
+exit 0

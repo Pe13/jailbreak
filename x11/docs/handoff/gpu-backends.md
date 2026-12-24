@@ -5,13 +5,30 @@ Measured 2026-12-22/23 on the iPad Air 5 (M1, iOS 16.6) in the KDE session. **De
 gl4es; no program moves to plain Metal or needs a newer GL. Numbers are fps from our own small test
 programs unless stated, so use them to compare, not to predict an app.
 
+**gl4es is the default for X11 programs since 2026-12-24 (owner).** `/var/jb/usr/lib/libGL.1.dylib`
+comes from the `gl4es` package (`x11/ports/gl4es/dispatch`) and picks the library:
+
+| The program | gets |
+|---|---|
+| can use the GPU | gl4es, OpenGL 2.1 |
+| asks for a context above 2.1 (`glXCreateContextAttribsARB`) | WineMetalGL, 4.1; Mesa if that fails |
+| lacks the GPU entitlements (`iosc-gpu-client-ent.xml`) | Mesa, software, 3.3 |
+
+- By hand: `gl4es`, `metalgl` or `mesa <program>`. `XIOS_GL_DEBUG=1` prints the choice.
+- Mesa's own file is diverted to `lib/mesa/`; removing `gl4es` brings it back. As fast as gl4es
+  loaded directly (glxgears 6,400 to 6,550 fps with both).
+- gl4es can't draw from two threads at once (mesa-demos `glthreads`, `sharedtex_mt`) or to GLX
+  pixmaps made from an FBConfig; use `metalgl` or `mesa` for the first and `mesa` for the second.
+- Mesa called `shmdt` when a context went away, which iOS answers by killing the program. The
+  dispatcher ignores that signal.
+
 ## The libraries
 
 | Library | Offers | Use |
 |---|---|---|
 | ANGLE (`angle`) | GLES 3 on Metal | everything on Wayland |
-| gl4es (`gl4es <program>`) | GL 2.1 on ANGLE, X11 | old desktop-GL programs; usually the fastest |
-| WineMetalGL (`metalgl <program>`) | GL 4.1 on Metal, X11 | only for a program that needs GL 3 or newer |
+| gl4es (default) | GL 2.1 on ANGLE, X11 | old desktop-GL programs; usually the fastest |
+| WineMetalGL (automatic above GL 2.1) | GL 4.1 on Metal, X11 | programs that need GL 3 or newer |
 
 - **gl4es against WineMetalGL (GL 2.1):** many draws 675/226, immediate mode 522/62, sprites 394/237,
   shader 455/358, mesh 388/375; WineMetalGL wins display lists (392/624) and uploads (945/1965).

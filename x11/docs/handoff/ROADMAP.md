@@ -207,7 +207,7 @@ State, decisions, patches and plan: **`firefox.md`**.
 Since `kf6-windowsystem +ios2` (Xwayland) every consumer needs `-DAPPLE_FORCE_X11=ON` at configure (FIX_STRATEGIES 8.77); `xdg-desktop-portal-kde` broke on it. Go through every KDE recipe that finds KF6WindowSystem *before* each next rebuilds: add the flags, and check what X11 code they switch on in that package.
 
 ### R28. CERN ROOT built on the iPad (works, OpenGL viewer on the GPU, 2026-12-22)
-Lives in `~/root` on the iPad (`env.sh`, `build.sh`, `patches/`); `gl4es root` gives the GPU viewer.
+Lives in `~/root` on the iPad (`env.sh`, `build.sh`, `patches/`); the viewer uses the GPU through gl4es, the default.
 - Not checked: picking (`GL_SELECT`, emulated in gl4es), gl2ps export, EVE's GL viewer, frame rate.
 - Toolchain issues met on the way, with the ones still open, are in `ipad-toolchain-issues.md`; the owner decides which get a package fix.
 - `exe-path-not-image-0.diff` could go upstream (macOS hits it with `DYLD_INSERT_LIBRARIES`).

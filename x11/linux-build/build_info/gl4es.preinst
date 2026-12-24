@@ -1,0 +1,9 @@
+#!/bin/sh
+set -e
+# Mesa's libGL makes room for ours, and stays available to it.
+lib=@MEMO_PREFIX@@MEMO_SUB_PREFIX@/lib
+if [ "$1" = install ] || [ "$1" = upgrade ]; then
+    mkdir -p "$lib/mesa"
+    dpkg-divert --package gl4es --add --rename --divert "$lib/mesa/libGL.1.dylib" "$lib/libGL.1.dylib"
+fi
+exit 0
