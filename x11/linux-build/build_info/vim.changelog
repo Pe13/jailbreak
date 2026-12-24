@@ -1,3 +1,20 @@
+vim (9.2.1584+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * Update to 9.2.1584. Upstream announces no security advisory for 9.2.1564 to
+    9.2.1584.
+  * Crash fixes: null_string concatenation (9.2.1567), a null Blob passed to
+    Python (9.2.1579), deeply nested Vim9 expressions and generics (9.2.1570,
+    1580), v:numbermin divided by -1 (9.2.1566), a {} user command defined
+    outside a script (9.2.1582), an empty spell word tree (9.2.1575), a location
+    list use-after-free (9.2.1578), Vim9 List/Tuple unpacking (9.2.1584).
+  * Fixes: writing with 'backupdir' and 'verbose' above 4 (9.2.1568), gx on URLs
+    in HTML attributes (9.2.1576), restoring a session with braces in a buffer
+    name (9.2.1583), Vim9 type checks (9.2.1565, 1581), faster mkspell and
+    quickfix (9.2.1564, 1569). Files opened from netrw get a swap file again;
+    editorconfig plugin updated (adds spelling_language).
+
+ -- Xios <root@localhost>  Thu, 24 Dec 2026 03:00:00 +0100
+
 vim (9.2.1563+ios1) iphoneos-arm64-rootless; urgency=medium
 
   * Update to 9.2.1563. Upstream announces no security fix in 9.2.1560 to 9.2.1563.
