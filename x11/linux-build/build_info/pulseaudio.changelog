@@ -1,3 +1,11 @@
+pulseaudio (17.0-9+ios11) iphoneos-arm64-rootless; urgency=medium
+
+  * The client libraries stay loaded after dlclose(), as on Linux (patch 0003).
+    A program that unloaded libpulse crashed when a thread that had used it
+    ended; Firefox did so in a desktop without a sound server.
+
+ -- Xios <root@localhost>  Thu, 24 Dec 2026 16:20:00 +0100
+
 pulseaudio (17.0-9+ios10) iphoneos-arm64-rootless; urgency=medium
 
   * Declare every library it links itself: libgtkintl.

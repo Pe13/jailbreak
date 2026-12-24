@@ -1,2 +1,3 @@
 0001-ios-daemon-source-port.patch
 0002-darwin-realtime-mach-timebase.patch
+0003-keep-client-libraries-loaded-on-darwin.patch

@@ -197,7 +197,6 @@ State, decisions, patches and plan: **`firefox.md`**.
 - **The app showed no desktop** (owner, 2026-12-05) while the KDE session was fine: the app reconnected to iosc in a loop (68,526 attaches in 2 h 40 min), with `direct present unavailable: multiple-mapped-surfaces` near the start. Next time, find which side drops the connection before restarting.
 - One `pointeruid` crash on Cmd+Space (setting off, stock Spotlight path): not ours as far as checked, not proven.
 - **Mixxx through "iOS Audio"** (`libportaudio2 +ios3`, no gaps where PulseAudio had 16 to 21 a minute). Owner to test with the S3: Master on channels 1-2, Headphones on 3-4, whether the device offers 4 outputs (plug it in before opening the preferences), cue, sound while Firefox plays YouTube. Not tested: input through the host, latency over the air, switching back and forth in the preferences.
-- `pulseaudio 17.0-9+ios6`'s changelog overstates its fix (the client gaps remained): correct it in the next build.
 - Trap for audio tests: Firefox tabs opened by tests pile up and memory pressure ruins the measurement; close Firefox between runs and check `vm_stat`.
 - Test leftovers: `tone300` and `tone30m` in Mixxx's library.
 - **Video calls, still to test:** niri and GNOME, a call with a second person, portrait, another iPad app in front. See `firefox.md`.

@@ -1,0 +1,87 @@
+Subject: [PATCH] pulseaudio: keep the client libraries loaded on Darwin
+
+Symptom: Firefox crashes (SIGBUS, a jump into unmapped memory from _pthread_exit) when
+the desktop has no sound server: it loads libpulse, can't connect and unloads it.
+Cause: each thread that used libpulse frees its thread-specific data when it ends, with
+thread_free_cb() inside libpulsecommon, which is gone by then. PulseAudio is not made to
+be unloaded: on ELF it links with -z nodelete for this reason, and Darwin's linker has no
+such flag. Fix: on Darwin each client library opens itself once with RTLD_NODELETE from a
+constructor, so dlclose() leaves it loaded, as on Linux.
+
+diff -urN a/meson.build b/meson.build
+--- a/meson.build
++++ b/meson.build
+@@ -437,6 +437,13 @@
+   nodelete_link_args = []
+ endif
+ 
++# Darwin's linker has no such flag: there each client library keeps itself loaded.
++if host_machine.system() == 'darwin'
++  nodelete_sources = files('src/pulsecore/nodelete-darwin.c')
++else
++  nodelete_sources = []
++endif
++
+ # Code coverage
+ 
+ if get_option('gcov')
+diff -urN a/src/meson.build b/src/meson.build
+--- a/src/meson.build
++++ b/src/meson.build
+@@ -201,6 +201,7 @@
+   libpulsecommon = shared_library('pulsecommon-' + pa_version_major_minor,
+     libpulsecommon_sources,
+     libpulsecommon_headers,
++    nodelete_sources,
+     include_directories : [configinc, topinc],
+     c_args : [pa_c_args],
+     link_args : [nodelete_link_args],
+diff -urN a/src/pulse/meson.build b/src/pulse/meson.build
+--- a/src/pulse/meson.build
++++ b/src/pulse/meson.build
+@@ -83,6 +83,7 @@
+ libpulse = shared_library('pulse',
+   libpulse_sources,
+   libpulse_headers,
++  nodelete_sources,
+   version : libpulse_version,
+   include_directories : [configinc, topinc],
+   c_args : [pa_c_args],
+@@ -104,6 +105,7 @@
+ libpulse_simple = shared_library('pulse-simple',
+   'simple.c',
+   'simple.h',
++  nodelete_sources,
+   version : libpulse_simple_version,
+   c_args : [pa_c_args],
+   link_args : [nodelete_link_args, versioning_link_args],
+@@ -119,6 +121,7 @@
+   libpulse_mainloop_glib = shared_library('pulse-mainloop-glib',
+     'glib-mainloop.c',
+     'glib-mainloop.h',
++    nodelete_sources,
+     version : libpulse_mainloop_glib_version,
+     c_args : [pa_c_args],
+     link_args : [nodelete_link_args, versioning_link_args],
+diff -urN a/src/pulsecore/nodelete-darwin.c b/src/pulsecore/nodelete-darwin.c
+--- a/src/pulsecore/nodelete-darwin.c
++++ b/src/pulsecore/nodelete-darwin.c
+@@ -0,0 +1,18 @@
++/* Darwin's stand-in for the ELF linker flag -z nodelete (see meson.build): keep
++ * the library this file is linked into loaded for the life of the process.
++ * Threads that used the library free their thread-specific data when they end,
++ * with a function inside it, so it must still be there after a dlclose(). */
++
++#ifdef HAVE_CONFIG_H
++#include <config.h>
++#endif
++
++#include <dlfcn.h>
++
++static void __attribute__((constructor)) keep_loaded(void) {
++    Dl_info info;
++
++    /* The handle is never closed on purpose. */
++    if (dladdr((const void *) keep_loaded, &info) && info.dli_fname)
++        dlopen(info.dli_fname, RTLD_LAZY | RTLD_LOCAL | RTLD_NOLOAD | RTLD_NODELETE);
++}
