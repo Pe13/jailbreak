@@ -1,341 +1,358 @@
 import AVFoundation
-import CoreMedia
-import CoreVideo
+import AVKit
 import Darwin
-import Foundation
+import UIKit
 
-private let xiosMediaMagic: UInt32 = 0x4d4f4958
-private let xiosMediaVersion: UInt32 = 1
-private let xiosMediaMsgVideoFrame: UInt32 = 1
-private let xiosMediaVideoFmtBGRA32: UInt32 = 1
-
-private struct XiosMediaMsg {
-    var magic: UInt32
-    var version: UInt32
-    var type: UInt32
-    var size: UInt32
-}
-
-private struct XiosMediaVideoFrame {
-    var timestampNs: UInt64
-    var width: UInt32
-    var height: UInt32
-    var stride: UInt32
-    var format: UInt32
-    var frameIndex: UInt32
-    var flags: UInt32
-}
-
+/// The iPad's cameras for desktop programs. iOS gives a camera only to an app, so this one
+/// captures and serves the frames on a Unix socket (linux-build/media/xios_media_protocol.h).
+///
+/// The camera is on only while a client is connected, and iOS shows its indicator for this app.
+/// Behind other apps iOS allows it to an app that shows a picture-in-picture window, so the
+/// camera's own picture moves into one then, and a process assertion keeps the app running. A client may first send what it wants: size, rate and camera.
+/// One that asks for nothing gets the front camera, 640x480 BGRA.
 final class XiosCameraBroker: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
     static let shared = XiosCameraBroker()
 
-    private let acceptQueue = DispatchQueue(label: "xios.camera.accept")
-    private let captureQueue = DispatchQueue(label: "xios.camera.capture")
-    private let clientLock = NSLock()
-    private var clients: [Int32] = []
-    private var listener: Int32 = -1
-    private var session: AVCaptureSession?
-    private var captureRequested = false
-    private var captureRunning = false
-    private var frameIndex: UInt32 = 0
-    private var started = false
-    private var videoSocket: String { XiosRuntimePaths.tmp("xios-media-video.sock") }
-
-    func startIfDiagnosticEnabled() {
-        if started { return }
-        // This raw BGRA transport is a diagnostic bridge, not the production
-        // desktop media contract. Keep it inert unless a diagnostic launch or a
-        // deliberately configured bundle opts in.
-        let infoEnabled =
-            Bundle.main.object(forInfoDictionaryKey: "XIOSCameraBrokerEnabled") as? Bool == true
-        let environmentEnabled =
-            ProcessInfo.processInfo.environment["XIOS_CAMERA_BROKER"] == "1"
-        guard infoEnabled || environmentEnabled else { return }
-        started = true
-        startSocket()
+    private struct Request: Equatable {
+        var width: Int32 = 640, height: Int32 = 480, fps: Int32 = 30
+        var position = AVCaptureDevice.Position.front
+        var pixelFormat = kCVPixelFormatType_32BGRA
     }
 
-    private func startSocket() {
-        unlink(videoSocket)
-        let fd = socket(AF_UNIX, SOCK_STREAM, 0)
-        guard fd >= 0 else {
-            log("socket failed: \(errno)")
-            return
-        }
+    private final class Client {
+        let fd: Int32, request: Request
+        var hangup: DispatchSourceRead?
+        init(fd: Int32, request: Request) { self.fd = fd; self.request = request }
+    }
 
+    private static let magic: UInt32 = 0x4d4f4958, version: UInt32 = 1
+    private static let msgFrame: UInt32 = 1, msgRequest: UInt32 = 3
+    private static let formatBGRA: UInt32 = 1, formatNV12: UInt32 = 2
+
+    private let acceptQueue = DispatchQueue(label: "xios.camera.accept")
+    /// Owns everything below.
+    private let queue = DispatchQueue(label: "xios.camera")
+    private var clients: [Client] = []
+    private var session: AVCaptureSession?
+    private var running: Request?
+    private var frameIndex: UInt32 = 0
+    private var keepRunning: NSObject?
+    private let orientation = InterfaceOrientation()
+    private var logged = Set<String>()
+    private var socketPath: String { XiosRuntimePaths.tmp("xios-media-video.sock") }
+
+    func start() {
+        for name in [AVCaptureSession.wasInterruptedNotification, .AVCaptureSessionInterruptionEnded,
+                     .AVCaptureSessionRuntimeError] as [Notification.Name] {
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil) { [weak self] note in
+                let detail = note.userInfo?[AVCaptureSessionInterruptionReasonKey] ?? note.userInfo?[AVCaptureSessionErrorKey] ?? ""
+                self?.log("\(name.rawValue) \(detail)")
+            }
+        }
+        acceptQueue.async { self.listen() }
+    }
+
+    // MARK: Clients
+
+    private func listen() {
         var addr = sockaddr_un()
         addr.sun_family = sa_family_t(AF_UNIX)
-        let pathBytes = Array(videoSocket.utf8) + [0]
-        let sunPathCapacity = MemoryLayout.size(ofValue: addr.sun_path)
-        if pathBytes.count > sunPathCapacity {
-            close(fd)
-            log("socket path too long")
-            return
-        }
-        withUnsafeMutablePointer(to: &addr.sun_path) { ptr in
-            ptr.withMemoryRebound(to: CChar.self, capacity: sunPathCapacity) { dst in
-                for i in 0..<pathBytes.count {
-                    dst[i] = CChar(bitPattern: pathBytes[i])
-                }
+        guard strlcpy(&addr.sun_path, socketPath, MemoryLayout.size(ofValue: addr.sun_path))
+                < MemoryLayout.size(ofValue: addr.sun_path) else { return log("socket path too long") }
+        unlink(socketPath)
+        let fd = socket(AF_UNIX, SOCK_STREAM, 0)
+        let bound = withUnsafePointer(to: &addr) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                Darwin.bind(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size))
             }
         }
-
-        let bindResult = withUnsafePointer(to: &addr) { ptr -> Int32 in
-            ptr.withMemoryRebound(to: sockaddr.self, capacity: 1) { sockPtr in
-                Darwin.bind(fd, sockPtr, socklen_t(MemoryLayout<sockaddr_un>.size))
-            }
+        guard fd >= 0, bound == 0, chmod(socketPath, 0o600) == 0, Darwin.listen(fd, 16) == 0 else {
+            return log("\(socketPath): \(String(cString: strerror(errno)))")
         }
-        guard bindResult == 0 else {
-            log("bind \(videoSocket) failed: \(errno)")
-            close(fd)
-            return
-        }
-        guard chmod(videoSocket, 0o600) == 0 else {
-            log("chmod \(videoSocket) failed: \(errno)")
-            close(fd)
-            unlink(videoSocket)
-            return
-        }
-
-        guard listen(fd, 16) == 0 else {
-            log("listen failed: \(errno)")
-            close(fd)
-            unlink(videoSocket)
-            return
-        }
-        listener = fd
-        log("diagnostic video socket listening at \(videoSocket)")
-
-        acceptQueue.async { [weak self] in
-            self?.acceptLoop(fd: fd)
-        }
-    }
-
-    private func acceptLoop(fd: Int32) {
         while true {
             let client = accept(fd, nil, nil)
-            if client < 0 {
-                if errno == EINTR { continue }
-                return
+            if client >= 0 {
+                greet(client)
+            } else if errno != EINTR {
+                return log("accept: \(String(cString: strerror(errno)))")
             }
-            var timeout = timeval(tv_sec: 0, tv_usec: 250_000)
-            setsockopt(client, SOL_SOCKET, SO_SNDTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
-            #if os(iOS)
-            var one: Int32 = 1
-            setsockopt(client, SOL_SOCKET, SO_NOSIGPIPE, &one, socklen_t(MemoryLayout<Int32>.size))
-            #endif
-            clientLock.lock()
-            clients.append(client)
-            clientLock.unlock()
-            log("video client connected")
-            requestCaptureForClient()
         }
     }
 
-    private func clientCount() -> Int {
-        clientLock.lock()
-        let count = clients.count
-        clientLock.unlock()
-        return count
-    }
-
-    private func requestCaptureForClient() {
-        captureQueue.async { [weak self] in
-            guard let self else { return }
-            guard !self.captureRequested, !self.captureRunning else { return }
-            guard self.clientCount() > 0 else { return }
-            self.captureRequested = true
-            self.startCaptureAfterAuthorization()
+    /// Reads what the client asks for. The programs that came before requests send nothing.
+    private func greet(_ fd: Int32) {
+        setOption(fd, SO_NOSIGPIPE, Int32(1))
+        setOption(fd, SO_SNDTIMEO, timeval(tv_sec: 1, tv_usec: 0))
+        setOption(fd, SO_RCVTIMEO, timeval(tv_sec: 0, tv_usec: 300_000))
+        var request = Request()
+        var words = [UInt32](repeating: 0, count: 8)
+        if recv(fd, &words, 32, MSG_WAITALL) == 32, words[0] == Self.magic, words[2] == Self.msgRequest {
+            let (width, height) = words[5] > 720 ? (1920, 1080) : words[5] > 480 ? (1280, 720) : (640, 480)
+            request = Request(width: Int32(width), height: Int32(height),
+                              fps: Int32(min(max(words[6], 1), 30)),
+                              position: words[7] == 1 ? .back : .front,
+                              pixelFormat: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange)
         }
-    }
-
-    private func startCaptureAfterAuthorization() {
-        switch AVCaptureDevice.authorizationStatus(for: .video) {
-        case .authorized:
-            startCapture()
-        case .notDetermined:
-            AVCaptureDevice.requestAccess(for: .video) { [weak self] granted in
-                guard let self else { return }
-                self.captureQueue.async {
-                    guard self.captureRequested else { return }
-                    guard self.clientCount() > 0 else {
-                        self.captureRequested = false
-                        return
-                    }
-                    if granted {
-                        self.startCapture()
-                    } else {
-                        self.captureRequested = false
-                        self.log("camera authorization denied")
-                    }
-                }
+        queue.async {
+            let client = Client(fd: fd, request: request)
+            let hangup = DispatchSource.makeReadSource(fileDescriptor: fd, queue: self.queue)
+            hangup.setEventHandler { [weak client] in
+                var byte: UInt8 = 0
+                let n = recv(fd, &byte, 1, MSG_DONTWAIT)
+                if let client, n == 0 || (n < 0 && errno != EAGAIN && errno != EINTR) { self.drop(client) }
             }
-        default:
-            captureRequested = false
-            log("camera authorization unavailable: \(AVCaptureDevice.authorizationStatus(for: .video).rawValue)")
+            hangup.setCancelHandler { close(fd) }
+            client.hangup = hangup
+            self.clients.append(client)
+            hangup.resume()
+            self.update()
         }
     }
 
-    private func startCapture() {
-        guard !captureRunning else { return }
-        guard clientCount() > 0 else {
-            captureRequested = false
-            return
-        }
-        let devices = AVCaptureDevice.DiscoverySession(
-            deviceTypes: [.builtInWideAngleCamera],
-            mediaType: .video,
-            position: .unspecified
-        ).devices
-        let ordered = devices.filter { $0.position == .front } + devices.filter { $0.position != .front }
-        guard let device = ordered.first ?? AVCaptureDevice.default(for: .video) else {
-            captureRequested = false
-            log("no camera device")
-            return
-        }
+    private func drop(_ client: Client) {
+        guard clients.contains(where: { $0 === client }) else { return }
+        clients.removeAll { $0 === client }
+        client.hangup?.cancel()
+        update()
+    }
 
+    // MARK: Capture
+
+    /// Brings the camera in line with the clients: off without any, else as the newest asked.
+    /// A client that can't take NV12 makes it BGRA for all.
+    private func update() {
+        guard var wanted = clients.last?.request else { return stop() }
+        if clients.contains(where: { $0.request.pixelFormat == kCVPixelFormatType_32BGRA }) {
+            wanted.pixelFormat = kCVPixelFormatType_32BGRA
+        }
+        guard wanted != running else { return }
+        guard AVCaptureDevice.authorizationStatus(for: .video) != .notDetermined else {
+            return AVCaptureDevice.requestAccess(for: .video) { granted in
+                self.queue.async { granted ? self.update() : self.log("camera access denied") }
+            }
+        }
+        stop()
         do {
-            let input = try AVCaptureDeviceInput(device: device)
-            let output = AVCaptureVideoDataOutput()
-            output.alwaysDiscardsLateVideoFrames = true
-            output.videoSettings = [
-                kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA
-            ]
-            output.setSampleBufferDelegate(self, queue: captureQueue)
-
-            let session = AVCaptureSession()
-            if session.canSetSessionPreset(.vga640x480) {
-                session.sessionPreset = .vga640x480
-            }
-            guard session.canAddInput(input), session.canAddOutput(output) else {
-                captureRequested = false
-                log("cannot add camera input/output")
-                return
-            }
-            session.addInput(input)
-            session.addOutput(output)
-            session.startRunning()
-            self.session = session
-            captureRunning = true
-            log("camera started: \(device.localizedName)")
+            try start(wanted)
+            running = wanted
+            log("camera on: \(wanted.position == .front ? "front" : "back") \(wanted.width)x\(wanted.height)")
         } catch {
-            captureRequested = false
-            log("camera input failed for \(device.localizedName): \(error.localizedDescription)")
+            log("camera: \(error.localizedDescription)")
+            clients.forEach { $0.hangup?.cancel() }
+            clients = []
+            stop()
         }
     }
 
-    private func stopCaptureIfIdle() {
-        guard clientCount() == 0, captureRunning else { return }
-        session?.stopRunning()
-        session = nil
-        captureRunning = false
-        captureRequested = false
-        log("camera stopped: no clients")
+    private func start(_ request: Request) throws {
+        guard let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: request.position)
+                ?? AVCaptureDevice.default(for: .video) else { throw CocoaError(.featureUnsupported) }
+        let input = try AVCaptureDeviceInput(device: device)
+        let output = AVCaptureVideoDataOutput()
+        output.alwaysDiscardsLateVideoFrames = true
+        output.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: request.pixelFormat]
+        output.setSampleBufferDelegate(self, queue: queue)
+
+        let session = AVCaptureSession()
+        session.automaticallyConfiguresApplicationAudioSession = false
+        session.beginConfiguration()
+        let preset: AVCaptureSession.Preset =
+            request.height > 720 ? .hd1920x1080 : request.height > 480 ? .hd1280x720 : .vga640x480
+        guard session.canAddInput(input), session.canAddOutput(output) else { throw CocoaError(.featureUnsupported) }
+        session.addInput(input)
+        session.addOutput(output)
+        if session.canSetSessionPreset(preset) { session.sessionPreset = preset }
+        if session.isMultitaskingCameraAccessSupported { session.isMultitaskingCameraAccessEnabled = true }
+        session.commitConfiguration()
+        if (try? device.lockForConfiguration()) != nil {
+            device.activeVideoMinFrameDuration = CMTime(value: 1, timescale: request.fps)
+            device.unlockForConfiguration()
+        }
+
+        keepRunning = ProcessAssertion.acquire(domain: "com.apple.mediaexperience", name: "AudioRecording",
+                                               explanation: "Xios camera", log: log)
+        self.session = session
+        DispatchQueue.main.async { CameraWindow.shared.show(session, log: self.log) }
+        session.startRunning()
     }
 
-    func captureOutput(_ output: AVCaptureOutput,
-                       didOutput sampleBuffer: CMSampleBuffer,
+    private func stop() {
+        guard let session else { return }
+        session.stopRunning()
+        DispatchQueue.main.async { CameraWindow.shared.hide(session) }
+        self.session = nil
+        running = nil
+        ProcessAssertion.release(keepRunning)
+        keepRunning = nil
+        log("camera off")
+    }
+
+    func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer,
                        from connection: AVCaptureConnection) {
-        guard clientCount() > 0 else {
-            stopCaptureIfIdle()
-            return
+        // iOS turns the picture upright. A change shows in a later frame.
+        if let now = orientation.current, let video = AVCaptureVideoOrientation(rawValue: now.rawValue),
+           connection.isVideoOrientationSupported, connection.videoOrientation != video {
+            connection.videoOrientation = video
         }
-        guard let image = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
-        guard CVPixelBufferLockBaseAddress(image, .readOnly) == kCVReturnSuccess else {
-            log("pixel buffer lock failed")
-            return
-        }
+        guard let image = CMSampleBufferGetImageBuffer(sampleBuffer),
+              CVPixelBufferLockBaseAddress(image, .readOnly) == kCVReturnSuccess else { return }
         defer { CVPixelBufferUnlockBaseAddress(image, .readOnly) }
 
-        guard let base = CVPixelBufferGetBaseAddress(image) else { return }
-        let width = CVPixelBufferGetWidth(image)
-        let height = CVPixelBufferGetHeight(image)
-        let stride = CVPixelBufferGetBytesPerRow(image)
-        guard width > 0, height > 0, stride > 0 else { return }
-        guard width <= UInt32.max, height <= UInt32.max, stride <= UInt32.max else { return }
-        guard height <= Int.max / stride else { return }
-        let byteCount = stride * height
-        let maxPayload = Int(UInt32.max) - MemoryLayout<XiosMediaVideoFrame>.size
-        guard byteCount <= maxPayload else { return }
-
-        let pts = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
-        let seconds = CMTimeGetSeconds(pts)
-        let timestampNs: UInt64
-        if seconds.isFinite && seconds > 0 {
-            let ns = seconds * 1_000_000_000.0
-            timestampNs = ns >= Double(UInt64.max) ? UInt64.max : UInt64(ns)
+        let planar = CVPixelBufferIsPlanar(image)
+        let width = CVPixelBufferGetWidth(image), height = CVPixelBufferGetHeight(image)
+        var parts: [UnsafeRawBufferPointer] = []
+        let stride = planar ? CVPixelBufferGetBytesPerRowOfPlane(image, 0) : CVPixelBufferGetBytesPerRow(image)
+        if planar {
+            guard CVPixelBufferGetPlaneCount(image) == 2, CVPixelBufferGetBytesPerRowOfPlane(image, 1) == stride,
+                  let luma = CVPixelBufferGetBaseAddressOfPlane(image, 0),
+                  let chroma = CVPixelBufferGetBaseAddressOfPlane(image, 1) else { return logOnce("unexpected planes") }
+            parts = [UnsafeRawBufferPointer(start: luma, count: stride * height),
+                     UnsafeRawBufferPointer(start: chroma, count: stride * CVPixelBufferGetHeightOfPlane(image, 1))]
         } else {
-            timestampNs = 0
+            guard let base = CVPixelBufferGetBaseAddress(image) else { return }
+            parts = [UnsafeRawBufferPointer(start: base, count: stride * height)]
         }
 
         frameIndex &+= 1
-        var frame = XiosMediaVideoFrame(
-            timestampNs: timestampNs,
-            width: UInt32(width),
-            height: UInt32(height),
-            stride: UInt32(stride),
-            format: xiosMediaVideoFmtBGRA32,
-            frameIndex: frameIndex,
-            flags: 0
-        )
-        if broadcast(frame: &frame, bytes: UnsafeRawBufferPointer(start: base, count: byteCount)) == 0 {
-            stopCaptureIfIdle()
-        }
-    }
-
-    private func broadcast(frame: inout XiosMediaVideoFrame, bytes: UnsafeRawBufferPointer) -> Int {
-        var msg = XiosMediaMsg(
-            magic: xiosMediaMagic,
-            version: xiosMediaVersion,
-            type: xiosMediaMsgVideoFrame,
-            size: UInt32(MemoryLayout<XiosMediaVideoFrame>.size + bytes.count)
-        )
-
-        clientLock.lock()
-        var alive: [Int32] = []
-        for fd in clients {
-            let ok = withUnsafeBytes(of: &msg) { writeAll(fd: fd, bytes: $0) } &&
-                     withUnsafeBytes(of: &frame) { writeAll(fd: fd, bytes: $0) } &&
-                     writeAll(fd: fd, bytes: bytes)
-            if ok {
-                alive.append(fd)
-            } else {
-                close(fd)
+        let seconds = CMTimeGetSeconds(CMSampleBufferGetPresentationTimeStamp(sampleBuffer))
+        let nanoseconds = seconds.isFinite && seconds > 0 ? UInt64(seconds * 1e9) : 0
+        let size = parts.reduce(32) { $0 + $1.count }
+        // A message header, then the frame header (little endian, like the CPU).
+        let header: [UInt32] = [
+            Self.magic, Self.version, Self.msgFrame, UInt32(size),
+            UInt32(truncatingIfNeeded: nanoseconds), UInt32(nanoseconds >> 32),
+            UInt32(width), UInt32(height), UInt32(stride), planar ? Self.formatNV12 : Self.formatBGRA, frameIndex, 0,
+        ]
+        for client in clients {
+            // A client still busy with the last frame misses this one.
+            var unsent: Int32 = 0, length = socklen_t(4)
+            if getsockopt(client.fd, SOL_SOCKET, SO_NWRITE, &unsent, &length) == 0, unsent > 0 { continue }
+            if !header.withUnsafeBytes({ send($0, to: client.fd) }) || !parts.allSatisfy({ send($0, to: client.fd) }) {
+                queue.async { self.drop(client) }
             }
         }
-        clients = alive
-        let aliveCount = alive.count
-        clientLock.unlock()
-        return aliveCount
     }
 
-    private func writeAll(fd: Int32, bytes: UnsafeRawBufferPointer) -> Bool {
-        guard let base = bytes.baseAddress else { return true }
+    private func send(_ bytes: UnsafeRawBufferPointer, to fd: Int32) -> Bool {
         var sent = 0
         while sent < bytes.count {
-            let n = Darwin.send(fd, base.advanced(by: sent), bytes.count - sent, 0)
-            if n < 0 {
-                if errno == EINTR { continue }
-                return false
-            }
-            if n == 0 { return false }
-            sent += n
+            let n = Darwin.send(fd, bytes.baseAddress! + sent, bytes.count - sent, 0)
+            if n > 0 { sent += n } else if n == 0 || errno != EINTR { return false }
         }
         return true
     }
 
+    private func setOption<T>(_ fd: Int32, _ name: Int32, _ value: T) {
+        withUnsafePointer(to: value) { _ = setsockopt(fd, SOL_SOCKET, name, $0, socklen_t(MemoryLayout<T>.size)) }
+    }
+
+    private func logOnce(_ message: String) {
+        if logged.insert(message).inserted { log(message) }
+    }
+
     private func log(_ message: String) {
-        let line = "XiosCameraBroker: \(message)\n"
-        if let data = line.data(using: .utf8),
-           let handle = FileHandle(forWritingAtPath: "/var/jb/tmp/xios-camera-broker.log") {
-            handle.seekToEndOfFile()
-            try? handle.write(contentsOf: data)
-            try? handle.close()
-        } else {
-            try? line.write(toFile: "/var/jb/tmp/xios-camera-broker.log",
-                            atomically: true,
-                            encoding: .utf8)
+        NSLog("XiosCamera: %@", message)
+        StatusWriter.shared.write("xios-camera.txt", message + "\n")
+    }
+}
+
+/// The picture-in-picture window with the camera's picture. iOS opens it when the app leaves the
+/// screen with the camera on; it closes when the app is back or the camera goes off.
+private final class CameraWindow: NSObject, AVPictureInPictureControllerDelegate {
+    static let shared = CameraWindow()
+    private var controller: AVPictureInPictureController?
+    private var session: AVCaptureSession?
+    private var observer: NSObjectProtocol?
+    private var log: (String) -> Void = { _ in }
+
+    private final class Preview: UIView {
+        override class var layerClass: AnyClass { AVCaptureVideoPreviewLayer.self }
+    }
+
+    func show(_ session: AVCaptureSession, log: @escaping (String) -> Void) {
+        self.log = log
+        let window = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.windows.first }.first
+        guard AVPictureInPictureController.isPictureInPictureSupported(),
+              let source = window?.rootViewController?.view else { return log("no picture in picture") }
+        let preview = Preview()
+        let layer = preview.layer as! AVCaptureVideoPreviewLayer
+        layer.session = session
+        layer.videoGravity = .resizeAspectFill
+        let content = AVPictureInPictureVideoCallViewController()
+        content.preferredContentSize = CGSize(width: 320, height: 240)
+        preview.frame = content.view.bounds
+        preview.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        content.view.addSubview(preview)
+        let controller = AVPictureInPictureController(contentSource: .init(activeVideoCallSourceView: source,
+                                                                          contentViewController: content))
+        controller.canStartPictureInPictureAutomaticallyFromInline = true
+        controller.delegate = self
+        self.controller = controller
+        self.session = session
+        observer = observer ?? NotificationCenter.default.addObserver(
+            forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+                self?.controller?.stopPictureInPicture()
+            }
+    }
+
+    /// `session` keeps a camera that went off from closing the window of the next one.
+    func hide(_ session: AVCaptureSession) {
+        guard self.session === session else { return }
+        controller?.stopPictureInPicture()
+        controller = nil
+        self.session = nil
+    }
+
+    func pictureInPictureController(_ controller: AVPictureInPictureController,
+                                    failedToStartPictureInPictureWithError error: Error) {
+        log("picture in picture: \(error.localizedDescription)")
+    }
+}
+
+/// How the iPad's screen is turned, also while another app is in front.
+private final class InterfaceOrientation {
+    private let observer: NSObject?
+
+    init() {
+        dlopen("/System/Library/PrivateFrameworks/FrontBoardServices.framework/FrontBoardServices", RTLD_LAZY)
+        observer = (NSClassFromString("FBSOrientationObserver") as? NSObject.Type)?.init()
+    }
+
+    var current: UIInterfaceOrientation? {
+        guard let value = observer?.value(forKey: "activeInterfaceOrientation") as? Int, value != 0 else { return nil }
+        return UIInterfaceOrientation(rawValue: value)
+    }
+}
+
+/// A RunningBoard assertion on this process: iOS doesn't suspend it while one is held.
+private enum ProcessAssertion {
+    private typealias Make = @convention(c) (AnyObject, Selector, NSString, AnyObject, NSArray) -> Unmanaged<NSObject>?
+    private typealias Acquire = @convention(c) (AnyObject, Selector, UnsafeMutablePointer<NSError?>?) -> Bool
+
+    /// Needs the entitlement its domain names (/System/Library/LifecyclePolicy/DomainAttributes).
+    static func acquire(domain: String, name: String, explanation: String, log: (String) -> Void) -> NSObject? {
+        dlopen("/System/Library/PrivateFrameworks/RunningBoardServices.framework/RunningBoardServices", RTLD_LAZY)
+        let make = NSSelectorFromString("initWithExplanation:target:attributes:")
+        let acquire = NSSelectorFromString("acquireWithError:")
+        guard let type = NSClassFromString("RBSAssertion") as? NSObject.Type,
+              let target = (NSClassFromString("RBSTarget") as? NSObject.Type)?
+                .perform(NSSelectorFromString("currentProcess"))?.takeUnretainedValue(),
+              let attribute = (NSClassFromString("RBSDomainAttribute") as? NSObject.Type)?
+                .perform(NSSelectorFromString("attributeWithDomain:name:"), with: domain, with: name)?.takeUnretainedValue(),
+              let makeIMP = class_getMethodImplementation(type, make),
+              let acquireIMP = class_getMethodImplementation(type, acquire),
+              let blank = type.perform(NSSelectorFromString("alloc"))?.takeUnretainedValue(),
+              let assertion = unsafeBitCast(makeIMP, to: Make.self)(blank, make, explanation as NSString, target,
+                                                                   [attribute])?.takeRetainedValue()
+        else { log("no process assertions"); return nil }
+        var error: NSError?
+        if !unsafeBitCast(acquireIMP, to: Acquire.self)(assertion, acquire, &error) {
+            log("process assertion: \(error?.localizedDescription ?? "refused")")
         }
-        NSLog("%@", line)
+        return assertion
+    }
+
+    static func release(_ assertion: NSObject?) {
+        _ = assertion?.perform(NSSelectorFromString("invalidate"))
     }
 }

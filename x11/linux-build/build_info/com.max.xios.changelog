@@ -1,3 +1,18 @@
+com.max.xios (0.2.2+ios45) iphoneos-arm64-rootless; urgency=medium
+
+  * The camera stays on behind other iPad apps, with its picture in a
+    picture-in-picture window.
+
+ -- Xios <root@localhost>  Thu, 24 Dec 2026 13:10:00 +0100
+
+com.max.xios (0.2.2+ios44) iphoneos-arm64-rootless; urgency=medium
+
+  * The iPad's cameras for desktop programs: the app serves them on
+    xios-media-video.sock, front or back, up to 1080p, turned like the screen.
+    A camera is on only while a program uses it.
+
+ -- Xios <root@localhost>  Thu, 24 Dec 2026 12:50:00 +0100
+
 com.max.xios (0.2.2+ios43) iphoneos-arm64-rootless; urgency=medium
 
   * Built with the host Swift toolchain (Swift 6.4.3, iOS 27.2 SDK) instead of

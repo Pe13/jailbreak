@@ -22,6 +22,12 @@
     <true/>
     <key>com.apple.private.avfoundation.background-camera-access</key>
     <true/>
+    <!-- The camera stays on in Stage Manager and beside a picture-in-picture window. -->
+    <key>com.apple.developer.avfoundation.multitasking-camera-access</key>
+    <true/>
+    <!-- Keeps the app running behind other apps while a desktop program uses the camera. -->
+    <key>com.apple.runningboard.mediaexperience</key>
+    <true/>
     <key>com.apple.private.tcc.allow</key>
     <array>
         <string>kTCCServiceCamera</string>

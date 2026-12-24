@@ -16,7 +16,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         DesktopScale.screenLongPixels = Int(max(screen.width, screen.height))
         DesktopScale.screenShortPixels = Int(min(screen.width, screen.height))
         DesktopScale.screenPixelsPerPoint = Double(screenScale)
-        XiosCameraBroker.shared.startIfDiagnosticEnabled()
+        XiosCameraBroker.shared.start()
         SessionManager.shared.start()
         DesktopIntents.keep()
 

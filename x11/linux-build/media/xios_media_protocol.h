@@ -14,11 +14,15 @@
 
 enum {
     XIOS_MEDIA_MSG_VIDEO_FRAME = 1,
-    XIOS_MEDIA_MSG_MIC_FRAME = 2
+    XIOS_MEDIA_MSG_MIC_FRAME = 2,
+    /* Client to server, right after connecting to the video socket (optional). */
+    XIOS_MEDIA_MSG_VIDEO_REQUEST = 3
 };
 
 enum {
-    XIOS_MEDIA_VIDEO_FMT_BGRA32 = 1
+    XIOS_MEDIA_VIDEO_FMT_BGRA32 = 1,
+    /* Two planes with the same stride, one after the other. Only sent to clients with a request. */
+    XIOS_MEDIA_VIDEO_FMT_NV12 = 2
 };
 
 enum {
@@ -41,6 +45,13 @@ typedef struct {
     uint32_t frame_index;
     uint32_t flags;
 } xios_media_video_frame;
+
+typedef struct {
+    uint32_t width;
+    uint32_t height;
+    uint32_t fps;
+    uint32_t position; /* 1 back, 2 front */
+} xios_media_video_request;
 
 typedef struct {
     uint64_t host_time;

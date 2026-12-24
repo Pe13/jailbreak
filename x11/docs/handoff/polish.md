@@ -90,11 +90,9 @@ system-integration records are the 32-byte `xios_msg` from
 - `xios-audio-server 0.1.2` keeps the output open only while something plays (the
   old always-open output kept the iPad from sleeping). `xios-media-server 0.1.1`
   opens the mic only while a client is connected.
-- Camera: the raw broker path exists, but AVFoundation refused both cameras from
-  the daemon in the 2026-07-04 smoke, and there is no PipeWire, GStreamer or
-  xdg-desktop-portal on the device. The next real step is app-brokered frames
-  exported as a portal camera or a GStreamer source. Details:
-  `../audio-desktop-plan.md`.
+- Camera: the Xios app serves the iPad's cameras on a socket, and Firefox uses it (`firefox.md`,
+  "Video calls and screen sharing"). GNOME's own apps would need it as a portal camera or a GStreamer
+  source; there is no such source yet. Details: `../audio-desktop-plan.md`.
 
 ## gsd plugins
 - `gnome-settings-daemon 46.0+ios1` is a minimal build (a11y-settings,

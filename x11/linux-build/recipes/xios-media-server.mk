@@ -6,7 +6,7 @@ endif
 
 SUBPROJECTS  += xios-media-server
 XIOS_MEDIA_SERVER_VERSION := 0.1.1
-DEB_XIOS_MEDIA_SERVER_V   ?= $(XIOS_MEDIA_SERVER_VERSION)-1
+DEB_XIOS_MEDIA_SERVER_V   ?= $(XIOS_MEDIA_SERVER_VERSION)-2
 XIOS_MEDIA_SERVER_SRC     := $(XIOS_X11_DIR)/linux-build/media
 
 ifneq ($(wildcard $(BUILD_WORK)/xios-media-server/.build_complete),)
