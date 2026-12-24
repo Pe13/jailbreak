@@ -1,3 +1,11 @@
+pipewire-pulse (1.6.12+ios11) iphoneos-arm64-rootless; urgency=medium
+
+  * pipewire and pipewire-pulse start again with tweaks loaded: they keep their
+    own copy of the config name, which another basename() call could overwrite
+    (patch 0003).
+
+ -- Xios <root@localhost>  Thu, 24 Dec 2026 16:20:00 +0100
+
 pipewire-pulse (1.6.12+ios10) iphoneos-arm64-rootless; urgency=medium
 
   * spa/utils/endian.h takes the glibc byte-order names from xios-compat (macros only);

@@ -23,7 +23,7 @@ endif
 SUBPROJECTS        += pipewire
 PIPEWIRE_VERSION   := 1.6.12
 PIPEWIRE_SHA256    := 73dd5d5c7e67993d33de0930df5189bd5cb8883d8e3c81ab7866b1370f029eb3
-DEB_PIPEWIRE_V     ?= $(PIPEWIRE_VERSION)+ios10
+DEB_PIPEWIRE_V     ?= $(PIPEWIRE_VERSION)+ios11
 PIPEWIRE_API       := 0.3
 
 pipewire-setup: setup

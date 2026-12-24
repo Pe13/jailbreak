@@ -1,2 +1,3 @@
 0001-darwin-port.patch
 0002-build-module-xios.patch
+0003-copy-the-default-config-name.patch

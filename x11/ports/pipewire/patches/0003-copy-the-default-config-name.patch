@@ -1,0 +1,32 @@
+Subject: [PATCH] pipewire: keep a copy of the default config name
+
+Symptom: pipewire and pipewire-pulse quit at start with "config.name 'libspa-support.dylib'
+does not end with .conf", so the niri desktop had no sound server.
+Cause: main() keeps the pointer basename() returns across pw_init(). POSIX lets basename()
+return a static buffer; Darwin's does, and a tweak that calls basename() for every library
+loaded (Choicy) overwrites it when pw_init() loads the spa plugins. Fix: copy the name.
+
+diff -urN a/src/daemon/pipewire.c b/src/daemon/pipewire.c
+--- a/src/daemon/pipewire.c
++++ b/src/daemon/pipewire.c
+@@ -51,7 +51,7 @@
+ 		{ NULL, 0, NULL, 0}
+ 	};
+ 	int c, res = 0;
+-	char path[PATH_MAX];
++	char path[PATH_MAX], default_config[PATH_MAX];
+ 	const char *config_name;
+ 	enum spa_log_level level;
+ 	struct spa_error_location loc;
+@@ -60,7 +60,10 @@
+ 		fprintf(stderr, "can't set PIPEWIRE_INTERNAL env: %m");
+ 
+ 	snprintf(path, sizeof(path), "%s.conf", argv[0]);
+-	config_name = basename(path);
++	/* A copy: basename() may return a buffer that its next call overwrites (it does
++	 * on Darwin), and libraries loaded below may call it. */
++	snprintf(default_config, sizeof(default_config), "%s", basename(path));
++	config_name = default_config;
+ 
+ 	setlocale(LC_ALL, "");
+ 	pw_init(&argc, &argv);
