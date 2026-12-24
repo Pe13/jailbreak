@@ -14,10 +14,10 @@ endif
 # (x11/docs/ios-wiki/jit-memory.md; port-review/O2.md question 1).
 
 SUBPROJECTS       += webkitgtk
-WEBKITGTK_VERSION := 2.54.5
-# Immutable commit of tag webkitgtk-2.54.5 (peeled), used to hydrate the files the release
+WEBKITGTK_VERSION := 2.54.6
+# Immutable commit of tag webkitgtk-2.54.6 (peeled), used to hydrate the files the release
 # tarball prunes for Apple ports.
-WEBKITGTK_COMMIT  := 0916716e063b4a878ca5fc898e97929308156899
+WEBKITGTK_COMMIT  := 57bd049a46a7b7259b5c6af5acc9d4ac8322b752
 DEB_WEBKITGTK_V   ?= $(WEBKITGTK_VERSION)+ios1
 WEBKIT_NINJA_JOBS ?= 6
 

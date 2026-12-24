@@ -1,3 +1,18 @@
+libwebkit2gtk-4.1-0 (2.54.6+ios1) iphoneos-arm64-rootless; urgency=medium
+
+  * New upstream bug fix release 2.54.6 (from 2.54.5): touch-drag produces
+    change events, webkit_authentication_request_get_port() returns the
+    default port, a user-agent quirk for Prime Video, crash and rendering
+    fixes. No security advisory names this release.
+  * Depends now names every library the package links itself; six came only
+    through other packages (libcairo-gobject2, libgpg-error0, libgtkintl,
+    libicu78, libsqlite3-1, libz1).
+  * Tested on the iPad: jsc gives the same output at the same speed as
+    2.54.5; Epiphany renders Wikipedia and a test page as before, and its
+    helpers exit with the browser.
+
+ -- Xios <root@localhost>  Thu, 24 Dec 2026 02:05:00 +0100
+
 libwebkit2gtk-4.1-0 (2.54.5+ios1) iphoneos-arm64-rootless; urgency=medium
 
   * New upstream fix release 2.54.5 (from 2.54.4): font optical sizing,
